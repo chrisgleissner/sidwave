@@ -482,8 +482,12 @@ export class Cpu6502 {
     this.a = registers.a ?? 0;
     if (registers.x !== undefined) this.x = registers.x;
     if (registers.y !== undefined) this.y = registers.y;
+    // The return address is harness setup, not CPU cycles: keep it off the bus.
+    const bus = this.bus;
+    this.bus = undefined;
     this.push((RETURN_TRAP - 1) >> 8);
     this.push((RETURN_TRAP - 1) & 0xff);
+    this.bus = bus;
     const base = (this.sp + 2) & 0xff;
     this.minSp = this.sp;
     this.pc = address;

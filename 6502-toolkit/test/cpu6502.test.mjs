@@ -422,3 +422,13 @@ test("the cycles of a fixed instruction sequence equal the VICE 3.10 cycle delta
   }
   assert.equal(cpu.cycles - before, fixture.cycleDelta);
 });
+
+test("call() of a trivial RTS routine reports 6 cycles and exactly 6 bus events", () => {
+  const mem = new Uint8Array(0x10000);
+  mem[0x3000] = 0x60;
+  const events = [];
+  const cpu = new Cpu6502(mem, { bus: (address, data, isWrite) => events.push([address, data, isWrite]) });
+  assert.equal(cpu.call(0x3000), 6);
+  assert.equal(events.length, 6);
+  assert.ok(cpu.bus, "the bus callback is restored");
+});
