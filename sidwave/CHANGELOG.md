@@ -4,6 +4,10 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Fixed
+
+- In SIDWave 1.2 and later scores, the hard-restart minimum note length, the `slide_from` target check and the `gate_off` check now use the full length of a note including its `~` ties, also ties at the start of the next section. Before, they used only the note's own groove entry, so a one- or two-frame groove grid was rejected even for long tied notes (#37).
+
 ## 0.9.0 - 2026-11-27
 
 First npm release.

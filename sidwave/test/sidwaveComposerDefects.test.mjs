@@ -365,3 +365,35 @@ timeline: [{ bars: 1, layers: { v1: p } }]
   const ratio = Math.sqrt(energy(r.right) / energy(r.left));
   assert.ok(Math.abs(ratio - 79 / 243) < 0.01, `right/left ${ratio}`);
 });
+
+test("the hard-restart minimum applies to a note's tied length, not its first entry (#37)", () => {
+  // At 68.351648 BPM one beat is 44 PAL frames, so an entry of 1/44 beat lasts one frame and 44 entries fill a beat.
+  const frames = (groove, extra = {}) => ({
+    sidwave: 1.5, mode: "PAL", tempo: 68.351648,
+    instruments: { keys: { waveform: "pulse", pulse_width: 0.25, adsr: [0, 10, 5, 9] } },
+    voices: [{ id: 1, instrument: "keys", patterns: { a: { length: 1 / 44, groove } } }],
+    timeline: [{ bars: 1, layers: { v1: "a" } }], ...extra,
+  });
+  const tied = ["-", "C4", ...Array(40).fill("~"), "-"];
+  const { doc } = compileDoc(frames(tied));
+  const [note] = arrangeSidwave(doc).voices[0].notes;
+  assert.equal(note.end - note.start, 41);
+  // Two ties give three frames, the minimum; one tie is too short.
+  compileDoc(frames(["C4", "~", "~", ...Array(41).fill("-")]));
+  assert.throws(() => compileDoc(frames(["C4", "~", ...Array(42).fill("-")])), /needs at least 3 frames including its hard restart/);
+  assert.throws(() => compileDoc(frames(["C4", "-", ...Array(42).fill("~")])), /needs at least 3 frames including its hard restart/);
+  // gate_off and slide_from are checked against the tied length too.
+  compileDoc(frames([{ note: "C4", gate_off: 2 }, ...Array(10).fill("~"), ...Array(33).fill("-")]));
+  assert.throws(() => compileDoc(frames([{ note: "C4", gate_off: 3 }, "~", "~", ...Array(41).fill("-")])), /gate_off must leave at least one sounding frame/);
+  compileDoc(frames([{ note: "C4", slide_from: "A3" }, ...Array(10).fill("~"), ...Array(33).fill("-")]));
+  // Ties at the start of the next section extend a note that the section end cuts.
+  const across = frames(null, {
+    voices: [{ id: 1, instrument: "keys", patterns: {
+      a: { length: 1 / 44, groove: [...Array(175).fill("-"), "C4"] },
+      b: { length: 1 / 44, groove: ["~", "~", ...Array(174).fill("-")] },
+    } }],
+    timeline: [{ bars: 1, layers: { v1: "a" } }, { bars: 1, layers: { v1: "b" } }],
+  });
+  const crossing = arrangeSidwave(compileDoc(across).doc).voices[0].notes[0];
+  assert.equal(crossing.end - crossing.start, 3);
+});

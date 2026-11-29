@@ -1154,6 +1154,15 @@ export interface ArrangedNote {
   instrumentName?: string;
 }
 
+/** A length check of a modern note that runs once ties have extended the note to its full length. */
+interface LengthCheck {
+  path: string;
+  minFrames: number;
+  /** The note bends or slides and must reach its target while it sounds. */
+  glide: boolean;
+  gateOff?: number;
+}
+
 type GlobalEvent =
   | { frame: number; kind: "filtermod"; step: number; count: number }
   | { frame: number; kind: "volume"; value: number }
@@ -1723,7 +1732,8 @@ function arrangeChip(
     ? [...(idByChannel ?? [])].find(([, voiceId]) => voiceId === sid.filter!.owner)?.[0] : undefined;
   const ownerRoute = ownerChannel === undefined ? undefined : (sid!.filter!.route ?? [ownerChannel]).map((slot) => slot);
   const notes: ArrangedNote[][] = [[], [], []];
-  const bends = new Map<ArrangedNote, { path: string; minFrames: number }>();
+  // Length checks of modern notes whose own entry is too short; ties may still extend them, so they run after arranging.
+  const lengthChecks = new Map<ArrangedNote, LengthCheck>();
   const globals: GlobalEvent[] = [];
   if (sidMod) {
     const unitFrames = { steps: framesPerBeat, beats: framesPerBeat, bars: beatsPerBar * framesPerBeat, frames: modern ? doc.speed : 1 }[sidMod.unit];
@@ -1910,10 +1920,9 @@ function arrangeChip(
           const previous = out[out.length - 1];
           const legato = (entry.legato ?? namedInstrument?.legato) && previous?.end === f0 && f0 !== clock?.loopFrame;
           const minFrames = legato ? 1 : (inst.restart?.frames ?? SIDWAVE_HARD_RESTART_FRAMES) + (modern ? doc.speed : 1);
-          if (modern && !entry.bend && f1 - f0 < minFrames) {
-            if (truncated) continue;
-            throw new SidwaveValidationError(patPath, `the note needs at least ${minFrames} frames including its hard restart`);
-          }
+          // A modern note's minimum covers its tied length, which is known only once the following entries are arranged.
+          // A note cut by the section end is dropped as before.
+          if (modern && !entry.bend && f1 - f0 < minFrames && truncated) continue;
           let midi = base;
           let glideFrom: number | undefined;
           let portamento = entry.portamento ?? (entry.glide ? namedInstrument?.portamento || 3 : namedInstrument?.portamento);
@@ -1935,12 +1944,16 @@ function arrangeChip(
             }
             // The explicit glide supplies its own initial offset and duration.
             inst = { ...inst, slideSemis: 0, slideSpeed: 0, slideRecip: 0 };
-            if (!entry.bend && portamento >= f1 - f0) throw new SidwaveValidationError(patPath, "bend or slide_from must reach its target during the note");
+            if (!modern && portamento >= f1 - f0) throw new SidwaveValidationError(patPath, "bend or slide_from must reach its target during the note");
           }
           const gateOff = entry.gateOff === undefined ? undefined : entry.gateOff * (modern ? doc.speed : 1);
-          if (gateOff !== undefined && gateOff >= f1 - f0) {
+          if (!modern && gateOff !== undefined && gateOff >= f1 - f0) {
             throw new SidwaveValidationError(patPath, "gate_off must leave at least one sounding frame");
           }
+          // Only an entry that fails a check on its own length needs the check again on its tied length.
+          const check: LengthCheck | undefined = modern && (entry.bend || f1 - f0 < minFrames ||
+            (glideFrom !== undefined && portamento >= f1 - f0) || (gateOff !== undefined && gateOff >= f1 - f0))
+            ? { path: patPath, minFrames, glide: glideFrom !== undefined, gateOff } : undefined;
           if (out.length >= MAX_NOTES_PER_VOICE) {
             throw new SidwaveValidationError(patPath, `voice ${id} has more than ${MAX_NOTES_PER_VOICE} notes; every note takes at least 3 bytes, so the song would end past the $D000 limit (about 50 KB); use longer note lengths or fewer bars`);
           }
@@ -1980,7 +1993,7 @@ function arrangeChip(
             ...(instrumentName ? { instrumentName } : {}),
           };
           out.push(arranged);
-          if (entry.bend) bends.set(arranged, { path: patPath, minFrames });
+          if (check) lengthChecks.set(arranged, check);
         }
       }
       if (hasFilterMod) globals.push({ frame: ef, kind: "filtermod", step: 0, count: 0 });
@@ -2077,13 +2090,14 @@ function arrangeChip(
     }
     for (const list of notes) list.sort((a, b) => a.start - b.start);
   }
-  // Ties may extend a bend across a pattern or section boundary.
-  for (const [note, { path, minFrames }] of bends) {
+  // Ties may extend a note across a pattern or section boundary, so these checks use the note's tied length.
+  for (const [note, { path, minFrames, glide, gateOff }] of lengthChecks) {
     const length = note.end - note.start;
     if (length < minFrames) throw new SidwaveValidationError(path, `the note needs at least ${minFrames} frames including its hard restart`);
-    if (note.portamento! >= length) {
+    if (glide && note.portamento! >= length) {
       throw new SidwaveValidationError(path, "bend or slide_from must reach its target during the note");
     }
+    if (gateOff !== undefined && gateOff >= length) throw new SidwaveValidationError(path, "gate_off must leave at least one sounding frame");
   }
   let tail = 0;
   if (end) {
