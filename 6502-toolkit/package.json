@@ -23,6 +23,10 @@
       "types": "./dist/opcodeInventory.d.ts",
       "default": "./dist/opcodeInventory.js"
     },
+    "./cpu6502": {
+      "types": "./dist/cpu6502.d.ts",
+      "default": "./dist/cpu6502.js"
+    },
     "./petscii": {
       "types": "./dist/petscii.d.ts",
       "default": "./dist/petscii.js"

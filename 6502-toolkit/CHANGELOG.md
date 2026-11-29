@@ -4,6 +4,12 @@ All notable changes to `6502-toolkit` are listed here. The format follows [Keep 
 
 ## Unreleased
 
+### Added
+
+- `Cpu6502` (`6502-toolkit/cpu6502`), moved from `sidwave` and extended: all 256 opcodes including the undocumented ones, NMOS decimal mode for ADC, SBC, RRA, ISC and ARR, `BRK` and `RTI`, `irq()` and `nmi()` entry (7 cycles), a JAM state (`jammed`, `jamOpcode`; `call()` throws), and an optional per-cycle bus callback `(address, data, isWrite)` that sees one access per cycle, dummy reads and writes included.
+- `OPCODE_CYCLES` and `opcodeAccess()` in `opcodeInventory`: base cycles, page-crossing penalty and branch flag for all 256 opcodes. The CPU uses this table.
+- Test fixture `test/fixtures/vice-cycle-delta.json`: the cycle delta of a fixed instruction sequence measured on VICE 3.10 (x64sc), which the CPU reproduces.
+
 ## 0.9.0 - 2026-11-27
 
 First npm release.
