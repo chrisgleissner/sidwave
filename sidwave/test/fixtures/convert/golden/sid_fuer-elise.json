@@ -1,6 +1,21 @@
 {
  "sid:fuer-elise -> sidwave": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 191
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 256
+  },
   "losses": [
    {
     "stage": "read",
@@ -20,6 +35,21 @@
  },
  "sid:fuer-elise -> midi": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 200
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 256
+  },
   "losses": [
    {
     "stage": "read",
@@ -67,6 +97,21 @@
  },
  "sid:fuer-elise -> musicxml": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 200
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 256
+  },
   "losses": [
    {
     "stage": "read",
@@ -128,6 +173,21 @@
  },
  "sid:fuer-elise -> goattracker": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 195
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 256
+  },
   "losses": [
    {
     "stage": "read",
@@ -175,6 +235,21 @@
  },
  "sid:fuer-elise -> furnace": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 195
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 256
+  },
   "losses": [
    {
     "stage": "read",
@@ -347,6 +422,21 @@
  },
  "sid:fuer-elise -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 195
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 256
+  },
   "losses": [
    {
     "stage": "read",
@@ -394,6 +484,21 @@
  },
  "sid:fuer-elise -> sf2": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 195
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 256
+  },
   "losses": [
    {
     "stage": "read",
@@ -448,6 +553,21 @@
  },
  "sid:fuer-elise -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 195
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 256
+  },
   "losses": [
    {
     "stage": "read",

@@ -191,7 +191,7 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   let verifyMs = 0;
   if (options.verify) {
     const verifyStart = now();
-    metrics = await verifyOutput({ target, source, sourceBytes: bytes, output, reference: events, plan, options: { ...(options.mode ? { mode: options.mode } : {}), ...(options.grid === undefined ? {} : { grid: options.grid }), ...(options.onsetToleranceSeconds === undefined ? {} : { onsetToleranceSeconds: options.onsetToleranceSeconds }) }, parse: (yaml) => parseScore(yaml, options), writeReport: written.report });
+    metrics = await verifyOutput({ target, source, sourceBytes: bytes, output, reference: events, referenceDoc: doc, plan, options: { ...(options.mode ? { mode: options.mode } : {}), ...(options.grid === undefined ? {} : { grid: options.grid }), ...(options.onsetToleranceSeconds === undefined ? {} : { onsetToleranceSeconds: options.onsetToleranceSeconds }) }, parse: (yaml) => parseScore(yaml, options), writeReport: written.report });
     if (read.fdiff) metrics.fdiff = read.fdiff;
     verifyMs = now() - verifyStart;
     chain.push(`verify:${target.id}`);

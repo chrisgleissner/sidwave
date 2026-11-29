@@ -5,8 +5,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { convert } from "../src/interchange/convert.ts";
 import { classifyError } from "../src/cliCore.ts";
-import { ENGINE_SOURCES, ENGINE_TARGETS, MISSING_FIXTURES, READABLE_FORMATS, READABLE_TARGETS, WRITABLE_FORMATS, caseKey, caseList, goldenFile, driverOptions, inputs, runCase } from "./helpers/convertMatrix.mjs";
+import { ENGINE_SOURCES, ENGINE_TARGETS, MISSING_FIXTURES, READABLE_FORMATS, READABLE_TARGETS, WRITABLE_FORMATS, caseKey, caseList, goldenFile, driverOptions, inputs, runCase, TIMBRE_FIXTURE, TIMBRE_FLOORS } from "./helpers/convertMatrix.mjs";
 import { haveEngine } from "./helpers/trackerDifferential.mjs";
+import { timbreOfScores } from "../src/interchange/convertMetrics.ts";
+import { parseSidwave } from "../src/sidwave.ts";
 
 // The conversion test matrix: every readable format of the registry x every writable format, on committed fixtures.
 // The formats come from the registry, so a new format joins the matrix when its module is added; a readable format
@@ -33,7 +35,7 @@ test("every format of the registry that can be read has a fixture, and every one
   }
 });
 
-test("every importer x exporter pair converts or fails with a typed error within 2 s of CPU time", { timeout: 180_000 }, async () => {
+test("every importer x exporter pair converts or fails with a typed error within 2 s of CPU time", { timeout: 360_000 }, async () => {
   const cases = caseList({ withEngine });
   assert.ok(cases.length >= (withEngine ? 190 : 150), `only ${cases.length} cases`);
   for (const { input, target } of cases) {
@@ -109,6 +111,52 @@ test("re-import note F1, duration overlap and voice agreement of each pair reach
     checked++;
   }
   assert.ok(checked >= 60, `only ${checked} pairs were measured`);
+});
+
+test("the timbre agreement of the timbre-tables fixture reaches the floors of each target (waveform, pulse width, cutoff)", () => {
+  let checked = 0;
+  for (const [key, outcome] of results) {
+    const [inputId, target] = key.split(" -> ");
+    if (inputId !== TIMBRE_FIXTURE || !outcome.ok || !READABLE_TARGETS.includes(target)) continue;
+    const timbre = outcome.result.metrics.timbre;
+    assert.equal(timbre?.available, true, `${key}: no timbre metric (${timbre?.reason})`);
+    const floors = TIMBRE_FLOORS[target];
+    assert.ok(floors, `add the timbre floors of ${target} to TIMBRE_FLOORS in test/helpers/convertMatrix.mjs`);
+    for (const quantity of ["waveform", "pulse", "cutoff"]) {
+      assert.ok(timbre[quantity].compared > 0, `${key}: no call was compared for ${quantity}`);
+      assert.ok(timbre[quantity].agreement >= floors[quantity], `${key}: ${quantity} agreement ${timbre[quantity].agreement} is below ${floors[quantity]}`);
+    }
+    checked++;
+  }
+  assert.equal(checked, READABLE_TARGETS.length, "every readable target is measured on the timbre-tables fixture");
+});
+
+test("removing the pulse table, the filter table or the vibrato from the exported score lowers the matching agreement below its floor", () => {
+  const yaml = inputs().find((i) => i.id === TIMBRE_FIXTURE).bytes.toString("utf8");
+  const without = (pattern) => { const text = yaml.replace(pattern, ""); assert.notEqual(text, yaml, `${pattern} is not in the fixture`); return parseSidwave(text); };
+  const reference = parseSidwave(yaml);
+  const intact = timbreOfScores(reference, parseSidwave(yaml));
+  assert.deepEqual([intact.waveform.agreement, intact.pulse.agreement, intact.cutoff.agreement], [1, 1, 1]);
+  const noPulse = timbreOfScores(reference, without(/ {4}pulsetable:\n.*\n.*\n/));
+  assert.ok(noPulse.pulse.agreement < TIMBRE_FLOORS.sidwave.pulse, `pulse agreement ${noPulse.pulse.agreement}`);
+  assert.equal(noPulse.cutoff.agreement, 1, "the filter is untouched");
+  const noFilter = timbreOfScores(reference, without(/ {4}filtertable:\n.*\n.*\n/));
+  assert.ok(noFilter.cutoff.agreement < TIMBRE_FLOORS.sidwave.cutoff, `cutoff agreement ${noFilter.cutoff.agreement}`);
+  assert.equal(noFilter.pulse.agreement, 1, "the pulse table is untouched");
+  const noWave = timbreOfScores(reference, parseSidwave(yaml.replace("waveform: pulse", "waveform: sawtooth")));
+  assert.ok(noWave.waveform.agreement < TIMBRE_FLOORS.sidwave.waveform, `waveform agreement ${noWave.waveform.agreement}`);
+});
+
+test("the golden files store the timbre numbers of every verified pair", () => {
+  let withTimbre = 0;
+  for (const [key, outcome] of results) {
+    const target = key.split(" -> ")[1];
+    if (!outcome.ok) continue;
+    if (!READABLE_TARGETS.includes(target)) { assert.equal(outcome.golden.timbre, undefined, `${key}: a target that cannot be read back has no timbre`); continue; }
+    assert.ok(outcome.golden.timbre, `${key}: no timbre in the golden entry`);
+    withTimbre++;
+  }
+  assert.ok(withTimbre >= 60, `only ${withTimbre} pairs carry timbre`);
 });
 
 test("--verify compares a MIDI source with the output through the notes of the MIDI file itself", () => {

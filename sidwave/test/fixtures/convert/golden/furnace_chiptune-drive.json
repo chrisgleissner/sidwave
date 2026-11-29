@@ -1,6 +1,21 @@
 {
  "furnace:chiptune-drive -> sidwave": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1303
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 838
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 576
+  },
   "losses": [
    {
     "stage": "read",
@@ -32,6 +47,21 @@
  },
  "furnace:chiptune-drive -> midi": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.606,
+    "compared": 1489
+   },
+   "pulse": {
+    "agreement": 0.739,
+    "compared": 1489
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 576
+  },
   "losses": [
    {
     "stage": "read",
@@ -65,6 +95,21 @@
  },
  "furnace:chiptune-drive -> musicxml": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.606,
+    "compared": 1489
+   },
+   "pulse": {
+    "agreement": 0.739,
+    "compared": 1489
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 576
+  },
   "losses": [
    {
     "stage": "read",
@@ -112,6 +157,21 @@
  },
  "furnace:chiptune-drive -> goattracker": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1303
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 838
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 576
+  },
   "losses": [
    {
     "stage": "read",
@@ -145,6 +205,21 @@
  },
  "furnace:chiptune-drive -> furnace": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1303
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 838
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 576
+  },
   "losses": [
    {
     "stage": "read",
@@ -263,6 +338,21 @@
  },
  "furnace:chiptune-drive -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1303
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 838
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 576
+  },
   "losses": [
    {
     "stage": "read",
@@ -296,6 +386,21 @@
  },
  "furnace:chiptune-drive -> sf2": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1303
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 838
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 576
+  },
   "losses": [
    {
     "stage": "read",
@@ -336,6 +441,21 @@
  },
  "furnace:chiptune-drive -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1303
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 838
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 576
+  },
   "losses": [
    {
     "stage": "read",

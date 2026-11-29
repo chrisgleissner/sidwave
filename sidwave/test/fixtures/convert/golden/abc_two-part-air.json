@@ -1,6 +1,21 @@
 {
  "abc:two-part-air -> sidwave": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1665
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1665
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 859
+  },
   "losses": [
    {
     "stage": "read",
@@ -46,6 +61,21 @@
  },
  "abc:two-part-air -> midi": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.388,
+    "compared": 2399
+   },
+   "pulse": {
+    "agreement": 0.388,
+    "compared": 2399
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 859
+  },
   "losses": [
    {
     "stage": "read",
@@ -86,6 +116,21 @@
  },
  "abc:two-part-air -> musicxml": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.388,
+    "compared": 2399
+   },
+   "pulse": {
+    "agreement": 0.388,
+    "compared": 2399
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 859
+  },
   "losses": [
    {
     "stage": "read",
@@ -140,6 +185,21 @@
  },
  "abc:two-part-air -> goattracker": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.999,
+    "compared": 1684
+   },
+   "pulse": {
+    "agreement": 0.999,
+    "compared": 1684
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 859
+  },
   "losses": [
    {
     "stage": "read",
@@ -180,6 +240,21 @@
  },
  "abc:two-part-air -> furnace": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.999,
+    "compared": 1684
+   },
+   "pulse": {
+    "agreement": 0.999,
+    "compared": 1684
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 859
+  },
   "losses": [
    {
     "stage": "read",
@@ -352,6 +427,21 @@
  },
  "abc:two-part-air -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.999,
+    "compared": 1684
+   },
+   "pulse": {
+    "agreement": 0.999,
+    "compared": 1684
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 859
+  },
   "losses": [
    {
     "stage": "read",
@@ -392,6 +482,21 @@
  },
  "abc:two-part-air -> sf2": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.999,
+    "compared": 1684
+   },
+   "pulse": {
+    "agreement": 0.999,
+    "compared": 1684
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 859
+  },
   "losses": [
    {
     "stage": "read",
@@ -439,6 +544,21 @@
  },
  "abc:two-part-air -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.999,
+    "compared": 1684
+   },
+   "pulse": {
+    "agreement": 0.999,
+    "compared": 1684
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 859
+  },
   "losses": [
    {
     "stage": "read",

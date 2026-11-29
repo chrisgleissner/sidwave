@@ -1,6 +1,21 @@
 {
  "furnace:hand-authored -> sidwave": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 80
+  },
   "losses": [
    {
     "stage": "read",
@@ -25,6 +40,21 @@
  },
  "furnace:hand-authored -> midi": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 80
+  },
   "losses": [
    {
     "stage": "read",
@@ -58,6 +88,21 @@
  },
  "furnace:hand-authored -> musicxml": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 80
+  },
   "losses": [
    {
     "stage": "read",
@@ -98,6 +143,21 @@
  },
  "furnace:hand-authored -> goattracker": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 80
+  },
   "losses": [
    {
     "stage": "read",
@@ -138,6 +198,21 @@
  },
  "furnace:hand-authored -> furnace": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 80
+  },
   "losses": [
    {
     "stage": "read",
@@ -249,6 +324,21 @@
  },
  "furnace:hand-authored -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 80
+  },
   "losses": [
    {
     "stage": "read",
@@ -282,6 +372,21 @@
  },
  "furnace:hand-authored -> sf2": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 80
+  },
   "losses": [
    {
     "stage": "read",
@@ -322,6 +427,21 @@
  },
  "furnace:hand-authored -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 56
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 80
+  },
   "losses": [
    {
     "stage": "read",

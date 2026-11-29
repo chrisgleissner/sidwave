@@ -4,6 +4,7 @@
 // Quality metrics of `sidwave convert --verify`: the output is read back and compared note by note with a reference.
 
 import type { ParsedSidwave } from "../sidwave.js";
+import { traceDocument, type DocTrace } from "../compose/trace.js";
 import { exportEvents, type ExportedScore } from "./events.js";
 import type { FormatDefinition } from "./formatTypes.js";
 import type { ScorePlanResult } from "./scorePlan.js";
@@ -44,8 +45,100 @@ export interface ConvertMetrics extends Partial<NoteAgreement> {
   instruments?: { used: number; mapped: number; unmapped: number };
   /** Agreement of the output with the notes of the source file itself (before the import), for sources that carry notes. */
   sourceVsOutput?: NoteAgreement & { source: string };
+  /** Agreement of waveform, pulse width and cutoff per voice and player call, from the register traces of both scores. */
+  timbre?: TimbreMetrics;
   /** F-diff of a reconstruct source. A1 is not computed by convert (see sidwave verify). */
   fdiff?: { equal: boolean; differingCalls: number; comparedCalls: number };
+}
+
+/** Agreement of one timbre quantity: `agreement` is the share of the `compared` calls in which both sides agree (1 when nothing was compared). */
+export interface TimbreMeasure { agreement: number; compared: number }
+
+export interface TimbreVoice { sid: number; voice: number; waveform: TimbreMeasure; pulse: TimbreMeasure; cutoff: TimbreMeasure }
+
+export interface TimbreAgreement {
+  /** Over all voices. */
+  waveform: TimbreMeasure;
+  pulse: TimbreMeasure;
+  cutoff: TimbreMeasure;
+  voices: TimbreVoice[];
+  /** Player calls of each side and the number compared (the shorter trace). */
+  calls: { reference: number; output: number; compared: number };
+  /** Largest accepted difference of the 12-bit pulse width and of the 11-bit cutoff. */
+  pulseTolerance: number;
+  cutoffTolerance: number;
+}
+
+export type TimbreMetrics = ({ available: true } & TimbreAgreement) | { available: false; reason: string };
+
+/** SID register state after every player call: `regs[(call * sids + sid) * 32 + register]`. */
+export interface RegisterTrack { calls: number; sids: number; regs: Uint8Array }
+
+const SID_STRIDE = 32;
+/** A call-by-call comparison needs the same number of calls per second on both sides, so the track is capped, not resampled. */
+export const TIMBRE_MAX_CALLS = 3000;
+export const PULSE_TOLERANCE = 256;
+export const CUTOFF_TOLERANCE = 128;
+
+/** Register state after every call of a traced score. Registers keep their value between calls; the writes of init are not part of a trace. */
+export function registerTrack(trace: DocTrace, maxCalls = TIMBRE_MAX_CALLS): RegisterTrack {
+  const calls = Math.min(trace.callCount, maxCalls);
+  let sids = 1;
+  for (let i = 0; i < trace.writes.length; i++) sids = Math.max(sids, (trace.writes[i]! >> 13) + 1);
+  const regs = new Uint8Array(calls * sids * SID_STRIDE);
+  const state = new Uint8Array(sids * SID_STRIDE);
+  for (let call = 0; call < calls; call++) {
+    for (let w = trace.starts[call]!; w < trace.starts[call + 1]!; w++) { const word = trace.writes[w]!; state[word >> 8] = word & 255; }
+    regs.set(state, call * state.length);
+  }
+  return { calls, sids, regs };
+}
+
+/**
+ * Compares the registers of two tracks call by call. Calls where the voice sounds on neither side (gate off) are skipped.
+ * - waveform: the control bits for waveform, sync and ring (bits 1, 2 and 4 to 7), when the voice sounds.
+ * - pulse: the 12-bit pulse width, when the voice sounds and either side selects the pulse waveform.
+ * - cutoff: the 11-bit cutoff, when the voice sounds, either side routes it through the filter and either side selects a filter mode.
+ * A voice that exists on one side only is compared with silence, so a voice dropped by the target lowers the agreement.
+ */
+export function compareTimbre(reference: RegisterTrack, output: RegisterTrack, pulseTolerance = PULSE_TOLERANCE, cutoffTolerance = CUTOFF_TOLERANCE): TimbreAgreement {
+  const compared = Math.min(reference.calls, output.calls);
+  const sids = Math.max(reference.sids, output.sids);
+  const reg = (t: RegisterTrack, call: number, sid: number, r: number): number => (sid < t.sids ? t.regs[(call * t.sids + sid) * SID_STRIDE + r]! : 0);
+  const voices: TimbreVoice[] = [];
+  const total = { waveform: [0, 0], pulse: [0, 0], cutoff: [0, 0] } as Record<"waveform" | "pulse" | "cutoff", [number, number]>;
+  for (let sid = 0; sid < sids; sid++) {
+    for (let voice = 0; voice < 3; voice++) {
+      const own = { waveform: [0, 0], pulse: [0, 0], cutoff: [0, 0] } as typeof total;
+      const base = voice * 7;
+      for (let call = 0; call < compared; call++) {
+        const a = (r: number): number => reg(reference, call, sid, r);
+        const b = (r: number): number => reg(output, call, sid, r);
+        const ca = a(base + 4), cb = b(base + 4);
+        if (!((ca | cb) & 1)) continue;
+        const tally = (key: keyof typeof own, ok: boolean): void => { own[key][0] += ok ? 1 : 0; own[key][1]++; };
+        tally("waveform", (ca & 0xf6) === (cb & 0xf6));
+        if ((ca | cb) & 0x40) tally("pulse", Math.abs((a(base + 2) | ((a(base + 3) & 15) << 8)) - (b(base + 2) | ((b(base + 3) & 15) << 8))) <= pulseTolerance);
+        if ((((a(0x17) | b(0x17)) >> voice) & 1) && ((a(0x18) | b(0x18)) & 0x70)) {
+          tally("cutoff", Math.abs((a(0x15) & 7 | (a(0x16) << 3)) - (b(0x15) & 7 | (b(0x16) << 3))) <= cutoffTolerance);
+        }
+      }
+      for (const key of ["waveform", "pulse", "cutoff"] as const) { total[key][0] += own[key][0]; total[key][1] += own[key][1]; }
+      if (own.waveform[1] || own.pulse[1] || own.cutoff[1]) voices.push({ sid, voice: voice + 1, waveform: measure(own.waveform), pulse: measure(own.pulse), cutoff: measure(own.cutoff) });
+    }
+  }
+  return { waveform: measure(total.waveform), pulse: measure(total.pulse), cutoff: measure(total.cutoff), voices, calls: { reference: reference.calls, output: output.calls, compared }, pulseTolerance, cutoffTolerance };
+}
+
+const measure = ([agree, compared]: [number, number]): TimbreMeasure => ({ agreement: round(compared ? agree / compared : 1), compared });
+
+/** Timbre agreement of two scores: both are compiled and run on the player, and the register traces are compared. Never throws. */
+export function timbreOfScores(reference: ParsedSidwave, output: ParsedSidwave): TimbreMetrics {
+  try {
+    return { available: true, ...compareTimbre(registerTrack(traceDocument(reference, { calls: TIMBRE_MAX_CALLS })), registerTrack(traceDocument(output, { calls: TIMBRE_MAX_CALLS }))) };
+  } catch (error) {
+    return { available: false, reason: `a score could not be traced: ${error instanceof Error ? error.message : String(error)}` };
+  }
 }
 
 export interface Hit { time: number; end: number; pitch: number; voice: number; drum?: string }
@@ -142,6 +235,8 @@ export interface VerifyInput {
   sourceBytes: Uint8Array;
   output: Uint8Array;
   reference: ExportedScore;
+  /** The score after the import: the reference of the timbre comparison. */
+  referenceDoc?: ParsedSidwave;
   plan: ScorePlanResult;
   options: { mode?: "PAL" | "NTSC"; grid?: number; onsetToleranceSeconds?: number };
   parse: (yaml: string) => ParsedSidwave;
@@ -169,6 +264,7 @@ export async function verifyOutput(input: VerifyInput): Promise<ConvertMetrics> 
     durationSeconds: { reference: round(reference.durationSeconds, 2), output: round(again.durationSeconds, 2) },
     voicesDropped: plan.dropped.length, instruments,
   };
+  if (input.referenceDoc) metrics.timbre = timbreOfScores(input.referenceDoc, input.parse(read.yaml));
   if (input.source.sourceNotes) {
     const notes = input.source.sourceNotes(input.sourceBytes);
     if (notes.length) metrics.sourceVsOutput = { source: `notes of the ${input.source.id} file`, ...compareHits(notes, out.map((h) => ({ ...h, drum: undefined })), onsetTolerance(notes, Math.max(rowSeconds ?? 0, gridSeconds ?? 0) || undefined)) };

@@ -1,6 +1,21 @@
 {
  "musicxml:title-fanfare -> sidwave": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1034
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 672
+  },
   "losses": [
    {
     "stage": "read",
@@ -32,6 +47,21 @@
  },
  "musicxml:title-fanfare -> midi": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1034
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 576
+  },
   "losses": [
    {
     "stage": "read",
@@ -65,6 +95,21 @@
  },
  "musicxml:title-fanfare -> musicxml": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1034
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 672
+  },
   "losses": [
    {
     "stage": "read",
@@ -105,6 +150,21 @@
  },
  "musicxml:title-fanfare -> goattracker": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.983,
+    "compared": 1144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1034
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 672
+  },
   "losses": [
    {
     "stage": "read",
@@ -145,6 +205,21 @@
  },
  "musicxml:title-fanfare -> furnace": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.983,
+    "compared": 1144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1034
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 672
+  },
   "losses": [
    {
     "stage": "read",
@@ -270,6 +345,21 @@
  },
  "musicxml:title-fanfare -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1034
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 672
+  },
   "losses": [
    {
     "stage": "read",
@@ -303,6 +393,21 @@
  },
  "musicxml:title-fanfare -> sf2": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1034
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 672
+  },
   "losses": [
    {
     "stage": "read",
@@ -343,6 +448,21 @@
  },
  "musicxml:title-fanfare -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.904,
+    "compared": 1144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1034
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 672
+  },
   "losses": [
    {
     "stage": "read",

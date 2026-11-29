@@ -1,6 +1,21 @@
 {
  "goattracker:fuer-elise -> sidwave": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1783
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1344
+  },
   "losses": []
  },
  "goattracker:fuer-elise -> sid": {
@@ -9,6 +24,21 @@
  },
  "goattracker:fuer-elise -> midi": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1850
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1248
+  },
   "losses": [
    {
     "stage": "write",
@@ -35,6 +65,21 @@
  },
  "goattracker:fuer-elise -> musicxml": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1850
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1344
+  },
   "losses": [
    {
     "stage": "write",
@@ -75,6 +120,21 @@
  },
  "goattracker:fuer-elise -> goattracker": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1783
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1344
+  },
   "losses": [
    {
     "stage": "write",
@@ -101,6 +161,21 @@
  },
  "goattracker:fuer-elise -> furnace": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1783
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1344
+  },
   "losses": [
    {
     "stage": "write",
@@ -196,6 +271,21 @@
  },
  "goattracker:fuer-elise -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1783
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1344
+  },
   "losses": [
    {
     "stage": "write",
@@ -222,6 +312,21 @@
  },
  "goattracker:fuer-elise -> sf2": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1783
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1344
+  },
   "losses": [
    {
     "stage": "plan",
@@ -255,6 +360,21 @@
  },
  "goattracker:fuer-elise -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 1783
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1344
+  },
   "losses": [
    {
     "stage": "write",

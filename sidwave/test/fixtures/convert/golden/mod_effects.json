@@ -1,6 +1,21 @@
 {
  "mod:effects -> sidwave": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 794
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 441
+  },
   "losses": [
    {
     "stage": "read",
@@ -74,6 +89,21 @@
  },
  "mod:effects -> midi": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.479,
+    "compared": 801
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 417
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 441
+  },
   "losses": [
    {
     "stage": "read",
@@ -135,6 +165,21 @@
  },
  "mod:effects -> musicxml": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 0.479,
+    "compared": 801
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 417
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 441
+  },
   "losses": [
    {
     "stage": "read",
@@ -210,6 +255,21 @@
  },
  "mod:effects -> goattracker": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 813
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 441
+  },
   "losses": [
    {
     "stage": "read",
@@ -292,6 +352,21 @@
  },
  "mod:effects -> furnace": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 813
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 441
+  },
   "losses": [
    {
     "stage": "read",
@@ -508,6 +583,21 @@
  },
  "mod:effects -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 813
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 441
+  },
   "losses": [
    {
     "stage": "read",
@@ -590,6 +680,21 @@
  },
  "mod:effects -> sf2": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 813
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 441
+  },
   "losses": [
    {
     "stage": "read",
@@ -672,6 +777,21 @@
  },
  "mod:effects -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 806
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 441
+  },
   "losses": [
    {
     "stage": "read",

@@ -1,6 +1,21 @@
 {
  "vice-dump:fur-elise -> sidwave": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 192
+  },
   "losses": [
    {
     "stage": "read",
@@ -39,6 +54,21 @@
  },
  "vice-dump:fur-elise -> midi": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 192
+  },
   "losses": [
    {
     "stage": "read",
@@ -79,6 +109,21 @@
  },
  "vice-dump:fur-elise -> musicxml": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 192
+  },
   "losses": [
    {
     "stage": "read",
@@ -133,6 +178,21 @@
  },
  "vice-dump:fur-elise -> goattracker": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 192
+  },
   "losses": [
    {
     "stage": "read",
@@ -173,6 +233,21 @@
  },
  "vice-dump:fur-elise -> furnace": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 192
+  },
   "losses": [
    {
     "stage": "read",
@@ -338,6 +413,21 @@
  },
  "vice-dump:fur-elise -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 192
+  },
   "losses": [
    {
     "stage": "read",
@@ -378,6 +468,21 @@
  },
  "vice-dump:fur-elise -> sf2": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 192
+  },
   "losses": [
    {
     "stage": "read",
@@ -425,6 +530,21 @@
  },
  "vice-dump:fur-elise -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 144
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 192
+  },
   "losses": [
    {
     "stage": "read",

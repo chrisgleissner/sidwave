@@ -27,14 +27,22 @@ import { exportMusicXml } from "./musicxmlExport.js";
 import { importMusicXml } from "./musicxmlImport.js";
 import { writeWav } from "./wav.js";
 import type { FormatDefinition, ReadContext } from "./formatTypes.js";
-import { lossesFromText, type Loss, type LossStage } from "./loss.js";
+import { isTypedLoss, lossesFromText, type Loss, type LossStage, type TypedLoss } from "./loss.js";
 
 const head = (bytes: Uint8Array, n: number): string => Buffer.from(bytes.buffer, bytes.byteOffset, Math.min(n, bytes.length)).toString("latin1");
 const startsWith = (bytes: Uint8Array, text: string): boolean => head(bytes, text.length) === text;
 
-/** Warnings of importers and exporters, as losses. A dropped note is a loss; a row grid that does not fit is an approximation. */
-export function warningLosses(stage: LossStage, warnings: readonly string[]): Loss[] {
-  return warnings.map((message): Loss => {
+/** A sentence, or a loss that the importer or exporter typed itself (see `loss()` in loss.ts). */
+export type ReportedLoss = string | TypedLoss;
+
+/**
+ * Warnings of importers and exporters, as losses. A typed warning keeps its code and severity. For a plain sentence, a
+ * dropped note is a loss and a row grid that does not fit is an approximation.
+ */
+export function warningLosses(stage: LossStage, warnings: readonly ReportedLoss[]): Loss[] {
+  return warnings.map((entry): Loss => {
+    if (isTypedLoss(entry)) return lossesFromText(stage, [entry])[0]!;
+    const message = entry;
     const lost = /is dropped|are dropped|dropped\./i.test(message);
     return { stage, code: lost ? "notes.dropped" : /row length/i.test(message) ? "timing.row-grid" : "warning", severity: lost ? "lost" : "approx", count: 1, message };
   });
@@ -44,12 +52,12 @@ const importOptions = (ctx: ReadContext) => ({
   ...(ctx.title === undefined ? {} : { title: ctx.title }), ...(ctx.mode ? { mode: ctx.mode } : {}), validate: ctx.validate !== false,
 });
 
-function fromImport(result: { yaml: string; report: { losses: string[]; warnings?: string[] } }) {
+function fromImport(result: { yaml: string; report: { losses: ReportedLoss[]; warnings?: ReportedLoss[] } }) {
   return { yaml: result.yaml, report: result.report, losses: [...lossesFromText("read", result.report.losses), ...warningLosses("read", result.report.warnings ?? [])] };
 }
 
-function fromExport(result: { losses: string[]; warnings: string[] }, extra: Record<string, unknown> = {}): { losses: Loss[]; warnings: string[] } & Record<string, unknown> {
-  return { ...extra, losses: [...lossesFromText("write", result.losses), ...warningLosses("write", result.warnings)], warnings: result.warnings };
+function fromExport(result: { losses: ReportedLoss[]; warnings: ReportedLoss[] }, extra: Record<string, unknown> = {}): { losses: Loss[]; warnings: string[] } & Record<string, unknown> {
+  return { ...extra, losses: [...lossesFromText("write", result.losses), ...warningLosses("write", result.warnings)], warnings: result.warnings.map((w) => (isTypedLoss(w) ? w.message : w)) };
 }
 
 function rangeToUsage<T>(fn: () => T): T {

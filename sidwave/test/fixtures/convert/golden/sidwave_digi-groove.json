@@ -1,6 +1,21 @@
 {
  "sidwave:digi-groove -> sidwave": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 3742
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 2244
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 1498
+   },
+   "calls": 3000
+  },
   "losses": []
  },
  "sidwave:digi-groove -> sid": {
@@ -10,6 +25,21 @@
  },
  "sidwave:digi-groove -> midi": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 3742
+   },
+   "pulse": {
+    "agreement": 0.075,
+    "compared": 2244
+   },
+   "cutoff": {
+    "agreement": 0.405,
+    "compared": 1498
+   },
+   "calls": 3000
+  },
   "losses": [
    {
     "stage": "plan",
@@ -64,6 +94,21 @@
  },
  "sidwave:digi-groove -> musicxml": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 3742
+   },
+   "pulse": {
+    "agreement": 0.075,
+    "compared": 2244
+   },
+   "cutoff": {
+    "agreement": 0.405,
+    "compared": 1498
+   },
+   "calls": 3000
+  },
   "losses": [
    {
     "stage": "plan",
@@ -132,6 +177,21 @@
  },
  "sidwave:digi-groove -> goattracker": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 3913
+   },
+   "pulse": {
+    "agreement": 0.941,
+    "compared": 2271
+   },
+   "cutoff": {
+    "agreement": 0.42,
+    "compared": 1642
+   },
+   "calls": 3000
+  },
   "losses": [
    {
     "stage": "write",
@@ -200,6 +260,21 @@
  },
  "sidwave:digi-groove -> furnace": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 3913
+   },
+   "pulse": {
+    "agreement": 0.941,
+    "compared": 2271
+   },
+   "cutoff": {
+    "agreement": 0.42,
+    "compared": 1642
+   },
+   "calls": 3000
+  },
   "losses": [
    {
     "stage": "write",
@@ -346,6 +421,21 @@
  },
  "sidwave:digi-groove -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 3913
+   },
+   "pulse": {
+    "agreement": 0.941,
+    "compared": 2271
+   },
+   "cutoff": {
+    "agreement": 0.42,
+    "compared": 1642
+   },
+   "calls": 3000
+  },
   "losses": [
    {
     "stage": "plan",
@@ -414,6 +504,21 @@
  },
  "sidwave:digi-groove -> sf2": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 3913
+   },
+   "pulse": {
+    "agreement": 0.478,
+    "compared": 2271
+   },
+   "cutoff": {
+    "agreement": 0.42,
+    "compared": 1642
+   },
+   "calls": 3000
+  },
   "losses": [
    {
     "stage": "plan",

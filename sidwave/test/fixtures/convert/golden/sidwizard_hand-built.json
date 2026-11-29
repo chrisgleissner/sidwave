@@ -1,6 +1,21 @@
 {
  "sidwizard:hand-built -> sidwave": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 96
+  },
   "losses": []
  },
  "sidwizard:hand-built -> sid": {
@@ -9,6 +24,21 @@
  },
  "sidwizard:hand-built -> midi": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 96
+  },
   "losses": [
    {
     "stage": "write",
@@ -42,6 +72,21 @@
  },
  "sidwizard:hand-built -> musicxml": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 96
+  },
   "losses": [
    {
     "stage": "write",
@@ -82,6 +127,21 @@
  },
  "sidwizard:hand-built -> goattracker": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 96
+  },
   "losses": [
    {
     "stage": "write",
@@ -122,6 +182,21 @@
  },
  "sidwizard:hand-built -> furnace": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 96
+  },
   "losses": [
    {
     "stage": "write",
@@ -212,6 +287,21 @@
  },
  "sidwizard:hand-built -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 96
+  },
   "losses": [
    {
     "stage": "write",
@@ -245,6 +335,21 @@
  },
  "sidwizard:hand-built -> sf2": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 176
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 96
+  },
   "losses": [
    {
     "stage": "plan",
@@ -285,6 +390,21 @@
  },
  "sidwizard:hand-built -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "waveform": {
+    "agreement": 1,
+    "compared": 178
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 178
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 96
+  },
   "losses": [
    {
     "stage": "write",
