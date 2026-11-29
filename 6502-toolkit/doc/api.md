@@ -375,11 +375,12 @@ Timing of all 256 opcodes, indexed by opcode byte, for an NMOS 6502/6510. The CP
 ```js
 import { OPCODE_CYCLES } from "6502-toolkit";
 
-console.log(OPCODE_CYCLES[0xbd]); // LDA absolute,X
+const { base, pageCross } = OPCODE_CYCLES[0xbd]; // LDA absolute,X
+console.log(base, pageCross);
 ```
 
 ```output
-{ base: 4, pageCross: true, branch: false }
+4 true
 ```
 
 ### OpcodeCycleEntry
