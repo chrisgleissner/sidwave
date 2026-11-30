@@ -62,11 +62,14 @@ const num = (value: string | undefined): number | undefined => {
   const n = Number(value);
   return Number.isFinite(n) ? n : undefined;
 };
-/** Numbers of a volta bracket: "1", "1, 2" or "1-3". Anything else gives an empty list (an ending that is never played). */
+/**
+ * Numbers of a volta bracket. Lenient: comma separated pieces, each with a leading integer or range ("1", "1, 2", "1-3",
+ * "1.", "2nd"). An empty list means that no number could be read.
+ */
 function endingNumbers(text: string | undefined): number[] {
   const out: number[] = [];
-  for (const piece of (text ?? "").split(/[,\s]+/)) {
-    const range = /^(\d+)(?:-(\d+))?$/.exec(piece);
+  for (const piece of (text ?? "").split(/[,;\s]+/)) {
+    const range = /^(\d+)(?:-(\d+))?/.exec(piece);
     if (!range) continue;
     const from = Number(range[1]), to = Number(range[2] ?? range[1]);
     for (let n = from; n <= Math.min(to, from + 64); n++) out.push(n);
@@ -92,12 +95,6 @@ function unfold(parts: RawPart[], reference: RawPart, order: number[]): number {
   const newStart: number[] = [];
   let cursor = 0;
   for (const index of order) { newStart.push(cursor); cursor += refMeasures[index]!.beats; }
-  const written = parts.flatMap((p) => p.measures.flatMap((m) => m.tempos)).sort((a, b) => a.beat - b.beat);
-  const tempoAt = (beat: number): number | undefined => {
-    let bpm: number | undefined;
-    for (const t of written) { if (t.beat <= beat + 1e-6) bpm = t.bpm; else break; }
-    return bpm;
-  };
   const segments: Array<{ first: number; last: number }> = [];
   for (let k = 0; k < order.length;) {
     let last = k;
@@ -127,9 +124,8 @@ function unfold(parts: RawPart[], reference: RawPart, order: number[]): number {
         const measure = part.measures[order[k]!];
         if (!measure) continue;
         const tempos = measure.tempos.map((t) => ({ beat: t.beat + newStart[k]! - measure.start, bpm: t.bpm }));
-        // A jump back plays the measure with the tempo it had when it was first written, whatever tempo was playing before the jump.
-        const inEffect = k === segment.first && part === reference ? tempoAt(measure.start) : undefined;
-        if (inEffect !== undefined && !tempos.some((t) => Math.abs(t.beat - newStart[k]!) < 1e-6)) tempos.unshift({ beat: newStart[k]!, bpm: inEffect });
+        // Tempo marks move with their measures. The tempo that is in effect at a measure is the one of the playing order:
+        // a replayed measure without a mark continues at the tempo that was playing before the jump.
         measures.push({ ...measure, start: newStart[k]!, tempos });
       }
     }
@@ -137,6 +133,27 @@ function unfold(parts: RawPart[], reference: RawPart, order: number[]): number {
     part.measures = measures;
   }
   return order.length;
+}
+
+/**
+ * Key signatures in the numbering of the expanded bars. The key at a measure is the one written there (the last change at or
+ * before it), so a jump back to an earlier measure starts a change when its key differs from the key that was playing.
+ */
+function playedKeys(keys: readonly KeyChange[], order: readonly number[]): KeyChange[] {
+  const out: KeyChange[] = [];
+  let writtenIndex = -1;
+  let last: KeyChange | undefined;
+  order.forEach((measureIndex, k) => {
+    let at = -1;
+    for (let i = 0; i < keys.length; i++) if (keys[i]!.bar <= measureIndex + 1) at = i;
+    if (at === writtenIndex && k > 0) return;
+    writtenIndex = at;
+    const key = keys[at];
+    if (!key || (last && last.fifths === key.fifths && last.mode === key.mode)) return;
+    last = key;
+    out.push({ bar: k + 1, fifths: key.fifths, ...(key.mode ? { mode: key.mode } : {}) });
+  });
+  return out;
 }
 
 const KEY_MAJOR = ["Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#"];
@@ -261,7 +278,11 @@ export function importMusicXml(bytes: Uint8Array, options: MusicXmlImportOptions
           const ending = child(el, "ending");
           if (repeat?.attrs.direction === "forward") marks.forward = true;
           else if (repeat?.attrs.direction === "backward") marks.backward = Math.max(2, Math.min(64, Math.round(num(repeat.attrs.times) ?? 2)));
-          if (ending?.attrs.type === "start") marks.endingStart = endingNumbers(ending.attrs.number);
+          if (ending?.attrs.type === "start") {
+            const numbers = endingNumbers(ending.attrs.number);
+            if (numbers.length) marks.endingStart = numbers;
+            else losses.push(`Repeat signs: the ending number "${ending.attrs.number ?? ""}" in measure ${mIndex + 1} of part ${id} has no integer, so that ending plays in every pass.`);
+          }
           else if (ending?.attrs.type === "stop" || ending?.attrs.type === "discontinue") marks.endingStop = true;
           if (repeat || ending) skipped.repeats = true;
         } else if (el.name === "note") {
@@ -327,6 +348,7 @@ export function importMusicXml(bytes: Uint8Array, options: MusicXmlImportOptions
   // Repeat signs and endings: the measures are copied in playing order, so every pass is written out and the result is exact.
   // Patterns that repeat unchanged share one pattern definition, and consecutive identical sections become one longer section.
   let repeats: MusicXmlImportReport["repeats"];
+  let keys = reference.keys.length ? reference.keys : parts.find((p) => p.keys.length)?.keys ?? [];
   if (skipped.repeats) {
     const written = reference.measures.length;
     const result = playOrder(reference.measures.map((m) => m.marks), maxBars);
@@ -335,11 +357,12 @@ export function importMusicXml(bytes: Uint8Array, options: MusicXmlImportOptions
       losses.push(`Repeat signs and endings are not expanded (${result.reason}); the measures play once as written.`);
     } else {
       const played = unfold(parts, reference, result.order);
+      keys = playedKeys(keys, result.order);
       repeats = { expanded: true, measures: written, played };
       skipped.repeats = false;
     }
   }
-  const keySignatures = describeKeys(reference.keys.length ? reference.keys : parts.find((p) => p.keys.length)?.keys ?? []);
+  const keySignatures = describeKeys(keys);
 
   // Bars.
   const bars: GridBar[] = [];

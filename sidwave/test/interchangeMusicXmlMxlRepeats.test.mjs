@@ -36,7 +36,8 @@ test("an .mxl fixture imports to the same score as its uncompressed twin", async
   assert.equal(b.yaml, a.yaml);
   assert.deepEqual(b.report, a.report);
   const converted = await convert(packed, { inputName: "fuer-elise.mxl", to: "sidwave" });
-  assert.equal(converted.detection?.best?.id ?? converted.detected?.format ?? "musicxml", "musicxml");
+  assert.equal(converted.detected.format, "musicxml");
+  assert.equal(converted.detected.by, "magic+extension");
   const viaFile = await convert(twin, { inputName: "fuer-elise.musicxml", to: "sidwave" });
   assert.equal(Buffer.from(converted.output).toString("utf8"), Buffer.from(viaFile.output).toString("utf8"));
 });
@@ -127,9 +128,6 @@ test("an .mxl works on the command line for import and convert", async () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-const four = (extraFirst = "", extraByMeasure = {}) => [60, 62, 64, 65].map((p, i) => measure(i + 1,
-  `${extraByMeasure[i] ?? ""}${note(["C", "D", "E", "F"][i], 4, 4)}`, i === 0 ? DIV + extraFirst : ""));
-
 test("playOrder follows repeats, endings and times; it refuses an unclosed ending", () => {
   const m = (o = {}) => ({ forward: false, ...o });
   assert.deepEqual(playOrder([m(), m(), m()], 100), { order: [0, 1, 2] });
@@ -138,6 +136,14 @@ test("playOrder follows repeats, endings and times; it refuses an unclosed endin
   assert.deepEqual(playOrder([m({ forward: true }), m({ endingStart: [1] }), m({ endingStop: true, backward: 2 }), m({ endingStart: [2], endingStop: true })], 100), { order: [0, 1, 2, 0, 3] });
   assert.deepEqual(playOrder([m({ forward: true }), m({ endingStart: [1, 2], endingStop: true, backward: 3 }), m({ endingStart: [3], endingStop: true })], 100), { order: [0, 1, 0, 1, 0, 2] });
   assert.deepEqual(playOrder([m({ forward: true, backward: 3 })], 100), { order: [0, 0, 0] });
+  // Nested repeats: the inner repeat plays twice inside each pass of the outer repeat.
+  assert.deepEqual(playOrder([m({ forward: true }), m({ forward: true }), m({ backward: 2 }), m({ backward: 2 })], 100), { order: [0, 1, 2, 1, 2, 3, 0, 1, 2, 1, 2, 3] });
+  assert.deepEqual(playOrder([m({ forward: true }), m({ forward: true }), m({ backward: 2 }), m(), m({ backward: 2 })], 100), { order: [0, 1, 2, 1, 2, 3, 4, 0, 1, 2, 1, 2, 3, 4] });
+  // A volta group completes its repeat: a later plain :| (no |:) repeats from the measure after the group.
+  assert.deepEqual(playOrder([m(), m({ endingStart: [1] }), m({ endingStop: true, backward: 2 }), m({ endingStart: [2], endingStop: true }), m(), m({ backward: 2 })], 100),
+    { order: [0, 1, 2, 0, 3, 4, 5, 4, 5] });
+  assert.deepEqual(playOrder([m({ forward: true }), m({ endingStart: [1], endingStop: true, backward: 2 }), m({ endingStart: [2], endingStop: true }), m(), m({ backward: 2 })], 100),
+    { order: [0, 1, 0, 2, 3, 4, 3, 4] });
   assert.ok("reason" in playOrder([m({ forward: true }), m({ endingStart: [2] })], 100));
   assert.match(playOrder([m({ forward: true, backward: 64 }), m({ forward: true, backward: 64 })], 20).reason, /more than 20 measures/);
 });
@@ -177,13 +183,28 @@ test("first and second endings, and a repeat with times=3", () => {
   assert.deepEqual(pitches(importMusicXml(bytes(times)).yaml), [60, 62, 60, 62, 60, 62]);
 });
 
-test("a repeat plays a measure with the tempo it was written with", () => {
-  const xml = doc(part("P1", [
-    measure(1, `<direction><sound tempo="120"/></direction>${note("C", 4, 4)}`, DIV + "<barline location=\"left\"><repeat direction=\"forward\"/></barline>"),
-    measure(2, `<direction><sound tempo="60"/></direction>${note("D", 4, 4)}<barline><repeat direction="backward"/></barline>`),
+const tempoMark = (bpm) => `<direction><sound tempo="${bpm}"/></direction>`;
+const forwardBar = "<barline location=\"left\"><repeat direction=\"forward\"/></barline>";
+const backwardBar = "<barline><repeat direction=\"backward\"/></barline>";
+const tempos = (xml) => exportEvents(parseSidwave(importMusicXml(bytes(xml)).yaml)).tempoMap.map((t) => t.bpm);
+
+test("after a jump the tempo is the one of the playing order, and a replayed tempo mark applies again", () => {
+  // Bars play as M1 M2 M3 M2 M3. M2 has no mark: its replay continues at the 60 BPM that M3 set before the jump.
+  const noMarkOnTarget = doc(part("P1", [
+    measure(1, tempoMark(120) + note("C", 4, 4), DIV),
+    measure(2, note("D", 4, 4), forwardBar),
+    measure(3, tempoMark(60) + note("E", 4, 4) + backwardBar),
   ]));
-  const result = importMusicXml(bytes(xml));
-  assert.deepEqual(exportEvents(parseSidwave(result.yaml)).tempoMap.map((t) => t.bpm), [120, 60, 120, 60]);
+  assert.deepEqual(tempos(noMarkOnTarget), [120, 60]);
+  // No tempo was written before the target: the replay of M1 continues at the 90 BPM of M2.
+  const noMarkBefore = doc(part("P1", [measure(1, note("C", 4, 4), DIV + forwardBar), measure(2, tempoMark(90) + note("D", 4, 4) + backwardBar)]));
+  assert.deepEqual(tempos(noMarkBefore), [120, 90]);
+  // A mark on the replayed measure applies again.
+  const marked = doc(part("P1", [
+    measure(1, tempoMark(120) + note("C", 4, 4), DIV + forwardBar),
+    measure(2, tempoMark(60) + note("D", 4, 4) + backwardBar),
+  ]));
+  assert.deepEqual(tempos(marked), [120, 60, 120, 60]);
 });
 
 test("identical sections that come from a repeat are merged into one longer section", () => {
@@ -209,26 +230,42 @@ test("repeats that cannot be followed are reported and the measures play once", 
   assert.equal(result.report.skipped.repeats, true);
 });
 
-test("repeats apply to every part, and a note is cut where the music jumps", () => {
+test("a note that sustains across the jump point is cut where the music jumps", () => {
+  // Bars play as M1 M2 M1 M2 M3. The C4 of M2 is tied into M3: it sounds for two bars on the last pass and only one on the first.
   const xml = doc(part("P1", [
-    measure(1, note("C", 4, 8, ""), DIV + "<barline location=\"left\"><repeat direction=\"forward\"/></barline>") .replace("<duration>8</duration>", "<duration>8</duration>"),
-  ]).replace("</part>", "</part>") + "", `<score-part id="P1"><part-name>A</part-name></score-part>`);
-  // A note longer than the repeated measure is cut at the end of the measure.
-  const longNote = doc(part("P1", [
-    measure(1, note("C", 4, 4, "<tie type=\"start\"/>"), DIV + "<barline location=\"left\"><repeat direction=\"forward\"/></barline>"),
-    measure(2, note("C", 4, 4, "<tie type=\"stop\"/>") + "<barline><repeat direction=\"backward\"/></barline>"),
+    measure(1, note("E", 4, 4), DIV + forwardBar),
+    measure(2, note("C", 4, 4, "<tie type=\"start\"/>") + backwardBar),
+    measure(3, note("C", 4, 4, "<tie type=\"stop\"/>")),
   ]));
-  const cut = exportEvents(parseSidwave(importMusicXml(bytes(longNote)).yaml)).voices[0].notes;
-  assert.equal(cut.length, 2, "the tied note of each pass is one note");
-  assert.ok(xml.length > 0);
+  const notes = exportEvents(parseSidwave(importMusicXml(bytes(xml)).yaml)).voices[0].notes;
+  assert.deepEqual(notes.map((n) => [n.pitch, n.durationTicks]), [[64, 1920], [60, 1920], [64, 1920], [60, 3840]]);
+});
+
+test("repeats apply to every part", () => {
   const two = doc(
-    part("P1", [measure(1, note("C", 4, 4), DIV + "<barline location=\"left\"><repeat direction=\"forward\"/></barline>"), measure(2, note("D", 4, 4) + "<barline><repeat direction=\"backward\"/></barline>")])
+    part("P1", [measure(1, note("C", 4, 4), DIV + forwardBar), measure(2, note("D", 4, 4) + backwardBar)])
     + part("P2", [measure(1, note("G", 3, 4), DIV), measure(2, note("A", 3, 4))]),
     `<score-part id="P1"><part-name>A</part-name></score-part><score-part id="P2"><part-name>B</part-name></score-part>`);
-  const result = importMusicXml(bytes(two));
-  const voices = exportEvents(parseSidwave(result.yaml)).voices;
+  const voices = exportEvents(parseSidwave(importMusicXml(bytes(two)).yaml)).voices;
   assert.deepEqual(voices.map((v) => v.notes.length), [4, 4]);
   assert.deepEqual(voices.find((v) => v.notes[0].pitch === 55).notes.map((x) => x.pitch), [55, 57, 55, 57]);
+});
+
+test("ending numbers are read leniently; an unreadable one is reported and the ending plays in every pass", () => {
+  const volta = (first, second) => doc(part("P1", [
+    measure(1, note("C", 4, 4), DIV + forwardBar),
+    measure(2, note("D", 4, 4), `<barline location="left"><ending number="${first}" type="start"/></barline>`),
+    measure(3, note("E", 4, 4) + `<barline><ending number="${first}" type="stop"/><repeat direction="backward"/></barline>`),
+    measure(4, note("F", 4, 4), `<barline location="left"><ending number="${second}" type="start"/></barline><barline><ending number="${second}" type="stop"/></barline>`),
+  ]));
+  for (const [a, b] of [["1.", "2nd"], ["1,", "2"], [" 1", "2, 3"]]) {
+    const r = importMusicXml(bytes(volta(a, b)));
+    assert.deepEqual(pitches(r.yaml), [60, 62, 64, 60, 65], `${a} / ${b}`);
+    assert.ok(!r.report.losses.some((l) => /no integer/.test(l)));
+  }
+  const bad = importMusicXml(bytes(volta("x", "y")));
+  assert.deepEqual(pitches(bad.yaml), [60, 62, 64, 60, 62, 64, 65], "no measure is dropped");
+  assert.equal(bad.report.losses.filter((l) => /the ending number "[xy]" in measure \d of part P1 has no integer/.test(l)).length, 2);
 });
 
 test("key signatures are carried into the comment header and the report", () => {
@@ -245,6 +282,15 @@ test("key signatures are carried into the comment header and the report", () => 
   assert.deepEqual(result.report.keySignatures.map((k) => [k.bar, k.name]), [
     [1, "G major (1 sharp)"], [3, "G minor (2 flats)"], [4, "no sharps or flats"], [5, "3 sharps, dorian"], [6, "1 flat"]]);
   assert.match(result.yaml, /^# Key signature: G major \(1 sharp\) from bar 1; G minor \(2 flats\) from bar 3; no sharps or flats from bar 4; 3 sharps, dorian from bar 5; 1 flat from bar 6\.$/m);
+  // Bar numbers count the expanded bars, and a jump back to a measure with another key starts a change.
+  const repeated = doc(part("P1", [
+    measure(1, note("C", 4, 4), `<attributes><divisions>1</divisions>${key(1, "major")}</attributes>` + forwardBar),
+    measure(2, note("C", 4, 4) + backwardBar, `<attributes>${key(-1, "major")}</attributes>`),
+    measure(3, note("C", 4, 4)),
+  ]));
+  const expanded = importMusicXml(bytes(repeated));
+  assert.deepEqual(expanded.report.keySignatures.map((k) => [k.bar, k.name]), [[1, "G major (1 sharp)"], [2, "F major (1 flat)"], [3, "G major (1 sharp)"], [4, "F major (1 flat)"]]);
+  assert.match(expanded.yaml, /from bar 3; F major \(1 flat\) from bar 4\./);
   // More than eight changes are summarised; an out-of-range key is ignored; a score without a key has no line.
   const many = doc(part("P1", Array.from({ length: 10 }, (_, i) => measure(i + 1, note("C", 4, 4), `<attributes>${i === 0 ? "<divisions>1</divisions>" : ""}${key(i % 2, "major")}</attributes>`))));
   assert.match(importMusicXml(bytes(many)).yaml, /2 more changes\./);
