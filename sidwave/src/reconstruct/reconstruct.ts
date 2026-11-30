@@ -45,7 +45,7 @@ export const PROBE_SECONDS = 10;
 
 function recoverySummary(recovered: RecoveredScore): ReconstructReport["recovery"] {
   return {
-    speed: recovered.speed, tempo: recovered.tempo, firstCall: recovered.firstCall, rows: recovered.rows,
+    speed: recovered.speed, tempo: recovered.tempo, firstCall: recovered.firstCall, rows: recovered.rows, callGrid: recovered.callGrid,
     tuningCents: recovered.tuningCents, noteCount: recovered.noteCount, phantomNotes: recovered.phantomNotes, instrumentCount: recovered.instrumentCount,
     patternCount: recovered.patternCount, structure: recovered.structure, tuningEvidence: recovered.tuningEvidence,
     languageVersion: recovered.languageVersion, softStartOff: recovered.softStartOff,
@@ -112,7 +112,7 @@ export interface ReconstructReport {
    */
   registerStateExact: boolean;
   languageExtensions: LanguageExtension[];
-  recovery: Pick<RecoveredScore, "speed" | "tempo" | "firstCall" | "rows" | "tuningCents" | "noteCount" | "phantomNotes" | "instrumentCount" | "patternCount" | "structure" | "tuningEvidence" | "languageVersion" | "softStartOff">;
+  recovery: Pick<RecoveredScore, "speed" | "tempo" | "firstCall" | "rows" | "callGrid" | "tuningCents" | "noteCount" | "phantomNotes" | "instrumentCount" | "patternCount" | "structure" | "tuningEvidence" | "languageVersion" | "softStartOff">;
   /**
    * Present when the recovered score fails validation or compilation: a defect of the recovery (it must never return such a
    * score) or a language limit it did not respect. `field` is the path of the offending field when the message names one.
