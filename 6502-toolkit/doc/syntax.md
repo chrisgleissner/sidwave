@@ -324,7 +324,7 @@ Grammar: `.segment name` or `.segment "name"`. Segment names are case-sensitive.
 
 With the `segments` option, a name that is not in the map is an error, and so is a byte or `.res` space outside the range of the current segment. The message names the segment, its range and the offending addresses:
 
-```
+```text
 (input):4: segment "code" overflows its range $0900-$090F: 1 byte at $0910 does not fit
 ```
 
