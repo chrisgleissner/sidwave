@@ -13,7 +13,7 @@ import { extractInstrumentsFromScore, replaceWithImports } from "../src/analyze/
 import { compileSidwaveBytes, confinedReadOptions } from "../src/sidwaveOps.ts";
 import { SidwaveFindings, lintArrangement } from "../src/sidwaveLint.ts";
 import { formatSidwave } from "../src/format/sidwaveFormat.ts";
-import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "../src/sidwave16/index.ts";
+import { arrangeTracks, CLOCK_FEATURES, frameGridClock, linearizeTables, preparePlayerFeatures, TABLE_FEATURES } from "../src/sidwave16/index.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -512,8 +512,14 @@ test("an extracted library keeps the version of its source and the tables its in
 });
 
 test("every compile seam stops at the first use of its constructs and passes everything else through", () => {
+  // The table and clock constructs compile (test/sidwave16Compile); the others still stop at their seam.
+  const compiled = new Set([...TABLE_FEATURES, ...CLOCK_FEATURES]);
   for (const [feature, construct, path, text] of CONSTRUCTS) {
     const doc = parseSidwave(text());
+    if (compiled.has(feature)) {
+      assert.ok(compileSidwaveToPrg(doc).prg.length > 0, feature);
+      continue;
+    }
     assert.throws(() => compileSidwaveToPrg(doc), (error) => error.path === path && error.message.endsWith(`${construct} is not compiled yet`), feature);
   }
   const plain = parseSidwave(score());
@@ -771,7 +777,8 @@ function corpus() {
   for (const dir of ["data/sound/examples", "examples/game", "test/fixtures"]) walk(join(ROOT, dir));
   return files.filter((file) => {
     const text = readFileSync(file, "utf8");
-    return !/^song:/m.test(text) && !/^library:/m.test(text);
+    // Scores written for 1.6 (test/fixtures/sidwave-1.6) use 1.6 constructs and have no 1.5 form.
+    return !/^song:/m.test(text) && !/^library:/m.test(text) && !/^sidwave:\s*"?1\.6/m.test(text);
   });
 }
 
