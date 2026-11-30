@@ -142,6 +142,78 @@ main.asm:2: Immediate operand 300 of LDA is outside -128..255 and would be trunc
     lda #300
 ```
 
+### assembleWithDiagnostics
+
+```ts
+function assembleWithDiagnostics(source: string, options?: AssembleWithDiagnosticsOptions): DiagnosticsResult;
+```
+
+Assembles like `assemblyToPrgDetailed`, but does not throw an `AssemblyError`. It records the error of each statement, skips that statement and continues, so one call reports every independent error. `assemblyToPrg` and `assemblyToPrgDetailed` are unchanged and still throw at the first error.
+
+Collection stops after `maxErrors` errors (default 50) and at an error that makes later lines meaningless: a `.macro` or `.repeat` without its end, runaway macro or repeat expansion, and nesting that is too deep. `truncated` is then `true`. A statement that fails produces no bytes, so addresses after it are not those of a working program, and a later error can be a consequence of an earlier one. A label on a failed line stays defined.
+
+An undefined symbol gets a `suggestion`: the defined name nearest by edit distance (case-insensitive, at most one edit per three characters, at least one). Two warnings are reported that the throwing functions do not give: a zero-page operand assembled as absolute (the symbol was defined after its first use, so the instruction was sized with three bytes), and a relative branch to another page (a taken branch costs one cycle more than inside a page). A branch that is not taken still costs 2 cycles.
+
+For the source `start:`, `jsr strat`, `lda #1,2`, `result.ok` is `false`. Line 2 gives an undefined-symbol error with `suggestion` `"start"`, and line 3 gives a syntax error.
+
+### AssembleWithDiagnosticsOptions
+
+`AssembleOptions` plus `maxErrors?: number` (default 50).
+
+### DiagnosticsResult
+
+```ts
+interface DiagnosticsResult {
+  readonly ok: boolean;
+  readonly prg?: Uint8Array;
+  readonly entryAddress?: number;
+  readonly symbols?: ReadonlyMap<string, number>;
+  readonly diagnostics: readonly AssemblyDiagnostic[];
+  readonly listing: readonly ListingEntry[];
+  readonly truncated: boolean;
+}
+```
+
+`ok` is `true` when there is no error. `prg`, `entryAddress` and `symbols` are present only then, as in `AssemblyResult`. `diagnostics` holds errors and warnings in source order (files in order of first appearance, then by line). `listing` is empty when there are errors.
+
+### AssemblyDiagnostic
+
+```ts
+interface AssemblyDiagnostic {
+  readonly severity: "error" | "warning";
+  readonly message: string;
+  readonly file: string;
+  readonly line: number;
+  readonly text: string;
+  readonly context?: string;
+  readonly suggestion?: string;
+}
+```
+
+`line` is 1-based (0 when no line applies). `text` is the source line. `context` names a macro or repeat expansion. `suggestion` is the nearest defined name for an undefined symbol.
+
+### ListingEntry
+
+```ts
+interface ListingEntry {
+  readonly file: string;
+  readonly line: number;
+  readonly text: string;
+  readonly context?: string;
+  readonly address: number;
+  readonly bytes: readonly number[];
+  readonly byteCount: number;
+  readonly cycles?: number;
+  readonly maxCycles?: number;
+}
+```
+
+One entry for each source line that defines a label or produces bytes, plus one for the automatic BASIC `SYS` stub (`line` 0). `address` is the program counter at the line. `bytes` holds at most the first `LISTING_MAX_BYTES` (8) bytes and `byteCount` the full count. For an instruction, `cycles` is the count with no page crossing and no branch taken (the table of `OPCODE_CYCLES`), and `maxCycles` the most it can take. The `cycles` of a straight-line block add up to the count `Cpu6502` reports for it.
+
+### LISTING_MAX_BYTES
+
+The number of bytes a `ListingEntry` carries (8).
+
 ### prgEntryAddress
 
 ```ts

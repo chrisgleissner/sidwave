@@ -84,6 +84,7 @@ All functions are synchronous. Details and examples: [doc/api.md](doc/api.md).
 | [`assemblyToPrgDetailed(source, options?)`](doc/api.md#assemblytoprgdetailed) | Same, plus entry address, symbols and warnings. |
 | [`AssembleOptions`](doc/api.md#assembleoptions) | `loadAddress`, `fileName`, `resolveInclude`, `resolveIncbin`. |
 | [`AssemblyResult`](doc/api.md#assemblyresult) | `prg`, `entryAddress`, `symbols`, `warnings`. |
+| [`assembleWithDiagnostics(source, options?)`](doc/api.md#assemblewithdiagnostics), [`DiagnosticsResult`](doc/api.md#diagnosticsresult), [`AssemblyDiagnostic`](doc/api.md#assemblydiagnostic), [`ListingEntry`](doc/api.md#listingentry), [`LISTING_MAX_BYTES`](doc/api.md#listing_max_bytes) | Collect every error of a source (default limit 50) instead of stopping at the first, with "did you mean" label suggestions, page-crossing branch and zero-page-as-absolute warnings, and a listing with address, bytes and cycles. |
 | [`AssemblyError`](doc/api.md#assemblyerror) | Error with `location` (`file`, `line`, `text`, `context`). |
 | [`prgEntryAddress(prg)`](doc/api.md#prgentryaddress) | The `SYS` address of a PRG. |
 | [`disassemble(bytes, baseAddress, options?)`](doc/api.md#disassemble) | Decode machine code to lines. |
