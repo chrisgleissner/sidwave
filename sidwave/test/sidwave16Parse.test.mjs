@@ -657,12 +657,8 @@ test("every example of the SIDWave 1.6 chapter parses, and the schema accepts it
   }
 });
 
-// These scores already fail the schema of origin/main (pattern and pulse table forms that the schema does not
-// describe); that gap is older than 1.6 and is not part of this change.
-const SCHEMA_GAPS_BEFORE_16 = new Set(["data/sound/examples/funk_bass.yaml", "data/sound/examples/stereo_echo.yaml", "test/fixtures/reconstruct-regressions/combined-seed2.yaml"]);
-
 test("the schema accepts the committed scores and the 1.6 forms of this file", () => {
-  for (const file of corpus().filter((f) => !SCHEMA_GAPS_BEFORE_16.has(relative(ROOT, f)) && /^sidwave:/m.test(readFileSync(f, "utf8")))) {
+  for (const file of corpus().filter((f) => /^sidwave:/m.test(readFileSync(f, "utf8")))) {
     const data = YAML.parse(readFileSync(file, "utf8"));
     if (data.imports) continue;
     assert.deepEqual(schemaErrors(SCHEMA, data), [], relative(ROOT, file));
