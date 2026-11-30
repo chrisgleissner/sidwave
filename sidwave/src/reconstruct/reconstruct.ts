@@ -11,7 +11,7 @@ import { compileSidwaveBytes } from "../sidwaveOps.js";
 import { psidClock, type SidEngine } from "../engine/libsidplayfp.js";
 import { fdiff, REGISTER_CLASSES, type FDiffResult, type RegisterClass } from "./fdiff.js";
 import { buildIr, type FrameIr, type IrClock } from "./ir.js";
-import { leadingCalls, recoverScore, withGlobalTable, type LanguageExtension, type RecoveredScore, type RecoverOptions, type UnsupportedFeature } from "./recover.js";
+import { CALL_RATE_TOLERANCE, leadingCalls, recoverScore, withGlobalTable, type LanguageExtension, type RecoveredScore, type RecoverOptions, type UnsupportedFeature } from "./recover.js";
 
 /** What a user needs to know about a recovered score that does not fit one call period at 1 MHz. */
 export const TURBO_MESSAGE = "does not run at 1 MHz; the saved file needs `cpu: turbo` and Ultimate Turbo Registers";
@@ -45,7 +45,7 @@ export const PROBE_SECONDS = 10;
 
 function recoverySummary(recovered: RecoveredScore): ReconstructReport["recovery"] {
   return {
-    speed: recovered.speed, tempo: recovered.tempo, firstCall: recovered.firstCall, rows: recovered.rows,
+    speed: recovered.speed, tempo: recovered.tempo, firstCall: recovered.firstCall, rows: recovered.rows, callGrid: recovered.callGrid,
     tuningCents: recovered.tuningCents, noteCount: recovered.noteCount, phantomNotes: recovered.phantomNotes, instrumentCount: recovered.instrumentCount,
     patternCount: recovered.patternCount, structure: recovered.structure, tuningEvidence: recovered.tuningEvidence,
     languageVersion: recovered.languageVersion, softStartOff: recovered.softStartOff,
@@ -112,7 +112,7 @@ export interface ReconstructReport {
    */
   registerStateExact: boolean;
   languageExtensions: LanguageExtension[];
-  recovery: Pick<RecoveredScore, "speed" | "tempo" | "firstCall" | "rows" | "tuningCents" | "noteCount" | "phantomNotes" | "instrumentCount" | "patternCount" | "structure" | "tuningEvidence" | "languageVersion" | "softStartOff">;
+  recovery: Pick<RecoveredScore, "speed" | "tempo" | "firstCall" | "rows" | "callGrid" | "tuningCents" | "noteCount" | "phantomNotes" | "instrumentCount" | "patternCount" | "structure" | "tuningEvidence" | "languageVersion" | "softStartOff">;
   /**
    * Present when the recovered score fails validation or compilation: a defect of the recovery (it must never return such a
    * score) or a language limit it did not respect. `field` is the path of the offending field when the message names one.
@@ -214,6 +214,20 @@ export function irOfTrace(trace: { records: Float64Array; clock: IrClock; horizo
   return buildIr(records, { clock: trace.clock, horizonCycles: trace.horizonCycles, originCycle: trace.originCycle });
 }
 
+/**
+ * The play period of a PSID song whose header selects VBI timing: one call per frame. The host calls the play routine
+ * once per frame, so calls that wrote nothing are frames, not a slower call rate. Undefined for an RSID (its own
+ * interrupt), a CIA-timed song (the timer latch can change while the tune plays) and a tune whose calls are closer
+ * together than a frame (a play routine that waits for further raster lines).
+ */
+export function vbiPlayPeriod(file: SidFile, song: number, ir: FrameIr): number | undefined {
+  if (file.magic !== "PSID") return undefined;
+  const bit = Math.min(song, 32) - 1;
+  if ((file.speed >>> bit) & 1) return undefined;
+  if (ir.periodCycles && ir.periodCycles < (1 - CALL_RATE_TOLERANCE) * ir.frameCycles) return undefined;
+  return ir.frameCycles;
+}
+
 export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructOptions): Promise<ReconstructResult> {
   const file: SidFile = parseSidFile(sidBytes);
   const song = options.song ?? file.startSong;
@@ -231,7 +245,8 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     const model = String(file.sidModels[i]);
     sids.push({ address: addresses[i]!, ...(model === "6581" || model === "8580" ? { model } : {}) });
   }
-  let recovered = recoverScore(original, { title: options.title, sids });
+  const playPeriodCycles = vbiPlayPeriod(file, song, original);
+  let recovered = recoverScore(original, { title: options.title, sids, ...(playPeriodCycles ? { playPeriodCycles } : {}) });
   const t3 = performance.now();
   const timings: ReconstructTimings = { traceMs: t1 - t0, irMs: t2 - t1, recoverMs: t3 - t2, compileMs: 0, retraceMs: 0, fdiffMs: 0, totalMs: 0, totalCpuMs: 0 };
   let compiledBytes: Uint8Array | undefined;
@@ -291,7 +306,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     } catch (error) {
       // The voices of several SIDs can exceed a limit of one score (instrument variants, table steps, memory). The first SID alone is then recovered.
       if (!(error instanceof SidwaveValidationError) || !recovered.document.sids) throw error;
-      recovered = recoverScore(original, { title: options.title });
+      recovered = recoverScore(original, { title: options.title, ...(playPeriodCycles ? { playPeriodCycles } : {}) });
       scoreText = recovered.text;
       best = await attempt(recovered);
     }
