@@ -1,0 +1,76 @@
+{
+  "description": "Songs of the Compute!'s Gazette Sidplayer Collection (CGSC) used as ground truth by test/interchangeMus.test.mjs. They are third-party content and are never committed: the test downloads them when SIDWAVE_FETCH_THIRD_PARTY=1 (or reads them from SIDWAVE_CGSC_PINNED_DIR) and checks every file against its SHA-256 before use.",
+  "base": "https://ftp.acc.umu.se/mirror/media/Oakvalley/soasc/cgsc/133/MUS/",
+  "files": [
+    {
+      "name": "A_Brown/Against_all_Odds.mus",
+      "size": 1260,
+      "sha256": "f35ea9fe165993db4ef3d856d4b9b8f795b640154f1e320223da7a7b56e1e86c"
+    },
+    {
+      "name": "Alex_Morales/Casey_Jr.mus",
+      "size": 650,
+      "sha256": "fa6b882e7a83355f3ccc0bba5f39f884118b9ef39edc6550e65be1d0bc67ab45"
+    },
+    {
+      "name": "Andy_Clements/Babe.mus",
+      "size": 1226,
+      "sha256": "839862bd2c6e433128d28c7be470f011386bd1fd6c4b6a53fcbfe811aa558621"
+    },
+    {
+      "name": "Andy_Clements/Imperial_March.mus",
+      "size": 1210,
+      "sha256": "b81d0ad04e4cbfe4bb11cdee9293ecf9975ab63026e9aa1b12327c78ccf1e3df"
+    },
+    {
+      "name": "Andy_Clements/Imperial_March.str",
+      "size": 1111,
+      "sha256": "68630bfaea47a56e2c562241f16980e592b50a124c455a122aaf9cbdd19e1d5b"
+    },
+    {
+      "name": "Becky/Away_in_a_Manger.mus",
+      "size": 213,
+      "sha256": "b58538bc108769bedea33e571759be4ec5b4eba487687083f0d0a88d2a6c7936"
+    },
+    {
+      "name": "Becky/Close_to_You.mus",
+      "size": 1264,
+      "sha256": "ec42e675a16d227375de67cbeb43854c471e3dc9efed43ebef766494c429fd89"
+    },
+    {
+      "name": "Bertron/3_Ecossaises.mus",
+      "size": 3543,
+      "sha256": "3e27ed26f1f0c3b5ede7b96ba2fe71fc6a0c349ac6f95b12fdcb51cba58ccb18"
+    },
+    {
+      "name": "Bertron/3_Ecossaises.str",
+      "size": 3355,
+      "sha256": "7297619d59d80cc522c6982ba9894d01e2266be54a3e391ba6fe22204854f5f5"
+    },
+    {
+      "name": "Bill_Bastian/Belle_of_the_Ball.mus",
+      "size": 4625,
+      "sha256": "8a00cfc954fb12c4c9b7e93ebeb09035af7ff1b9f6db63e640a3be8729f05c05"
+    },
+    {
+      "name": "Bill_Bastian/Pine_Apple_Rag.mus",
+      "size": 2349,
+      "sha256": "2b9b3e329f28d812fb6ab4c6d07288c22925927e749c2a4b372a7d7c49da0d5e"
+    },
+    {
+      "name": "Bill_Bastian/Pine_Apple_Rag.str",
+      "size": 1695,
+      "sha256": "c7fd4c60082eb6ce274205532b83fda65d51e47e5ff4bd8075d5b75e28d87854"
+    },
+    {
+      "name": "Blue_Adept/Air_of_Elizabeth.mus",
+      "size": 2775,
+      "sha256": "9c8d8433498de55e4d50147f71fc722ee5d64b4dd0a529e6a0472c12dc27b858"
+    },
+    {
+      "name": "Blue_Adept/Angel_of_Music.mus",
+      "size": 1770,
+      "sha256": "5009a96e4381edae2f0eb54869acd7b4bb9e543d4549034e2718c5f55140d656"
+    }
+  ]
+}

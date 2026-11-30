@@ -35,7 +35,7 @@ export const cmd = {
   tal: () => std(0x0f), end: () => std(0x2f), hlt: () => std(0x4f),
   bmp: (up) => std(up ? 0x03 : 0x0b), flt: (on) => std(on ? 0x1b : 0x13), rng: (on) => std(on ? 0x2b : 0x23), snc: (on) => std(on ? 0x3b : 0x33),
   fx: (on) => std(on ? 0x4b : 0x43), v3off: (on) => std(on ? 0x5b : 0x53), lfo: (on) => std(on ? 0x6b : 0x63), pv: (on) => std(on ? 0x7b : 0x73),
-  rup: (n) => std((n << 3) | 1), rdn: (n) => std((n << 3) | 5), src: (n) => std((n << 5) | 0x1f), dst: (n) => std(0x8f | (n << 5)),
+  rup: (n) => std((n << 3) | 1), rdn: (n) => std((n << 3) | 5), src: (n) => std((n << 5) | 0x1f), dst: (n) => std(((8 | [0, 2, 5, 6][n]) << 4) | 0x0f),
   tem: (t) => six(0, t), utl: (v) => six(1, v), pnt: (v) => six(2, v), hed: (n) => six(3, n), flg: (v) => six(4, v), ps: (v) => six(5, v), fs: (v) => six(6, v),
   vdp: (v) => six(7, v), vrt: (v) => six(8, v), aut: (v) => six(9, v), aux: (v) => six(11, v), pvd: (v) => six(12, v), pvr: (v) => six(13, v), max: (v) => six(14, v), utv: (v) => six(15, v),
   tps: (halfSteps) => {

@@ -2,9 +2,10 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
 import os from "node:os";
+import crypto from "node:crypto";
 import path from "node:path";
 import { parseMus, looksLikeMus, decodeWord, MusError } from "../src/interchange/sidplayerMus.js";
-import { importMus, musNotes } from "../src/interchange/musImport.js";
+import { importMus, musNotes, musNoteDetails } from "../src/interchange/musImport.js";
 import { InterchangeUsageError } from "../src/interchange/errors.js";
 import { GridScoreError } from "../src/interchange/gridScore.js";
 import { parseSidwave } from "../src/sidwave.js";
@@ -15,7 +16,8 @@ import { body, cmd, fixtures, note } from "./fixtures/mus/build.mjs";
 
 const dir = new URL("./fixtures/mus/", import.meta.url);
 const file = (name) => new Uint8Array(fs.readFileSync(new URL(name, dir)));
-const typed = [MusError, InterchangeUsageError, GridScoreError, RangeError];
+// Only the errors that the importer throws on purpose; a RangeError or TypeError from the runtime is a defect.
+const typed = [MusError, InterchangeUsageError, GridScoreError];
 const J = 60;
 
 /** Notes as [pitch, startJiffies, endJiffies] -> the shape of musNotes. */
@@ -80,7 +82,7 @@ test("reader: every command word decodes to its mnemonic and value", () => {
     [cmd.atk(9), "atk:9"], [cmd.sus(14), "sus:14"], [cmd.dcy(5), "dcy:5"], [cmd.rls(11), "rls:11"], [cmd.wav(5), "wav:5"], [cmd.fm(6), "fm:6"], [cmd.vol(13), "vol:13"], [cmd.res(8), "res:8"],
     [cmd.def(3), "def:3"], [cmd.def(20), "def:20"], [cmd.cal(7), "cal:7"], [cmd.cal(23), "cal:23"], [cmd.tal(), "tal:0"], [cmd.end(), "end:0"], [cmd.hlt(), "hlt:0"],
     [cmd.bmp(true), "bmp:0"], [cmd.flt(true), "flt:1"], [cmd.flt(false), "flt:0"], [cmd.rng(true), "rng:1"], [cmd.snc(false), "snc:0"], [cmd.fx(true), "fx:1"], [cmd.v3off(true), "v3off:1"], [cmd.lfo(true), "lfo:1"], [cmd.pv(false), "pv:0"],
-    [cmd.rup(9), "rup:9"], [cmd.rdn(4), "rdn:4"], [cmd.src(2), "src:2"], [cmd.dst(1), "dst:2"],
+    [cmd.rup(9), "rup:9"], [cmd.rdn(4), "rdn:4"], [cmd.src(2), "src:2"], [cmd.dst(1), "dst:1"], [cmd.dst(0), "dst:0"], [cmd.dst(3), "dst:3"], [[0x01, 0x9f], "unknown:159"],
     [cmd.tem(144), "tem:144"], [cmd.tem(0), "tem:256"], [cmd.utl(7), "utl:7"], [cmd.pnt(8), "pnt:8"], [cmd.hed(3), "hed:3"], [cmd.flg(2), "flg:2"], [cmd.ps(-4), "ps:-4"], [cmd.fs(5), "fs:5"], [cmd.vdp(40), "vdp:40"], [cmd.vrt(8), "vrt:8"],
     [cmd.aut(-1), "aut:-1"], [cmd.aux(3), "aux:3"], [cmd.pvd(9), "pvd:9"], [cmd.pvr(2), "pvr:2"], [cmd.max(255), "max:255"], [cmd.utv(6), "utv:6"],
     [cmd.tps(12), "tps:12"], [cmd.tps(-3), "tps:-3"], [cmd.tps(95), "tps:95"], [cmd.tps(-95), "tps:-95"], [cmd.tps(5), "tps:5"],
@@ -193,7 +195,7 @@ test("import: the filter becomes a filter table; unsupported commands are typed 
   assert.equal(by["mus.command.approx"].severity, "approx");
   assert.match(by["mus.command.approx"].message, /F-C \(2\), F-M \(3\), FLT \(1\), RES \(1\)/);
   assert.equal(by["mus.command.dropped"].severity, "lost");
-  for (const name of ["3-O", "AUT", "DST", "F-S", "F-X", "HLD", "JIF", "LFO", "MAX", "P-S", "P&V", "PNT", "PVD", "PVR", "RDN", "RTP", "RUP", "SCA", "SRC"]) assert.match(by["mus.command.dropped"].message, new RegExp(`${name.replace("&", "&")} \\(1\\)`));
+  for (const name of ["3-O", "AUT", "DST", "F-S", "F-X", "HLD", "LFO", "MAX", "P-S", "P&V", "PNT", "PVD", "PVR", "RDN", "RTP", "RUP", "SCA", "SRC"]) assert.match(by["mus.command.dropped"].message, new RegExp(`${name.replace("&", "&")} \\(1\\)`));
   assert.equal(by["mus.markers.ignored"].severity, "info");
   assert.equal(by["mus.structure.ignored"].severity, "lost");
   assert.ok(r.losses.every((l) => l.stage === "read" && l.code.startsWith("mus.")));
@@ -275,9 +277,89 @@ test("import: tempo outside the SIDWave range, octave shifts, merged notes and t
   assert.ok(lots.losses.some((l) => l.code === "mus.instrument.merged"));
 });
 
-test("import: a vibrato that SIDWave rejects is dropped with a loss", () => {
-  const r = importMus(body([[cmd.tem(144), cmd.wav(1), cmd.vdp(127), cmd.vrt(10), note("B7", "q"), note("B7", "q")], [], []]));
-  assert.ok(r.losses.some((l) => l.code === "mus.feature.dropped" && /vibratos/.test(l.message)) || /vibrato/.test(r.yaml));
+test("import: a vibrato that SIDWave rejects is dropped with a loss and the notes stay", () => {
+  // A#7 is the highest note that SIDWave plays; a vibrato of 6 semitones on it would leave the SID frequency range.
+  const words = [cmd.tem(144), cmd.wav(1), cmd.vdp(127), cmd.vrt(10), note("A#7", "q"), note("C4", "q")];
+  const r = importMus(body([words, [], []]));
+  const dropped = r.losses.find((l) => l.code === "mus.feature.dropped");
+  assert.ok(dropped, JSON.stringify(r.losses.map((l) => l.code)));
+  assert.equal(dropped.severity, "lost");
+  assert.match(dropped.message, /vibratos/);
+  assert.doesNotMatch(r.yaml, /vibrato/);
+  assert.match(r.yaml, /A#7/);
+  assert.match(r.yaml, /C4/);
+  // The same song without the vibrato commands imports without that loss.
+  const plain = importMus(body([[cmd.tem(144), cmd.wav(1), note("A#7", "q"), note("C4", "q")], [], []]));
+  assert.ok(!plain.losses.some((l) => l.code === "mus.feature.dropped"));
+});
+
+test("interpreter: the tempo is shared by the voices of a player and a phrase can be called by another voice", () => {
+  const n = (bytes) => musNoteDetails(bytes);
+  // Voice 1 changes the tempo at jiffy 36; voice 2 sets none and follows it. The quarter notes of voice 2 are 36, 18 and 18 jiffies.
+  const shared = n(body([[cmd.tem(144), note("C4", "q"), cmd.tem(72), note("D4", "q")], [note("E4", "q"), note("F4", "q"), note("G4", "q")], []]));
+  sameNotes(shared.filter((x) => x.voice === 1), jn(1, [[64, 0, 36], [65, 36, 54], [67, 54, 72]]));
+  // A phrase that voice 1 defines (transposition and attack) is used by voice 2, which calls it at the start.
+  const call = n(body([[cmd.def(1), cmd.tps(12), cmd.atk(5), cmd.end(), note("C4", "q")], [cmd.cal(1), note("C4", "q")], []]));
+  assert.equal(call.find((x) => x.voice === 0).pitch, 72);
+  const other = call.find((x) => x.voice === 1);
+  assert.equal(other.pitch, 72);
+  assert.equal(other.adsr[0], 5);
+  // The player defaults: pulse wave, pulse width 2048 and the envelope 2/0/15/5.
+  const fresh = n(body([[note("C4", "q")], [], []]))[0];
+  assert.deepEqual([fresh.wave, fresh.pulseWidth, ...fresh.adsr], [4, 2048, 2, 0, 15, 5]);
+  // The second chip of a stereo song has its own phrase table and its own tempo.
+  const stereo = Uint8Array.from([...body([[cmd.def(1), cmd.tps(12), cmd.end(), cmd.tem(72)], [], []]), ...body([[cmd.cal(1), note("C4", "q")], [], []])]);
+  const second = n(stereo).find((x) => x.voice === 3);
+  assert.equal(second.pitch, 60, "the phrase of the first chip is not visible to the second chip");
+  assert.ok(close(second.end * J, 36), "the tempo of the first chip does not apply to the second");
+});
+
+test("interpreter: a definition nested in another definition ends with its own END", () => {
+  const words = [cmd.def(0), cmd.def(3), note("C4", "q"), cmd.end(), note("D4", "q"), cmd.end(), cmd.cal(0), cmd.cal(3)];
+  const pitches = musNotes(body([words, [], []])).map((x) => x.pitch);
+  // Inline: C4 D4. Call of phrase 0 (starts at the inner DEF): C4 D4. Call of phrase 3: C4.
+  assert.deepEqual(pitches, [60, 62, 60, 62, 60]);
+});
+
+test("interpreter: JIF changes the length of the jiffy of the whole player", () => {
+  const seconds = (jif) => musNotes(body([[cmd.tem(144), ...(jif === undefined ? [] : [cmd.jif(jif)]), note("C4", "w")], [], []]))[0].end;
+  assert.ok(close(seconds(), 144 / 60));
+  assert.ok(close(seconds(10), 144 * (1 + 40 / 256) / 60), "JIF 10 makes the jiffy 15.6 % longer");
+  assert.ok(close(seconds(248), 144 * (1 - 32 / 256) / 60), "JIF 248 (a negative low byte) makes it 12.5 % shorter");
+  assert.ok(close(seconds(1022), 144 * (1 - 5 / 256) / 60), "the two high bits are the low bits of the number");
+  assert.ok(close(seconds(766), 144 * (1 - 6 / 256) / 60));
+  // A voice that sets no JIF is slowed down too, and the tempo of the score follows.
+  const two = musNotes(body([[cmd.jif(10), note("C4", "q")], [note("E4", "q")], []]));
+  assert.ok(close(two.find((x) => x.voice === 1).end, 36 * (1 + 40 / 256) / 60));
+  const r = importMus(body([[cmd.tem(144), cmd.jif(10), note("C4", "w")], [], []]));
+  assert.ok(Math.abs(r.report.tempo.bpm - 100 / (1 + 40 / 256)) < 0.01, `${r.report.tempo.bpm}`);
+});
+
+test("import: volume 0 silences a note; a volume that changes while a note sounds is a typed loss", () => {
+  const silent = importMus(body([[cmd.tem(144), cmd.wav(1), cmd.vol(0), note("C4", "q"), cmd.vol(15), note("D4", "q")], [], []]));
+  const loss = silent.losses.find((l) => l.code === "mus.volume.silent");
+  assert.equal(loss.severity, "lost");
+  assert.equal(loss.count, 1);
+  assert.doesNotMatch(silent.yaml, /C4/);
+  assert.match(silent.yaml, /D4/);
+  assert.equal(silent.report.voices[0].notes, 1);
+  // Voice 2 changes the volume at jiffy 36, while the whole note of voice 1 sounds; a later change to 0 counts too.
+  const moving = importMus(body([[cmd.tem(144), cmd.wav(1), cmd.vol(15), note("C4", "w")], [note("R", "q"), cmd.vol(7), note("R", "q"), cmd.vol(0), note("E4", "q")], []]));
+  const approx = moving.losses.find((l) => l.code === "mus.volume.approx");
+  assert.equal(approx.severity, "approx");
+  assert.equal(approx.count, 1);
+  assert.match(moving.yaml, /C4/);
+  const steady = importMus(body([[cmd.tem(144), cmd.wav(1), cmd.vol(9), note("C4", "q"), cmd.bmp(true), note("D4", "q")], [], []]));
+  assert.ok(!steady.losses.some((l) => l.code.startsWith("mus.volume")), "a volume change between notes is exact");
+});
+
+test("import: a long song does not overflow the stack (about 200,000 notes)", () => {
+  const voice = [cmd.tem(144), cmd.hed(255), cmd.hed(255), note("C4", "x"), cmd.tal(), cmd.tal()];
+  const bytes = body([voice, voice, voice]);
+  assert.equal(musNotes(bytes).length, 3 * 255 * 255);
+  const r = importMus(bytes, { validate: false });
+  assert.equal(r.report.quantisation.notes, 3 * 255 * 255);
+  assert.ok(r.report.bars > 1000);
 });
 
 test("registry: detection by content, read, describe, source notes and verification against the source", async () => {
@@ -343,4 +425,138 @@ test("CGSC: 200 random files import without untyped errors", { skip: !CGSC || !f
   }
   console.log(`# CGSC: ${ok} imported, ${refused} refused with a typed error, of ${picked.size} (${os.hostname() ? "local" : ""})`);
   assert.ok(ok > 0);
+});
+
+// ---- ground truth: real CGSC songs against libsidplayfp ----------------------------------------------------------------
+// The fixtures above are written by test/fixtures/mus/build.mjs from the same reading of the format as the importer, so
+// they cannot show that the reading is right. These tests compare the importer with libsidplayfp, which plays MUS and STR
+// files with the original Sidplayer player: the gate rises and the frequency registers of its SID writes are the reference.
+// The songs are third-party content. They are listed with their SHA-256 in test/fixtures/mus/cgsc.lock.json and are not
+// committed. They are read from SIDWAVE_CGSC_PINNED_DIR, or downloaded into the system temporary directory when
+// SIDWAVE_FETCH_THIRD_PARTY=1; every file is checked against its hash before it is used. The test is skipped without them.
+const lock = JSON.parse(fs.readFileSync(new URL("cgsc.lock.json", dir), "utf8"));
+const FETCH = process.env.SIDWAVE_FETCH_THIRD_PARTY === "1";
+const PINNED_DIR = process.env.SIDWAVE_CGSC_PINNED_DIR ?? (FETCH ? path.join(os.tmpdir(), "sidwave-cgsc-pinned") : "");
+const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
+
+async function pinnedFiles() {
+  if (!PINNED_DIR) return undefined;
+  const files = new Map();
+  for (const entry of lock.files) {
+    const target = path.join(PINNED_DIR, entry.name);
+    let bytes = fs.existsSync(target) ? fs.readFileSync(target) : undefined;
+    if (!bytes && FETCH) {
+      const response = await fetch(new URL(entry.name.split("/").map(encodeURIComponent).join("/"), lock.base));
+      if (!response.ok) throw new Error(`${entry.name}: HTTP ${response.status}`);
+      bytes = Buffer.from(await response.arrayBuffer());
+    }
+    if (!bytes) return undefined;
+    assert.equal(sha256(bytes), entry.sha256, `${entry.name} does not match its pinned SHA-256`);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    if (!fs.existsSync(target)) fs.writeFileSync(target, bytes);
+    files.set(entry.name, new Uint8Array(bytes));
+  }
+  return files;
+}
+
+/** Songs of the lock file: a MUS file, with its STR file appended when there is one (the combined layout that libsidplayfp accepts). */
+function pinnedSongs(files) {
+  return lock.files.filter((f) => f.name.endsWith(".mus")).map((f) => {
+    const mus = files.get(f.name), str = files.get(f.name.replace(/\.mus$/, ".str"));
+    return { name: f.name, bytes: str ? Uint8Array.from([...mus, ...str]) : mus };
+  });
+}
+
+const CLOCK = 985248; // the PAL clock of the trace
+const SIDPLAYER_CLOCK = 1022727; // the frequency table of the Sidplayer is tuned for the NTSC clock
+
+/** Gate rises of a trace: voice, time, and the frequency, envelope and waveform registers shortly after the rise. */
+async function referenceNotes(bytes, seconds) {
+  const { createLibsidplayfpEngine } = await import("../src/engine/libsidplayfp.js");
+  const trace = await createLibsidplayfpEngine({ emulation: "sidlite" }).trace({ sid: bytes, seconds });
+  const rec = trace.records;
+  const shadow = new Map(), gate = new Map(), notes = [], open = [];
+  for (let i = 0; i < trace.count; i++) {
+    const chip = rec[i * 4], address = rec[i * 4 + 1], value = rec[i * 4 + 2], cycle = rec[i * 4 + 3];
+    if (address >= 21) continue;
+    const voice = chip * 3 + Math.floor(address / 7), register = address % 7;
+    const regs = shadow.get(voice) ?? shadow.set(voice, [0, 0, 0, 0, 0, 0, 0]).get(voice);
+    regs[register] = value;
+    if (register === 4) {
+      const on = (value & 1) === 1;
+      if (on && !gate.get(voice)) { const n = { voice, time: (cycle - trace.originCycle) / CLOCK, cycle }; notes.push(n); open.push(n); }
+      gate.set(voice, on);
+    }
+    // The frequency is written together with the gate or a few cycles later; read it 3000 cycles after the rise.
+    for (let k = open.length - 1; k >= 0; k--) {
+      const n = open[k];
+      if (cycle - n.cycle <= 3000) continue;
+      const r = shadow.get(n.voice);
+      const reg = r[0] | (r[1] << 8);
+      n.pitch = reg ? Math.round(69 + 12 * Math.log2(reg * SIDPLAYER_CLOCK / 16777216 / 440)) : 0;
+      n.ad = r[5]; n.sr = r[6]; n.wave = r[4] >> 4; n.pulseWidth = r[2] | ((r[3] & 15) << 8);
+      open.splice(k, 1);
+    }
+  }
+  return notes.filter((n) => n.pitch !== undefined);
+}
+
+const WINDOW = 30; // seconds compared per song
+const ONSET = 0.08; // the Sidplayer starts 35 ms after the trace origin; a jiffy is 17 ms
+
+test("real CGSC songs: the notes, pitches, envelopes and waveforms of the importer equal the reference", { skip: !PINNED_DIR ? "set SIDWAVE_FETCH_THIRD_PARTY=1 or SIDWAVE_CGSC_PINNED_DIR" : false, timeout: 600_000 }, async (t) => {
+  const files = await pinnedFiles();
+  if (!files) return t.skip("the pinned CGSC files are not in SIDWAVE_CGSC_PINNED_DIR");
+  const songs = pinnedSongs(files);
+  assert.ok(songs.length >= 10);
+  let totals = { ref: 0, mine: 0, hit: 0, pitch: 0, pitchChecked: 0, envelope: 0, envelopeChecked: 0, wave: 0, pulseWidth: 0 };
+  for (const song of songs) {
+    const mine = musNoteDetails(song.bytes).filter((n) => !n.legato && n.time < WINDOW - 0.3);
+    const ref = (await referenceNotes(song.bytes, WINDOW)).filter((n) => n.time < WINDOW - 0.3);
+    const used = new Set();
+    const s = { ref: ref.length, mine: mine.length, hit: 0, pitch: 0, pitchChecked: 0, envelope: 0, envelopeChecked: 0, wave: 0, pulseWidth: 0 };
+    for (const n of ref) {
+      const k = mine.findIndex((m, i) => !used.has(i) && m.voice === n.voice && Math.abs(m.time - n.time) <= ONSET);
+      if (k < 0) continue;
+      used.add(k); s.hit++;
+      const m = mine[k];
+      // The pitch is read 3 ms after the gate; with vibrato or portamento it has already started to move, so it may differ by a semitone.
+      s.pitchChecked++;
+      if (m.pitch === n.pitch || ((m.vibrato || m.portamento > 0) && Math.abs(m.pitch - n.pitch) <= 1)) s.pitch++;
+      if (m.wave === 0 ? n.wave === 8 : m.wave === (n.wave & 7) || m.wave === n.wave) s.wave++;
+      if (m.pulseWidth === n.pulseWidth) s.pulseWidth++;
+      // A glide changes the envelope registers (measured: attack and decay 2 while the portamento runs), so it is left out of the envelope check.
+      if (m.portamento === 0) { s.envelopeChecked++; if (((m.adsr[0] << 4) | m.adsr[1]) === n.ad && ((m.adsr[2] << 4) | m.adsr[3]) === n.sr) s.envelope++; }
+    }
+    const f1 = (2 * s.hit) / (s.ref + s.mine);
+    console.log(`# ${song.name}: reference ${s.ref} notes, importer ${s.mine}, onset F1 ${f1.toFixed(3)}, pitch ${s.pitch}/${s.pitchChecked}, envelope ${s.envelope}/${s.envelopeChecked}, wave ${s.wave}/${s.hit}, pulse width ${s.pulseWidth}/${s.hit}`);
+    assert.ok(f1 >= 0.98, `${song.name}: onset F1 ${f1}`);
+    assert.ok(s.pitch / s.pitchChecked >= 0.97, `${song.name}: pitch ${s.pitch}/${s.pitchChecked}`);
+    assert.ok(s.envelope / s.envelopeChecked >= 0.97, `${song.name}: envelope ${s.envelope}/${s.envelopeChecked}`);
+    assert.ok(s.wave / s.hit >= 0.97, `${song.name}: waveform ${s.wave}/${s.hit}`);
+    assert.ok(s.pulseWidth / s.hit >= 0.97, `${song.name}: pulse width ${s.pulseWidth}/${s.hit}`);
+    for (const k of Object.keys(totals)) totals[k] += s[k];
+  }
+  console.log(`# CGSC reference, ${songs.length} songs: onset F1 ${((2 * totals.hit) / (totals.ref + totals.mine)).toFixed(4)}, pitch ${totals.pitch}/${totals.pitchChecked}, envelope ${totals.envelope}/${totals.envelopeChecked}`);
+});
+
+test("real CGSC songs: the compiled import plays the notes of the reference (F1 on onsets and pitch)", { skip: !PINNED_DIR ? "set SIDWAVE_FETCH_THIRD_PARTY=1 or SIDWAVE_CGSC_PINNED_DIR" : false, timeout: 600_000 }, async (t) => {
+  const files = await pinnedFiles();
+  if (!files) return t.skip("the pinned CGSC files are not in SIDWAVE_CGSC_PINNED_DIR");
+  for (const song of pinnedSongs(files)) {
+    const ref = (await referenceNotes(song.bytes, WINDOW)).filter((n) => n.time < WINDOW - 0.5);
+    const result = await convert(song.bytes, { to: "events", inputName: "song.mus" });
+    const out = JSON.parse(Buffer.from(result.output).toString()).voices.flatMap((v) => v.notes.map((n) => ({ pitch: n.pitch, time: n.on.time, voice: v.index })))
+      .filter((n) => n.time < WINDOW - 0.5);
+    // Both lists are searched without regard to the voice: SIDWave may move a part to another voice number.
+    const used = new Set();
+    let hit = 0;
+    for (const n of ref) {
+      const k = out.findIndex((m, i) => !used.has(i) && Math.abs(m.pitch - n.pitch) <= 1 && Math.abs(m.time - n.time) <= 0.1);
+      if (k >= 0) { used.add(k); hit++; }
+    }
+    const f1 = (2 * hit) / (ref.length + out.length);
+    console.log(`# ${song.name}: compiled import F1 ${f1.toFixed(3)} (${hit} of ${ref.length} reference notes, ${out.length} notes played)`);
+    assert.ok(f1 >= 0.85, `${song.name}: F1 ${f1}`);
+  }
 });

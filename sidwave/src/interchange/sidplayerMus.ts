@@ -57,6 +57,8 @@ function decodeNote(b1: number, b2: number): MusOp {
 }
 
 const SIXES = ["tem", "utl", "pnt", "hed", "flg", "ps", "fs", "vdp", "vrt", "aut", "tps", "aux", "pvd", "pvr", "max", "utv"];
+/** DST: the destination 0 to 3 is coded in bits 6-4 of the second byte as 000, 010, 101 and 110, with bit 7 set. */
+const DESTINATION = [0, undefined, 1, undefined, undefined, 2, 3, undefined];
 const FLAGS = ["bmp", "flt", "rng", "snc", "fx", "v3off", "lfo", "pv"];
 
 /** TPS: bit 0 is the sign, bits 3-1 the octaves, bits 7-4 the extra half steps (counted from the other end for a positive value). */
@@ -86,7 +88,7 @@ function decodeStandard(b2: number): MusOp {
       if (hi === 2) return cmd("end", 0);
       if (hi === 4) return cmd("hlt", 0);
       if (hi === 1 || hi === 3 || hi === 5) return cmd("src", (b2 >> 5) & 3);
-      if (hi >= 8) return cmd("dst", (b2 >> 4) & 7);
+      if (hi >= 8) { const dst = DESTINATION[hi & 7]; return dst === undefined ? cmd("unknown", b2) : cmd("dst", dst); }
       return cmd("unknown", b2);
   }
 }
