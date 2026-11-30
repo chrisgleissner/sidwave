@@ -7,3 +7,4 @@ export * from "./petscii.js";
 export * from "./ioRange.js";
 export * from "./disassembler.js";
 export * from "./cpu6502.js";
+export * from "./cycleAnalysis.js";

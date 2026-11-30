@@ -132,6 +132,8 @@ export interface ListingEntry {
   readonly context?: string;
   /** The segment selected by `.segment` at the start of the line, when there is one. */
   readonly segment?: string;
+  /** The labels defined on the line, as written (a local label keeps its leading dot). Absent when there is none. */
+  readonly labels?: readonly string[];
   /** Address of the first byte of the line (the program counter at the line). */
   readonly address: number;
   /** Bytes produced, at most the first {@link LISTING_MAX_BYTES}; see `byteCount`. */
@@ -2258,6 +2260,7 @@ class Assembler {
       text: location.text.trim(),
       ...(location.context ? { context: location.context } : {}),
       ...(segment !== undefined ? { segment } : {}),
+      ...(line.labels.length > 0 ? { labels: [...line.labels] } : {}),
       address: before,
       bytes,
       byteCount: count,

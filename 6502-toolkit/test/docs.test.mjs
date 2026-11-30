@@ -63,7 +63,7 @@ test("doc/api.md has a heading for every runtime export and every exported type"
   for (const file of fs.readdirSync(path.join(packageRoot, "src")).filter((name) => name.endsWith(".ts"))) {
     for (const match of read(`src/${file}`).matchAll(/^export (?:interface|type) ([A-Za-z0-9_]+)/gm)) types.push(match[1]);
   }
-  assert.deepEqual(types.sort(), ["AssembleOptions", "AssembleWithDiagnosticsOptions", "AssemblyDiagnostic", "AssemblyResult", "BraceToken", "BusCallback", "CpuHooks", "DiagnosticsResult", "DisassembleOptions", "DisassemblyLine", "ListingEntry", "OpcodeAddressingMode", "OpcodeCycleEntry", "OpcodeInventoryEntry", "ScreenAsciiOptions", "SegmentReport"]);
+  assert.deepEqual(types.sort(), ["AssembleOptions", "AssembleWithDiagnosticsOptions", "AssemblyDiagnostic", "AssemblyResult", "BraceToken", "BusCallback", "CpuHooks", "CycleAnalysis", "CycleBlock", "DiagnosticsResult", "DisassembleOptions", "DisassemblyLine", "ListingEntry", "OpcodeAddressingMode", "OpcodeCycleEntry", "OpcodeInventoryEntry", "PageCrossBranch", "ScreenAsciiOptions", "SegmentReport"]);
   const missing = [...new Set([...runtime, ...types])].filter((name) => !apiHeadings.has(name));
   assert.deepEqual(missing, []);
 });
@@ -76,7 +76,7 @@ test("README.md mentions every runtime export", () => {
 
 test("package.json publishes README.md, LICENSE, doc and dist, and exports the documented subpaths", () => {
   assert.deepEqual(manifest.files, ["dist/**", "!dist/.tsbuildinfo", "doc", "CHANGELOG.md", "LICENSE", "README.md"]);
-  assert.deepEqual(Object.keys(manifest.exports), [".", "./assembler", "./disassembler", "./opcodeInventory", "./cpu6502", "./petscii", "./ioRange", "./package.json"]);
+  assert.deepEqual(Object.keys(manifest.exports), [".", "./assembler", "./disassembler", "./opcodeInventory", "./cpu6502", "./cycleAnalysis", "./petscii", "./ioRange", "./package.json"]);
   const api = read("doc/api.md");
   for (const subpath of Object.keys(manifest.exports).filter((key) => key.startsWith("./") && key !== "./package.json")) {
     assert.ok(api.includes(`6502-toolkit/${subpath.slice(2)}`), `doc/api.md does not name 6502-toolkit/${subpath.slice(2)}`);
