@@ -2,7 +2,7 @@
 
 All notable changes to `6502-toolkit` are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0.0, a minor version may contain breaking changes.
 
-## Unreleased
+## 0.10.0 - 2026-11-30
 
 ### Added
 
