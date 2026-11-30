@@ -127,3 +127,13 @@ test("blocks of an assembled sample game loop add up per label", () => {
   assert.equal(analysis.blocks[0].minCycles, 3 + 4 + 4 + 4 + 6);
   assert.deepEqual(result.listing.find((e) => e.text === "irq:").labels, ["irq"]);
 });
+
+test("stacked labels on separate lines share one block and keep the first as its name", () => {
+  const { analysis } = analyze("* = $2000\na:\nb:\n  nop\nc:\n  rts\n");
+  assert.deepEqual(analysis.blocks.map((b) => [b.name, b.labels, b.start, b.minCycles]), [
+    ["a", ["a", "b"], 0x2000, 2],
+    ["c", ["c"], 0x2001, 6],
+  ]);
+  // Labels after a block that already has bytes still start a new block.
+  assert.equal(analyze("* = $2000\na:\n  nop\nb:\n  nop\n").analysis.blocks.length, 2);
+});

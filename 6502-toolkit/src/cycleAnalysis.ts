@@ -98,7 +98,10 @@ export function analyzeCycles(listing: readonly ListingEntry[]): CycleAnalysis {
   for (const entry of listing) {
     if (entry.line === 0) continue; // the automatic BASIC stub belongs to no block
     const labels = entry.labels ?? [];
-    if (labels.length > 0 || !open || entry.address !== next) {
+    if (labels.length > 0 && open && open.instructions === 0 && open.dataBytes === 0 && open.start === entry.address) {
+      // Stacked labels: the open block has no bytes yet, so these labels name the same block.
+      open.labels.push(...labels);
+    } else if (labels.length > 0 || !open || entry.address !== next) {
       close();
       open = {
         labels: [...labels],
