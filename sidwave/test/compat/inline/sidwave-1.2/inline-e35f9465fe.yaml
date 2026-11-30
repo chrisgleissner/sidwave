@@ -1,0 +1,27 @@
+sidwave: 1.2
+mode: PAL
+tempo: 150
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - A1
+          - "~"
+          - "~"
+          - "~"
+          - G1
+          - "~"
+          - "~"
+          - "~"
+    waveform: saw
+    adsr:
+      - 0
+      - 7
+      - 9
+      - 2
+timeline:
+  - bars: 2
+    layers:
+      v1: A
+end: true

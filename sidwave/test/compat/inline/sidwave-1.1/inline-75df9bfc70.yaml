@@ -1,0 +1,5 @@
+sidwave: 1.1
+title: T
+tempo: 120
+voices: [{ id: 1, patterns: { a: { motif: "pad C4 E4 G4 -", length: 1 } } }]
+timeline: [{ bars: 1, layers: { v1: a } }]

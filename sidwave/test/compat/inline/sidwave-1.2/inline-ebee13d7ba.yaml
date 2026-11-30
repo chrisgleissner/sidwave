@@ -1,0 +1,198 @@
+sidwave: "1.2"
+title: Composer 2 | chip-through-phrygian | 8
+author: SIDWave composer 2
+tempo: 100
+mode: PAL
+speed: 1
+voices:
+  - id: 1
+    name: Bass
+    role: bass
+    instrument: lib:bass_pluck
+    patterns:
+      bass1:
+        length: 0.25
+        bars: 4
+        groove: E2 ~ ~ ~ E2 ~ ~ ~ B2 ~ ~ ~ E2 ~ ~ ~ | F2 ~ ~ ~ F2 ~ ~ ~ C3 ~ ~ ~ F2 ~ ~
+          ~ | A2 ~ ~ ~ A2 ~ ~ ~ E3 ~ ~ ~ A2 ~ ~ ~ | D2 ~ ~ ~ D2 ~ ~ ~ A2 ~ ~ ~
+          D2 ~ ~ ~
+      bass2:
+        length: 0.25
+        bars: 8
+        groove: E2 ~ ~ ~ E2 ~ ~ ~ B2 ~ ~ ~ E2 ~ ~ ~ | A2 ~ ~ ~ A2 ~ ~ ~ E3 ~ ~ ~ A2 ~ ~
+          ~ | E2 ~ ~ ~ E2 ~ ~ ~ B2 ~ ~ ~ E2 ~ ~ ~ | F2 ~ ~ ~ F2 ~ ~ ~ C3 ~ ~ ~
+          D2 ~ ~ ~ | E2 ~ ~ ~ E2 ~ ~ ~ B2 ~ ~ ~ E2 ~ ~ ~ | A2 ~ ~ ~ A2 ~ ~ ~ E3
+          ~ ~ ~ A2 ~ ~ ~ | F2 ~ ~ ~ F2 ~ ~ ~ C3 ~ ~ ~ F2 ~ ~ ~ | E2 ~ ~ ~ E2 ~ ~
+          ~ B2 ~ ~ ~ D2 ~ ~ ~
+      bass3:
+        length: 0.25
+        bars: 8
+        groove: E2 ~ ~ ~ B2 ~ ~ ~ E2 ~ ~ ~ B2 ~ ~ ~ | G2 ~ ~ ~ D3 ~ ~ ~ G2 ~ ~ ~ D3 ~ ~
+          ~ | A2 ~ ~ ~ E3 ~ ~ ~ A2 ~ ~ ~ E3 ~ ~ ~ | D2 ~ ~ ~ A2 ~ ~ ~ D2 ~ ~ ~
+          D2 ~ ~ ~ | E2 ~ ~ ~ B2 ~ ~ ~ E2 ~ ~ ~ B2 ~ ~ ~ | F2 ~ ~ ~ C3 ~ ~ ~ F2
+          ~ ~ ~ C3 ~ ~ ~ | D2 ~ ~ ~ A2 ~ ~ ~ D2 ~ ~ ~ A2 ~ ~ ~ | E2 ~ ~ ~ B2 ~ ~
+          ~ E2 ~ ~ ~ D2 ~ ~ ~
+      bass4:
+        length: 0.25
+        bars: 8
+        groove: E2 ~ ~ ~ B2 ~ ~ ~ E2 ~ ~ ~ B2 ~ ~ ~ | F2 ~ ~ ~ C3 ~ ~ ~ F2 ~ ~ ~ C3 ~ ~
+          ~ | A2 ~ ~ ~ E3 ~ ~ ~ A2 ~ ~ ~ E3 ~ ~ ~ | D2 ~ ~ ~ A2 ~ ~ ~ D2 ~ ~ ~
+          D2 ~ ~ ~ | E2 ~ ~ ~ B2 ~ ~ ~ E2 ~ ~ ~ B2 ~ ~ ~ | F2 ~ ~ ~ C3 ~ ~ ~ F2
+          ~ ~ ~ C3 ~ ~ ~ | D2 ~ ~ ~ A2 ~ ~ ~ D2 ~ ~ ~ A2 ~ ~ ~ | E2 ~ ~ ~ B2 ~ ~
+          ~ E2 ~ ~ ~ D2 ~ ~ ~
+      bass5:
+        length: 0.25
+        bars: 4
+        groove: E2 ~ ~ ~ E2 ~ ~ ~ B2 ~ ~ ~ E2 ~ ~ ~ | A2 ~ ~ ~ A2 ~ ~ ~ E3 ~ ~ ~ A2 ~ ~
+          ~ | F2 ~ ~ ~ F2 ~ ~ ~ C3 ~ ~ ~ F2 ~ ~ ~ | E2 ~ ~ ~ E2 ~ ~ ~ B2 ~ ~ ~
+          D2 ~ ~ ~
+      bass6:
+        length: 0.25
+        bars: 4
+        groove: E2 ~ ~ ~ E2 ~ ~ ~ B2 ~ ~ ~ E2 ~ ~ ~ | G2 ~ ~ ~ G2 ~ ~ ~ D3 ~ ~ ~ G2 ~ ~
+          ~ | D2 ~ ~ ~ D2 ~ ~ ~ A2 ~ ~ ~ D2 ~ ~ ~ | E2 ~ ~ ~ E2 ~ ~ ~ B2 ~ ~ ~
+          E2 ~ ~ ~
+  - id: 2
+    name: Counter line
+    instrument: lib:wide_pwm_pad
+    level: 10
+    patterns:
+      counter1:
+        length: 0.25
+        bars: 4
+        groove: "- - - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - - | - -
+          - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - -"
+      counter2:
+        length: 0.25
+        bars: 8
+        groove: "- - - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - - | - -
+          - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - - | - - -
+          - - - - - - - - - - - - - | - - - - - - - - - - - - - - - - | - - - -
+          - - - - - - - - - - - - | - - - - - - - - - - - - - - - -"
+      counter3:
+        length: 0.25
+        bars: 8
+        groove: G3 ~ ~ ~ ~ ~ ~ ~ G3 ~ ~ ~ ~ ~ ~ ~ | G3 ~ ~ ~ ~ ~ ~ ~ B4 ~ ~ ~ ~ ~ ~ ~ |
+          A4 ~ ~ ~ ~ ~ ~ ~ A4 ~ ~ ~ ~ ~ ~ ~ | A4 ~ ~ ~ ~ ~ ~ ~ F4 ~ ~ ~ ~ ~ ~ ~
+          | G4 ~ ~ ~ ~ ~ ~ ~ G3 ~ ~ ~ ~ ~ ~ ~ | F3 ~ ~ ~ ~ ~ ~ ~ A4 ~ ~ ~ ~ ~ ~
+          ~ | A4 ~ ~ ~ ~ ~ ~ ~ A4 ~ ~ ~ ~ ~ ~ ~ | E4 ~ ~ ~ ~ ~ ~ ~ E4 ~ ~ ~ ~ ~
+          ~ ~
+      counter4:
+        length: 0.25
+        bars: 8
+        groove: G3 ~ ~ ~ ~ ~ ~ ~ G4 ~ ~ ~ ~ ~ ~ ~ | F4 ~ ~ ~ ~ ~ ~ ~ F4 ~ ~ ~ ~ ~ ~ ~ |
+          A4 ~ ~ ~ ~ ~ ~ ~ C4 ~ ~ ~ ~ ~ ~ ~ | A3 ~ ~ ~ ~ ~ ~ ~ A3 ~ ~ ~ ~ ~ ~ ~
+          | E3 ~ ~ ~ ~ ~ ~ ~ G4 ~ ~ ~ ~ ~ ~ ~ | A4 ~ ~ ~ ~ ~ ~ ~ A4 ~ ~ ~ ~ ~ ~
+          ~ | A4 ~ ~ ~ ~ ~ ~ ~ D4 ~ ~ ~ ~ ~ ~ ~ | B3 ~ ~ ~ ~ ~ ~ ~ E4 ~ ~ ~ ~ ~
+          ~ ~
+      counter5:
+        length: 0.25
+        bars: 4
+        groove: B3 ~ ~ ~ ~ ~ ~ ~ E4 ~ ~ ~ ~ ~ ~ ~ | C4 ~ ~ ~ ~ ~ ~ ~ C4 ~ ~ ~ ~ ~ ~ ~ |
+          C4 ~ ~ ~ ~ ~ ~ ~ F4 ~ ~ ~ ~ ~ ~ ~ | G4 ~ ~ ~ ~ ~ ~ ~ E4 ~ ~ ~ ~ ~ ~ ~
+  - id: 3
+    name: Lead
+    role: lead
+    instrument: lib:lead_pwm
+    patterns:
+      lead1:
+        length: 0.25
+        bars: 4
+        groove: "- - - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - - | - -
+          - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - -"
+      lead2:
+        length: 0.25
+        bars: 8
+        groove: (B4 ~ D5 ~ E5 ~ F5 ~ G5 ~ ~ ~ E5 ~ ~ ~) | (A4 ~ C5 ~ E5 ~ F5 ~ C5 ~ ~ ~
+          A4 ~ G4 ~) | (G4 ~ B4 ~ G5 ~ ~ ~ ~ ~ ~ ~ B4 ~ ~ ~) | (A4 ~ ~ ~ ~ ~ B4
+          ~ C5 ~ ~ ~ ~ ~ ~ ~) | (B4 ~ D5 ~ E5 ~ F5 ~ G5 ~ ~ ~ E5 ~ C5 ~) | (A4 ~
+          C5 ~ E5 ~ F5 ~ C5 ~ ~ ~ A4 ~ ~ ~) | (A4 ~ C5 ~ A5 ~ ~ ~ ~ ~ ~ ~ A4 ~ ~
+          ~) | (B4 ~ ~ ~ G5 ~ D5 ~ G5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead3:
+        length: 0.25
+        bars: 8
+        groove: (E4 ~ C4 ~ E4 ~ D4 ~ E4 ~ ~ ~ G4 ~ A4 ~) | (B4 ~ D5 ~ G5 ~ G5 ~ G5 ~ ~ ~
+          B4 ~ C5 ~) | (C5 ~ E5 ~ E5 ~ F5 ~ E5 ~ ~ ~ C5 ~ ~ ~) | (F5 ~ ~ ~ ~ ~
+          C5 ~ D5 ~ ~ ~ ~ ~ ~ ~) | (B4 ~ G4 ~ E4 ~ D4 ~ E4 ~ ~ ~ G4 ~ ~ ~) | (C5
+          ~ E5 ~ F5 ~ G5 ~ F5 ~ ~ ~ C5 ~ ~ ~) | (F5 ~ F5 ~ F5 ~ G5 ~ F5 ~ ~ ~ D5
+          ~ A4 ~) | (G4 ~ G4 ~ B4 ~ C5 ~ E5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead4:
+        length: 0.25
+        bars: 8
+        groove: (B4 ~ D5 ~ E5 ~ ~ ~ ~ ~ ~ ~ G4 ~ ~ ~) | (A4 ~ A4 ~ C5 ~ D5 ~ F5 ~ ~ ~ A4
+          ~ ~ ~) | (C5 ~ F4 ~ E4 ~ D4 ~ E4 ~ ~ ~ A4 ~ ~ ~) | (F4 ~ ~ ~ ~ ~ A4 ~
+          F4 ~ ~ ~ ~ ~ ~ ~) | (G4 ~ B4 ~ E5 ~ ~ ~ ~ ~ ~ ~ G5 ~ D5 ~) | (C5 ~ E5
+          ~ F5 ~ G5 ~ A5 ~ ~ ~ F5 ~ ~ ~) | (F5 ~ D5 ~ A4 ~ G4 ~ F4 ~ ~ ~ D4 ~ ~
+          ~) | (G4 ~ ~ ~ B4 ~ A4 ~ E5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead5:
+        length: 0.25
+        bars: 4
+        groove: (G4 ~ B4 ~ E5 ~ F5 ~ G5 ~ A5 G5 E5 ~ B4 ~) | (E4 ~ G4 ~ C5 ~ D5 ~ E5 ~ ~
+          ~ C5 ~ ~ ~) | (C5 ~ E5 ~ A5 ~ ~ ~ ~ ~ G5 F5 A4 ~ B4 ~) | (E5 ~ ~ ~ ~ ~
+          C5 ~ G5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+timeline:
+  - section: Intro
+    bars: 4
+    level: pp
+    layers:
+      v3: lead1
+      v2: counter1
+      v1: bass1
+  - section: A
+    bars: 8
+    level: p
+    layers:
+      v3: lead2
+      v2: counter2
+      v1: bass2
+  - section: B
+    bars: 8
+    level: mp
+    layers:
+      v3: lead3
+      v2: counter3
+      v1: bass3
+  - section: C
+    bars: 8
+    level: ff
+    layers:
+      v3: lead4
+      v2: counter4
+      v1: bass4
+  - section: D
+    bars: 4
+    level: mp
+    layers:
+      v3: lead5
+      v2: counter5
+      v1: bass5
+  - section: Outro
+    bars: 4
+    level: pp
+    layers:
+      v3: lead1
+      v2: counter1
+      v1: bass6
+end:
+  hold_beats: 2
+  release: true

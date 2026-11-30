@@ -1,0 +1,10 @@
+sidwave: "1.5"
+title: "T"
+tempo: 120
+instruments:
+  lead: {waveform: "pulse", wavetable: [{wave: "none", gate: false, calls: 4}, {wave: "none", gate: false, note: "+12", calls: 4}, {wave: "pulse", calls: 8}]}
+voices:
+  - {id: 1, instrument: "lead", patterns: {a: {groove: "A4 - C5 -", length: 1, bars: 1}}}
+timeline:
+  - {section: "Main", bars: 1, layers: {v1: "a"}}
+player: {soft_start: false}

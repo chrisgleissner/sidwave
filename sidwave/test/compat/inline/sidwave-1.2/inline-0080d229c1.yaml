@@ -1,0 +1,48 @@
+sidwave: "1.2"
+title: ""
+tempo: 143
+mode: NTSC
+speed: 1
+sids:
+  - id: a
+    address: $D400
+    model: "8580"
+  - id: s1
+    address: $D500
+    model: "8580"
+    volume: 13
+  - id: s2
+    address: $D440
+    model: "8580"
+cpu: turbo
+voices:
+  - id: 1
+    waveform: pulse
+    patterns:
+      A:
+        groove:
+          - E4
+          - "-"
+          - D3
+  - id: 4
+    waveform: pulse
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+          - D3
+  - id: 7
+    waveform: pulse
+    patterns:
+      A:
+        groove:
+          - E4
+          - "-"
+          - D3
+timeline:
+  - bars: 1
+    layers:
+      v1: A
+      v4: A
+      v7: A

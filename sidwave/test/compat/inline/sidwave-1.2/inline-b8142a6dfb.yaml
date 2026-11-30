@@ -1,0 +1,22 @@
+sidwave: 1.2
+title: Fanfare
+tempo: 120
+mode: PAL
+sids:
+  - id: chip1
+    address: $D400
+    volume: 15
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - Cm7@arp
+          - chord: Cm7
+            arp: 0,3,7,10
+            speed: 2
+        length: 1
+timeline:
+  - bars: 1
+    layers:
+      v1: A

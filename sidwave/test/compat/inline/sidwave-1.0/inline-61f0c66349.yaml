@@ -1,0 +1,14 @@
+sidwave: "1.0"
+title: Test
+tempo: 100
+voices:
+  - id: 1
+    waveform: pulse
+    patterns:
+      A:
+        groove:
+          - C3
+timeline:
+  - bars: 1
+    layers:
+      v1: A

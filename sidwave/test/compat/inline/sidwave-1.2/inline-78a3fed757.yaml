@@ -1,0 +1,107 @@
+sidwave: 1.2
+title: Fuzz
+author: A
+tempo: 61
+mode: NTSC
+speed: 1
+sids:
+  layout: ultisid8+sockets
+instruments:
+  bass:
+    waveform: noise
+    wavetable:
+      - note: C3
+      - wave: noise
+        test: true
+      - wave: pulse
+      - wave: saw
+        test: true
+  pad: {}
+  hit:
+    pulse_width: 1024
+    wavetable:
+      - note: B7
+      - wave: pulse
+        frames: 2
+      - frames: 2
+      - note: C5
+        frames: 3
+      - wave: noise
+      - frames: 5
+    pulsetable:
+      steps:
+        - add: -90
+          frames: 7
+    hard_restart:
+      frames: 4
+voices:
+  - id: 26
+    waveform: tri
+    pulse_width: 4094
+    instrument: pad
+    patterns:
+      A:
+        length: 0.015625
+        groove:
+          - G5
+          - chord: Csus2
+            arp: 6,16,-12,-1,-10
+          - Bb2
+          - Eb4@hit
+          - F2
+          - B4
+          - B1
+      B:
+        length: 1
+        groove:
+          - "-"
+          - Ebm@arp
+          - "-"
+          - E4
+          - note: A2
+            len: 0.5
+          - "-"
+          - "-"
+          - A2
+      C:
+        length: 1
+        groove:
+          - D4
+          - .
+          - C3@lib:noise_lead_attack
+          - E1
+          - Bb2@hit
+          - Aadd9@arp
+          - note: Eb3
+            len: 0.5
+          - C4
+          - F2
+          - note: G2
+            inst: bass
+            len: 0.5
+            legato: true
+          - C#1@bass
+          - note: D4
+            len: 0.5
+            portamento: 3
+          - "~"
+          - note: Eb2
+        transpositions:
+          - -6
+          - -10
+          - 2
+timeline:
+  - bars: 4
+    section: Intro
+    layers:
+      v26: C—
+  - bars: 4
+    section: Ünï
+    layers: {}
+  - bars: 2
+    section: Intro
+    layers:
+      v26: A↓
+  - bars: 1
+    layers:
+      v26: C

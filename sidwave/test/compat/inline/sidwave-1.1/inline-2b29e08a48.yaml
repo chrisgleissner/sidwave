@@ -1,0 +1,47 @@
+sidwave: 1.1
+title: Fuzz
+tempo: 139
+mode: PAL
+sids:
+  layout: ultisid8
+  overrides:
+    sid3:
+      volume: 13
+instruments:
+  lead:
+    adsr:
+      - 1
+      - 4
+      - 0
+      - 6
+    wavetable:
+      - ring: true
+      - wave: tri
+        note: "-5"
+        frames: 8
+        test: true
+      - wave: tri+saw
+        frames: 7
+        ring: true
+      - frames: 8
+    loop: 3
+    pulsetable:
+      steps:
+        - set: 1
+voices:
+  - id: 7
+    pulse_width: 0.9
+    patterns:
+      A:
+        length: 2
+        type: arpeggio
+        notes:
+          - C6
+          - D3
+          - C6
+          - E2
+          - A4
+          - B4
+timeline:
+  - bars: 2
+    layers: {}

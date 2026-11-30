@@ -1,0 +1,19 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+instruments:
+  kick:
+    wavetable:
+      - { wave: noise, note: C6 }
+      - { wave: pulse, note: C3 }
+      - { wave: pulse, note: A2 }
+      - { wave: pulse, note: F2 }
+      - { wave: tri, test: true, ring: true, frames: 1 }
+voices:
+  - id: 1
+    instrument: kick
+    patterns:
+      K: { groove: [C4] }
+timeline:
+  - { bars: 1, layers: { v1: K } }

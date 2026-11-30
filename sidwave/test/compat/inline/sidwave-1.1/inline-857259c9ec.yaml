@@ -1,0 +1,68 @@
+sidwave: "1.1"
+title: Ünïcode ♪ title
+author: A
+tempo: "134"
+mode: NTSC
+speed: 2
+global_fx: {}
+instruments:
+  lead:
+    waveform: sawtooth
+    wavetable:
+      - wave: pulse
+        note: "-5"
+        ring: true
+        sync: true
+      - test: true
+      - wave: tri
+      - wave: tri+saw+pulse
+        frames: "7"
+      - frames: 6
+        test: true
+    pulsetable:
+      - add: "51"
+        frames: 22
+      - add: "56"
+        frames: "16"
+      - add: "-45"
+        frames: "21"
+      - set: "2048"
+    portamento: "7"
+  bass: {}
+voices:
+  - id: 3
+    name: Bäss
+    adsr:
+      - "0"
+      - 1
+      - 8
+      - 14
+    patterns:
+      A:
+        length: "0.25"
+        groove:
+          - "~"
+          - note: D1
+            legato: true
+            portamento: "16"
+          - A3@lib:pluck_arp
+          - "-"
+          - B3
+          - C#4
+          - note: Bb1
+            inst: lead
+          - B5@lead
+          - C#1
+          - "-"
+          - C4
+timeline:
+  - bars: "4"
+    section: ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
+    tempo: 157
+    swing: "0.25"
+    layers:
+      v3: A+0
+  - bars: "4"
+    layers:
+      v3: A–
+length_bars: "3"

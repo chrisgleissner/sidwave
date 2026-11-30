@@ -1,0 +1,366 @@
+sidwave: "1.1"
+title: Signal 1 | chiptune
+tempo: 130
+mode: PAL
+speed: 2
+voices:
+  - id: 1
+    name: Bass and drums
+    instrument: lib:filter_bass
+    patterns:
+      Bass:
+        length: 0.25
+        groove:
+          - C3@lib:kick
+          - C2
+          - "-"
+          - C3@lib:hat
+          - C3
+          - "-"
+          - C3@lib:snare
+          - C2
+          - "-"
+          - C3@lib:hat
+          - C3
+          - C3@lib:kick
+          - C2
+          - C3@lib:hat
+          - C3@lib:snare
+          - "-"
+          - C3@lib:kick
+          - G2
+          - "-"
+          - C3@lib:hat
+          - G3
+          - "-"
+          - C3@lib:snare
+          - G2
+          - "-"
+          - C3@lib:hat
+          - G3
+          - C3@lib:kick
+          - G2
+          - C3@lib:hat
+          - C3@lib:snare
+          - "-"
+          - C3@lib:kick
+          - A2
+          - "-"
+          - C3@lib:hat
+          - A3
+          - "-"
+          - C3@lib:snare
+          - A2
+          - "-"
+          - C3@lib:hat
+          - A3
+          - C3@lib:kick
+          - A2
+          - C3@lib:hat
+          - C3@lib:snare
+          - "-"
+          - C3@lib:kick
+          - F2
+          - "-"
+          - C3@lib:hat
+          - F3
+          - "-"
+          - C3@lib:snare
+          - F2
+          - "-"
+          - C3@lib:hat
+          - F3
+          - C3@lib:kick
+          - F3
+          - C3@lib:hat
+          - C3@lib:snare
+          - C3@lib:kick
+          - C3@lib:kick
+          - C2
+          - "-"
+          - C3@lib:hat
+          - C3
+          - "-"
+          - C3@lib:snare
+          - C2
+          - "-"
+          - C3@lib:hat
+          - C3
+          - C3@lib:kick
+          - C2
+          - C3@lib:hat
+          - C3@lib:snare
+          - "-"
+          - C3@lib:kick
+          - G2
+          - "-"
+          - C3@lib:hat
+          - G3
+          - "-"
+          - C3@lib:snare
+          - G2
+          - "-"
+          - C3@lib:hat
+          - G3
+          - C3@lib:kick
+          - G2
+          - C3@lib:hat
+          - C3@lib:snare
+          - "-"
+          - C3@lib:kick
+          - A2
+          - "-"
+          - C3@lib:hat
+          - A3
+          - "-"
+          - C3@lib:snare
+          - A2
+          - "-"
+          - C3@lib:hat
+          - A3
+          - C3@lib:kick
+          - A2
+          - C3@lib:hat
+          - C3@lib:snare
+          - "-"
+          - C3@lib:kick
+          - F2
+          - "-"
+          - C3@lib:hat
+          - F3
+          - "-"
+          - C3@lib:snare
+          - F2
+          - "-"
+          - C3@lib:hat
+          - F3
+          - C3@lib:kick
+          - F3
+          - C3@lib:hat
+          - C3@lib:snare
+          - C3@lib:kick
+  - id: 2
+    name: Harmony
+    patterns:
+      Chords:
+        length: 0.5
+        groove:
+          - note: C3
+            len: 1.5
+            inst: lib:chip_arp_major
+          - "-"
+          - note: C3
+            len: 1
+            inst: lib:chip_arp_major
+          - "-"
+          - note: C3
+            len: 0.5
+            inst: lib:chip_arp_major
+          - note: G3
+            len: 1.5
+            inst: lib:chip_arp_major
+          - "-"
+          - note: G3
+            len: 1
+            inst: lib:chip_arp_major
+          - "-"
+          - note: G3
+            len: 0.5
+            inst: lib:chip_arp_major
+          - note: A3
+            len: 1.5
+            inst: lib:chip_arp_minor
+          - "-"
+          - note: A3
+            len: 1
+            inst: lib:chip_arp_minor
+          - "-"
+          - note: A3
+            len: 0.5
+            inst: lib:chip_arp_minor
+          - note: F3
+            len: 1.5
+            inst: lib:chip_arp_major
+          - "-"
+          - note: F3
+            len: 1
+            inst: lib:chip_arp_major
+          - "-"
+          - note: F3
+            len: 0.5
+            inst: lib:chip_arp_major
+          - note: C3
+            len: 1.5
+            inst: lib:chip_arp_major
+          - "-"
+          - note: C3
+            len: 1
+            inst: lib:chip_arp_major
+          - "-"
+          - note: C3
+            len: 0.5
+            inst: lib:chip_arp_major
+          - note: G3
+            len: 1.5
+            inst: lib:chip_arp_major
+          - "-"
+          - note: G3
+            len: 1
+            inst: lib:chip_arp_major
+          - "-"
+          - note: G3
+            len: 0.5
+            inst: lib:chip_arp_major
+          - note: A3
+            len: 1.5
+            inst: lib:chip_arp_minor
+          - "-"
+          - note: A3
+            len: 1
+            inst: lib:chip_arp_minor
+          - "-"
+          - note: A3
+            len: 0.5
+            inst: lib:chip_arp_minor
+          - note: F3
+            len: 1.5
+            inst: lib:chip_arp_major
+          - "-"
+          - note: F3
+            len: 1
+            inst: lib:chip_arp_major
+          - "-"
+          - note: F3
+            len: 0.5
+            inst: lib:chip_arp_major
+  - id: 3
+    name: Lead
+    instrument: lib:lead_pwm
+    patterns:
+      Lead:
+        length: 0.5
+        groove:
+          - &a1
+            note: C3
+            len: 0.75
+          - &a2
+            note: E3
+            len: 0.25
+            legato: true
+            portamento: 4
+          - &a3
+            note: G3
+            len: 0.5
+          - &a4
+            note: B3
+            len: 1
+            legato: true
+            portamento: 4
+          - &a5
+            note: G3
+            len: 1
+          - "-"
+          - &a6
+            note: B3
+            len: 0.75
+          - &a7
+            note: C4
+            len: 0.25
+            legato: true
+            portamento: 4
+          - &a8
+            note: B3
+            len: 0.5
+          - &a9
+            note: D4
+            len: 1
+            legato: true
+            portamento: 4
+          - &a10
+            note: B3
+            len: 1
+          - "-"
+          - note: C4
+            len: 0.75
+          - note: A3
+            len: 0.25
+            legato: true
+            portamento: 4
+          - note: G3
+            len: 0.5
+          - note: E3
+            len: 1
+            legato: true
+            portamento: 4
+          - note: C3
+            len: 1
+          - "-"
+          - note: F3
+            len: 0.75
+          - note: D3
+            len: 0.25
+            legato: true
+            portamento: 4
+          - note: E3
+            len: 0.5
+          - note: G3
+            len: 1
+            legato: true
+            portamento: 4
+          - note: F3
+            len: 1
+          - "-"
+          - *a1
+          - *a2
+          - *a3
+          - *a4
+          - *a5
+          - "-"
+          - *a6
+          - *a7
+          - *a8
+          - *a9
+          - *a10
+          - "-"
+          - note: C3
+            len: 0.75
+          - note: D3
+            len: 0.25
+            legato: true
+            portamento: 4
+          - note: E3
+            len: 0.5
+          - note: F3
+            len: 1
+            legato: true
+            portamento: 4
+          - note: A3
+            len: 1
+          - "-"
+          - note: F3
+            len: 0.75
+          - note: D3
+            len: 0.25
+            legato: true
+            portamento: 4
+          - note: E3
+            len: 0.5
+          - note: F3
+            len: 1
+            legato: true
+            portamento: 4
+          - note: C3
+            len: 1
+          - "-"
+        fx:
+          vibrato:
+            depth: 0.32
+            rate: 5
+            delay: 6
+timeline:
+  - section: Composition
+    bars: 8
+    layers:
+      v1: Bass
+      v2: Chords
+      v3: Lead

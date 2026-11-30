@@ -1,0 +1,30 @@
+sidwave: 1.2
+mode: PAL
+tempo: 150
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - A4
+          - E4
+          - D4
+          - G4
+          - A4
+          - E4
+          - A4
+          - D4
+    adsr:
+      - 1
+      - 7
+      - 6
+      - 1
+timeline:
+  - bars: 2
+    layers:
+      v1: A
+end: true
+sids:
+  - id: sid1
+    address: $D400
+    model: "8580"

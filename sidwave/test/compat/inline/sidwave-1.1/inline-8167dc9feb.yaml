@@ -1,0 +1,75 @@
+sidwave: "1.1"
+title: Fuzz
+tempo: 120
+mode: PAL
+voices:
+  - id: 1
+    name: Lead
+    waveform: pulse
+    adsr:
+      - 4
+      - 14
+      - 2
+      - 9
+    patterns:
+      A:
+        groove:
+          - B4
+          - C2
+          - E3
+          - note: B1
+            len: 0.5
+          - note: B3
+            inst: lib:tom
+            len: 2
+          - .
+          - C#4
+          - "-"
+          - B3
+          - "-"
+          - note: B2
+          - F5
+        fx: {}
+      B:
+        length: 1
+        motif: 12 12 -
+      C:
+        groove:
+          - "~"
+          - note: Ab3
+          - "-"
+        fx: {}
+  - sid: sid1
+    channel: 3
+    name: Bäss
+    pulse_width: 0.1
+    adsr:
+      - 7
+      - 13
+      - 4
+      - 2
+    patterns:
+      A:
+        length: 0.5
+        groove:
+          - "-"
+          - "-"
+          - A5
+          - Bb5
+          - note: Bb1
+            len: 1
+            legato: true
+          - note: C1
+            legato: false
+timeline:
+  - bars: 4
+    layers:
+      v1: B
+  - bars: 4
+    section: ""
+    layers:
+      v3: A^
+  - bars: 4
+    layers:
+      v1: A
+      v3: A↑

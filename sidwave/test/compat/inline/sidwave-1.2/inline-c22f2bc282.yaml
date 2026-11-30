@@ -1,0 +1,87 @@
+sidwave: 1.2
+title: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+tempo: 102
+mode: NTSC
+speed: 2
+cpu: turbo
+sids:
+  layout: ultisid8+socket1
+voices:
+  - id: 1
+    name: nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+    waveform: noise
+    detune: -54
+    patterns:
+      A:
+        length: 0.5
+        groove:
+          - "-"
+          - .
+          - "-"
+          - Bb1
+          - note: Ab4
+            slide_from: C5
+            portamento: 10
+          - Ab2
+          - "-"
+          - note: Bb4
+            inst: lib:tom
+          - "-"
+          - "-"
+          - A2
+          - note: C#4
+            inst: lib:octave_bass
+            len: 4
+            portamento: 17
+          - B5
+        transpositions:
+          - -6
+      B:
+        length: 1.5
+        drums:
+          kit:
+            k: lib:chip_arp_minor
+            s: lib:chip_arp_minor
+            h: lib:pad_slow
+          steps: ...sk.ksk.sk.k..h.k.s
+        transpositions:
+          - -3
+        fx:
+          vibrato:
+            depth: 0.05
+            rate: 12
+      C:
+        drums:
+          kit:
+            k: lib:open_hat
+            s: lib:clap
+            h: lib:kick
+          steps: hkkhkh.
+  - id: 3
+    echo:
+      voice: 1
+      delay: 24
+      volume: 0.5
+  - id: 4
+    unison:
+      voice: 1
+      detune: -35
+timeline:
+  - bars: 10
+    layers:
+      v1: "-"
+  - bars: 2
+    layers:
+      v1: C-3
+  - bars: 8
+    section: ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
+    layers:
+      v1: B
+  - bars: 1
+    section: Intro
+    layers:
+      v1: C^
+  - bars: 2
+    tempo: 113
+    layers:
+      v1: C^

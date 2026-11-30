@@ -1,0 +1,12 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+voices:
+  - id: 1
+    waveform: pulse
+    pulse_width: 0.5
+    patterns:
+      A: { groove: [C4], length: 4, fx: { pwm_sweep: { depth: 0.25, speed: 1 } } }
+timeline:
+  - { bars: 1, layers: { v1: A } }

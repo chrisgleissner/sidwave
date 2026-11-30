@@ -1,0 +1,27 @@
+sidwave: 1.2
+title: Fanfare
+tempo: 120
+mode: PAL
+sids:
+  - id: chip2
+    address: $D420
+    volume: 14
+    model: "8580"
+  - id: chip1
+    address: $D400
+    volume: 15
+    model: "6581"
+  - id: chip3
+    address: $D500
+    volume: 13
+    model: "6581"
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - C4
+timeline:
+  - bars: 1
+    layers:
+      v1: A

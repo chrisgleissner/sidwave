@@ -1,0 +1,28 @@
+sidwave: 1.3
+tempo: 100
+swing: 0.6
+kit:
+  k: lib:kick
+  s: lib:snare
+voices:
+  - id: 1
+    patterns:
+      d:
+        length: 0.25
+        drums:
+          steps: k...s...k...s.
+  - id: 2
+    patterns:
+      l:
+        length: 0.5
+        groove: C4 D4 E4 F4 G4 A4 B4
+timeline:
+  - bars: 2
+    meter: 7/8
+    level:
+      from: 4
+      to: 15
+      bars: 1
+    layers:
+      v1: d
+      v2: l

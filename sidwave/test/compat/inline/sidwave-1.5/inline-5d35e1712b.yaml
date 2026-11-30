@@ -1,0 +1,16 @@
+sidwave: "1.5"
+title: "T"
+tempo: 120
+instruments:
+  lead: {waveform: "pulse", adsr: [0, 4, 12, 3]}
+voices:
+  - {id: 1, instrument: "lead", patterns: {a: {groove: "A4 - C5 -", length: 1, bars: 1}}}
+timeline:
+  - {section: "Main", bars: 2, layers: {v1: "a"}}
+player: {soft_start: false}
+global_table:
+  loop: 1
+  steps:
+    - {d415: 0, d416: 32, d417: 0xf1, d418: 0x1f, calls: 4}
+    - {d416_add: 8, calls: 16}
+    - {d416_add: -8, calls: 16}

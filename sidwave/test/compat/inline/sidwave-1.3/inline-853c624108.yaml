@@ -1,0 +1,10 @@
+sidwave: 1.3
+tempo: 60
+speed: 2
+voices:
+  - id: 1
+    waveform: "sawtooth"
+    adsr: [0, 0, 15, 0]
+    patterns: {a: {groove: "A4 ~ ~ ~", fx: {vibrato: {depth: 1, rate: 5}}}}
+timeline: [{bars: 1, layers: {v1: "a"}}]
+end: true

@@ -1,0 +1,9 @@
+sidwave: "1.5"
+title: T
+tempo: 120
+voices:
+  - { id: 1, instrument: drum, patterns: { a: { length: 1, bars: 1, groove: "A4 - C5 -" } } }
+instruments:
+  drum: { waveform: pulse, adsr: [0, 4, 12, 3], wavetable: [{ wave: noise, reg: $10C3 }, { wave: pulse, note: A4 }], pulsetable: { wrap: true, steps: [{ set: 1024 }, { add: 64, frames: 4 }] } }
+timeline:
+  - { section: Main, bars: 1, layers: { v1: a } }

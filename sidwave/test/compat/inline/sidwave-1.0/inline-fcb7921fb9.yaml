@@ -1,0 +1,14 @@
+sidwave: 1
+tempo: 90
+voices:
+  - id: 1
+    instrument: lib:lead_pwm
+    patterns:
+      a:
+        length: 1
+        groove:
+          - C4
+timeline:
+  - bars: 1
+    layers:
+      v1: a

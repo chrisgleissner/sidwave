@@ -1,0 +1,12 @@
+sidwave: 1.2
+title: "T"
+tempo: 120
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - "Cm7@arp C4 ~ ~"
+          - {chord: "Gsus4", arp: "0,5,7", speed: 2}
+        length: 1
+timeline: [{bars: 1, layers: {v1: "A"}}]

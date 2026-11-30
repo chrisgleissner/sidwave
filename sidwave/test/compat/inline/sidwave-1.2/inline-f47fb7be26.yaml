@@ -1,0 +1,11 @@
+sidwave: 1.2
+title: Digi layer
+tempo: 125.31
+sids: [{ id: sid1, address: "$D400", model: "8580" }, { id: sid2, address: "$D420", model: "8580" }]
+samples: { rate: 4000, defs: { kick2: { hex: "fe18" }, snare: { hex: "0f0f" } } }
+voices:
+  - { id: 1, waveform: pulse, patterns: { a: { length: 1, groove: "C4 D4 E4 F4" } } }
+  - { id: d1, digi: sid2, patterns: { beat: { length: 0.5, drums: { kit: { k: "sample:kick", s: "sample:snare" }, steps: "k.s." } } } }
+sections:
+  s: { bars: 2, layers: { v1: a, d1: "beat*2" } }
+timeline: [s, "s+5"]

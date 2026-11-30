@@ -1,0 +1,91 @@
+sidwave: "1.2"
+author: Author with a long name that exceeds thirty-two characters
+tempo: 220
+mode: PAL
+cpu: turbo
+global_fx: {}
+sids:
+  - id: s0
+    address: $D400
+    filter:
+      filter_env:
+        cutoff_base: 726
+        voices:
+          - 3
+          - 2
+  - id: s1
+    address: $D660
+  - id: s2
+    address: $D4A0
+    volume: 5
+    filter:
+      filter_mod:
+        sweep: -1
+        beats: 2
+instruments:
+  lead:
+    adsr:
+      - 0
+      - 6
+      - 13
+      - 4
+    wavetable:
+      - wave: tri+saw
+        frames: 1
+        ring: true
+      - note: "-5"
+        frames: 2
+        ring: true
+        test: true
+    loop: 0
+    slide:
+      depth: 2
+      speed: 5
+    portamento: 25
+    legato: false
+    hard_restart:
+      frames: 3
+      adsr:
+        - 5
+        - 5
+        - 3
+        - 12
+voices:
+  - id: 7
+    name: nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+    waveform: triangle
+    patterns:
+      A:
+        length: 4
+        drums:
+          kit:
+            k: lib:hat
+            s: lib:kick
+          steps: ss.s..ss..sk.....s
+        transpositions:
+          - 6
+          - -7
+  - id: 1
+    unison:
+      voice: 7
+timeline:
+  - bars: 2
+    layers:
+      v7: "-"
+  - bars: 4
+    section: Ünï
+    layers:
+      v7: A—
+  - bars: 8
+    section: Intro
+    layers:
+      v7: A↑
+  - bars: 4
+    section: ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
+    layers:
+      v7: A-3
+  - bars: "7"
+    section: Intro
+    tempo: 105
+    layers:
+      v7: A+12

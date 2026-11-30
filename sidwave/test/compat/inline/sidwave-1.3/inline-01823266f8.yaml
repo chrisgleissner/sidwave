@@ -1,0 +1,49 @@
+sidwave: 1.3
+tempo: 120
+global_fx:
+  filter_env:
+    cutoff_base: 600
+    voices:
+      - 1
+instruments:
+  s:
+    waveform: saw
+    sync: true
+    source_note: "+12"
+voices:
+  - id: 1
+    waveform: pulse
+    patterns:
+      a:
+        length: 1
+        groove:
+          - C4
+        fx:
+          pwm_sweep:
+            depth: 600
+            speed: 2
+      r:
+        type: arpeggio
+        notes:
+          - C4
+          - E4
+          - G4
+        frame_rate: 2
+        length: 1
+  - id: 2
+    instrument: s
+    patterns:
+      b:
+        length: 1
+        groove:
+          - C4
+timeline:
+  - bars: 1
+    layers:
+      v1: a
+  - bars: 1
+    layers:
+      v1: r
+  - bars: 1
+    layers:
+      v2: b

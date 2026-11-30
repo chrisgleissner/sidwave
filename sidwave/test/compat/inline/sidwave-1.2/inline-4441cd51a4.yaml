@@ -1,0 +1,8 @@
+sidwave: 1.2
+title: T
+tempo: 120
+kit: { k: lib:kick, s: lib:snare }
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+voices: [{ id: 1, patterns: { a: { drums: { steps: "k.s." }, length: 1 } } }]
+sections: { s1: { bars: 1, layers: { v1: a } } }
+timeline: [s1]

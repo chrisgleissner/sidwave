@@ -1,0 +1,17 @@
+sidwave: "1.5"
+title: "T"
+tempo: 120
+speed: 3
+instruments:
+  v: {waveform: "pulse", vibrato: {depth: 0.4, rate: 5}}
+  p: {waveform: "pulse", pulsetable: [{set: 100}, {add: 3, calls: 200}]}
+  w: {waveform: "pulse", wavetable: [{wave: "pulse", calls: 2}, {wave: "tri", note: "+12"}]}
+  s: {waveform: "pulse", filtertable: [{cutoff: 100, type: "lowpass", resonance: 4}, {add: 3, calls: 200}]}
+voices:
+  - {id: 1, instrument: "p", patterns: {a: {groove: "A4@v C5 E5@w G5@s", length: 1, bars: 1}}}
+  - {id: 2, instrument: "p", patterns: {a: {groove: "A4 C5@w E5@v G5@w", length: 1, bars: 1}}}
+  - {id: 3, instrument: "p", patterns: {a: {groove: "A4@w C5@s E5 G5@v", length: 1, bars: 1}}}
+timeline:
+  - {section: "Main", bars: 1, layers: {v1: "a", v2: "a", v3: "a"}}
+player: {soft_start: false}
+global_table: {loop: 1, steps: [{d416: 1, calls: 45}, {d416_add: 1, calls: 255}, {d416_add: 1, calls: 254}]}

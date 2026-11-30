@@ -1,0 +1,46 @@
+sidwave: "1.2"
+title: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+tempo: 97
+mode: PAL
+sids:
+  layout: ultisid8
+voices:
+  - id: 7
+    name: nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+    adsr:
+      - 1
+      - "0"
+      - 9
+      - 9
+    instrument: lib:pad_slow
+    patterns:
+      A:
+        type: arpeggio
+        notes:
+          - Bb1
+          - C1
+          - G5
+          - Bb3
+          - C#1
+        frame_rate: 6
+        transpositions:
+          - "9"
+          - 7
+      B:
+        length: 1
+        groove:
+          - Bb5
+          - "~"
+          - D4@lib:noise_lead_attack
+          - Eb1
+          - chord: C6
+            arp: "24"
+          - F4@lib:octave_bass
+          - B3
+          - Cm9@arp
+timeline:
+  - bars: "2"
+    section: ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
+    tempo: 143
+    layers:
+      v7: "-"

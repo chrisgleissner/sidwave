@@ -1,0 +1,8 @@
+sidwave: 1.3
+tempo: 120
+sids:
+  - { id: a, address: "$D400", model: "8580" }
+  - { id: b, address: "$D420", model: "6581" }
+voices:
+  - { id: 1, waveform: saw, patterns: { p: { groove: "C4" } } }
+timeline: [{ bars: 1, layers: { v1: p } }]

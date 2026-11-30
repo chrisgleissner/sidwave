@@ -1,0 +1,14 @@
+
+sidwave: 1.3
+tempo: 120
+voices:
+  - id: 1
+    patterns:
+      riff: { length: 0.5, groove: "C3 ~ ~ G3 ~ Bb3 ~ | C3 Eb3 F3 G3 ~ ~ ~" }
+      four: { groove: "C3 E3 G3 C4" }
+      six: { length: 0.5, groove: "C3 - - G3 - -" }
+timeline:
+  - { section: odd, bars: 2, meter: "7/8", layers: { v1: riff } }
+  - { section: even, bars: 2, layers: { v1: four } }
+  - { section: coda, bars: 1, meter: "6/8", layers: { v1: six } }
+end: true

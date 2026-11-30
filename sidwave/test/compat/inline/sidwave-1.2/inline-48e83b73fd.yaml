@@ -1,0 +1,7 @@
+sidwave: 1.2
+title: T
+tempo: 125.31
+sids: [{ id: sid1, address: "$D400", model: "6581" }]
+voices: [{ id: 1, instrument: "lib:filter_bass", patterns: { a: { length: 1, groove: "C2 C2 C2 C2" } } }]
+sections: { s: { bars: 1, layers: { v1: a } } }
+timeline: [s]

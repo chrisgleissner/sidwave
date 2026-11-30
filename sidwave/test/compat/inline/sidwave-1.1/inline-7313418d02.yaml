@@ -1,0 +1,11 @@
+sidwave: "1.1"
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - C3
+timeline:
+  - bars: 1
+    layers:
+      v1: A

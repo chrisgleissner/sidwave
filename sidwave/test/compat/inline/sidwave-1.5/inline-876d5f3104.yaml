@@ -1,0 +1,221 @@
+sidwave: "1.5"
+title: "Reconstructed"
+tempo: 187.96703296703296
+mode: "PAL"
+speed: 1
+instruments:
+  i1:
+    waveform: "pulse"
+    adsr: [2, 2, 10, 3]
+    hard_restart:
+      frames: 0
+    wavetable:
+      - wave: "pulse"
+        calls: 17
+      - wave: "pulse"
+        gate: false
+        calls: 25
+      - wave: "none"
+        gate: false
+        note: "+3"
+        calls: 4
+      - wave: "none"
+        gate: false
+        note: "+15"
+        calls: 3
+  i2:
+    waveform: "pulse"
+    adsr: [2, 2, 10, 3]
+    hard_restart:
+      frames: 0
+    wavetable:
+      - wave: "pulse"
+        calls: 17
+      - wave: "pulse"
+        gate: false
+        calls: 25
+      - wave: "none"
+        gate: false
+        note: "-3"
+        calls: 4
+      - wave: "none"
+        gate: false
+        note: "+9"
+        calls: 3
+  i3:
+    waveform: "pulse"
+    adsr: [2, 2, 10, 3]
+voices:
+  - id: 1
+    instrument: "i1"
+    patterns:
+      P1:
+        groove: ["A4", "C5@i2"]
+        length: 3.125
+      P2:
+        groove:
+          - note: "A4"
+            len: 2.625
+            gate_off: 25
+          - note: "A4"
+            inst: "i3"
+            len: 0.1875
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+        length: 0.0625
+      P3:
+        groove: ["-"]
+        length: 1.75
+timeline:
+  - section: "Song"
+    bars: 3
+    layers:
+      v1: "P1 P2 P3"
+player:
+  soft_start: false
+  start:
+    - - reg: "$D400"
+        value: 69
+      - reg: "$D401"
+        value: 29
+      - reg: "$D402"
+        value: 0
+      - reg: "$D403"
+        value: 8
+      - reg: "$D404"
+        value: 0
+      - reg: "$D405"
+        value: 34
+      - reg: "$D406"
+        value: 163
+      - reg: "$D418"
+        value: 15
+    - - reg: "$D400"
+        value: 69
+      - reg: "$D401"
+        value: 29
+      - reg: "$D402"
+        value: 0
+      - reg: "$D403"
+        value: 8
+      - reg: "$D404"
+        value: 0
+      - reg: "$D405"
+        value: 34
+      - reg: "$D406"
+        value: 163
+      - reg: "$D418"
+        value: 15
+    - - reg: "$D400"
+        value: 69
+      - reg: "$D401"
+        value: 29
+      - reg: "$D402"
+        value: 0
+      - reg: "$D403"
+        value: 8
+      - reg: "$D404"
+        value: 0
+      - reg: "$D405"
+        value: 34
+      - reg: "$D406"
+        value: 163
+      - reg: "$D418"
+        value: 15
+    - - reg: "$D400"
+        value: 69
+      - reg: "$D401"
+        value: 29
+      - reg: "$D402"
+        value: 0
+      - reg: "$D403"
+        value: 8
+      - reg: "$D404"
+        value: 0
+      - reg: "$D405"
+        value: 34
+      - reg: "$D406"
+        value: 163
+      - reg: "$D418"
+        value: 15
+    - - reg: "$D400"
+        value: 137
+      - reg: "$D401"
+        value: 58
+      - reg: "$D402"
+        value: 0
+      - reg: "$D403"
+        value: 8
+      - reg: "$D404"
+        value: 0
+      - reg: "$D405"
+        value: 34
+      - reg: "$D406"
+        value: 163
+      - reg: "$D418"
+        value: 15
+    - - reg: "$D400"
+        value: 137
+      - reg: "$D401"
+        value: 58
+      - reg: "$D402"
+        value: 0
+      - reg: "$D403"
+        value: 8
+      - reg: "$D404"
+        value: 0
+      - reg: "$D405"
+        value: 34
+      - reg: "$D406"
+        value: 163
+      - reg: "$D418"
+        value: 15
+    - - reg: "$D400"
+        value: 137
+      - reg: "$D401"
+        value: 58
+      - reg: "$D402"
+        value: 0
+      - reg: "$D403"
+        value: 8
+      - reg: "$D404"
+        value: 0
+      - reg: "$D405"
+        value: 34
+      - reg: "$D406"
+        value: 163
+      - reg: "$D418"
+        value: 15
+    - - reg: "$D400"
+        value: 137
+      - reg: "$D401"
+        value: 58
+      - reg: "$D402"
+        value: 0
+      - reg: "$D403"
+        value: 8
+      - reg: "$D404"
+        value: 0
+      - reg: "$D405"
+        value: 34
+      - reg: "$D406"
+        value: 163
+      - reg: "$D418"
+        value: 15

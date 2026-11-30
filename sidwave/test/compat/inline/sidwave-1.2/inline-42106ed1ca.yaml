@@ -1,0 +1,375 @@
+sidwave: "1.2"
+title: Composer 2 | chip-rondo-dorian | B
+author: SIDWave composer 2
+tempo: 110
+mode: PAL
+speed: 1
+voices:
+  - id: 3
+    name: Lead
+    role: lead
+    instrument: lib:lead_pwm
+    patterns:
+      lead1:
+        length: 0.25
+        bars: 8
+        groove: (D5 ~ E5 ~ D5 ~ E5 ~ F5 ~ E5 ~ D5 ~ ~ ~) | (B4 ~ C5 ~ G4 ~ A4 ~ G4 ~ C5
+          ~ B4 ~ A4 ~) | (G4 ~ G4 ~ ~ ~ ~ ~ B4 ~ D5 ~ B4 ~ D5 ~) | (E5 ~ ~ ~ C5
+          ~ ~ ~ E5 ~ ~ ~ ~ ~ ~ ~) | (D5 ~ E5 ~ D5 ~ E5 ~ F5 ~ G5 ~ A5 ~ G5 ~) |
+          (C5 ~ D5 ~ C5 ~ D5 ~ C5 ~ E5 ~ C5 ~ A4 ~) | (E4 ~ G4 ~ ~ ~ ~ ~ C5 ~ B4
+          C5 ~ ~ B4 ~) | (A4 ~ ~ ~ ~ ~ B4 ~ D5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead2:
+        length: 0.25
+        bars: 4
+        groove: (A#4 ~ A4 ~ A#4 ~ A4 ~ A#4 ~ A4 ~ A#4 ~ D5 ~) | (C5 ~ D5 ~ C5 ~ D5 ~ E5
+          ~ D5 E5 ~ ~ D5 ~) | (C5 ~ D5 ~ A4 ~ A#4 ~ C5 ~ A#4 ~ E5 ~ C5 ~) | (E5
+          ~ ~ ~ C5 ~ D5 ~ E5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead3:
+        length: 0.25
+        bars: 8
+        groove: (D5 ~ E5 ~ D5 ~ E5 ~ F5 ~ E5 ~ D5 ~ E5 D5) | (B4 ~ C5 ~ G4 ~ A4 ~ G4 ~
+          C5 ~ B4 ~ A4 ~) | (G4 ~ G4 ~ ~ ~ ~ ~ B4 ~ D5 ~ B4 ~ D5 ~) | (E5 ~ F5
+          E5 C5 ~ ~ ~ E5 ~ ~ ~ ~ ~ ~ ~) | (F5 ~ E5 ~ D5 ~ E5 ~ F5 ~ G5 ~ A5 ~ G5
+          ~) | (C5 ~ D5 ~ C5 ~ D5 ~ C5 ~ E5 ~ C5 ~ A4 ~) | (G4 ~ G4 ~ ~ ~ ~ ~ E5
+          ~ B4 C5 ~ ~ B4 ~) | (A4 ~ ~ ~ ~ ~ B4 ~ F5 ~ ~ ~ ~ ~ E5 D5)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead4:
+        length: 0.25
+        bars: 4
+        groove: (D5 ~ D5 ~ ~ ~ ~ ~ D5 ~ D5 G5 ~ ~ E5 ~) | (F5 ~ G5 ~ F5 ~ G5 ~ F5 ~) - -
+          D5 ~ ~ ~ | (C5 ~ A#4 ~ C5 ~ A#4 ~ E5 ~ F5 ~ E5 ~ F5 ~) | (E5 ~ ~ ~ ~ ~
+          D5 ~ G5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead5:
+        length: 0.25
+        bars: 8
+        groove: (D5 ~ E5 ~ D5 ~ E5 ~ F5 ~ E5 ~ D5 ~ E5 D5) | (B4 ~ C5 ~ G4 ~ A4 ~ G4 ~
+          C5 ~ B4 ~ A4 ~) | (G4 ~ G4 ~ ~ ~ ~ ~ B4 ~ D5 ~ B4 ~ D5 ~) | (E5 ~ F5
+          E5 C5 ~ D5 C5 E5 ~ ~ ~ ~ ~ F5 E5) | (F5 ~ E5 ~ D5 ~ E5 ~ F5 ~ G5 ~ A5
+          ~ G5 ~) | (C5 ~ D5 ~ C5 ~ D5 ~ C5 ~ E5 ~ C5 ~ A4 ~) | (G4 ~ G4 ~ ~ ~ ~
+          ~ E5 ~ B4 C5 ~ ~ B4 ~) | (A4 ~ ~ ~ ~ ~ B4 ~ F5 ~ ~ ~ ~ ~ E5 C6)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+  - id: 2
+    name: Harmony
+    patterns:
+      harm1v2:
+        length: 0.25
+        groove:
+          - D3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - D3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - G3@lib:chip_arp_major
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - G3@lib:chip_arp_major
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - G3@lib:chip_arp_major
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - G3@lib:chip_arp_major
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - A3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - A3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - D3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - D3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - A3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - A3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - C3@lib:chip_arp_major
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - C3@lib:chip_arp_major
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - D3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - D3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+      harm2v2:
+        length: 0.25
+        groove:
+          - D3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - D3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - A3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - A3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - A3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - A3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - A3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - A3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+      harm3v2:
+        length: 0.25
+        groove:
+          - G3@lib:chip_arp_major
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - G3@lib:chip_arp_major
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - D3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - D3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - A3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - A3@lib:chip_arp_minor
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - C3@lib:chip_arp_major
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - C3@lib:chip_arp_major
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+timeline:
+  - section: A1
+    bars: 8
+    level: mp
+    layers:
+      v3: lead1
+      v2: harm1v2
+  - section: B
+    bars: 4
+    level: p
+    layers:
+      v3: lead2
+      v2: harm2v2
+  - section: A2
+    bars: 8
+    level: mf
+    layers:
+      v3: lead3
+      v2: harm1v2
+  - section: C
+    bars: 4
+    level: ff
+    layers:
+      v3: lead4
+      v2: harm3v2
+  - section: A3
+    bars: 8
+    level: f
+    layers:
+      v3: lead5
+      v2: harm1v2
+end:
+  hold_beats: 2
+  release: true

@@ -1,0 +1,61 @@
+# Three songs for a game | 110 BPM title tune, 140 in game, 90 game over | 4/4 | A minor | 1 SID
+# Techniques: SIDWave 1.4 songs. One set of instruments, patterns and named sections serves a title tune, an in-game loop and a game-over jingle; each song has its own timeline and tempo.
+# Learn: A game calls init with A = 0, 1 or 2 to switch songs. Song 0 and song 1 loop (song 1 returns to its "drive" section, so its intro plays once); song 2 plays once and ends in silence. The player stays one block of code for all three songs.
+# Accepted lint: HR-GAP: the title tune and the jingle rest on whole-bar chords on purpose, which leaves one gap between notes.
+sidwave: 1.4
+title: "Level One"
+tempo: 110
+mode: "PAL"
+sids:
+  - {id: "sid1", address: "$D400", model: "8580"}
+instruments:
+  lead: {waveform: "pulse", pulse_width: 0.4, adsr: [1, 5, 10, 4]}
+  bell: {waveform: "triangle", adsr: [0, 6, 8, 6]}
+  arp: {waveform: "pulse", pulse_width: 0.25, adsr: [0, 4, 8, 3]}
+  bass: {waveform: "sawtooth", adsr: [0, 5, 9, 3]}
+voices:
+  - id: 1
+    name: "Lead"
+    instrument: "lead"
+    patterns:
+      theme: {groove: "A4 C5 E5 D5 | C5 B4 A4 ~", length: 1, bars: 2}
+      theme2: {groove: "F4 A4 C5 B4 | G4 B4 D5 ~", length: 1, bars: 2}
+      run: {groove: "A4 C5 E5 A5 G5 E5 C5 E5 | F5 E5 D5 C5 B4 D5 G4 B4", length: 0.5, bars: 2}
+      fall: {groove: "E5 D5 C5 B4 | A4 ~ ~ ~", length: 1, bars: 2}
+  - id: 2
+    name: "Arpeggio"
+    instrument: "arp"
+    patterns:
+      am: {groove: "A3 C4 E4 C4 A3 C4 E4 C4", length: 0.5, bars: 1}
+      f: {groove: "F3 A3 C4 A3 F3 A3 C4 A3", length: 0.5, bars: 1}
+      g: {groove: "G3 B3 D4 B3 G3 B3 D4 B3", length: 0.5, bars: 1}
+      pad: {groove: "E4@bell", length: 4, bars: 1}
+  - id: 3
+    name: "Bass"
+    instrument: "bass"
+    patterns:
+      root: {groove: "A2 ~ A2 ~ | F2 ~ G2 ~", length: 1, bars: 2}
+      drive: {groove: "A2 A2 A3 A2 A2 A3 A2 A3", length: 0.5, bars: 1}
+      low: {groove: "A1", length: 4, bars: 1}
+sections:
+  intro: {bars: 2, layers: {v2: "pad", v3: "low"}}
+  verse: {bars: 2, layers: {v1: "theme", v2: "am", v3: "root"}}
+  bridge: {bars: 2, layers: {v1: "theme2", v2: "f", v3: "drive"}}
+  drive: {bars: 2, layers: {v1: "run", v2: "am", v3: "drive"}}
+  rise: {bars: 2, layers: {v1: "fall", v2: "g", v3: "drive"}}
+  fallen: {bars: 2, layers: {v1: "fall", v2: "pad", v3: "low"}}
+songs:
+  - name: "title"
+    timeline: ["intro", "verse", "bridge", "verse"]
+  - name: "ingame"
+    tempo: 140
+    loop: "drive"
+    timeline: ["intro", "drive", "rise", "drive", "bridge"]
+  - name: "gameover"
+    tempo: 90
+    loop: false
+    timeline: ["fallen", {bars: 2, layers: {v3: "low"}}]
+
+effects:
+  long: {priority: 3, steps: [{freq: 100, wait: 1}, {freq: 101, wait: 1}, {freq: 102, wait: 1}, {freq: 103, wait: 1}, {freq: 104, wait: 1}, {freq: 105, wait: 1}, {freq: 106, wait: 1}, {freq: 107, wait: 1}, {freq: 108, wait: 1}, {freq: 109, wait: 1}, {freq: 110, wait: 1}, {freq: 111, wait: 1}, {freq: 112, wait: 1}, {freq: 113, wait: 1}, {freq: 114, wait: 1}, {freq: 115, wait: 1}, {freq: 116, wait: 1}, {freq: 117, wait: 1}, {freq: 118, wait: 1}, {freq: 119, wait: 1}, {freq: 120, wait: 1}, {freq: 121, wait: 1}, {freq: 122, wait: 1}, {freq: 123, wait: 1}, {freq: 124, wait: 1}, {freq: 125, wait: 1}, {freq: 126, wait: 1}, {freq: 127, wait: 1}, {freq: 128, wait: 1}, {freq: 129, wait: 1}, {freq: 130, wait: 1}, {freq: 131, wait: 1}, {freq: 132, wait: 1}, {freq: 133, wait: 1}, {freq: 134, wait: 1}, {freq: 135, wait: 1}, {freq: 136, wait: 1}, {freq: 137, wait: 1}, {freq: 138, wait: 1}, {freq: 139, wait: 1}, {freq: 140, wait: 1}, {freq: 141, wait: 1}, {freq: 142, wait: 1}, {freq: 143, wait: 1}, {freq: 144, wait: 1}, {freq: 145, wait: 1}, {freq: 146, wait: 1}, {freq: 147, wait: 1}, {freq: 148, wait: 1}, {freq: 149, wait: 1}, {freq: 150, wait: 1}, {freq: 151, wait: 1}, {freq: 152, wait: 1}, {freq: 153, wait: 1}, {freq: 154, wait: 1}, {freq: 155, wait: 1}, {freq: 156, wait: 1}, {freq: 157, wait: 1}, {freq: 158, wait: 1}, {freq: 159, wait: 1}, {freq: 160, wait: 1}, {freq: 161, wait: 1}, {freq: 162, wait: 1}, {freq: 163, wait: 1}, {freq: 164, wait: 1}, {freq: 165, wait: 1}, {freq: 166, wait: 1}, {freq: 167, wait: 1}, {freq: 168, wait: 1}, {freq: 169, wait: 1}, {freq: 170, wait: 1}, {freq: 171, wait: 1}, {freq: 172, wait: 1}, {freq: 173, wait: 1}, {freq: 174, wait: 1}, {freq: 175, wait: 1}, {freq: 176, wait: 1}, {freq: 177, wait: 1}, {freq: 178, wait: 1}, {freq: 179, wait: 1}, {freq: 180, wait: 1}, {freq: 181, wait: 1}, {freq: 182, wait: 1}, {freq: 183, wait: 1}, {freq: 184, wait: 1}, {freq: 185, wait: 1}, {freq: 186, wait: 1}, {freq: 187, wait: 1}, {freq: 188, wait: 1}, {freq: 189, wait: 1}, {freq: 190, wait: 1}, {freq: 191, wait: 1}, {freq: 192, wait: 1}, {freq: 193, wait: 1}, {freq: 194, wait: 1}, {freq: 195, wait: 1}, {freq: 196, wait: 1}, {freq: 197, wait: 1}, {freq: 198, wait: 1}, {freq: 199, wait: 1}, {freq: 200, wait: 1}, {freq: 201, wait: 1}, {freq: 202, wait: 1}, {freq: 203, wait: 1}, {freq: 204, wait: 1}, {freq: 205, wait: 1}, {freq: 206, wait: 1}, {freq: 207, wait: 1}, {freq: 208, wait: 1}, {freq: 209, wait: 1}, {freq: 210, wait: 1}, {freq: 211, wait: 1}, {freq: 212, wait: 1}, {freq: 213, wait: 1}, {freq: 214, wait: 1}, {freq: 215, wait: 1}, {freq: 216, wait: 1}, {freq: 217, wait: 1}, {freq: 218, wait: 1}, {freq: 219, wait: 1}, {freq: 220, wait: 1}, {freq: 221, wait: 1}, {freq: 222, wait: 1}, {freq: 223, wait: 1}, {freq: 224, wait: 1}, {freq: 225, wait: 1}, {freq: 226, wait: 1}, {freq: 227, wait: 1}, {freq: 228, wait: 1}, {freq: 229, wait: 1}, {freq: 230, wait: 1}, {freq: 231, wait: 1}, {freq: 232, wait: 1}, {freq: 233, wait: 1}, {freq: 234, wait: 1}, {freq: 235, wait: 1}, {freq: 236, wait: 1}, {freq: 237, wait: 1}, {freq: 238, wait: 1}, {freq: 239, wait: 1}, {freq: 240, wait: 1}, {freq: 241, wait: 1}, {freq: 242, wait: 1}, {freq: 243, wait: 1}, {freq: 244, wait: 1}, {freq: 245, wait: 1}, {freq: 246, wait: 1}, {freq: 247, wait: 1}, {freq: 248, wait: 1}, {freq: 249, wait: 1}, {freq: 250, wait: 1}, {freq: 251, wait: 1}, {freq: 252, wait: 1}, {freq: 253, wait: 1}, {freq: 254, wait: 1}, {freq: 255, wait: 1}, {freq: 256, wait: 1}, {freq: 257, wait: 1}, {freq: 258, wait: 1}, {freq: 259, wait: 1}, {freq: 260, wait: 1}, {freq: 261, wait: 1}, {freq: 262, wait: 1}, {freq: 263, wait: 1}, {freq: 264, wait: 1}, {freq: 265, wait: 1}, {freq: 266, wait: 1}, {freq: 267, wait: 1}, {freq: 268, wait: 1}, {freq: 269, wait: 1}, {freq: 270, wait: 1}, {freq: 271, wait: 1}, {freq: 272, wait: 1}, {freq: 273, wait: 1}, {freq: 274, wait: 1}, {freq: 275, wait: 1}, {freq: 276, wait: 1}, {freq: 277, wait: 1}, {freq: 278, wait: 1}, {freq: 279, wait: 1}, {freq: 280, wait: 1}, {freq: 281, wait: 1}, {freq: 282, wait: 1}, {freq: 283, wait: 1}, {freq: 284, wait: 1}, {freq: 285, wait: 1}, {freq: 286, wait: 1}, {freq: 287, wait: 1}, {freq: 288, wait: 1}, {freq: 289, wait: 1}, {freq: 290, wait: 1}, {freq: 291, wait: 1}, {freq: 292, wait: 1}, {freq: 293, wait: 1}, {freq: 294, wait: 1}, {freq: 295, wait: 1}, {freq: 296, wait: 1}, {freq: 297, wait: 1}, {freq: 298, wait: 1}, {freq: 299, wait: 1}, {freq: 300, wait: 1}, {freq: 301, wait: 1}, {freq: 302, wait: 1}, {freq: 303, wait: 1}, {freq: 304, wait: 1}, {freq: 305, wait: 1}, {freq: 306, wait: 1}, {freq: 307, wait: 1}, {freq: 308, wait: 1}, {freq: 309, wait: 1}, {freq: 310, wait: 1}, {freq: 311, wait: 1}, {freq: 312, wait: 1}, {freq: 313, wait: 1}, {freq: 314, wait: 1}, {freq: 315, wait: 1}, {freq: 316, wait: 1}, {freq: 317, wait: 1}, {freq: 318, wait: 1}, {freq: 319, wait: 1}, {freq: 320, wait: 1}, {freq: 321, wait: 1}, {freq: 322, wait: 1}, {freq: 323, wait: 1}, {freq: 324, wait: 1}, {freq: 325, wait: 1}, {freq: 326, wait: 1}, {freq: 327, wait: 1}, {freq: 328, wait: 1}, {freq: 329, wait: 1}, {freq: 330, wait: 1}, {freq: 331, wait: 1}, {freq: 332, wait: 1}, {freq: 333, wait: 1}, {freq: 334, wait: 1}, {freq: 335, wait: 1}, {freq: 336, wait: 1}, {freq: 337, wait: 1}, {freq: 338, wait: 1}, {freq: 339, wait: 1}, {freq: 340, wait: 1}, {freq: 341, wait: 1}, {freq: 342, wait: 1}, {freq: 343, wait: 1}, {freq: 344, wait: 1}, {freq: 345, wait: 1}, {freq: 346, wait: 1}, {freq: 347, wait: 1}, {freq: 348, wait: 1}, {freq: 349, wait: 1}, {freq: 350, wait: 1}, {freq: 351, wait: 1}, {freq: 352, wait: 1}, {freq: 353, wait: 1}, {freq: 354, wait: 1}]}
+  other: {priority: 1, steps: [{freq: "C4"}]}

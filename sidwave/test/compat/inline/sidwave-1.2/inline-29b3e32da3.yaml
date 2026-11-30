@@ -1,0 +1,36 @@
+sidwave: 1.2
+mode: PAL
+tempo: 60
+instruments:
+  stab:
+    waveform: pulse
+    adsr:
+      - 1
+      - 5
+      - 0
+      - 1
+  pad:
+    waveform: pulse
+    adsr:
+      - 1
+      - 5
+      - 8
+      - 1
+voices:
+  - id: 1
+    instrument: stab
+    patterns:
+      A:
+        groove:
+          - C4
+  - id: 2
+    instrument: pad
+    patterns:
+      A:
+        groove:
+          - E4
+timeline:
+  - bars: 1
+    layers:
+      v1: A
+      v2: A

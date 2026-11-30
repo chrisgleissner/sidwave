@@ -1,0 +1,11 @@
+# Header
+
+sidwave: 1.2
+title: "Ours" # the title
+# the tempo
+tempo: 100
+voices:
+  - id: 1
+    patterns:
+      A: {groove: "C4 ~ ~ ~", length: 1}
+timeline: [{bars: 1, layers: {v1: "A"}}]

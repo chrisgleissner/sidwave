@@ -1,0 +1,14 @@
+sidwave: 1.2
+title: Drift
+tempo: 123
+sids: [{ id: sid1, address: "$D400" }, { id: sid2, address: "$D420" }]
+voices:
+  - { id: 1, waveform: pulse, patterns: { a: { length: 1, groove: "C4 - E4 -" } } }
+  - { id: 2, waveform: pulse, patterns: { a: { length: 1, groove: "C4 - E4 -" } } }
+  - { id: 3, waveform: pulse, patterns: { a: { length: 1, groove: "C4 - E4 -" } } }
+  - { id: 4, waveform: pulse, patterns: { a: { length: 1, groove: "C4 - E4 -" } } }
+  - { id: 5, waveform: pulse, patterns: { a: { length: 1, groove: "C4 - E4 -" } } }
+  - { id: 6, waveform: pulse, patterns: { a: { length: 1, groove: "C4 - E4 -" } } }
+sections:
+  main: { bars: 128, layers: { v1: a, v2: a, v3: a, v4: a, v5: a, v6: a } }
+timeline: [main]

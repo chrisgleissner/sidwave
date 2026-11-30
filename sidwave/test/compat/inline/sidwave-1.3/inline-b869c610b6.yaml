@@ -1,0 +1,27 @@
+sidwave: 1.3
+tempo: 100
+voices:
+  - id: 1
+    waveform: pulse
+    patterns:
+      w:
+        length: 1
+        bars: 1
+        groove: C4 E4 G4
+      v:
+        length: 0.5
+        bars: 1
+        groove: C4 D4 E4 F4 G4 A4
+timeline:
+  - section: waltz
+    bars: 2
+    meter: 3/4
+    layers:
+      v1: w
+  - section: six
+    bars: 2
+    meter: 6/8
+    tempo:
+      to: 140
+    layers:
+      v1: v

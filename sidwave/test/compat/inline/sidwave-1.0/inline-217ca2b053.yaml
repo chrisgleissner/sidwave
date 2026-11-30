@@ -1,0 +1,11 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+voices:
+  - id: 1
+    waveform: triangle
+    patterns:
+      A: { groove: [E5], length: 12, fx: { slide: { depth: -24, speed: 1 } } }
+timeline:
+  - { bars: 3, layers: { v1: A } }

@@ -1,0 +1,27 @@
+sidwave: 1.4
+title: "Filter"
+tempo: 120
+mode: "PAL"
+instruments:
+  lead: {waveform: "pulse", pulse_width: 0.4, adsr: [1, 5, 10, 4]}
+  bass: {waveform: "sawtooth", adsr: [0, 5, 9, 3]}
+global_fx:
+  filter_env: {cutoff_base: 1800, sweep: -800, speed: 12, voices: [1, 2]}
+voices:
+  - {id: 1, instrument: "lead", patterns: {tune: {groove: "A4 C5 E5 D5", length: 1, bars: 1}}}
+  - {id: 2, instrument: "bass", patterns: {root: {groove: "A2 ~ A2 ~", length: 1, bars: 1}}}
+  - {id: 3, instrument: "bass", patterns: {low: {groove: "A1 ~ ~ ~", length: 1, bars: 1}}}
+timeline:
+  - {bars: 4, layers: {v1: "tune", v2: "root", v3: "low"}}
+
+effects:
+  dry:
+    priority: 5
+    steps:
+      - {freq: "C6", wave: "pulse", filter: "off", wait: 3}
+      - {freq: "C5", filter: "keep", wait: 2}
+      - {gate: false, wait: 1}
+  wet:
+    priority: 3
+    steps:
+      - {freq: "E5", wave: "triangle", wait: 4}

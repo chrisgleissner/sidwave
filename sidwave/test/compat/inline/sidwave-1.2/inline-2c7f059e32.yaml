@@ -1,0 +1,510 @@
+sidwave: "1.2"
+title: Composer 2 | chip-aaba-minor | 5
+author: SIDWave composer 2
+tempo: 130
+mode: PAL
+speed: 1
+voices:
+  - id: 3
+    name: Lead
+    role: lead
+    instrument: lib:lead_pwm
+    patterns:
+      lead1:
+        length: 0.25
+        bars: 8
+        groove: (C5 ~ D5 ~ E5 ~ C5 ~ A4 ~ ~ ~ C5 ~ ~ ~) | (C5 ~ D5 ~ F5 ~ D5 ~ A4 ~ ~ ~
+          F5 ~ ~ ~) | (E5 ~ F5 ~ A5 ~ ~ ~ ~ ~ ~ ~ E5 ~ ~ ~) | (D5 ~ A4 ~ G4 ~ C5
+          ~ B4 ~ ~ ~ ~ ~ ~ ~) | (A4 ~ B4 ~ C5 ~ A4 ~ E4 ~ ~ ~ A4 ~ ~ ~) | (F4 ~
+          G4 ~ A4 ~ F4 ~ D4 ~ ~ ~ A4 ~ ~ ~) | (G#4 ~ A4 ~ B4 ~ ~ ~ ~ ~ ~ ~ E5 ~
+          ~ ~) | (C5 ~ ~ ~ A4 ~ B4 ~ A4 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead2:
+        length: 0.25
+        bars: 8
+        groove: (C5 ~ D5 ~ E5 ~ C5 ~ A4 ~ B4 A4 C5 ~ D5 C5) | (C5 ~ D5 ~ F5 ~ D5 ~ A4 ~
+          B4 A4 F5 ~ G5 F5) | (E5 ~ F5 ~ A5 ~ ~ ~ ~ ~ B5 A5 E5 ~ F5 E5) | (D5 ~
+          A4 ~ G4 ~ C5 ~ B4 ~ ~ ~ ~ ~ C5 B4) | (A4 ~ B4 ~ C5 ~ A4 ~ E4 ~ F4 E4
+          A4 ~ B4 A4) | (F4 ~ G4 ~ A4 ~ F4 ~ D4 ~ E4 D4 A4 ~ B4 A4) | (G#4 ~ A4
+          ~ B4 ~ ~ ~ ~ ~ C5 B4 E5 ~ F5 E5) | (C5 ~ D5 C5 A4 ~ B4 ~ A4 ~ ~ ~ ~ ~
+          ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead3:
+        length: 0.25
+        bars: 8
+        groove: (E5 ~ D5 ~ C5 ~ E5 ~ G5 ~ ~ ~ E5 ~ D5 ~) | (B4 ~ E5 ~ G5 ~ E5 ~ B4 ~ ~ ~
+          G4 ~ B4 ~) | (A4 ~ B4 ~ D5 ~ B4 ~ F4 ~ ~ ~ D4 ~ F4 ~) | (G4 ~ ~ ~ B4 ~
+          C5 ~ G5 ~ ~ ~ ~ ~ ~ ~) | (E5 ~ D5 ~ C5 ~ E5 ~ G5 ~ ~ ~ E5 ~ A5 ~) |
+          (B4 ~ E5 ~ G5 ~ E5 ~ B4 ~ ~ ~ D5 ~ C5 ~) | (C5 ~ D5 ~ F5 ~ D5 ~ A4 ~ ~
+          ~ C5 ~ ~ ~) | (B4 ~ ~ ~ G#5 ~ G5 ~ G#5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead4:
+        length: 0.25
+        bars: 8
+        groove: (C5 ~ D5 ~ E5 ~ C5 ~ A4 ~ ~ ~ C5 ~ D5 C5) | (C5 ~ D5 ~ F5 ~ D5 ~ A4 ~ B4
+          A4 F5 ~ G5 F5) | (E5 ~ F5 ~ A5 ~ ~ ~ ~ ~ B5 A5 E5 ~ F5 E5) | (D5 ~ A4
+          ~ G4 ~ C5 ~ B4 ~ ~ ~ ~ ~ C5 B4) | (A4 ~ B4 ~ C5 ~ A4 ~ E4 ~ F4 E4 A4 ~
+          B4 A4) | (F4 ~ G4 ~ A4 ~ F4 ~ D4 ~ E4 D4 A4 ~ B4 A4) | (G#4 ~ A4 ~ B4
+          ~ ~ ~ ~ ~ ~ ~ E5 ~ F5 E5) | (C5 ~ ~ ~ A4 ~ B4 ~ A4 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+  - id: 1
+    name: Bass
+    instrument: lib:bass_pluck
+    patterns:
+      bass1v1:
+        length: 0.25
+        groove:
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - G2
+          - "~"
+          - "~"
+          - "~"
+      bass2v1:
+        length: 0.25
+        groove:
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - G2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - A2
+          - B1
+          - "~"
+          - "~"
+          - "~"
+      bass3v1:
+        length: 0.25
+        groove:
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - D2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - C2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - F2
+          - F2
+          - F2
+          - F2
+          - F2
+          - F2
+          - F2
+          - F2
+          - F2
+          - F2
+          - F2
+          - F2
+          - F2
+          - F2
+          - F2
+          - F2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - E2
+          - G2
+          - "~"
+          - "~"
+          - "~"
+  - id: 2
+    name: Percussion
+    patterns:
+      drum1v2:
+        length: 0.25
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.s.h.s.s.s.s.
+      drum2v2:
+        length: 0.25
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.k.h.
+timeline:
+  - section: A1
+    bars: 8
+    level: mf
+    layers:
+      v3: lead1
+      v1: bass1v1
+      v2: drum1v2
+  - section: A2
+    bars: 8
+    level: mf
+    layers:
+      v3: lead2
+      v1: bass2v1
+      v2: drum1v2
+  - section: B
+    bars: 8
+    level: p
+    layers:
+      v3: lead3
+      v1: bass3v1
+      v2: drum1v2
+  - section: A3
+    bars: 8
+    level: ff
+    layers:
+      v3: lead4
+      v1: bass1v1
+      v2: drum2v2

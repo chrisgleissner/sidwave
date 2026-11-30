@@ -1,0 +1,26 @@
+sidwave: 1.2
+tempo: 120
+sids:
+  layout: ultisid8
+instruments:
+  b:
+    waveform: sawtooth
+    adsr:
+      - 0
+      - 4
+      - 12
+      - 3
+    hard_restart:
+      frames: 3
+voices:
+  - id: 1
+    instrument: b
+    center: true
+    patterns:
+      a:
+        length: 1
+        groove: C2 D2 E2 F2
+timeline:
+  - bars: 1
+    layers:
+      v1: a

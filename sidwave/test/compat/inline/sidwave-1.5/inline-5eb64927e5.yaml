@@ -1,0 +1,9 @@
+sidwave: "1.5"
+title: "T"
+tempo: 120
+instruments:
+  lead: {waveform: "pulse", adsr: [0, 4, 12, 3], pulsetable: {steps: [{set: 3900}, {add: 150, frames: 4}]}}
+voices:
+  - {id: 1, instrument: "lead", patterns: {a: {groove: "A4 - C5 -", length: 1, bars: 1}}}
+timeline:
+  - {section: "Main", bars: 2, layers: {v1: "a"}}

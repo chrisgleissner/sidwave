@@ -1,0 +1,11 @@
+sidwave: 1.2
+title: Lint
+tempo: 125.31
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+instruments:
+  n: { waveform: noise, wavetable: [{ wave: noise }] }
+voices:
+  - { id: 1, instrument: n,  patterns: { a: { length: 1, groove: "C3 - - -" } } }
+sections:
+  s: { bars: 1, layers: { v1: a } }
+timeline: [s]

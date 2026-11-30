@@ -1,0 +1,12 @@
+sidwave: "1.0"
+title: "Ours"
+tempo: 110
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove: ["C3", "D3"]
+timeline:
+  - bars: 1
+    layers:
+      v1: "A"

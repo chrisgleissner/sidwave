@@ -1,0 +1,12 @@
+sidwave: 1.2
+title: Lint
+tempo: 125.31
+sids: [{ id: l, address: "$D400", pan: Left 5 }, { id: r, address: "$D420", pan: Left 5 }]
+instruments:
+  p: { waveform: pulse, adsr: [0, 4, 10, 4] }
+voices:
+  - { id: 1, instrument: p, role: bass, patterns: { a: { length: 1, groove: "C2 C2 C2 C2" } } }
+  - { id: 4, unison: {voice: 1, detune: 0} }
+sections:
+  s: { bars: 1, layers: { v1: a } }
+timeline: [s]

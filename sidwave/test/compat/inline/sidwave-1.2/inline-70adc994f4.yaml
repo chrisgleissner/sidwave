@@ -1,0 +1,14 @@
+sidwave: 1.2
+title: Owner
+tempo: 120
+sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1, 3] } }]
+instruments:
+  b: { waveform: sawtooth, adsr: [0, 4, 8, 3], filtertable: [{ cutoff: 400, resonance: 6, type: lowpass }, { add: 4, frames: 10 }] }
+  o: { waveform: pulse, adsr: [0, 4, 8, 3], filtertable: [{ cutoff: 1500, resonance: 9, type: highpass }] }
+voices:
+  - { id: 1, instrument: b, patterns: { a: { length: 1, groove: "C2 - C2 -" } } }
+  - { id: 2, instrument: o, patterns: { a: { length: 1, groove: "- E4 - E4" } } }
+sections:
+  s: { bars: 2, layers: { v1: a, v2: a } }
+  t: { bars: 2, filter: { cutoff: 300 }, layers: { v1: a, v2: a } }
+timeline: [s, t]

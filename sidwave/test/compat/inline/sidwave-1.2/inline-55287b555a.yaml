@@ -1,0 +1,28 @@
+sidwave: 1.2
+tempo: 150
+meter: 3
+mode: PAL
+sids:
+  - {id: first, address: "$D400"}
+  - {id: second, address: "$D420", filter: {owner: v4, route: [1]}}
+instruments:
+  bass: { waveform: pulse, filtertable: [{cutoff: 1000, resonance: 8, type: lowpass}] }
+voices:
+  - id: 4
+    instrument: bass
+    waveform: pulse
+    patterns:
+      vamp: {groove: [A4, E4, D4]}
+      vamp2: {groove: [C5, G4, A4]}
+  - id: 2
+    patterns:
+      drum: {groove: ["C3@lib:kick", "C3@lib:hat", E4]}
+timeline:
+  - section: Intro
+    bars: 3
+    layers: {v4: vamp vamp vamp2, v2: drum}
+  - section: End
+    bars: 1
+    tempo: 100
+    layers: {v4: vamp2, v2: "-"}
+end: true

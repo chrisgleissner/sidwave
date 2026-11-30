@@ -1,0 +1,26 @@
+sidwave: 1.2
+voices:
+  - id: 2
+    patterns:
+      A:
+        motif: A
+        fx:
+          vibrato:
+            depth: 1
+            rate: 1
+  - id: 3
+    patterns:
+      C:
+        drums:
+          kit:
+            k: lib:chip_arp_minor
+            s: lib:octave_bass
+          steps: .s.k.
+timeline:
+  - bars: 1
+    layers:
+      v2: A+5
+  - bars: 1
+    layers:
+      v3: C-
+length_bars: 5

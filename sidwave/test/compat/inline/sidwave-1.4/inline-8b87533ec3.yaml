@@ -1,0 +1,51 @@
+sidwave: "1.4"
+title: Reconstructed
+tempo: 187.96703296703296
+mode: PAL
+speed: 1
+instruments:
+  i1:
+    waveform: pulse
+    adsr:
+      - 0
+      - 4
+      - 12
+      - 3
+voices:
+  - id: 1
+    instrument: i1
+    patterns:
+      P1:
+        length: 3.125
+        groove:
+          - note: A4
+            len: 3.125
+            gate_off: 25
+          - note: C5
+            len: 3.125
+            gate_off: 25
+          - note: A4
+            len: 3.125
+            gate_off: 25
+      P2:
+        length: 0.1875
+        groove:
+          - A4
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+timeline:
+  - section: Song
+    bars: 3
+    layers:
+      v1: P1 P2

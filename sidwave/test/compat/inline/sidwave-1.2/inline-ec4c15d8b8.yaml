@@ -1,0 +1,12 @@
+sidwave: 1.2
+title: Hold
+tempo: 120
+sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]
+instruments:
+  b: { waveform: sawtooth, adsr: [0, 4, 8, 3], filtertable: [{ cutoff: 400 }, { add: 10, frames: 5 }] }
+voices:
+  - { id: 1, instrument: b, patterns: { a: { length: 1, groove: "C2 - - -" }, r: { length: 1, groove: "- - - -" } } }
+sections:
+  s: { bars: 1, layers: { v1: a } }
+  t: { bars: 1, layers: { v1: r } }
+timeline: [s, t]

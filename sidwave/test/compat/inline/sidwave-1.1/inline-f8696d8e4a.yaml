@@ -1,0 +1,111 @@
+sidwave: "1.1"
+author: 日本語
+tempo: 220
+mode: NTSC
+speed: 4
+sids:
+  - id: s0
+    address: $D400
+    model: "8580"
+    pan: Left 3
+  - id: 2
+    address: $D6C0
+    model: "8580"
+  - id: 3
+    address: $D640
+    volume: 10
+    filter:
+      filter_env:
+        cutoff_base: 1703
+        sweep: -664
+        speed: 16
+        resonance: 7
+voices:
+  - id: 4
+    name: Bäss
+    waveform: triangle
+    pulse_width: 0.5
+    patterns:
+      A:
+        length: 0.5
+        groove:
+          - "~"
+          - C2
+          - Eb3
+          - "-"
+          - G3
+          - B2
+          - F5@lib:filter_bass
+        fx: {}
+      B:
+        length: 1
+        groove:
+          - "-"
+          - "-"
+          - F#5
+          - note: G1
+            inst: lib:clap
+          - note: F2
+          - "~"
+          - Eb2
+          - "~"
+          - E2
+          - A1@lib:chip_arp_minor
+          - A4
+          - note: Eb2
+          - Eb4@lib:noise_lead_attack
+          - A4@lib:open_hat
+          - Ab5
+          - B3
+          - Bb1
+          - Ab4@lib:wide_pwm_pad
+          - Eb5
+          - note: A5
+            legato: true
+          - C2
+          - "-"
+          - C2
+          - Bb3
+          - null
+          - "~"
+        transpositions:
+          - -5
+          - -2
+  - id: 7
+    name: Lead
+    pulse_width: 2048
+    adsr:
+      - 12
+      - 15
+      - 1
+      - 4
+    instrument: lib:sync_lead
+    patterns:
+      A:
+        length: 0.015625
+        drums:
+          kit:
+            k: lib:octave_bass
+            s: lib:pad_slow
+            h: lib:filter_bass
+          steps: shh..kh.hhsks..ss.sk.hk.
+        fx:
+          slide:
+            depth: -2
+            speed: 29
+timeline:
+  - bars: 2
+    section: Intro
+    swing: 0.5
+    layers:
+      v7: A+0
+  - bars: 4
+    tempo: 115
+    layers:
+      v4: "-"
+      v7: A+5
+  - bars: 1
+    section: Ünï
+    layers:
+      v4: "-"
+      v7: A-3

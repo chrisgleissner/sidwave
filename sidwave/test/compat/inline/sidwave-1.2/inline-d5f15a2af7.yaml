@@ -1,0 +1,31 @@
+sidwave: 1.2
+mode: PAL
+tempo: 150
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - A4
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+    adsr:
+      - 0
+      - 7
+      - 6
+      - 3
+  - id: 2
+    echo:
+      voice: 1
+      delay: 8
+      volume: 0.5
+timeline:
+  - bars: 2
+    layers:
+      v1: A
+end: true

@@ -1,0 +1,22 @@
+sidwave: 1.2
+mode: PAL
+tempo: 150
+voices:
+  - id: 2
+    instrument: p
+    patterns:
+      A:
+        length: 4
+        groove:
+          - C4
+timeline:
+  - bars: 1
+    layers:
+      v2: A
+end: true
+instruments:
+  p:
+    waveform: pulse
+    wavetable:
+      - frames: 30
+      - wave: saw

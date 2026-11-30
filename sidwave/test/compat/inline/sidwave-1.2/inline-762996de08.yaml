@@ -1,0 +1,212 @@
+sidwave: "1.2"
+title: Composer 2 | long-through | 2
+author: SIDWave composer 2
+tempo: 50
+mode: PAL
+speed: 1
+voices:
+  - id: 1
+    name: Bass
+    role: bass
+    instrument: lib:bass_pluck
+    patterns:
+      bass1:
+        length: 0.25
+        bars: 4
+        groove: G2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | A2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | C2
+          ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | D2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
+      bass2:
+        length: 0.25
+        bars: 8
+        groove: G2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | A2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | C2
+          ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | D2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | G2
+          ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | D2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | D2
+          ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | G2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
+      bass3:
+        length: 0.25
+        bars: 8
+        groove: E2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | D2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | C2
+          ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | B2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | E2
+          ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | A2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | C2
+          ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | D2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
+      bass4:
+        length: 0.25
+        bars: 8
+        groove: G2 ~ ~ ~ ~ ~ ~ ~ G2 ~ ~ ~ ~ ~ ~ ~ | D2 ~ ~ ~ ~ ~ ~ ~ D2 ~ ~ ~ ~ ~ ~ ~ |
+          A2 ~ ~ ~ ~ ~ ~ ~ A2 ~ ~ ~ ~ ~ ~ ~ | D2 ~ ~ ~ ~ ~ ~ ~ D2 ~ ~ ~ ~ ~ ~ ~
+          | G2 ~ ~ ~ ~ ~ ~ ~ G2 ~ ~ ~ ~ ~ ~ ~ | D2 ~ ~ ~ ~ ~ ~ ~ D2 ~ ~ ~ ~ ~ ~
+          ~ | D2 ~ ~ ~ ~ ~ ~ ~ D2 ~ ~ ~ ~ ~ ~ ~ | G2 ~ ~ ~ ~ ~ ~ ~ G2 ~ ~ ~ ~ ~
+          ~ ~
+      bass5:
+        length: 0.25
+        bars: 4
+        groove: G2 ~ ~ ~ ~ ~ ~ ~ G2 ~ ~ ~ ~ ~ ~ ~ | D2 ~ ~ ~ ~ ~ ~ ~ D2 ~ ~ ~ ~ ~ ~ ~ |
+          D2 ~ ~ ~ ~ ~ ~ ~ D2 ~ ~ ~ ~ ~ ~ ~ | G2 ~ ~ ~ ~ ~ ~ ~ G2 ~ ~ ~ ~ ~ ~ ~
+      bass6:
+        length: 0.25
+        bars: 4
+        groove: G2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | D2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | D2
+          ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | G2 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
+  - id: 2
+    name: Chord arpeggio
+    role: arp
+    level: 9
+    patterns:
+      arp1:
+        length: 0.25
+        bars: 4
+        groove: G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~
+          | A3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ A3@lib:chip_arp_minor ~ ~ ~ ~ ~
+          ~ ~ | C3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ C3@lib:chip_arp_major ~ ~ ~
+          ~ ~ ~ ~ | D3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ D3@lib:chip_arp_major ~
+          ~ ~ ~ ~ ~ ~
+      arp2:
+        length: 0.25
+        bars: 8
+        groove: G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~
+          | A3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ A3@lib:chip_arp_minor ~ ~ ~ ~ ~
+          ~ ~ | C3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ C3@lib:chip_arp_major ~ ~ ~
+          ~ ~ ~ ~ | D3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ D3@lib:chip_arp_major ~
+          ~ ~ ~ ~ ~ ~ | G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~
+          G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ | D3@lib:chip_arp_major ~ ~ ~ ~ ~
+          ~ ~ D3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ | D3@lib:chip_arp_major ~ ~ ~
+          ~ ~ ~ ~ D3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ | G3@lib:chip_arp_major ~
+          ~ ~ ~ ~ ~ ~ G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~
+      arp3:
+        length: 0.25
+        bars: 8
+        groove: E3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ E3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~
+          | D3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ D3@lib:chip_arp_major ~ ~ ~ ~ ~
+          ~ ~ | C3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ C3@lib:chip_arp_major ~ ~ ~
+          ~ ~ ~ ~ | B3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ B3@lib:chip_arp_major ~
+          ~ ~ ~ ~ ~ ~ | E3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~
+          E3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ | A3@lib:chip_arp_minor ~ ~ ~ ~ ~
+          ~ ~ A3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ | C3@lib:chip_arp_major ~ ~ ~
+          ~ ~ ~ ~ C3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ | D3@lib:chip_arp_major ~
+          ~ ~ ~ ~ ~ ~ D3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~
+      arp4:
+        length: 0.25
+        bars: 8
+        groove: G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~
+          | D3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ D3@lib:chip_arp_major ~ ~ ~ ~ ~
+          ~ ~ | A3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ A3@lib:chip_arp_minor ~ ~ ~
+          ~ ~ ~ ~ | D3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ D3@lib:chip_arp_major ~
+          ~ ~ ~ ~ ~ ~ | G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~
+          G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ | D3@lib:chip_arp_major ~ ~ ~ ~ ~
+          ~ ~ D3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ | D3@lib:chip_arp_major ~ ~ ~
+          ~ ~ ~ ~ D3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ | G3@lib:chip_arp_major ~
+          ~ ~ ~ ~ ~ ~ G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~
+      arp5:
+        length: 0.25
+        bars: 4
+        groove: G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~
+          | D3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ D3@lib:chip_arp_major ~ ~ ~ ~ ~
+          ~ ~ | D3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ D3@lib:chip_arp_major ~ ~ ~
+          ~ ~ ~ ~ | G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ G3@lib:chip_arp_major ~
+          ~ ~ ~ ~ ~ ~
+  - id: 3
+    name: Lead
+    role: lead
+    instrument: lib:wide_pwm_pad
+    patterns:
+      lead1:
+        length: 0.25
+        bars: 4
+        groove: "- - - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - - | - -
+          - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - -"
+      lead2:
+        length: 0.25
+        bars: 8
+        groove: (D5 ~ ~ E5 G5 ~ F#5 ~ G5 ~ ~ ~ B4 ~ ~ ~) | (C5 ~ ~ D5 E5 ~ D5 ~ C5 ~ ~ ~
+          E5 ~ ~ ~) | (E5 ~ ~ G5 ~ ~ ~ ~ C5 ~ ~ ~ ~ ~ ~ ~) | (F#5 ~ ~ ~ A4 ~ ~ ~
+          A4 ~ ~ ~ ~ ~ ~ ~) | (B4 ~ ~ C5 D5 ~ C5 ~ D5 ~ ~ ~ B4 ~ ~ ~) | (F#4 ~ ~
+          B4 D5 ~ C5 ~ D5 ~ ~ ~ F#5 ~ ~ ~) | (F#5 ~ ~ F#5 ~ ~ ~ ~ D5 ~ ~ ~ ~ ~ ~
+          ~) | (B4 ~ ~ ~ G4 ~ B4 ~ G4 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead3:
+        length: 0.25
+        bars: 8
+        groove: (B4 ~ ~ A4 G4 ~ A4 ~ B4 ~ ~ ~ ~ ~ ~ ~) | (F#5 ~ ~ G5 A5 ~ G5 ~ F#5 ~ ~ ~
+          A5 ~ ~ ~) | (G5 ~ ~ A5 G5 ~ F#5 ~ C5 ~ ~ ~ E5 ~ ~ ~) | (D#5 ~ ~ ~ B4 ~
+          C5 ~ F#4 ~ ~ ~ ~ ~ ~ ~) | (E5 ~ ~ D5 B4 ~ C5 ~ G5 ~ ~ ~ E5 ~ ~ ~) |
+          (A5 ~ ~ B5 A5 ~ G5 ~ A5 ~ ~ ~ ~ ~ ~ ~) | (G5 ~ ~ A5 G5 ~ F#5 ~ C5 ~ ~
+          ~ E5 ~ ~ ~) | (F#5 ~ E5 ~ F#5 ~ D5 ~ F#5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead4:
+        length: 0.25
+        bars: 8
+        groove: (G5 ~ ~ G5 ~ ~ ~ ~ B5 ~ ~ ~ ~ ~ ~ ~) | (A5 ~ ~ B5 A5 ~ G5 ~ F#5 ~ ~ ~ A5
+          ~ ~ ~) | (A5 ~ ~ G5 E5 ~ F#5 ~ E5 ~ ~ ~ C5 ~ ~ ~) | (D5 ~ E5 ~ A4 ~ C5
+          ~ D5 ~ ~ ~ ~ ~ ~ ~) | (B5 ~ ~ G5 ~ ~ ~ ~ D5 ~ ~ ~ ~ ~ ~ ~) | (D5 ~ ~
+          E5 F#5 ~ E5 ~ F#5 ~ ~ ~ F#5 ~ ~ ~) | (F#5 ~ ~ E5 D5 ~ E5 ~ F#5 ~ ~ ~ ~
+          ~ ~ ~) | (D5 ~ C5 ~ D5 ~ ~ ~ G5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead5:
+        length: 0.25
+        bars: 4
+        groove: (G5 ~ ~ A5 B5 ~ A5 ~ G5 ~ A5 G5 G5 ~ A5 G5) | (F#5 ~ ~ G5 A5 ~ G5 ~ F#5
+          ~ G5 F#5 D5 ~ ~ ~) | (D5 ~ ~ D5 ~ ~ ~ ~ F#5 ~ G5 F#5 D5 ~ E5 D5) | (B4
+          ~ C5 B4 D5 ~ B4 ~ G5 ~ ~ ~ ~ ~ A5 G5)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+timeline:
+  - section: Intro
+    bars: 4
+    level: pp
+    layers:
+      v3: lead1
+      v1: bass1
+      v2: arp1
+  - section: A
+    bars: 8
+    level: p
+    layers:
+      v3: lead2
+      v1: bass2
+      v2: arp2
+  - section: B
+    bars: 8
+    level: mp
+    layers:
+      v3: lead3
+      v1: bass3
+      v2: arp3
+  - section: C
+    bars: 8
+    level: ff
+    layers:
+      v3: lead4
+      v1: bass4
+      v2: arp4
+  - section: D
+    bars: 4
+    level: mp
+    layers:
+      v3: lead5
+      v1: bass5
+      v2: arp5
+  - section: Outro
+    bars: 4
+    level: pp
+    layers:
+      v3: lead1
+      v1: bass6
+      v2: arp5
+end:
+  hold_beats: 2
+  release: true

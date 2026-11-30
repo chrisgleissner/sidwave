@@ -1,0 +1,32 @@
+sidwave: 1.4
+title: "Library Fixture"
+tempo: 120
+mode: "PAL"
+sids:
+  - {id: "sid1", address: "$D400", model: "8580"}
+instruments:
+  lead: {waveform: "pulse", pulse_width: 0.4, adsr: [0, 5, 10, 4]}
+  drums.snare: {waveform: "noise", adsr: [0, 6, 0, 0], wavetable: [{wave: "noise", note: "C6"}, {gate: false}]}
+  drums.base.kick: {waveform: "pulse", adsr: [0, 8, 0, 0], wavetable: [{wave: "noise", note: "A6"}, {wave: "pulse", note: "A3", slide_to: "D2", frames: 3}, {gate: false}]}
+  drums.base.hat: {waveform: "noise", adsr: [0, 4, 0, 0], wavetable: [{wave: "noise", note: "G7"}, {gate: false}]}
+  pads.pad: {waveform: "triangle", adsr: [6, 8, 12, 8]}
+voices:
+  - {id: 1, name: "Lead", instrument: "lead", patterns: {tune: {groove: "C4 E4 G4 E4", length: 1, bars: 1}}}
+  - {id: 2, name: "Pad", instrument: "pads.pad", patterns: {hold: {groove: "C3", length: 4, bars: 1}}}
+  - id: 3
+    name: "Drums"
+    patterns:
+      drums.beat: {drums: {kit: {k: "drums.base.kick", h: "drums.base.hat", s: "drums.snare"}, steps: "k.h. s.h."}, length: 0.5, bars: 1}
+      drums.rock: {groove: "C2@drums.base.kick C2@drums.base.hat C2@drums.snare C2@drums.base.hat C2@drums.base.kick C2@drums.base.hat C2@drums.snare C2@drums.base.hat", length: 0.5, bars: 1}
+sections:
+  a: {bars: 2, layers: {v1: "tune", v2: "hold", v3: "drums.beat"}}
+  b: {bars: 2, layers: {v1: "tune", v2: "hold", v3: "drums.rock"}}
+timeline: ["a", "b"]
+effects:
+  drums_pew:
+    priority: 8
+    voices: [3]
+    steps:
+      - {freq: 2400, wave: "pulse", pulse: 0.25, adsr: [0, 0, 15, 6]}
+      - {freq: 900, wait: 2}
+      - {gate: false, wait: 3}

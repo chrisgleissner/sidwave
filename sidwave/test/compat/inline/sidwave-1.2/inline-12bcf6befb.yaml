@@ -1,0 +1,277 @@
+sidwave: "1.2"
+title: Composer 2 | wide-arch-dorian | 3
+author: SIDWave composer 2
+tempo: 102
+mode: PAL
+speed: 1
+sids:
+  - id: sid1
+    address: $D400
+  - id: sid2
+    address: $D420
+voices:
+  - id: 1
+    name: Bass
+    role: bass
+    instrument: lib:bass_pluck
+    patterns:
+      bass1:
+        length: 0.25
+        bars: 4
+        groove: B2 ~ ~ ~ F#3 ~ ~ ~ D3 ~ ~ ~ F#3 ~ ~ ~ | E2 ~ ~ ~ B2 ~ ~ ~ G#2 ~ ~ ~ B2 ~
+          ~ ~ | A2 ~ ~ ~ E3 ~ ~ ~ C#3 ~ ~ ~ E3 ~ ~ ~ | B2 ~ ~ ~ F#3 ~ ~ ~ D3 ~ ~
+          ~ A2 ~ ~ ~
+      bass2:
+        length: 0.25
+        bars: 4
+        groove: F#2 ~ ~ ~ A2 ~ ~ ~ C#3 ~ ~ ~ A2 ~ ~ ~ | B2 ~ ~ ~ D#3 ~ ~ ~ F#3 ~ ~ ~ D#3
+          ~ ~ ~ | A2 ~ ~ ~ C#3 ~ ~ ~ E3 ~ ~ ~ C#3 ~ ~ ~ | A2 ~ ~ ~ C#3 ~ ~ ~ E3
+          ~ ~ ~ E2 ~ ~ ~
+      bass3:
+        length: 0.25
+        bars: 8
+        groove: B2 ~ ~ ~ F#3 ~ ~ ~ D3 ~ ~ ~ F#3 ~ ~ ~ | E2 ~ ~ ~ B2 ~ ~ ~ G#2 ~ ~ ~ B2 ~
+          ~ ~ | B2 ~ ~ ~ F#3 ~ ~ ~ D3 ~ ~ ~ F#3 ~ ~ ~ | A2 ~ ~ ~ E3 ~ ~ ~ C#3 ~
+          ~ ~ A2 ~ ~ ~ | B2 ~ ~ ~ F#3 ~ ~ ~ D3 ~ ~ ~ F#3 ~ ~ ~ | E2 ~ ~ ~ B2 ~ ~
+          ~ G#2 ~ ~ ~ B2 ~ ~ ~ | A2 ~ ~ ~ E3 ~ ~ ~ C#3 ~ ~ ~ E3 ~ ~ ~ | B2 ~ ~ ~
+          F#3 ~ ~ ~ D3 ~ ~ ~ A2 ~ ~ ~
+      bass4:
+        length: 0.25
+        bars: 4
+        groove: B2 ~ ~ ~ F#3 ~ ~ ~ D3 ~ ~ ~ F#3 ~ ~ ~ | E2 ~ ~ ~ B2 ~ ~ ~ G#2 ~ ~ ~ B2 ~
+          ~ ~ | A2 ~ ~ ~ E3 ~ ~ ~ C#3 ~ ~ ~ E3 ~ ~ ~ | B2 ~ ~ ~ F#3 ~ ~ ~ D3 ~ ~
+          ~ F#3 ~ ~ ~
+  - id: 2
+    name: Chord arpeggio
+    role: arp
+    level: 9
+    patterns:
+      arp1:
+        length: 0.25
+        bars: 4
+        groove: B3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ B3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~
+          | E3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ E3@lib:chip_arp_major ~ ~ ~ ~ ~
+          ~ ~ | A3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ A3@lib:chip_arp_major ~ ~ ~
+          ~ ~ ~ ~ | B3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ B3@lib:chip_arp_minor ~
+          ~ ~ ~ ~ ~ ~
+      arp2:
+        length: 0.25
+        bars: 4
+        groove: F#3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ F#3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~
+          ~ | B3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ B3@lib:chip_arp_major ~ ~ ~ ~
+          ~ ~ ~ | A3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ A3@lib:chip_arp_major ~ ~
+          ~ ~ ~ ~ ~ | A3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ A3@lib:chip_arp_major
+          ~ ~ ~ ~ ~ ~ ~
+      arp3:
+        length: 0.25
+        bars: 8
+        groove: B3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ B3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~
+          | E3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ E3@lib:chip_arp_major ~ ~ ~ ~ ~
+          ~ ~ | B3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ B3@lib:chip_arp_minor ~ ~ ~
+          ~ ~ ~ ~ | A3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ A3@lib:chip_arp_major ~
+          ~ ~ ~ ~ ~ ~ | B3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~
+          B3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ | E3@lib:chip_arp_major ~ ~ ~ ~ ~
+          ~ ~ E3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ | A3@lib:chip_arp_major ~ ~ ~
+          ~ ~ ~ ~ A3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ | B3@lib:chip_arp_minor ~
+          ~ ~ ~ ~ ~ ~ B3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~
+  - id: 3
+    name: Pad
+    role: pad
+    instrument: lib:wide_pwm_pad
+    level: 8
+    patterns:
+      pad1:
+        length: 0.25
+        bars: 4
+        groove: "- - - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - - | - -
+          - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - -"
+      pad2:
+        length: 0.25
+        bars: 8
+        groove: D3 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | G#3 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ |
+          D3 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | C#3 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ |
+          D3 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | G#3 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ |
+          C#3 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ | D3 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
+  - id: 4
+    name: Lead
+    role: lead
+    instrument: lib:wide_pwm_pad
+    patterns:
+      lead1:
+        length: 0.25
+        bars: 4
+        groove: (B4 ~ A4 ~ B4 ~ A4 ~ B4 ~ ~ ~ D5 ~ ~ ~) | (G#4 ~ F#4 ~ E4 ~ E4 ~ E4 ~ ~
+          ~ G#4 ~ C#5 ~) | (C#5 ~ B4 ~ A4 ~ ~ ~ ~ ~ ~ ~ C#5 ~ F#5 ~) | (B4 ~ ~ ~
+          D5 ~ B4 ~ B4 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead2:
+        length: 0.25
+        bars: 4
+        groove: (F#5 ~ G#5 ~ A5 ~ B5 ~ A5 ~ ~ ~ F#5 ~ D#5 ~) | (D#5 ~ C#5 ~ B4 ~ A4 ~
+          D#5 ~ ~ ~ D#5 ~ ~ ~) | (E5 ~ D#5 ~ E5 ~ D#5 ~ E5 ~ ~ ~ C#5 ~ ~ ~) |
+          (E5 ~ B4 ~ E5 ~ D#5 ~ C#5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead3:
+        length: 0.25
+        bars: 8
+        groove: (F#5 ~ E5 ~ D5 ~ ~ ~ ~ ~ ~ ~ D5 ~ F#5 ~) | (G#5 ~ D5 ~ E5 ~ D5 ~ E5 ~ ~
+          ~ G#5 ~ F#5 ~) | (F#5 ~ G#5 ~ F#5 ~ G#5 ~ F#5 ~ ~ ~ B4 ~ ~ ~) | (C#5 ~
+          B4 ~ C#5 ~ ~ ~ A4 ~ ~ ~ ~ ~ ~ ~) | (F#5 ~ E5 ~ D5 ~ ~ ~ ~ ~ ~ ~ B4 ~
+          G#4 ~) | (G#4 ~ F#4 ~ G#4 ~ F#4 ~ G#4 ~ ~ ~ E5 ~ F#5 ~) | (E5 ~ F#5 ~
+          E5 ~ F#5 ~ E5 ~ ~ ~ A4 ~ ~ ~) | (B4 ~ D5 ~ F#5 ~ ~ ~ B5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead4:
+        length: 0.25
+        bars: 4
+        groove: (F#5 ~ G#5 ~ A5 ~ B5 ~ A5 ~ B5 A5 F#5 ~ D#5 ~) | (D#5 ~ C#5 ~ B4 ~ A4 ~
+          D#5 ~ C#5 B4 D#5 ~ ~ ~) | (E5 ~ D#5 ~ E5 ~ D#5 ~ E5 ~ ~ ~ C#5 ~ ~ ~) |
+          (E5 ~ B4 ~ E5 ~ D#5 ~ C#5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead5:
+        length: 0.25
+        bars: 4
+        groove: (B4 ~ A4 ~ B4 ~ A4 ~ B4 ~ C#5 B4 D5 ~ E5 D5) | (G#4 ~ F#4 ~ E4 ~ E4 ~ E4
+          ~ F#4 E4 G#4 ~ C#5 ~) | (C#5 ~ B4 ~ A4 ~ ~ ~ ~ ~ B4 A4 C#5 ~ F#5 ~) |
+          (B4 ~ C#5 B4 D5 ~ B4 ~ B4 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+  - id: 5
+    name: Counter line
+    instrument: lib:lead_pwm
+    level: 10
+    patterns:
+      counter1:
+        length: 0.25
+        bars: 4
+        groove: "- - - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - - | - -
+          - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - -"
+      counter2:
+        length: 0.25
+        bars: 8
+        groove: D5 ~ ~ ~ ~ ~ ~ ~ B4 ~ ~ ~ ~ ~ ~ ~ | B4 ~ ~ ~ ~ ~ ~ ~ G#4 ~ ~ ~ ~ ~ ~ ~ |
+          F#4 ~ ~ ~ ~ ~ ~ ~ F#4 ~ ~ ~ ~ ~ ~ ~ | A4 ~ ~ ~ ~ ~ ~ ~ C#4 ~ ~ ~ ~ ~ ~
+          ~ | B3 ~ ~ ~ ~ ~ ~ ~ B3 ~ ~ ~ ~ ~ ~ ~ | B3 ~ ~ ~ ~ ~ ~ ~ B3 ~ ~ ~ ~ ~
+          ~ ~ | A3 ~ ~ ~ ~ ~ ~ ~ C#4 ~ ~ ~ ~ ~ ~ ~ | D4 ~ ~ ~ ~ ~ ~ ~ D5 ~ ~ ~ ~
+          ~ ~ ~
+  - id: 6
+    name: Percussion
+    role: drums
+    patterns:
+      drums1:
+        length: 0.25
+        bars: 4
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k.h...h.s.h.k.h.k.h...h.s.h.k.h.k.h...h.s.h.k.h.k.h.k.h.s.s.k.s.
+      drums2:
+        length: 0.25
+        bars: 4
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k.h...h.s.h...h.k.h...h.s.h...h.k.h...h.s.h...h.k.h.s.h.s.s.s.s.
+      drums3:
+        length: 0.25
+        bars: 8
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k.h...h.s.h...h.k.h...h.s.h...h.k.h...h.s.h...h.k.h...h.s.h...h.k.h...h.s.h...h.k.h...h.s.h...h.k.h...h.s.h...h.k.h.k.h.s.s.k.s.
+      drums4:
+        length: 0.25
+        bars: 4
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k.h...h.s.h...h.k.h...h.s.h...h.k.h...h.s.h...h.k.k.s.s.k.s.s.s.
+      drums5:
+        length: 0.25
+        bars: 4
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k.h...h.s.h.k.h.k.h...h.s.h.k.h.k.h...h.s.h.k.h.k.h...h.s.h.k.h.
+timeline:
+  - section: A
+    bars: 4
+    level: pp
+    layers:
+      v4: lead1
+      v5: counter1
+      v1: bass1
+      v2: arp1
+      v3: pad1
+      v6: drums1
+  - section: B
+    bars: 4
+    level: p
+    layers:
+      v4: lead2
+      v5: counter1
+      v1: bass2
+      v2: arp2
+      v3: pad1
+      v6: drums2
+  - section: C
+    bars: 8
+    level: ff
+    layers:
+      v4: lead3
+      v5: counter2
+      v1: bass3
+      v2: arp3
+      v3: pad2
+      v6: drums3
+  - section: B2
+    bars: 4
+    level: p
+    layers:
+      v4: lead4
+      v5: counter1
+      v1: bass2
+      v2: arp2
+      v3: pad1
+      v6: drums4
+  - section: A2
+    bars: 4
+    level: pp
+    layers:
+      v4: lead5
+      v5: counter1
+      v1: bass4
+      v2: arp1
+      v3: pad1
+      v6: drums5
+end:
+  hold_beats: 2
+  release: true

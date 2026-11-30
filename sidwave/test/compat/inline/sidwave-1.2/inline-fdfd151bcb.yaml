@@ -1,0 +1,24 @@
+sidwave: "1.2"
+title: ""
+author: Fuzz ä
+tempo: 144
+mode: PAL
+speed: 1
+sids:
+  - id: a
+    address: $D400
+    model: "8580"
+cpu: turbo
+voices:
+  - id: 1
+    waveform: sawtooth
+    patterns:
+      A:
+        groove:
+          - E4
+          - "-"
+          - D3
+timeline:
+  - bars: 1
+    layers:
+      v1: A

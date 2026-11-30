@@ -1,0 +1,14 @@
+sidwave: 1.3
+tempo: 120
+voices:
+  - id: 1
+    patterns:
+      a:
+        groove:
+          - note: E5
+            vibrato:
+              depth: 0.5
+timeline:
+  - bars: 1
+    layers:
+      v1: a

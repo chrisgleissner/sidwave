@@ -1,0 +1,10 @@
+sidwave: "1.5"
+title: T
+tempo: 120
+player: { soft_start: false, idle_writes: control, start: [[{ reg: "$D404", value: 8 }, { reg: "$D40B", value: 8 }, { reg: "$D412", value: 8 }]] }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { length: 0.5, bars: 1, groove: ["A4", "C5", "A4", "C5", "E5", "C5", "A4", "C5"] } } }
+instruments:
+  lead: { waveform: pulse, adsr: [0, 4, 12, 3], hard_restart: { frames: 0 } }
+timeline:
+  - { section: Main, bars: 4, layers: { v1: a } }

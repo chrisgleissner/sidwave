@@ -1,0 +1,8 @@
+sidwave: 1.2
+title: "Demo tune"
+tempo: 120
+voices:
+  - id: 1
+    patterns:
+      A: {groove: "D4 ~ ~ ~", length: 1}
+timeline: [{bars: 1, layers: {v1: "A"}}]

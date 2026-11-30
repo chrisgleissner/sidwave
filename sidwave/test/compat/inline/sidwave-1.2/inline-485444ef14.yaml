@@ -1,0 +1,37 @@
+sidwave: 1.2
+title: Fanfare
+tempo: 120
+mode: PAL
+sids:
+  - id: chip1
+    address: $D400
+    volume: 15
+  - id: chip2
+    address: $D420
+    volume: 14
+    filter:
+      filter_env:
+        cutoff_base: 700
+        type: bandpass
+voices:
+  - id: 4
+    patterns:
+      A:
+        groove:
+          - C4
+        length: 1
+timeline:
+  - bars: 1
+    layers:
+      v4: A
+samples:
+  rate: 2345
+  voices:
+    - sid: chip2
+      at:
+        - 0
+      hex: 018fa
+    - sid: chip1
+      at:
+        - 1
+      base64: wuU=

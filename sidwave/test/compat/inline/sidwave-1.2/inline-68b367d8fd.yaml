@@ -1,0 +1,91 @@
+sidwave: "1.2"
+title: t
+tempo: 120
+mode: PAL
+length_bars: 1
+sids:
+  - id: a
+    address: $D400
+  - id: b
+    address: $D420
+    volume: 9
+voices:
+  - id: 1
+    waveform: pulse
+    pulse_width: 0.5
+    adsr:
+      - 0
+      - 4
+      - 10
+      - 2
+    patterns:
+      p:
+        type: arpeggio
+        notes:
+          - C3
+        length: 4
+  - id: 2
+    waveform: pulse
+    pulse_width: 0.5
+    adsr:
+      - 0
+      - 4
+      - 10
+      - 2
+    patterns:
+      p:
+        type: arpeggio
+        notes:
+          - E3
+        length: 4
+  - id: 3
+    waveform: pulse
+    pulse_width: 0.5
+    adsr:
+      - 0
+      - 4
+      - 10
+      - 2
+    patterns:
+      p:
+        type: arpeggio
+        notes:
+          - G3
+        length: 4
+  - id: 4
+    waveform: pulse
+    pulse_width: 0.5
+    adsr:
+      - 0
+      - 4
+      - 10
+      - 2
+    patterns:
+      p:
+        type: arpeggio
+        notes:
+          - C5
+        length: 4
+  - id: 5
+    waveform: pulse
+    pulse_width: 0.5
+    adsr:
+      - 0
+      - 4
+      - 10
+      - 2
+    patterns:
+      p:
+        type: arpeggio
+        notes:
+          - E5
+        length: 4
+timeline:
+  - section: s
+    bars: 1
+    layers:
+      v1: p
+      v2: p
+      v3: p
+      v4: p
+      v5: p

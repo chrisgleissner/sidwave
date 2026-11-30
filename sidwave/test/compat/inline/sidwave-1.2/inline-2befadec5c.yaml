@@ -1,0 +1,17 @@
+sidwave: 1.2
+title: "T"
+tempo: 120
+sids: [{id: "sid1", address: "$D400", model: "8580"}]
+instruments:
+  lead: {waveform: "saw", adsr: [0, 4, 10, 4]}
+voices:
+  - id: 1
+    instrument: "lead"
+    patterns:
+      A: {groove: "C3 ~ D3 ~ E3 ~ F3 ~", length: 0.5}
+      B: {groove: "A3 ~ B3 ~ C#4 ~ D4 ~", length: 0.5}
+sections:
+  intro: {bars: 1, layers: {v1: "A"}}
+  main: {bars: 1, layers: {v1: "A"}}
+  coda: {bars: 1, layers: {v1: "B"}}
+timeline: ["intro", "main", "coda"]

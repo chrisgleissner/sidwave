@@ -1,0 +1,10 @@
+sidwave: "1.6"
+title: Funk tempo
+tempo: { frames: [6, 5], row: 0.25 }
+voices:
+  - { id: 1, instrument: lib:bass_pluck, patterns: { a: { length: 0.25, groove: "C3 C3 G2 C3" } } }
+sections:
+  fast: { bars: 1, tempo: { frames: [3] }, layers: { v1: a*4 } }
+timeline:
+  - { bars: 1, layers: { v1: a*4 } }
+  - fast

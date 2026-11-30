@@ -1,0 +1,15 @@
+sidwave: 1.3
+tempo: 120
+voices:
+  - id: 1
+    patterns:
+      a:
+        length: 0.5
+        groove: C3 D3 E3 F3 G3 A3 B3
+sections:
+  s:
+    meter: 7/8
+    layers:
+      v1: a*4
+timeline:
+  - s

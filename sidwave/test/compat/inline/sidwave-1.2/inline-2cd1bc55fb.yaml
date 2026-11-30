@@ -1,0 +1,130 @@
+sidwave: 1.2
+title: Fuzz
+author: Author with a long name that exceeds thirty-two characters
+tempo: 220
+mode: PAL
+meter: 3
+global_fx:
+  reverb_sim:
+    depth: 1
+    delay_frames: 37
+sids:
+  layout: ultisid8+sockets
+instruments:
+  hit:
+    waveform: saw
+    adsr:
+      - 14
+      - 9
+      - 2
+      - 3
+    pulsetable:
+      steps:
+        - set: 0.25
+        - add: 15
+          frames: 8
+      loop: 0
+    ring: true
+  bass:
+    waveform: saw
+    wavetable:
+      - wave: pulse
+      - wave: pulse
+      - wave: saw
+        note: "+12"
+        ring: true
+    vibrato:
+      depth: 0.5
+      rate: 1
+    legato: true
+voices:
+  - id: 17
+    patterns:
+      A:
+        length: 0.5
+        groove:
+          - "~"
+          - F#4
+          - Ebmaj9@arp
+          - F#2
+          - note: A5
+            len: 1
+            slide_from: D1
+            portamento: 5
+          - Eb2
+        transpositions:
+          - 7
+      B:
+        drums:
+          kit:
+            k: lib:hat
+            s: lib:lead_pwm
+            h: lib:tom
+          steps: kk.
+  - sid: sid8
+    channel: 1
+    id: 22
+    waveform: triangle
+    patterns:
+      A:
+        length: 0.015625
+        groove:
+          - "~"
+          - E7
+          - Dsus4@arp
+          - E0
+          - Bb3
+          - "~"
+  - id: 19
+    name: Lead
+    adsr:
+      - 6
+      - 12
+      - 11
+      - 4
+    patterns:
+      A:
+        length: 4
+        groove:
+          - Ab1
+          - "~"
+          - note: D2
+            inst: hit
+            len: 1
+            bend:
+              to: B5
+              frames: 3
+          - note: A4
+            len: 4
+            gate_off: 5
+          - .
+          - "-"
+          - chord: Cm7b5
+            arp: 4,-3,23
+            speed: 6
+        transpositions:
+          - -3
+          - 10
+          - -7
+      B:
+        length: 0.015625
+        type: arpeggio
+        notes:
+          - B3
+          - A2
+          - E2
+          - E2
+          - Ab3
+        frame_rate: 8
+        transpositions:
+          - 8
+          - 9
+          - -6
+timeline:
+  - bars: 4
+    section: ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
+    layers:
+      v17: B—
+      v22: A
+      v19: B
+length_bars: 8

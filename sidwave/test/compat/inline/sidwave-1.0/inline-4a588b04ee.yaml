@@ -1,0 +1,10 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+voices:
+  - id: 1
+    instrument: lib:filter_bass
+    patterns: { A: { groove: [C3] } }
+timeline:
+  - { bars: 1, layers: { v1: A } }

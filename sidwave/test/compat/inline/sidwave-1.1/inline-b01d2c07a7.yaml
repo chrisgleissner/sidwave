@@ -1,0 +1,25 @@
+sidwave: "1.1"
+title: t
+tempo: 120
+mode: PAL
+length_bars: 8
+voices:
+  - id: 1
+    waveform: pulse
+    pulse_width: 0.5
+    adsr:
+      - 0
+      - 4
+      - 10
+      - 2
+    patterns:
+      p:
+        type: arpeggio
+        notes:
+          - C4
+        length: 4
+timeline:
+  - section: a
+    bars: 8
+    layers:
+      v1: p

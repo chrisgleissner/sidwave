@@ -1,0 +1,27 @@
+sidwave: 1.2
+mode: PAL
+tempo: 150
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - A4
+          - E4
+          - D4
+          - G4
+          - A4
+          - E4
+          - A4
+          - D4
+    instrument: bass
+timeline:
+  - bars: 2
+    layers:
+      v1: A
+end: true
+instruments:
+  bass:
+    waveform: pulse
+    pulsetable:
+      - set: 1

@@ -1,0 +1,20 @@
+sidwave: 1.3
+tempo: 120
+instruments:
+  slow:
+    hard_restart:
+      frames: 8
+voices:
+  - id: 1
+    patterns:
+      a:
+        length: 0.25
+        groove: C4 D4 E4 F4
+  - id: 2
+    follow:
+      voice: 1
+      instrument: slow
+timeline:
+  - bars: 1
+    layers:
+      v1: a

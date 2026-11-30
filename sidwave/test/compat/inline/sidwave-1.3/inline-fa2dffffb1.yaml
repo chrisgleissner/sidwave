@@ -1,0 +1,63 @@
+sidwave: 1.3
+title: Wave
+tempo: 125.3114
+instruments:
+  pluck:
+    waveform: pulse
+    adsr:
+      - 0
+      - 4
+      - 8
+      - 3
+    pulse_width: 2048
+    wavetable:
+      - gate: true
+        frames: 1
+      - wave: saw
+        gate: true
+        note: "+12"
+        frames: 2
+      - wave: pulse
+        gate: true
+        frames: 3
+    loop: 1
+  chord:
+    waveform: sawtooth
+    adsr:
+      - 0
+      - 5
+      - 9
+      - 3
+    wavetable:
+      - gate: true
+        note: "+7"
+        frames: 1
+      - gate: true
+        note: "+4"
+        frames: 1
+      - gate: true
+        frames: 1
+    loop: 0
+    hard_restart:
+      frames: 0
+voices:
+  - id: 1
+    instrument: pluck
+    patterns:
+      a:
+        length: 0.5
+        bars: 1
+        groove: C4 E4 G4 E4 C5 G4 E4 C4
+  - id: 2
+    instrument: chord
+    patterns:
+      r:
+        length: 1
+        bars: 1
+        groove: C3 C3 G3 G3
+timeline:
+  - section: one
+    bars: 4
+    layers:
+      v1: a
+      v2: r

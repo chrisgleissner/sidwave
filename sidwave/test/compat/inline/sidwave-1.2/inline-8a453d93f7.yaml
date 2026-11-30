@@ -1,0 +1,12 @@
+sidwave: 1.2
+title: Lint
+tempo: 100
+speed: 4
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+instruments:
+  a: { waveform: pulse, adsr: [0, 4, 10, 4], wavetable: [{ note: "+0", calls: 2 }, { note: "+7", calls: 2 }], loop: 0 }
+voices:
+  - { id: 1, instrument: a,  patterns: { a: { length: 1, groove: "C3 C3 C3 C3" } } }
+sections:
+  s: { bars: 1, layers: { v1: a } }
+timeline: [s]

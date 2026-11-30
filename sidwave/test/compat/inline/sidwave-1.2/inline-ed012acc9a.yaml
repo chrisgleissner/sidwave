@@ -1,0 +1,48 @@
+sidwave: "1.2"
+title: ""
+author: Fuzz ä
+tempo: 76
+mode: PAL
+speed: 3
+sids:
+  - id: s2
+    address: $D460
+    model: "6581"
+    volume: 7
+  - id: s1
+    address: $D620
+  - id: a
+    address: $D400
+    model: "6581"
+cpu: turbo
+voices:
+  - id: 1
+    waveform: sawtooth
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+          - D3
+  - id: 4
+    waveform: triangle
+    patterns:
+      A:
+        groove:
+          - E4
+          - "-"
+          - D3
+  - id: 7
+    waveform: sawtooth
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+          - D3
+timeline:
+  - bars: 1
+    layers:
+      v1: A
+      v4: A
+      v7: A

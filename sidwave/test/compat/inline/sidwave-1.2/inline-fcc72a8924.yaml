@@ -1,0 +1,8 @@
+sidwave: 1.2
+title: Kick
+tempo: 60
+speed: 1
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+voices: [{ id: 1, instrument: "lib:snare", patterns: { a: { length: 1, groove: "C3 - - -" } } }]
+sections: { s: { bars: 1, layers: { v1: a } } }
+timeline: [s]

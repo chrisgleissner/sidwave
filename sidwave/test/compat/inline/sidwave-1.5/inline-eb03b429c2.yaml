@@ -1,0 +1,11 @@
+sidwave: "1.5"
+title: T
+tempo: 120
+cpu: turbo
+player: { soft_start: false }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { length: 1, bars: 1, groove: "A4 - C5 -" } } }
+instruments:
+  lead: { waveform: pulse, adsr: [0, 4, 12, 3] }
+timeline:
+  - { section: Main, bars: 4, layers: { v1: a } }

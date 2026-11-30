@@ -1,0 +1,13 @@
+sidwave: 1.2
+tempo: 120
+voices:
+  - id: 1
+    patterns:
+      a:
+        groove:
+          - C3
+meter: "3"
+timeline:
+  - bars: 1
+    layers:
+      v1: a

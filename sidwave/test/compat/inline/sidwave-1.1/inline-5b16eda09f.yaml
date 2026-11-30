@@ -1,0 +1,33 @@
+sidwave: 1.1
+tempo: 120
+speed: 2
+instruments:
+  lead:
+    waveform: pulse
+    pulse_width: 0.5
+    pulsetable:
+      - set: 0.25
+      - add: 3
+        frames: 4
+    vibrato:
+      depth: 0.2
+      rate: 5
+      delay: 3
+    portamento: 3
+    hard_restart:
+      frames: 3
+  buzz:
+    waveform: Sawtooth
+    pulse_width: 0.5
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      a:
+        length: 1
+        groove:
+          - C4
+timeline:
+  - bars: 1
+    layers:
+      v1: a

@@ -1,0 +1,23 @@
+sidwave: "1.0"
+instruments:
+  x:
+    hard_restart:
+      frames: 3
+      adsr:
+        - 1
+        - 1
+        - 1
+        - 1
+      test: true
+voices:
+  - id: 1
+    instrument: x
+    patterns:
+      A:
+        groove:
+          - C3
+          - E3
+timeline:
+  - bars: 1
+    layers:
+      v1: A

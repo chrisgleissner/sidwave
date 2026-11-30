@@ -1,0 +1,118 @@
+sidwave: 1
+title: Fuzz
+author: A
+tempo: 140
+mode: PAL
+instruments:
+  bass:
+    waveform: pulse
+    filtertable:
+      steps:
+        - cutoff: 1931
+        - cutoff: 273
+        - add: 293
+          frames: 1
+        - add: 146
+          frames: 10
+          type: lowpass+highpass
+  hit:
+    waveform: saw
+    adsr:
+      - 9
+      - 10
+      - 2
+      - 0
+    pulse_width: 0.25
+    pulsetable:
+      steps:
+        - add: 44
+          frames: 6
+  lead:
+    pulse_width: 1024
+    vibrato:
+      depth: 0.1
+      rate: 5
+voices:
+  - id: 1
+    pulse_width: 0.1
+    instrument: lib:open_hat
+    patterns:
+      A:
+        length: 1
+        groove:
+          - note: C#4
+            inst: lib:bell_ring
+          - C5
+          - note: Bb2
+            len: 1.5
+          - C3
+          - "-"
+          - A5
+        transpositions:
+          - -1
+          - -12
+          - 1
+        fx:
+          vibrato:
+            depth: 0.05
+            rate: 8
+            delay: 19
+          slide:
+            depth: -2
+            speed: 5
+          filter_mod:
+            sweep: -300 over 2 beats
+  - id: 2
+    name: Lead
+    waveform: tri
+    pulse_width: 100
+    patterns:
+      A:
+        length: 0.5
+        type: arpeggio
+        notes:
+          - F#4
+        frame_rate: 2
+  - id: 3
+    waveform: triangle
+    adsr:
+      - 8
+      - 4
+      - 4
+      - 5
+    patterns:
+      A:
+        groove:
+          - E4
+          - E5
+          - D1
+          - F5
+          - C#2
+          - null
+          - "-"
+          - note: G4
+            inst: lib:bass_pluck
+            legato: true
+          - Bb2@lib:chip_arp_minor
+          - D5
+          - note: F#4
+            inst: lead
+            len: 1
+          - note: G4
+            len: 4
+timeline:
+  - bars: 2
+    layers:
+      v1: A–
+  - bars: 4
+    section: Ünï
+    layers:
+      v1: "-"
+      v2: A
+  - bars: 4
+    section: Intro
+    layers:
+      v1: "-"
+      v2: A-
+      v3: "-"
+length_bars: 12

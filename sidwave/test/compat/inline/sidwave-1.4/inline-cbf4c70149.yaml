@@ -1,0 +1,34 @@
+sidwave: 1.4
+tempo: 120
+instruments:
+  a:
+    waveform: saw
+  b:
+    waveform: noise
+voices:
+  - id: 1
+    patterns:
+      x:
+        length: 1
+        groove:
+          - C4@a
+      y:
+        length: 1
+        groove:
+          - C4@b
+sections:
+  one:
+    bars: 1
+    layers:
+      v1: x
+  two:
+    bars: 1
+    layers:
+      v1: y
+songs:
+  - name: first
+    timeline:
+      - one
+  - name: second
+    timeline:
+      - two

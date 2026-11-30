@@ -1,0 +1,11 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+voices:
+  - id: 1
+    waveform: pulse
+    patterns:
+      ARP: { type: arpeggio, notes: [C4, E4, G4], frame_rate: 2, length: 2, transpositions: [0, 5] }
+timeline:
+  - { bars: 1, layers: { v1: ARP } }

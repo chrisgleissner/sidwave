@@ -1,0 +1,51 @@
+sidwave: 1.3
+title: Fx
+tempo: 125.3114
+instruments:
+  lead:
+    waveform: pulse
+    adsr:
+      - 0
+      - 4
+      - 8
+      - 3
+  vib:
+    waveform: sawtooth
+    adsr:
+      - 0
+      - 5
+      - 9
+      - 3
+    vibrato:
+      depth: 0.63
+      rate: 5.01
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      a:
+        type: arpeggio
+        notes:
+          - C4
+          - E4
+          - G4
+        frame_rate: 2
+        length: 4
+  - id: 2
+    instrument: vib
+    patterns:
+      b:
+        length: 1
+        bars: 1
+        groove:
+          - C3
+          - D3
+          - note: E3
+            inst: lead
+          - F3
+timeline:
+  - section: one
+    bars: 2
+    layers:
+      v1: a
+      v2: b

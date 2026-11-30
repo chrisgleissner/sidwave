@@ -1,0 +1,1919 @@
+{
+  "description": "Per-file coverage of sidwave/src before the 0.11.0 work. Lines: Bun 1.3.1 over sidwave/test/*.test.mjs (comment and blank lines dropped, as in scripts/run-package-coverage.mjs). Branches: c8 (V8 block coverage) over the same files on Node. A touched file must not drop below these numbers.",
+  "commit": "010c4d8",
+  "measured": "2026-11-30",
+  "notes": [
+    "Four Bun tests of sidwave/test/ (the differential tests of the CheeseCutter and SID Factory II importers) hit the 120 s test timeout under shared CPU in every attempt, so the lines that only they cover may be undercounted.",
+    "The Node run under c8 ended with a nonzero exit status for the same reason; its branch report was still written and used."
+  ],
+  "totals": {
+    "lines": {
+      "covered": 31227,
+      "total": 32734,
+      "pct": 95.4
+    },
+    "branches": {
+      "covered": 23897,
+      "total": 26528,
+      "pct": 90.08
+    }
+  },
+  "files": {
+    "src/analyze/analysis.ts": {
+      "lines": {
+        "covered": 199,
+        "total": 217,
+        "pct": 91.71
+      },
+      "branches": {
+        "covered": 94,
+        "total": 123,
+        "pct": 76.42
+      }
+    },
+    "src/analyze/common.ts": {
+      "lines": {
+        "covered": 102,
+        "total": 105,
+        "pct": 97.14
+      },
+      "branches": {
+        "covered": 34,
+        "total": 38,
+        "pct": 89.47
+      }
+    },
+    "src/analyze/compare.ts": {
+      "lines": {
+        "covered": 97,
+        "total": 97,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 47,
+        "total": 66,
+        "pct": 71.21
+      }
+    },
+    "src/analyze/instruments.ts": {
+      "lines": {
+        "covered": 141,
+        "total": 142,
+        "pct": 99.3
+      },
+      "branches": {
+        "covered": 91,
+        "total": 109,
+        "pct": 83.49
+      }
+    },
+    "src/analyze/isolate.ts": {
+      "lines": {
+        "covered": 85,
+        "total": 86,
+        "pct": 98.84
+      },
+      "branches": {
+        "covered": 49,
+        "total": 55,
+        "pct": 89.09
+      }
+    },
+    "src/analyze/music.ts": {
+      "lines": {
+        "covered": 348,
+        "total": 354,
+        "pct": 98.31
+      },
+      "branches": {
+        "covered": 217,
+        "total": 242,
+        "pct": 89.67
+      }
+    },
+    "src/analyze/preserve.ts": {
+      "lines": {
+        "covered": 277,
+        "total": 297,
+        "pct": 93.27
+      },
+      "branches": {
+        "covered": 159,
+        "total": 197,
+        "pct": 80.71
+      }
+    },
+    "src/analyze/techniques.ts": {
+      "lines": {
+        "covered": 329,
+        "total": 333,
+        "pct": 98.8
+      },
+      "branches": {
+        "covered": 197,
+        "total": 210,
+        "pct": 93.81
+      }
+    },
+    "src/audio/generateSidwave.ts": {
+      "lines": {
+        "covered": 167,
+        "total": 171,
+        "pct": 97.66
+      },
+      "branches": {
+        "covered": 141,
+        "total": 145,
+        "pct": 97.24
+      }
+    },
+    "src/audio/sidwaveFidelity.ts": {
+      "lines": {
+        "covered": 367,
+        "total": 377,
+        "pct": 97.35
+      },
+      "branches": {
+        "covered": 164,
+        "total": 190,
+        "pct": 86.32
+      }
+    },
+    "src/audio/sidwaveQuality.ts": {
+      "lines": {
+        "covered": 286,
+        "total": 296,
+        "pct": 96.62
+      },
+      "branches": {
+        "covered": 237,
+        "total": 255,
+        "pct": 92.94
+      }
+    },
+    "src/audio/sidwaveReference.ts": {
+      "lines": {
+        "covered": 68,
+        "total": 70,
+        "pct": 97.14
+      },
+      "branches": {
+        "covered": 47,
+        "total": 59,
+        "pct": 79.66
+      }
+    },
+    "src/audio/sidwaveSimilarity.ts": {
+      "lines": {
+        "covered": 229,
+        "total": 230,
+        "pct": 99.57
+      },
+      "branches": {
+        "covered": 148,
+        "total": 162,
+        "pct": 91.36
+      }
+    },
+    "src/cli.ts": {
+      "lines": {
+        "covered": 313,
+        "total": 320,
+        "pct": 97.81
+      },
+      "branches": {
+        "covered": 364,
+        "total": 371,
+        "pct": 98.11
+      }
+    },
+    "src/cliAnalyze.ts": {
+      "lines": {
+        "covered": 208,
+        "total": 211,
+        "pct": 98.58
+      },
+      "branches": {
+        "covered": 159,
+        "total": 203,
+        "pct": 78.33
+      }
+    },
+    "src/cliAssets.ts": {
+      "lines": {
+        "covered": 43,
+        "total": 46,
+        "pct": 93.48
+      },
+      "branches": {
+        "covered": 25,
+        "total": 32,
+        "pct": 78.13
+      }
+    },
+    "src/cliAuthoring.ts": {
+      "lines": {
+        "covered": 127,
+        "total": 135,
+        "pct": 94.07
+      },
+      "branches": {
+        "covered": 93,
+        "total": 106,
+        "pct": 87.74
+      }
+    },
+    "src/cliAuthoringCommands.ts": {
+      "lines": {
+        "covered": 13,
+        "total": 13,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
+    "src/cliComplete.ts": {
+      "lines": {
+        "covered": 89,
+        "total": 94,
+        "pct": 94.68
+      },
+      "branches": {
+        "covered": 72,
+        "total": 88,
+        "pct": 81.82
+      }
+    },
+    "src/cliCore.ts": {
+      "lines": {
+        "covered": 55,
+        "total": 55,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 76,
+        "total": 77,
+        "pct": 98.7
+      }
+    },
+    "src/cliDiff.ts": {
+      "lines": {
+        "covered": 69,
+        "total": 71,
+        "pct": 97.18
+      },
+      "branches": {
+        "covered": 63,
+        "total": 73,
+        "pct": 86.3
+      }
+    },
+    "src/cliFormat.ts": {
+      "lines": {
+        "covered": 53,
+        "total": 54,
+        "pct": 98.15
+      },
+      "branches": {
+        "covered": 47,
+        "total": 53,
+        "pct": 88.68
+      }
+    },
+    "src/cliGenerate.ts": {
+      "lines": {
+        "covered": 123,
+        "total": 126,
+        "pct": 97.62
+      },
+      "branches": {
+        "covered": 134,
+        "total": 137,
+        "pct": 97.81
+      }
+    },
+    "src/cliHvscCommon.ts": {
+      "lines": {
+        "covered": 101,
+        "total": 101,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 79,
+        "total": 94,
+        "pct": 84.04
+      }
+    },
+    "src/cliMerge.ts": {
+      "lines": {
+        "covered": 38,
+        "total": 38,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 21,
+        "total": 27,
+        "pct": 77.78
+      }
+    },
+    "src/cliPlay.ts": {
+      "lines": {
+        "covered": 184,
+        "total": 191,
+        "pct": 96.34
+      },
+      "branches": {
+        "covered": 167,
+        "total": 192,
+        "pct": 86.98
+      }
+    },
+    "src/cliReconstruct.ts": {
+      "lines": {
+        "covered": 111,
+        "total": 114,
+        "pct": 97.37
+      },
+      "branches": {
+        "covered": 60,
+        "total": 74,
+        "pct": 81.08
+      }
+    },
+    "src/cliSid.ts": {
+      "lines": {
+        "covered": 289,
+        "total": 301,
+        "pct": 96.01
+      },
+      "branches": {
+        "covered": 188,
+        "total": 245,
+        "pct": 76.73
+      }
+    },
+    "src/cliSonglengths.ts": {
+      "lines": {
+        "covered": 162,
+        "total": 168,
+        "pct": 96.43
+      },
+      "branches": {
+        "covered": 112,
+        "total": 144,
+        "pct": 77.78
+      }
+    },
+    "src/cliStil.ts": {
+      "lines": {
+        "covered": 65,
+        "total": 65,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 39,
+        "total": 49,
+        "pct": 79.59
+      }
+    },
+    "src/cliTransform.ts": {
+      "lines": {
+        "covered": 115,
+        "total": 121,
+        "pct": 95.04
+      },
+      "branches": {
+        "covered": 102,
+        "total": 116,
+        "pct": 87.93
+      }
+    },
+    "src/cliVerify.ts": {
+      "lines": {
+        "covered": 208,
+        "total": 213,
+        "pct": 97.65
+      },
+      "branches": {
+        "covered": 203,
+        "total": 235,
+        "pct": 86.38
+      }
+    },
+    "src/compose/analyse.ts": {
+      "lines": {
+        "covered": 154,
+        "total": 155,
+        "pct": 99.35
+      },
+      "branches": {
+        "covered": 106,
+        "total": 116,
+        "pct": 91.38
+      }
+    },
+    "src/compose/complete.ts": {
+      "lines": {
+        "covered": 307,
+        "total": 330,
+        "pct": 93.03
+      },
+      "branches": {
+        "covered": 214,
+        "total": 250,
+        "pct": 85.6
+      }
+    },
+    "src/compose/compose.ts": {
+      "lines": {
+        "covered": 331,
+        "total": 338,
+        "pct": 97.93
+      },
+      "branches": {
+        "covered": 245,
+        "total": 262,
+        "pct": 93.51
+      }
+    },
+    "src/compose/index.ts": {
+      "lines": {
+        "covered": 8,
+        "total": 8,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
+    "src/compose/measures.ts": {
+      "lines": {
+        "covered": 123,
+        "total": 123,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 52,
+        "total": 64,
+        "pct": 81.25
+      }
+    },
+    "src/compose/melody.ts": {
+      "lines": {
+        "covered": 266,
+        "total": 271,
+        "pct": 98.15
+      },
+      "branches": {
+        "covered": 191,
+        "total": 202,
+        "pct": 94.55
+      }
+    },
+    "src/compose/profiles.ts": {
+      "lines": {
+        "covered": 105,
+        "total": 105,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      }
+    },
+    "src/compose/protected.ts": {
+      "lines": {
+        "covered": 119,
+        "total": 121,
+        "pct": 98.35
+      },
+      "branches": {
+        "covered": 63,
+        "total": 64,
+        "pct": 98.44
+      }
+    },
+    "src/compose/rhythm.ts": {
+      "lines": {
+        "covered": 92,
+        "total": 92,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 21,
+        "total": 23,
+        "pct": 91.3
+      }
+    },
+    "src/compose/theory.ts": {
+      "lines": {
+        "covered": 102,
+        "total": 103,
+        "pct": 99.03
+      },
+      "branches": {
+        "covered": 66,
+        "total": 71,
+        "pct": 92.96
+      }
+    },
+    "src/compose/trace.ts": {
+      "lines": {
+        "covered": 151,
+        "total": 163,
+        "pct": 92.64
+      },
+      "branches": {
+        "covered": 141,
+        "total": 171,
+        "pct": 82.46
+      }
+    },
+    "src/engine/libsidplayfp.ts": {
+      "lines": {
+        "covered": 236,
+        "total": 255,
+        "pct": 92.55
+      },
+      "branches": {
+        "covered": 126,
+        "total": 142,
+        "pct": 88.73
+      }
+    },
+    "src/engine/types.ts": {
+      "lines": {
+        "covered": 29,
+        "total": 29,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 15,
+        "total": 15,
+        "pct": 100
+      }
+    },
+    "src/format/sidwaveFormat.ts": {
+      "lines": {
+        "covered": 185,
+        "total": 192,
+        "pct": 96.35
+      },
+      "branches": {
+        "covered": 199,
+        "total": 226,
+        "pct": 88.05
+      }
+    },
+    "src/hvsc.ts": {
+      "lines": {
+        "covered": 89,
+        "total": 91,
+        "pct": 97.8
+      },
+      "branches": {
+        "covered": 56,
+        "total": 68,
+        "pct": 82.35
+      }
+    },
+    "src/hvscIndex.ts": {
+      "lines": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
+    "src/index.ts": {
+      "lines": {
+        "covered": 23,
+        "total": 23,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
+    "src/interchange/abc.ts": {
+      "lines": {
+        "covered": 479,
+        "total": 483,
+        "pct": 99.17
+      },
+      "branches": {
+        "covered": 544,
+        "total": 565,
+        "pct": 96.28
+      }
+    },
+    "src/interchange/abcImport.ts": {
+      "lines": {
+        "covered": 201,
+        "total": 206,
+        "pct": 97.57
+      },
+      "branches": {
+        "covered": 169,
+        "total": 175,
+        "pct": 96.57
+      }
+    },
+    "src/interchange/basic.ts": {
+      "lines": {
+        "covered": 301,
+        "total": 304,
+        "pct": 99.01
+      },
+      "branches": {
+        "covered": 181,
+        "total": 191,
+        "pct": 94.76
+      }
+    },
+    "src/interchange/builtinFormats.ts": {
+      "lines": {
+        "covered": 213,
+        "total": 226,
+        "pct": 94.25
+      },
+      "branches": {
+        "covered": 84,
+        "total": 109,
+        "pct": 77.06
+      }
+    },
+    "src/interchange/cheesecutter.ts": {
+      "lines": {
+        "covered": 101,
+        "total": 102,
+        "pct": 99.02
+      },
+      "branches": {
+        "covered": 52,
+        "total": 55,
+        "pct": 94.55
+      }
+    },
+    "src/interchange/cheesecutterExport.ts": {
+      "lines": {
+        "covered": 271,
+        "total": 275,
+        "pct": 98.55
+      },
+      "branches": {
+        "covered": 193,
+        "total": 233,
+        "pct": 82.83
+      }
+    },
+    "src/interchange/cheesecutterImport.ts": {
+      "lines": {
+        "covered": 440,
+        "total": 463,
+        "pct": 95.03
+      },
+      "branches": {
+        "covered": 415,
+        "total": 457,
+        "pct": 90.81
+      }
+    },
+    "src/interchange/cli.ts": {
+      "lines": {
+        "covered": 361,
+        "total": 370,
+        "pct": 97.57
+      },
+      "branches": {
+        "covered": 220,
+        "total": 312,
+        "pct": 70.51
+      }
+    },
+    "src/interchange/convert.ts": {
+      "lines": {
+        "covered": 134,
+        "total": 140,
+        "pct": 95.71
+      },
+      "branches": {
+        "covered": 125,
+        "total": 147,
+        "pct": 85.03
+      }
+    },
+    "src/interchange/convertCli.ts": {
+      "lines": {
+        "covered": 186,
+        "total": 202,
+        "pct": 92.08
+      },
+      "branches": {
+        "covered": 192,
+        "total": 233,
+        "pct": 82.4
+      }
+    },
+    "src/interchange/convertMetrics.ts": {
+      "lines": {
+        "covered": 88,
+        "total": 89,
+        "pct": 98.88
+      },
+      "branches": {
+        "covered": 81,
+        "total": 91,
+        "pct": 89.01
+      }
+    },
+    "src/interchange/errors.ts": {
+      "lines": {
+        "covered": 12,
+        "total": 12,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 9,
+        "total": 9,
+        "pct": 100
+      }
+    },
+    "src/interchange/events.ts": {
+      "lines": {
+        "covered": 244,
+        "total": 249,
+        "pct": 97.99
+      },
+      "branches": {
+        "covered": 227,
+        "total": 245,
+        "pct": 92.65
+      }
+    },
+    "src/interchange/formats/abc.ts": {
+      "lines": {
+        "covered": 45,
+        "total": 45,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 22,
+        "total": 23,
+        "pct": 95.65
+      }
+    },
+    "src/interchange/formats/basic.ts": {
+      "lines": {
+        "covered": 10,
+        "total": 10,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      }
+    },
+    "src/interchange/formats/cheesecutter.ts": {
+      "lines": {
+        "covered": 25,
+        "total": 28,
+        "pct": 89.29
+      },
+      "branches": {
+        "covered": 9,
+        "total": 14,
+        "pct": 64.29
+      }
+    },
+    "src/interchange/formats/jch.ts": {
+      "lines": {
+        "covered": 16,
+        "total": 18,
+        "pct": 88.89
+      },
+      "branches": {
+        "covered": 5,
+        "total": 7,
+        "pct": 71.43
+      }
+    },
+    "src/interchange/formats/mod.ts": {
+      "lines": {
+        "covered": 18,
+        "total": 18,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 13,
+        "total": 16,
+        "pct": 81.25
+      }
+    },
+    "src/interchange/formats/sf2.ts": {
+      "lines": {
+        "covered": 25,
+        "total": 28,
+        "pct": 89.29
+      },
+      "branches": {
+        "covered": 14,
+        "total": 17,
+        "pct": 82.35
+      }
+    },
+    "src/interchange/formats/sidwizard.ts": {
+      "lines": {
+        "covered": 22,
+        "total": 24,
+        "pct": 91.67
+      },
+      "branches": {
+        "covered": 7,
+        "total": 12,
+        "pct": 58.33
+      }
+    },
+    "src/interchange/formats/traces.ts": {
+      "lines": {
+        "covered": 61,
+        "total": 63,
+        "pct": 96.83
+      },
+      "branches": {
+        "covered": 26,
+        "total": 39,
+        "pct": 66.67
+      }
+    },
+    "src/interchange/furnace.ts": {
+      "lines": {
+        "covered": 336,
+        "total": 337,
+        "pct": 99.7
+      },
+      "branches": {
+        "covered": 216,
+        "total": 239,
+        "pct": 90.38
+      }
+    },
+    "src/interchange/furnaceExport.ts": {
+      "lines": {
+        "covered": 84,
+        "total": 85,
+        "pct": 98.82
+      },
+      "branches": {
+        "covered": 55,
+        "total": 72,
+        "pct": 76.39
+      }
+    },
+    "src/interchange/furnaceImport.ts": {
+      "lines": {
+        "covered": 136,
+        "total": 139,
+        "pct": 97.84
+      },
+      "branches": {
+        "covered": 91,
+        "total": 117,
+        "pct": 77.78
+      }
+    },
+    "src/interchange/gm.ts": {
+      "lines": {
+        "covered": 53,
+        "total": 53,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 37,
+        "total": 41,
+        "pct": 90.24
+      }
+    },
+    "src/interchange/goattracker.ts": {
+      "lines": {
+        "covered": 349,
+        "total": 355,
+        "pct": 98.31
+      },
+      "branches": {
+        "covered": 168,
+        "total": 198,
+        "pct": 84.85
+      }
+    },
+    "src/interchange/goattrackerExport.ts": {
+      "lines": {
+        "covered": 138,
+        "total": 144,
+        "pct": 95.83
+      },
+      "branches": {
+        "covered": 70,
+        "total": 97,
+        "pct": 72.16
+      }
+    },
+    "src/interchange/goattrackerImport.ts": {
+      "lines": {
+        "covered": 339,
+        "total": 343,
+        "pct": 98.83
+      },
+      "branches": {
+        "covered": 243,
+        "total": 269,
+        "pct": 90.33
+      }
+    },
+    "src/interchange/gridScore.ts": {
+      "lines": {
+        "covered": 208,
+        "total": 221,
+        "pct": 94.12
+      },
+      "branches": {
+        "covered": 247,
+        "total": 259,
+        "pct": 95.37
+      }
+    },
+    "src/interchange/index.ts": {
+      "lines": {
+        "covered": 37,
+        "total": 37,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
+    "src/interchange/jch.ts": {
+      "lines": {
+        "covered": 88,
+        "total": 90,
+        "pct": 97.78
+      },
+      "branches": {
+        "covered": 66,
+        "total": 70,
+        "pct": 94.29
+      }
+    },
+    "src/interchange/jchImport.ts": {
+      "lines": {
+        "covered": 216,
+        "total": 218,
+        "pct": 99.08
+      },
+      "branches": {
+        "covered": 174,
+        "total": 194,
+        "pct": 89.69
+      }
+    },
+    "src/interchange/loss.ts": {
+      "lines": {
+        "covered": 130,
+        "total": 130,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 19,
+        "total": 22,
+        "pct": 86.36
+      }
+    },
+    "src/interchange/midiExport.ts": {
+      "lines": {
+        "covered": 112,
+        "total": 115,
+        "pct": 97.39
+      },
+      "branches": {
+        "covered": 52,
+        "total": 58,
+        "pct": 89.66
+      }
+    },
+    "src/interchange/midiImport.ts": {
+      "lines": {
+        "covered": 377,
+        "total": 391,
+        "pct": 96.42
+      },
+      "branches": {
+        "covered": 319,
+        "total": 349,
+        "pct": 91.4
+      }
+    },
+    "src/interchange/mod.ts": {
+      "lines": {
+        "covered": 134,
+        "total": 135,
+        "pct": 99.26
+      },
+      "branches": {
+        "covered": 110,
+        "total": 113,
+        "pct": 97.35
+      }
+    },
+    "src/interchange/modImport.ts": {
+      "lines": {
+        "covered": 366,
+        "total": 397,
+        "pct": 92.19
+      },
+      "branches": {
+        "covered": 312,
+        "total": 338,
+        "pct": 92.31
+      }
+    },
+    "src/interchange/modPlay.ts": {
+      "lines": {
+        "covered": 208,
+        "total": 219,
+        "pct": 94.98
+      },
+      "branches": {
+        "covered": 178,
+        "total": 191,
+        "pct": 93.19
+      }
+    },
+    "src/interchange/modQuality.ts": {
+      "lines": {
+        "covered": 69,
+        "total": 70,
+        "pct": 98.57
+      },
+      "branches": {
+        "covered": 33,
+        "total": 55,
+        "pct": 60
+      }
+    },
+    "src/interchange/modSamples.ts": {
+      "lines": {
+        "covered": 285,
+        "total": 289,
+        "pct": 98.62
+      },
+      "branches": {
+        "covered": 214,
+        "total": 221,
+        "pct": 96.83
+      }
+    },
+    "src/interchange/musicxmlExport.ts": {
+      "lines": {
+        "covered": 159,
+        "total": 162,
+        "pct": 98.15
+      },
+      "branches": {
+        "covered": 103,
+        "total": 117,
+        "pct": 88.03
+      }
+    },
+    "src/interchange/musicxmlImport.ts": {
+      "lines": {
+        "covered": 287,
+        "total": 298,
+        "pct": 96.31
+      },
+      "branches": {
+        "covered": 202,
+        "total": 256,
+        "pct": 78.91
+      }
+    },
+    "src/interchange/registry.ts": {
+      "lines": {
+        "covered": 86,
+        "total": 86,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 94,
+        "total": 98,
+        "pct": 95.92
+      }
+    },
+    "src/interchange/renderCli.ts": {
+      "lines": {
+        "covered": 74,
+        "total": 79,
+        "pct": 93.67
+      },
+      "branches": {
+        "covered": 42,
+        "total": 54,
+        "pct": 77.78
+      }
+    },
+    "src/interchange/scorePlan.ts": {
+      "lines": {
+        "covered": 63,
+        "total": 64,
+        "pct": 98.44
+      },
+      "branches": {
+        "covered": 45,
+        "total": 51,
+        "pct": 88.24
+      }
+    },
+    "src/interchange/sf2.ts": {
+      "lines": {
+        "covered": 196,
+        "total": 198,
+        "pct": 98.99
+      },
+      "branches": {
+        "covered": 138,
+        "total": 168,
+        "pct": 82.14
+      }
+    },
+    "src/interchange/sf2Export.ts": {
+      "lines": {
+        "covered": 346,
+        "total": 356,
+        "pct": 97.19
+      },
+      "branches": {
+        "covered": 283,
+        "total": 337,
+        "pct": 83.98
+      }
+    },
+    "src/interchange/sf2Import.ts": {
+      "lines": {
+        "covered": 352,
+        "total": 385,
+        "pct": 91.43
+      },
+      "branches": {
+        "covered": 353,
+        "total": 381,
+        "pct": 92.65
+      }
+    },
+    "src/interchange/smf.ts": {
+      "lines": {
+        "covered": 148,
+        "total": 157,
+        "pct": 94.27
+      },
+      "branches": {
+        "covered": 115,
+        "total": 126,
+        "pct": 91.27
+      }
+    },
+    "src/interchange/stems.ts": {
+      "lines": {
+        "covered": 91,
+        "total": 91,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 55,
+        "total": 76,
+        "pct": 72.37
+      }
+    },
+    "src/interchange/swm.ts": {
+      "lines": {
+        "covered": 222,
+        "total": 228,
+        "pct": 97.37
+      },
+      "branches": {
+        "covered": 163,
+        "total": 170,
+        "pct": 95.88
+      }
+    },
+    "src/interchange/swmExport.ts": {
+      "lines": {
+        "covered": 133,
+        "total": 133,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 101,
+        "total": 130,
+        "pct": 77.69
+      }
+    },
+    "src/interchange/swmImport.ts": {
+      "lines": {
+        "covered": 360,
+        "total": 369,
+        "pct": 97.56
+      },
+      "branches": {
+        "covered": 339,
+        "total": 367,
+        "pct": 92.37
+      }
+    },
+    "src/interchange/traceCli.ts": {
+      "lines": {
+        "covered": 94,
+        "total": 101,
+        "pct": 93.07
+      },
+      "branches": {
+        "covered": 52,
+        "total": 77,
+        "pct": 67.53
+      }
+    },
+    "src/interchange/traceInput.ts": {
+      "lines": {
+        "covered": 149,
+        "total": 150,
+        "pct": 99.33
+      },
+      "branches": {
+        "covered": 120,
+        "total": 124,
+        "pct": 96.77
+      }
+    },
+    "src/interchange/traceReconstruct.ts": {
+      "lines": {
+        "covered": 27,
+        "total": 29,
+        "pct": 93.1
+      },
+      "branches": {
+        "covered": 12,
+        "total": 14,
+        "pct": 85.71
+      }
+    },
+    "src/interchange/wav.ts": {
+      "lines": {
+        "covered": 22,
+        "total": 22,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 10,
+        "total": 11,
+        "pct": 90.91
+      }
+    },
+    "src/interchange/xml.ts": {
+      "lines": {
+        "covered": 140,
+        "total": 152,
+        "pct": 92.11
+      },
+      "branches": {
+        "covered": 117,
+        "total": 133,
+        "pct": 87.97
+      }
+    },
+    "src/play/children.ts": {
+      "lines": {
+        "covered": 55,
+        "total": 58,
+        "pct": 94.83
+      },
+      "branches": {
+        "covered": 26,
+        "total": 30,
+        "pct": 86.67
+      }
+    },
+    "src/play/local.ts": {
+      "lines": {
+        "covered": 133,
+        "total": 146,
+        "pct": 91.1
+      },
+      "branches": {
+        "covered": 61,
+        "total": 70,
+        "pct": 87.14
+      }
+    },
+    "src/play/positions.ts": {
+      "lines": {
+        "covered": 96,
+        "total": 102,
+        "pct": 94.12
+      },
+      "branches": {
+        "covered": 51,
+        "total": 68,
+        "pct": 75
+      }
+    },
+    "src/play/select.ts": {
+      "lines": {
+        "covered": 151,
+        "total": 154,
+        "pct": 98.05
+      },
+      "branches": {
+        "covered": 131,
+        "total": 144,
+        "pct": 90.97
+      }
+    },
+    "src/play/session.ts": {
+      "lines": {
+        "covered": 42,
+        "total": 52,
+        "pct": 80.77
+      },
+      "branches": {
+        "covered": 30,
+        "total": 33,
+        "pct": 90.91
+      }
+    },
+    "src/play/source.ts": {
+      "lines": {
+        "covered": 98,
+        "total": 104,
+        "pct": 94.23
+      },
+      "branches": {
+        "covered": 93,
+        "total": 113,
+        "pct": 82.3
+      }
+    },
+    "src/play/types.ts": {
+      "lines": {
+        "covered": 6,
+        "total": 6,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      }
+    },
+    "src/play/ultimate.ts": {
+      "lines": {
+        "covered": 106,
+        "total": 114,
+        "pct": 92.98
+      },
+      "branches": {
+        "covered": 69,
+        "total": 75,
+        "pct": 92
+      }
+    },
+    "src/play/vice.ts": {
+      "lines": {
+        "covered": 89,
+        "total": 90,
+        "pct": 98.89
+      },
+      "branches": {
+        "covered": 52,
+        "total": 60,
+        "pct": 86.67
+      }
+    },
+    "src/play/watch.ts": {
+      "lines": {
+        "covered": 215,
+        "total": 250,
+        "pct": 86
+      },
+      "branches": {
+        "covered": 117,
+        "total": 137,
+        "pct": 85.4
+      }
+    },
+    "src/reconstruct/fdiff.ts": {
+      "lines": {
+        "covered": 198,
+        "total": 200,
+        "pct": 99
+      },
+      "branches": {
+        "covered": 92,
+        "total": 97,
+        "pct": 94.85
+      }
+    },
+    "src/reconstruct/features.ts": {
+      "lines": {
+        "covered": 255,
+        "total": 257,
+        "pct": 99.22
+      },
+      "branches": {
+        "covered": 150,
+        "total": 166,
+        "pct": 90.36
+      }
+    },
+    "src/reconstruct/index.ts": {
+      "lines": {
+        "covered": 5,
+        "total": 5,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 0,
+        "total": 0,
+        "pct": 100
+      }
+    },
+    "src/reconstruct/ir.ts": {
+      "lines": {
+        "covered": 210,
+        "total": 213,
+        "pct": 98.59
+      },
+      "branches": {
+        "covered": 113,
+        "total": 116,
+        "pct": 97.41
+      }
+    },
+    "src/reconstruct/reconstruct.ts": {
+      "lines": {
+        "covered": 195,
+        "total": 202,
+        "pct": 96.53
+      },
+      "branches": {
+        "covered": 95,
+        "total": 103,
+        "pct": 92.23
+      }
+    },
+    "src/reconstruct/recover.ts": {
+      "lines": {
+        "covered": 1262,
+        "total": 1275,
+        "pct": 98.98
+      },
+      "branches": {
+        "covered": 1052,
+        "total": 1103,
+        "pct": 95.38
+      }
+    },
+    "src/retarget.ts": {
+      "lines": {
+        "covered": 157,
+        "total": 164,
+        "pct": 95.73
+      },
+      "branches": {
+        "covered": 95,
+        "total": 108,
+        "pct": 87.96
+      }
+    },
+    "src/retarget/clock.ts": {
+      "lines": {
+        "covered": 171,
+        "total": 193,
+        "pct": 88.6
+      },
+      "branches": {
+        "covered": 92,
+        "total": 117,
+        "pct": 78.63
+      }
+    },
+    "src/retarget/model.ts": {
+      "lines": {
+        "covered": 280,
+        "total": 288,
+        "pct": 97.22
+      },
+      "branches": {
+        "covered": 168,
+        "total": 197,
+        "pct": 85.28
+      }
+    },
+    "src/retarget/optimise.ts": {
+      "lines": {
+        "covered": 182,
+        "total": 211,
+        "pct": 86.26
+      },
+      "branches": {
+        "covered": 108,
+        "total": 137,
+        "pct": 78.83
+      }
+    },
+    "src/retarget/sids.ts": {
+      "lines": {
+        "covered": 265,
+        "total": 279,
+        "pct": 94.98
+      },
+      "branches": {
+        "covered": 200,
+        "total": 235,
+        "pct": 85.11
+      }
+    },
+    "src/retarget/trace.ts": {
+      "lines": {
+        "covered": 200,
+        "total": 204,
+        "pct": 98.04
+      },
+      "branches": {
+        "covered": 104,
+        "total": 115,
+        "pct": 90.43
+      }
+    },
+    "src/retarget/types.ts": {
+      "lines": {
+        "covered": 19,
+        "total": 20,
+        "pct": 95
+      },
+      "branches": {
+        "covered": 13,
+        "total": 14,
+        "pct": 92.86
+      }
+    },
+    "src/retargetCli.ts": {
+      "lines": {
+        "covered": 99,
+        "total": 103,
+        "pct": 96.12
+      },
+      "branches": {
+        "covered": 91,
+        "total": 105,
+        "pct": 86.67
+      }
+    },
+    "src/sidEdit.ts": {
+      "lines": {
+        "covered": 284,
+        "total": 296,
+        "pct": 95.95
+      },
+      "branches": {
+        "covered": 325,
+        "total": 338,
+        "pct": 96.15
+      }
+    },
+    "src/sidFile.ts": {
+      "lines": {
+        "covered": 321,
+        "total": 321,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 242,
+        "total": 244,
+        "pct": 99.18
+      }
+    },
+    "src/sidId.ts": {
+      "lines": {
+        "covered": 130,
+        "total": 131,
+        "pct": 99.24
+      },
+      "branches": {
+        "covered": 112,
+        "total": 115,
+        "pct": 97.39
+      }
+    },
+    "src/sidwave.ts": {
+      "lines": {
+        "covered": 1503,
+        "total": 1507,
+        "pct": 99.73
+      },
+      "branches": {
+        "covered": 1654,
+        "total": 1806,
+        "pct": 91.58
+      }
+    },
+    "src/sidwaveCompiler.ts": {
+      "lines": {
+        "covered": 2829,
+        "total": 3088,
+        "pct": 91.61
+      },
+      "branches": {
+        "covered": 2585,
+        "total": 2719,
+        "pct": 95.07
+      }
+    },
+    "src/sidwaveDigi.ts": {
+      "lines": {
+        "covered": 203,
+        "total": 352,
+        "pct": 57.67
+      },
+      "branches": {
+        "covered": 122,
+        "total": 125,
+        "pct": 97.6
+      }
+    },
+    "src/sidwaveEffects.ts": {
+      "lines": {
+        "covered": 84,
+        "total": 330,
+        "pct": 25.45
+      },
+      "branches": {
+        "covered": 59,
+        "total": 59,
+        "pct": 100
+      }
+    },
+    "src/sidwaveEmulator.ts": {
+      "lines": {
+        "covered": 16,
+        "total": 16,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 4,
+        "total": 4,
+        "pct": 100
+      }
+    },
+    "src/sidwaveExamples.ts": {
+      "lines": {
+        "covered": 28,
+        "total": 28,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 3,
+        "total": 3,
+        "pct": 100
+      }
+    },
+    "src/sidwaveFilterModel.ts": {
+      "lines": {
+        "covered": 61,
+        "total": 61,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 27,
+        "total": 32,
+        "pct": 84.38
+      }
+    },
+    "src/sidwaveForm.ts": {
+      "lines": {
+        "covered": 108,
+        "total": 108,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 77,
+        "total": 83,
+        "pct": 92.77
+      }
+    },
+    "src/sidwaveGame.ts": {
+      "lines": {
+        "covered": 330,
+        "total": 332,
+        "pct": 99.4
+      },
+      "branches": {
+        "covered": 236,
+        "total": 240,
+        "pct": 98.33
+      }
+    },
+    "src/sidwaveGameDeveloper.ts": {
+      "lines": {
+        "covered": 133,
+        "total": 140,
+        "pct": 95
+      },
+      "branches": {
+        "covered": 106,
+        "total": 113,
+        "pct": 93.81
+      }
+    },
+    "src/sidwaveLibs.ts": {
+      "lines": {
+        "covered": 511,
+        "total": 527,
+        "pct": 96.96
+      },
+      "branches": {
+        "covered": 400,
+        "total": 447,
+        "pct": 89.49
+      }
+    },
+    "src/sidwaveLint.ts": {
+      "lines": {
+        "covered": 402,
+        "total": 404,
+        "pct": 99.5
+      },
+      "branches": {
+        "covered": 407,
+        "total": 433,
+        "pct": 94
+      }
+    },
+    "src/sidwaveOps.ts": {
+      "lines": {
+        "covered": 63,
+        "total": 64,
+        "pct": 98.44
+      },
+      "branches": {
+        "covered": 44,
+        "total": 45,
+        "pct": 97.78
+      }
+    },
+    "src/sidwavePcm.ts": {
+      "lines": {
+        "covered": 358,
+        "total": 385,
+        "pct": 92.99
+      },
+      "branches": {
+        "covered": 276,
+        "total": 317,
+        "pct": 87.07
+      }
+    },
+    "src/sidwaveSongs.ts": {
+      "lines": {
+        "covered": 156,
+        "total": 157,
+        "pct": 99.36
+      },
+      "branches": {
+        "covered": 77,
+        "total": 80,
+        "pct": 96.25
+      }
+    },
+    "src/sidwaveTools.ts": {
+      "lines": {
+        "covered": 191,
+        "total": 202,
+        "pct": 94.55
+      },
+      "branches": {
+        "covered": 111,
+        "total": 133,
+        "pct": 83.46
+      }
+    },
+    "src/songlengths.ts": {
+      "lines": {
+        "covered": 142,
+        "total": 142,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 110,
+        "total": 113,
+        "pct": 97.35
+      }
+    },
+    "src/songlengthsFile.ts": {
+      "lines": {
+        "covered": 149,
+        "total": 156,
+        "pct": 95.51
+      },
+      "branches": {
+        "covered": 129,
+        "total": 139,
+        "pct": 92.81
+      }
+    },
+    "src/stil.ts": {
+      "lines": {
+        "covered": 120,
+        "total": 121,
+        "pct": 99.17
+      },
+      "branches": {
+        "covered": 99,
+        "total": 99,
+        "pct": 100
+      }
+    },
+    "src/transform/index.ts": {
+      "lines": {
+        "covered": 218,
+        "total": 220,
+        "pct": 99.09
+      },
+      "branches": {
+        "covered": 317,
+        "total": 335,
+        "pct": 94.63
+      }
+    },
+    "src/verify/a1.ts": {
+      "lines": {
+        "covered": 289,
+        "total": 290,
+        "pct": 99.66
+      },
+      "branches": {
+        "covered": 142,
+        "total": 145,
+        "pct": 97.93
+      }
+    },
+    "src/verify/calibration.ts": {
+      "lines": {
+        "covered": 95,
+        "total": 95,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 57,
+        "total": 57,
+        "pct": 100
+      }
+    },
+    "src/verify/index.ts": {
+      "lines": {
+        "covered": 304,
+        "total": 315,
+        "pct": 96.51
+      },
+      "branches": {
+        "covered": 162,
+        "total": 175,
+        "pct": 92.57
+      }
+    },
+    "src/verify/mutations.ts": {
+      "lines": {
+        "covered": 457,
+        "total": 457,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 335,
+        "total": 386,
+        "pct": 86.79
+      }
+    }
+  }
+}

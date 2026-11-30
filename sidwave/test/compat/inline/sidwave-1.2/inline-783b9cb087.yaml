@@ -1,0 +1,109 @@
+sidwave: 1.2
+tempo: 196
+mode: PAL
+cpu: turbo
+instruments:
+  lead:
+    adsr:
+      - 8
+      - 4
+      - 5
+      - 4
+voices:
+  - id: 2
+    patterns:
+      A:
+        drums:
+          kit:
+            k: lib:tom
+            s: lib:open_hat
+          steps: ..k..
+      B:
+        groove:
+          - note: C#1
+            len: 0.5
+            legato: true
+            gate_off: 1
+          - B5
+          - note: B2
+            len: 1.5
+          - "-"
+          - chord: Cadd9
+          - "-"
+          - chord: C
+            arp: "23"
+            speed: 1
+          - C4@lead
+          - chord: Cm6
+            arp: 1,-3,17
+            speed: 5
+            len: 2
+          - A4
+          - note: C6
+            inst: lib:lead_pwm
+            len: 4
+          - chord: Csus2
+            arp: -5,21,17
+          - note: Bb2
+            slide_from: D5
+          - A4@lead
+        transpositions:
+          - -10
+          - 1
+          - 9
+          - 0
+        fx:
+          vibrato:
+            depth: 0.05
+            rate: 0.5
+            delay: 10
+          filter_mod:
+            sweep: -300 over 2 beats
+      C:
+        length: 4
+        motif: "~"
+        fx:
+          vibrato:
+            depth: 0.05
+            rate: 12
+  - id: 3
+    waveform: noise
+    adsr:
+      - 4
+      - 5
+      - 14
+      - 9
+    patterns:
+      A:
+        length: 0.25
+        motif: Am7 ~ C#3 C3 C#5 F F 4 Am7
+        root: E3
+        transpositions:
+          - -3
+      B:
+        length: 0.125
+        type: arpeggio
+        notes:
+          - D4
+          - F#3
+          - A2
+        frame_rate: 5
+        transpositions:
+          - -3
+          - 2
+          - -7
+          - 4
+timeline:
+  - bars: 4
+    layers:
+      v2: B+12
+      v3: A
+  - bars: 2
+    section: Ünï
+    layers:
+      v2: C+12
+  - bars: 4
+    layers:
+      v2: A-
+      v3: A^
+length_bars: 6

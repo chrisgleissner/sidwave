@@ -1,0 +1,9 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: NTSC
+voices:
+  - id: 1
+    patterns: { A: { type: arpeggio, notes: [B7], frame_rate: 2, fx: { vibrato: { depth: 1, rate: 5 } } } }
+timeline:
+  - { bars: 1, layers: { v1: A } }

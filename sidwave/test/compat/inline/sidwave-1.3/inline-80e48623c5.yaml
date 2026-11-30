@@ -1,0 +1,43 @@
+sidwave: 1.3
+title: Ends
+tempo: 125.3114
+instruments:
+  lead:
+    waveform: pulse
+    adsr:
+      - 0
+      - 4
+      - 8
+      - 3
+    pulse_width: 2048
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      a:
+        length: 0.25
+        bars: 1
+        groove:
+          - C4
+          - "~"
+          - E4
+          - "~"
+          - note: G4
+            legato: true
+          - "~"
+          - note: G4
+            legato: true
+          - "~"
+          - C5
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+          - "~"
+timeline:
+  - section: one
+    bars: 3
+    layers:
+      v1: a

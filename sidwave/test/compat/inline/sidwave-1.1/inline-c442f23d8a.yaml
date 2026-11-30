@@ -1,0 +1,69 @@
+sidwave: "1.1"
+tempo: 181
+mode: NTSC
+instruments:
+  hit:
+    waveform: sawtooth
+    vibrato:
+      depth: 0.5
+      rate: 5
+    portamento: 23
+    legato: false
+voices:
+  - id: 2
+    waveform: triangle
+    instrument: lib:tom
+    patterns:
+      A:
+        length: 0.125
+        type: arpeggio
+        notes:
+          - F#2
+          - Bb2
+          - D4
+          - B1
+  - id: 3
+    pulse_width: 0.9
+    adsr:
+      - 7
+      - 5
+      - 11
+      - 14
+    patterns:
+      A:
+        type: arpeggio
+        notes:
+          - D3
+          - C6
+          - C#3
+          - Eb5
+          - D4
+        frame_rate: 4
+        fx:
+          vibrato:
+            depth: 3
+            rate: 0.5
+            delay: 23
+timeline:
+  - bars: 8
+    section: ""
+    tempo: 124
+    layers:
+      v3: A–
+  - bars: 1
+    section: Intro
+    layers:
+      v2: A
+  - bars: 4
+    section: Ünï
+    swing: 0
+    layers:
+      v2: A
+      v3: A-
+  - bars: 8
+    section: Ünï
+    layers:
+      v3: A—
+  - bars: 1
+    layers:
+      v2: A
