@@ -300,6 +300,7 @@ Directive names start with `.` or `!`, or are plain words such as `org` and `byt
 | Meaning | Spellings |
 | --- | --- |
 | [origin](#origin) | `* = expr`, `.org expr`, `org expr` |
+| [segments](#segments) | `.segment name`, `.segment "name"` |
 | [bytes](#byte) | `.byte`, `.byt`, `.by`, `.db`, `byte`, `db`, `!byte`, `!by`, `!8`, `!08` |
 | [words](#word) | `.word`, `.wo`, `word`, `dw`, `!word`, `!wo`, `!16` |
 | [text](#text-and-the-acme-text-directives) | `.text`, `.ascii`; ACME: `!text`, `!tx`, `!txt`, `!raw`, `!pet`, `!scr` |
@@ -314,6 +315,22 @@ Directive names start with `.` or `!`, or are plain words such as `org` and `byt
 | [repeat](#macros-and-repeat) | `.repeat`, `.endrepeat`, `.endrep`, `.rept`, `.endrept` |
 
 An unknown directive fails with the list of every supported spelling.
+
+### Segments
+
+Grammar: `.segment name` or `.segment "name"`. Segment names are case-sensitive.
+
+`.segment` selects a named segment. Each segment has its own program counter. The first selection of a segment starts it at the start of its range from the [`segments` option](api.md#assembleoptions), or, without the option, at the current program counter. Selecting it again continues where it stopped. An `.org` or `* =` inside a segment moves that segment's counter. Code before the first `.segment` belongs to no segment and is not reported.
+
+With the `segments` option, a name that is not in the map is an error, and so is a byte or `.res` space outside the range of the current segment. The message names the segment, its range and the offending addresses:
+
+```
+(input):4: segment "code" overflows its range $0900-$090F: 1 byte at $0910 does not fit
+```
+
+The result lists every segment with `start`, `end`, `used` and, with a range, `free` (see [`SegmentReport`](api.md#segmentreport)). `assembleWithDiagnostics` reports the overflow as a diagnostic and still returns the segment list, and each listing entry carries the `segment` it belongs to. A source without `.segment` assembles to the same bytes as before and returns an empty list.
+
+The segments share one output image. Segments are placed by their ranges only; there is no linker, so the PRG spans the lowest to the highest address written, with gaps zero-filled as for several `* =` blocks.
 
 ### Origin
 

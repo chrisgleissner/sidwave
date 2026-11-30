@@ -69,6 +69,29 @@ export interface AssembleOptions {
    * file bytes; without it `.incbin` is an error. The tools do not provide one.
    */
   resolveIncbin?: (requestedPath: string, fromFile: string) => Uint8Array;
+  /**
+   * Address ranges of the named segments selected with `.segment name`, as `{ name: { start, end } }` with
+   * both ends inclusive. With this option every `.segment` name must be a key; a byte or reserved space outside
+   * the range of the current segment is an error that names the segment. Without it, `.segment` still groups
+   * output: a segment begins at the program counter where it is first selected and has no limit.
+   * Ranges must not overlap.
+   */
+  segments?: Readonly<Record<string, { readonly start: number; readonly end: number }>>;
+}
+
+/** Where one named segment ended up, from {@link AssemblyResult.segments}. */
+export interface SegmentReport {
+  readonly name: string;
+  /** Lowest address the segment occupies; the start of the range, or the first program counter, when it is empty. */
+  readonly start: number;
+  /** Highest address the segment occupies (inclusive); `start - 1` when the segment is empty. */
+  readonly end: number;
+  /** Bytes written or reserved in the segment. Less than `end - start + 1` when an `.org` leaves a gap inside it. */
+  readonly used: number;
+  /** The mapped range from the `segments` option, when there is one. */
+  readonly range?: { readonly start: number; readonly end: number };
+  /** Bytes of the range not used: `range.end - range.start + 1 - used`. Present with `range`. */
+  readonly free?: number;
 }
 
 export class AssemblyError extends Error {
@@ -107,6 +130,8 @@ export interface ListingEntry {
   readonly line: number;
   readonly text: string;
   readonly context?: string;
+  /** The segment selected by `.segment` at the start of the line, when there is one. */
+  readonly segment?: string;
   /** Address of the first byte of the line (the program counter at the line). */
   readonly address: number;
   /** Bytes produced, at most the first {@link LISTING_MAX_BYTES}; see `byteCount`. */
@@ -137,6 +162,8 @@ export interface DiagnosticsResult {
   readonly diagnostics: readonly AssemblyDiagnostic[];
   /** One entry per source line that has a label or produces output; empty when there are errors. */
   readonly listing: readonly ListingEntry[];
+  /** The segments selected with `.segment`, in order of first use; empty when the source has none or assembly stopped early. */
+  readonly segments: readonly SegmentReport[];
   /** True when collection stopped early (error limit or an error that makes later lines meaningless). */
   readonly truncated: boolean;
 }
@@ -293,7 +320,7 @@ interface AssignmentStatement {
 }
 
 type DirectiveName =
-  | "org" | "byte" | "word" | "text" | "fill" | "align" | "alignmask" | "equ" | "reserve" | "include" | "incbin"
+  | "org" | "segment" | "byte" | "word" | "text" | "fill" | "align" | "alignmask" | "equ" | "reserve" | "include" | "incbin"
   | "acmeText" | "acmePet" | "acmeScr" | "acmeBinary"
   | "if" | "else" | "endif";
 
@@ -428,6 +455,7 @@ const BINARY_OPERATOR_PRECEDENCE: Record<BinaryOperator, number> = {
 
 const DIRECTIVE_ALIASES: Record<string, DirectiveName> = {
   ".ORG": "org",
+  ".SEGMENT": "segment",
   ORG: "org",
   ".BYTE": "byte",
   ".BYT": "byte",
@@ -514,6 +542,8 @@ export interface AssemblyResult {
    * gap between output blocks, a trailing `.res` that enlarges the PRG, or an empty image.
    */
   readonly warnings: readonly string[];
+  /** The segments selected with `.segment`, in order of first use; empty when the source has none. */
+  readonly segments: readonly SegmentReport[];
 }
 
 export function assemblyToPrg(source: string, options?: AssembleOptions): Uint8Array {
@@ -534,7 +564,7 @@ export function assemblyToPrgDetailed(source: string, options?: AssembleOptions)
 
   const labelWarnings = checkBareLabels(parser.bareLabels, statements);
 
-  const assembler = new Assembler(statements, loadAddress, options?.resolveIncbin);
+  const assembler = new Assembler(statements, loadAddress, options?.resolveIncbin, undefined, checkSegmentMap(options?.segments, rootFile));
   assembler.runPass(0);
   assembler.resolveDeferredAssignments();
   assembler.runPass(1);
@@ -545,7 +575,7 @@ export function assemblyToPrgDetailed(source: string, options?: AssembleOptions)
   const entryAddress = stubTarget !== loadAddressOfPrg
     ? stubTarget
     : assembler.getFirstInstructionAddress() ?? loadAddressOfPrg;
-  return { prg, symbols: assembler.getSymbols(), entryAddress, warnings: [...labelWarnings, ...assembler.getWarnings()] };
+  return { prg, symbols: assembler.getSymbols(), entryAddress, warnings: [...labelWarnings, ...assembler.getWarnings()], segments: assembler.getSegments() };
 }
 
 /**
@@ -565,6 +595,7 @@ export function assembleWithDiagnostics(source: string, options?: AssembleWithDi
   const normalized = normalizeSource(source);
   const loadAddress = options?.loadAddress ?? DEFAULT_LOAD_ADDRESS;
   const rootFile = options?.fileName ?? "(input)";
+  let segments: readonly SegmentReport[] = [];
   const finish = (result?: { prg: Uint8Array; entryAddress: number; symbols: ReadonlyMap<string, number> }): DiagnosticsResult => {
     const ok = sink.errorCount === 0 && result !== undefined;
     return {
@@ -572,12 +603,13 @@ export function assembleWithDiagnostics(source: string, options?: AssembleWithDi
       ...(ok ? { prg: result.prg, entryAddress: result.entryAddress, symbols: result.symbols } : {}),
       diagnostics: sortDiagnostics(sink.diagnostics),
       listing: ok ? sink.listing : [],
+      segments,
       truncated: sink.truncated,
     };
   };
   if (!Number.isInteger(loadAddress) || loadAddress < 0 || loadAddress > MAX_ADDRESS) {
     sink.diagnostics.push({ severity: "error", message: `loadAddress ${loadAddress} is outside $0000-$FFFF`, file: rootFile, line: 0, text: "" });
-    return { ok: false, diagnostics: sink.diagnostics, listing: [], truncated: false };
+    return { ok: false, diagnostics: sink.diagnostics, listing: [], segments: [], truncated: false };
   }
   try {
     const parser = new Parser(options?.resolveInclude, sink);
@@ -592,10 +624,12 @@ export function assembleWithDiagnostics(source: string, options?: AssembleWithDi
       sink.error(error);
     }
     if (statements.length === 0 && sink.errorCount > 0) return finish();
-    const assembler = new Assembler(statements, loadAddress, options?.resolveIncbin, sink);
+    const segmentMap = checkSegmentMap(options?.segments, rootFile);
+    const assembler = new Assembler(statements, loadAddress, options?.resolveIncbin, sink, segmentMap);
     assembler.runPass(0);
     assembler.resolveDeferredAssignments();
     assembler.runPass(1);
+    segments = assembler.getSegments();
     if (sink.errorCount > 0) return finish();
     const prg = assembler.buildPrg();
     const loadAddressOfPrg = prg.length >= 2 ? prg[0]! | (prg[1]! << 8) : loadAddress;
@@ -618,6 +652,31 @@ export function assembleWithDiagnostics(source: string, options?: AssembleWithDi
     }
     throw error;
   }
+}
+
+/** Validates the `segments` option: integer ends inside $0000-$FFFF, start not above end, no two ranges overlapping. */
+function checkSegmentMap(
+  map: AssembleOptions["segments"],
+  file: string,
+): ReadonlyMap<string, { start: number; end: number }> | undefined {
+  if (map === undefined) return undefined;
+  const where = { file, line: 0, text: "" };
+  const result = new Map<string, { start: number; end: number }>();
+  for (const [name, range] of Object.entries(map)) {
+    const { start, end } = range;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > MAX_ADDRESS || start > end) {
+      throw new AssemblyError(`segment "${name}" has an invalid range ${start}-${end}; expected integers with $0000 <= start <= end <= $FFFF`, where);
+    }
+    for (const [other, otherRange] of result) {
+      const from = Math.max(start, otherRange.start);
+      const to = Math.min(end, otherRange.end);
+      if (from <= to) {
+        throw new AssemblyError(`segments "${other}" and "${name}" overlap at ${formatHex(from)}-${formatHex(to)}`, where);
+      }
+    }
+    result.set(name, { start, end });
+  }
+  return result;
 }
 
 /** Every symbol name an expression of the program refers to. */
@@ -1265,6 +1324,16 @@ class Parser {
             name: "org",
             args: [{ kind: "expr", expr }],
           };
+        }
+        case "segment": {
+          const token = stream.peek();
+          if (!token) throw new AssemblyError(".segment expects a segment name", location);
+          const name = token.kind === "string"
+            ? stream.consumeString(".segment expects a segment name")
+            : stream.consumeSymbol(".segment expects a segment name");
+          stream.expectEnd();
+          if (name === "") throw new AssemblyError(".segment expects a segment name", location);
+          return { kind: "directive", name: "segment", args: [{ kind: "string", value: name }] };
         }
         case "acmeBinary": {
           // ACME: !binary "file" [, [SIZE] [, [SKIP]]]; either value may be left out.
@@ -2000,6 +2069,9 @@ class Assembler {
   private readonly owner = new Uint32Array(0x10000);
   private blocks: Array<{ start: number; end: number; line: number; file: string }> = [];
   private pc = 0;
+  /** Segments of the current pass in order of first use; the ranges come from the `segments` option. */
+  private segments = new Map<string, { range?: { start: number; end: number }; pc: number; low: number; high: number; used: number }>();
+  private currentSegment: string | undefined;
   /** Bytes written so far in the current pass, for the listing. */
   private emitted = 0;
   /** Program counter after each line in pass 0, so a line that fails in pass 1 still advances it (collect mode). */
@@ -2023,6 +2095,7 @@ class Assembler {
     private readonly defaultLoadAddress: number,
     private readonly resolveIncbin?: (requestedPath: string, fromFile: string) => Uint8Array,
     private readonly sink?: DiagnosticSink,
+    private readonly segmentMap?: ReadonlyMap<string, { start: number; end: number }>,
   ) {
     this.symbolTable.reset();
   }
@@ -2103,6 +2176,8 @@ class Assembler {
       this.firstInstructionAddress = undefined;
     }
     this.reserved = [];
+    this.segments = new Map();
+    this.currentSegment = undefined;
     this.emitted = 0;
     this.ifStack = [];
     this.written.fill(0);
@@ -2126,10 +2201,11 @@ class Assembler {
     for (const line of this.lines) {
       const before = this.pc;
       const emittedBefore = this.emitted;
+      const segmentBefore = this.currentSegment;
       try {
         this.processLine(line, pass);
         if (pass === 0 && this.sink) this.lineEnd.set(line, this.pc);
-        if (pass === 1 && this.sink) this.addListing(line, before, emittedBefore);
+        if (pass === 1 && this.sink) this.addListing(line, before, emittedBefore, segmentBefore);
       } catch (error) {
         if (error instanceof StopCollecting) throw error;
         // A failed statement keeps the size it had in pass 0 (its unwritten bytes are holes), so the labels after it stay put.
@@ -2160,7 +2236,7 @@ class Assembler {
     });
   }
 
-  private addListing(line: ParsedLine, before: number, emittedBefore: number): void {
+  private addListing(line: ParsedLine, before: number, emittedBefore: number, segment: string | undefined): void {
     const statement = line.statement;
     const produced = this.emitted > emittedBefore && statement !== undefined && statement.kind !== "assignment";
     if (!produced && line.labels.length === 0) return;
@@ -2181,6 +2257,7 @@ class Assembler {
       line: location.line,
       text: location.text.trim(),
       ...(location.context ? { context: location.context } : {}),
+      ...(segment !== undefined ? { segment } : {}),
       address: before,
       bytes,
       byteCount: count,
@@ -2213,7 +2290,7 @@ class Assembler {
       if (!statement) continue;
       if (statement.kind === "instruction") return true;
       if (statement.kind === "assignment" && statement.isLocationCounter) return false;
-      if (statement.kind === "directive" && statement.name === "org") return false;
+      if (statement.kind === "directive" && (statement.name === "org" || statement.name === "segment")) return false;
     }
     return false;
   }
@@ -2287,6 +2364,51 @@ class Assembler {
     prg[1] = start >> 8;
     prg.set(body, 2);
     return prg;
+  }
+
+  getSegments(): SegmentReport[] {
+    return [...this.segments].map(([name, seg]) => {
+      const start = seg.used > 0 ? seg.low : seg.range?.start ?? seg.pc;
+      const report = { name, start, end: seg.used > 0 ? seg.high : start - 1, used: seg.used };
+      return seg.range
+        ? { ...report, range: { ...seg.range }, free: seg.range.end - seg.range.start + 1 - seg.used }
+        : report;
+    });
+  }
+
+  /** Switches to a segment: the output continues where the segment left off, or at the start of its range. */
+  private selectSegment(name: string, location: SourceLocation): void {
+    const current = this.currentSegment === undefined ? undefined : this.segments.get(this.currentSegment);
+    if (current) current.pc = this.pc;
+    let next = this.segments.get(name);
+    if (!next) {
+      const range = this.segmentMap?.get(name);
+      if (this.segmentMap && !range) {
+        const known = [...this.segmentMap.keys()].map((key) => `"${key}"`).join(", ");
+        throw new AssemblyError(`unknown segment "${name}"; the segments option defines ${known || "no segments"}`, location);
+      }
+      next = { ...(range ? { range: { ...range } } : {}), pc: range ? range.start : this.pc, low: MAX_ADDRESS, high: 0, used: 0 };
+      this.segments.set(name, next);
+    }
+    this.currentSegment = name;
+    this.pc = next.pc;
+  }
+
+  /** Records `count` bytes at the program counter in the current segment; fails when they leave its range. */
+  private useSegment(count: number, location: SourceLocation): void {
+    const seg = this.currentSegment === undefined ? undefined : this.segments.get(this.currentSegment);
+    if (!seg) return;
+    const last = this.pc + count - 1;
+    if (seg.range && (this.pc < seg.range.start || last > seg.range.end)) {
+      throw new AssemblyError(
+        `segment "${this.currentSegment}" overflows its range ${formatHex(seg.range.start)}-${formatHex(seg.range.end)}: ` +
+          `${count} byte${count === 1 ? "" : "s"} at ${formatHex(this.pc)}${count > 1 ? `-${formatHex(last)}` : ""} ${count === 1 ? "does" : "do"} not fit`,
+        location,
+      );
+    }
+    seg.low = Math.min(seg.low, this.pc);
+    seg.high = Math.max(seg.high, last);
+    seg.used += count;
   }
 
   getFirstInstructionAddress(): number | undefined {
@@ -2406,6 +2528,11 @@ class Assembler {
           throw this.undefinedError(statement.args[0].expr, location, "org directive requires a defined value");
         }
         this.pc = this.checkOrigin(value, "org directive", location);
+        break;
+      }
+      case "segment": {
+        if (statement.args[0]?.kind !== "string") throw new AssemblyError("segment directive expects a name", location);
+        this.selectSegment(statement.args[0].value, location);
         break;
       }
       case "byte":
@@ -2590,6 +2717,7 @@ class Assembler {
             location,
           );
         }
+        if (amount > 0) this.useSegment(amount, location);
         if (amount > 0) this.reserved.push([this.pc, this.pc + amount - 1]);
         this.pc += amount;
         break;
@@ -2851,6 +2979,7 @@ class Assembler {
       );
     }
     const masked = value & 0xff;
+    this.useSegment(1, location);
     let block = this.blocks[this.blocks.length - 1];
     if (!block || block.end + 1 !== this.pc) {
       block = { start: this.pc, end: this.pc, line: location.line, file: location.file };
