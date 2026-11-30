@@ -194,17 +194,44 @@ export interface TimbreInput {
   tolerance: number;
 }
 
-function traceSong(doc: ParsedSidwave, song: number | undefined): DocTrace {
+/**
+ * The first sections of a score that last about `maxCalls` player calls. Compiling and tracing a long score costs more than
+ * the rest of a conversion, and the trace is limited to `maxCalls` anyway. The loop and the end block are dropped, so the
+ * shortened score plays once. A score without a timeline, or one that is short enough, is returned unchanged.
+ */
+export function headOfScore(doc: ParsedSidwave, maxCalls: number, callRate: number): ParsedSidwave {
+  if (!doc.timeline.length) return doc;
+  const kept: ParsedSidwave["timeline"] = [];
+  let tempo = doc.song.tempo, calls = 0, bars = 0;
+  for (const section of doc.timeline) {
+    if (typeof section.tempo === "number") tempo = section.tempo;
+    else if (section.tempo) tempo = section.tempo.to;
+    calls += section.bars * (section.meter?.beats ?? doc.song.meter) * 60 / tempo * callRate;
+    bars += section.bars;
+    kept.push(section);
+    if (calls >= maxCalls) break;
+  }
+  if (kept.length === doc.timeline.length) return doc;
+  return { ...doc, timeline: kept, song: { ...doc.song, length_bars: bars }, loopTo: undefined, end: undefined };
+}
+
+function traceSong(doc: ParsedSidwave, song: number | undefined, callRate: number): DocTrace {
   // A PRG holds every song and its init selects one, so the trace runs the document reduced to the selected song.
   const single = doc.songs && song !== undefined ? songDoc(doc, song) : doc;
-  return traceDocument(single, { calls: TIMBRE_MAX_CALLS });
+  try {
+    return traceDocument(headOfScore(single, TIMBRE_MAX_CALLS, callRate), { calls: TIMBRE_MAX_CALLS });
+  } catch (error) {
+    // The shortened score can be one that the compiler refuses (for example a sample schedule that reaches past its end): trace the whole score.
+    if (headOfScore(single, TIMBRE_MAX_CALLS, callRate) === single) throw error;
+    return traceDocument(single, { calls: TIMBRE_MAX_CALLS });
+  }
 }
 
 /** Timbre agreement of two scores: both are compiled and run on the player, and the register traces are compared note by note. Never throws. */
 export function timbreOfScores(input: TimbreInput): TimbreMetrics {
   try {
-    const reference: TimbreSide = { track: registerTrack(traceSong(input.reference, input.referenceSong)), callRate: input.referenceCallRate, hits: input.referenceHits };
-    const output: TimbreSide = { track: registerTrack(traceSong(input.output, input.outputSong)), callRate: input.outputCallRate, hits: input.outputHits };
+    const reference: TimbreSide = { track: registerTrack(traceSong(input.reference, input.referenceSong, input.referenceCallRate)), callRate: input.referenceCallRate, hits: input.referenceHits };
+    const output: TimbreSide = { track: registerTrack(traceSong(input.output, input.outputSong, input.outputCallRate)), callRate: input.outputCallRate, hits: input.outputHits };
     return { available: true, ...compareTimbre(reference, output, input.tolerance) };
   } catch (error) {
     return { available: false, reason: `a score could not be traced: ${error instanceof Error ? error.message : String(error)}` };

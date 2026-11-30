@@ -117,7 +117,7 @@ export const TIMBRE_FLOORS = {
  */
 export async function runCase(input, target, extra = {}) {
   try {
-    const result = await convert(input.bytes, { verify: READABLE_TARGETS.includes(target), ...caseOptions(input, target), ...extra });
+    const result = await convert(input.bytes, { verify: READABLE_TARGETS.includes(target), timbre: READABLE_TARGETS.includes(target), ...caseOptions(input, target), ...extra });
     const timbre = timbreGolden(result.metrics?.timbre);
     return { ok: true, result, golden: { ok: true, ...(timbre ? { timbre } : {}), losses: result.losses.map(({ stage, code, severity, count, where, message }) => ({ stage, code, severity, count, ...(where ? { where } : {}), message })) } };
   } catch (error) {

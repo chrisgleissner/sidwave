@@ -110,20 +110,28 @@ export type LossCode = (typeof LossCode)[keyof typeof LossCode];
 /** A loss as an importer or exporter reports it: the stage is added by the module that collects the losses. */
 export interface TypedLoss {
   readonly typedLoss: true;
-  code: LossCode;
-  severity: LossSeverity;
-  message: string;
-  count: number;
-  where?: string;
+  readonly code: LossCode;
+  readonly severity: LossSeverity;
+  readonly message: string;
+  readonly count: number;
+  readonly where?: string;
+}
+
+// Wherever a loss is printed or serialised as a sentence (a notice, a report of an importer), it appears as its text.
+// The methods are on the prototype: a non-enumerable own `toJSON` is ignored by some runtimes.
+class TypedLossValue implements TypedLoss {
+  readonly typedLoss = true as const;
+  readonly where?: string;
+  constructor(readonly code: LossCode, readonly severity: LossSeverity, readonly message: string, readonly count: number, where?: string) {
+    if (where !== undefined) this.where = where;
+  }
+  toString(): string { return this.message; }
+  toJSON(): string { return this.message; }
 }
 
 /** Creates a typed loss. `detail` is the sentence shown to the user; `count` is the number of items it concerns (default 1). */
 export function loss(code: LossCode, severity: LossSeverity, detail: string, extra: { count?: number; where?: string } = {}): TypedLoss {
-  const typed: TypedLoss = { typedLoss: true, code, severity, message: detail, count: extra.count ?? 1, ...(extra.where === undefined ? {} : { where: extra.where }) };
-  // Wherever a loss is printed or serialised as a sentence (a notice, a report of an importer), it appears as its text.
-  Object.defineProperty(typed, "toString", { value: () => detail });
-  Object.defineProperty(typed, "toJSON", { value: () => detail });
-  return typed;
+  return new TypedLossValue(code, severity, detail, extra.count ?? 1, extra.where);
 }
 
 /** The sentence of a reported loss: the text itself, or the detail of a typed loss. */

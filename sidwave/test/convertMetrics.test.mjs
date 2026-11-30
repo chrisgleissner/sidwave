@@ -1,7 +1,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
-import { compareHits, compareTimbre, hitsOf, onsetTolerance, registerTrack, timbreOfScores } from "../src/interchange/convertMetrics.ts";
+import { compareHits, compareTimbre, headOfScore, hitsOf, onsetTolerance, registerTrack, timbreOfScores } from "../src/interchange/convertMetrics.ts";
 import { parseSidwave } from "../src/sidwave.ts";
 import { exportEvents } from "../src/interchange/events.ts";
 
@@ -193,4 +193,25 @@ test("timbreOfScores compiles and traces both scores, and reports a score that c
   const broken = timbreOfScores({ ...input, output: { not: "a score" } });
   assert.equal(broken.available, false);
   assert.match(broken.reason, /could not be traced/);
+});
+
+test("headOfScore keeps the first sections that last the requested number of calls and plays them once", () => {
+  const yaml = fs.readFileSync(new URL("./fixtures/sidwave-1.2/chamber_waltz.yaml", import.meta.url), "utf8");
+  const doc = parseSidwave(yaml);
+  const rate = exportEvents(doc, { song: 0 }).callRate;
+  const head = headOfScore(doc, 500, rate);
+  assert.ok(head.timeline.length > 0 && head.timeline.length < doc.timeline.length, `${head.timeline.length} of ${doc.timeline.length} sections`);
+  assert.equal(head.song.length_bars, head.timeline.reduce((sum, s) => sum + s.bars, 0));
+  assert.equal(head.loopTo, undefined);
+  assert.equal(head.end, undefined);
+  const estimate = head.timeline.reduce((sum, s) => sum + s.bars * (s.meter?.beats ?? doc.song.meter) * 60 / doc.song.tempo * rate, 0);
+  assert.ok(estimate >= 500, `the head lasts ${estimate} calls`);
+  assert.equal(headOfScore(doc, 1e9, rate), doc, "a short score is returned as it is");
+  assert.equal(headOfScore({ ...doc, timeline: [] }, 10, rate).timeline.length, 0);
+  // A tempo change of a section applies to the following sections. At 300 BPM in 4/4, a bar is 40 calls at 50 calls per second.
+  const slow = { ...doc, song: { ...doc.song, tempo: 300, meter: 4 } };
+  const sections = [{ bars: 1, layers: {} }, { bars: 1, tempo: 600, layers: {} }, { bars: 1, layers: {} }, { bars: 1, layers: {} }];
+  assert.equal(headOfScore({ ...slow, timeline: sections }, 70, 50).timeline.length, 3, "40 + 20 + 20 calls reach 70; without the carried tempo 40 + 40 would stop after two");
+  const ramp = headOfScore({ ...slow, timeline: [{ bars: 1, tempo: { to: 60 }, layers: {} }, { bars: 1, layers: {} }, { bars: 1, layers: {} }] }, 100, 50);
+  assert.equal(ramp.timeline.length, 1, "a ramp to 60 BPM makes the first bar 200 calls");
 });

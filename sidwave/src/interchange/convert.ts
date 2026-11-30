@@ -39,6 +39,12 @@ export interface ConvertOptions {
   driver?: Uint8Array;
   /** Re-import the output and compare it with the input score. */
   verify?: boolean;
+  /**
+   * With `verify`: also measure the agreement of waveform, pulse width and cutoff (`metrics.timbre`). The measurement compiles
+   * and runs both scores on the player, which costs about as much as the rest of a verified conversion, so it is off by
+   * default. `sidwave convert --verify` turns it on.
+   */
+  timbre?: boolean;
   /** Onset tolerance of the verification, in seconds. Default 0.075. */
   onsetToleranceSeconds?: number;
   /** Options for reading a SIDWave score (sample files, imports). */
@@ -191,7 +197,7 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   let verifyMs = 0;
   if (options.verify) {
     const verifyStart = now();
-    metrics = await verifyOutput({ target, source, sourceBytes: bytes, output, reference: events, referenceDoc: doc, song: song0, plan, options: { ...(options.mode ? { mode: options.mode } : {}), ...(options.grid === undefined ? {} : { grid: options.grid }), ...(options.onsetToleranceSeconds === undefined ? {} : { onsetToleranceSeconds: options.onsetToleranceSeconds }) }, parse: (yaml) => parseScore(yaml, options), writeReport: written.report });
+    metrics = await verifyOutput({ target, source, sourceBytes: bytes, output, reference: events, ...(options.timbre ? { referenceDoc: doc } : {}), song: song0, plan, options: { ...(options.mode ? { mode: options.mode } : {}), ...(options.grid === undefined ? {} : { grid: options.grid }), ...(options.onsetToleranceSeconds === undefined ? {} : { onsetToleranceSeconds: options.onsetToleranceSeconds }) }, parse: (yaml) => parseScore(yaml, options), writeReport: written.report });
     if (read.fdiff) metrics.fdiff = read.fdiff;
     verifyMs = now() - verifyStart;
     chain.push(`verify:${target.id}`);

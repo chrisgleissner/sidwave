@@ -1,10 +1,12 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { convert } from "../src/interchange/convert.ts";
 import { classifyError } from "../src/cliCore.ts";
+import { runCli } from "../src/cli.ts";
 import { ENGINE_SOURCES, ENGINE_TARGETS, MISSING_FIXTURES, READABLE_FORMATS, READABLE_TARGETS, WRITABLE_FORMATS, caseKey, caseList, goldenFile, driverOptions, inputs, runCase, TIMBRE_FIXTURE, TIMBRE_FLOORS } from "./helpers/convertMatrix.mjs";
 import { haveEngine } from "./helpers/trackerDifferential.mjs";
 import { hitsOf, timbreOfScores } from "../src/interchange/convertMetrics.ts";
@@ -170,15 +172,33 @@ songs:
 test("--verify with --song 2 traces the selected song on both sides", async () => {
   const bytes = Buffer.from(TWO_SONGS);
   // Song 1 plays a sawtooth bass only, song 2 a pulse lead only: tracing song 1 for song 2 finds no pulse call at all.
-  const second = await convert(bytes, { from: "sidwave", to: "sidwave", song: 2, verify: true });
+  const second = await convert(bytes, { from: "sidwave", to: "sidwave", song: 2, verify: true, timbre: true });
   const timbre = second.metrics.timbre;
   assert.equal(timbre.available, true);
   assert.ok(timbre.pulse.compared > 20, `pulse calls compared: ${timbre.pulse.compared}`);
   assert.deepEqual([timbre.waveform.agreement, timbre.pulse.agreement, second.metrics.noteF1], [1, 1, 1]);
-  const first = await convert(bytes, { from: "sidwave", to: "sidwave", song: 1, verify: true });
+  const first = await convert(bytes, { from: "sidwave", to: "sidwave", song: 1, verify: true, timbre: true });
   assert.equal(first.metrics.timbre.pulse.compared, 0, "song 1 has no pulse voice");
   assert.ok(first.metrics.timbre.waveform.compared > 20);
   assert.equal(first.metrics.timbre.waveform.agreement, 1);
+});
+
+test("the timbre metric is measured with the timbre option and by the CLI --verify, and not by a plain verify", async () => {
+  const bytes = inputs().find((i) => i.id === TIMBRE_FIXTURE).bytes;
+  assert.equal((await convert(bytes, { to: "midi", verify: true })).metrics.timbre, undefined);
+  const timbre = (await convert(bytes, { to: "midi", verify: true, timbre: true })).metrics.timbre;
+  assert.equal(timbre.available, true);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-timbre-"));
+  try {
+    fs.writeFileSync(path.join(dir, "score.yaml"), bytes);
+    const out = [];
+    const code = await runCli(["convert", "score.yaml", "out.mid", "--verify", "--json"], { cwd: dir, out: (t) => out.push(t), err: () => {}, outBytes: () => {} });
+    assert.equal(code, 0);
+    const metrics = JSON.parse(out.join("")).result.metrics;
+    assert.equal(metrics.timbre.available, true);
+    assert.ok(metrics.timbre.pulse.compared > 0);
+    assert.equal(JSON.stringify(metrics).includes("[object Object]"), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("the golden files store the timbre numbers of every verified pair", () => {
