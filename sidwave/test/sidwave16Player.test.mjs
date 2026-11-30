@@ -5,8 +5,11 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { midiToHz, parseSidwave } from "../src/sidwave.ts";
 import { arrangeSidwave, compileSidwaveToPrg, estimateSidwaveCycles, hzToSidFrequency } from "../src/sidwaveCompiler.ts";
-import { addPlayerFeatureCode, addSetCommand, playerFeatureUse, playerFeatureVariables, preparePlayerFeatures, registerVibrato, SET_BIT, SET_FILTER_BIT, SET_OPCODE, setCycles } from "../src/sidwave16/player.ts";
+// A namespace import, so that the file loads against sources without these exports and its tests fail by assertion.
+import * as player from "../src/sidwave16/player.ts";
 import { playDoc } from "./helpers/sidwaveEmulator.mjs";
+
+const { addPlayerFeatureCode, addSetCommand, playerFeatureUse, playerFeatureVariables, preparePlayerFeatures, registerVibrato, SET_BIT = {}, SET_FILTER_BIT = {}, SET_OPCODE, setCycles } = player;
 
 const PAL_FPS = 50.12454212;
 const C4 = hzToSidFrequency(midiToHz(60), "PAL");
@@ -34,6 +37,18 @@ const prgLength = (text) => compileSidwaveToPrg(parseSidwave(text)).prg.length;
 
 // ---------------------------------------------------------------------------
 // set
+
+test("every player construct compiles", () => {
+  for (const [instrument, groove] of [
+    ["{ waveform: saw }", ["C4", { note: "~", set: { adsr: [1, 1, 1, 1] } }]],
+    ["{ waveform: saw, vibrato: { depth_reg: 10, rate: 5 } }", ["C4"]],
+    ["{ waveform: saw, portamento: { add: 100 } }", ["C4", { note: "E4", legato: true }]],
+    ["{ waveform: saw, slide: { add: 3 } }", ["C4"]],
+    ["{ waveform: saw, wavetable: [ { note: hold } ] }", ["C4"]],
+  ]) {
+    assert.doesNotThrow(() => compileSidwaveToPrg(parseSidwave(score({ instruments: `  lead: ${instrument}`, groove }))), instrument);
+  }
+});
 
 test("set.adsr writes AD and SR at the call of its entry without a gate change", () => {
   const regs = play(score({ instruments: "  lead: { waveform: saw, adsr: [1, 2, 10, 3] }", groove: ["C4", "~", { note: "~", set: { adsr: [0, 9, 4, 4] } }, "~"] }));
