@@ -1,6 +1,27 @@
 {
  "sidwave:chiptune-drive -> sidwave": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 2606
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1857
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 331
+   },
+   "calls": 2606,
+   "notes": {
+    "matched": 118,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": []
  },
  "sidwave:chiptune-drive -> sid": {
@@ -9,6 +30,27 @@
  },
  "sidwave:chiptune-drive -> midi": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.341,
+    "compared": 2606
+   },
+   "pulse": {
+    "agreement": 0.318,
+    "compared": 1947
+   },
+   "cutoff": {
+    "agreement": 0,
+    "compared": 331
+   },
+   "calls": 2606,
+   "notes": {
+    "matched": 102,
+    "referenceUnmatched": 16,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "plan",
@@ -63,6 +105,27 @@
  },
  "sidwave:chiptune-drive -> musicxml": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.341,
+    "compared": 2606
+   },
+   "pulse": {
+    "agreement": 0.318,
+    "compared": 1947
+   },
+   "cutoff": {
+    "agreement": 0,
+    "compared": 331
+   },
+   "calls": 2606,
+   "notes": {
+    "matched": 102,
+    "referenceUnmatched": 16,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "plan",
@@ -124,6 +187,27 @@
  },
  "sidwave:chiptune-drive -> goattracker": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.365,
+    "compared": 2863
+   },
+   "pulse": {
+    "agreement": 0.4,
+    "compared": 1857
+   },
+   "cutoff": {
+    "agreement": 0,
+    "compared": 331
+   },
+   "calls": 2863,
+   "notes": {
+    "matched": 82,
+    "referenceUnmatched": 36,
+    "outputUnmatched": 36
+   }
+  },
   "losses": [
    {
     "stage": "write",
@@ -199,6 +283,27 @@
  },
  "sidwave:chiptune-drive -> furnace": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.342,
+    "compared": 2863
+   },
+   "pulse": {
+    "agreement": 0.4,
+    "compared": 1857
+   },
+   "cutoff": {
+    "agreement": 0,
+    "compared": 331
+   },
+   "calls": 2863,
+   "notes": {
+    "matched": 82,
+    "referenceUnmatched": 36,
+    "outputUnmatched": 36
+   }
+  },
   "losses": [
    {
     "stage": "write",
@@ -345,6 +450,27 @@
  },
  "sidwave:chiptune-drive -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.516,
+    "compared": 3289
+   },
+   "pulse": {
+    "agreement": 0.622,
+    "compared": 2219
+   },
+   "cutoff": {
+    "agreement": 0,
+    "compared": 331
+   },
+   "calls": 3289,
+   "notes": {
+    "matched": 68,
+    "referenceUnmatched": 50,
+    "outputUnmatched": 50
+   }
+  },
   "losses": [
    {
     "stage": "plan",
@@ -418,6 +544,27 @@
  },
  "sidwave:chiptune-drive -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.504,
+    "compared": 3580
+   },
+   "pulse": {
+    "agreement": 0.582,
+    "compared": 2227
+   },
+   "cutoff": {
+    "agreement": 0,
+    "compared": 331
+   },
+   "calls": 3580,
+   "notes": {
+    "matched": 68,
+    "referenceUnmatched": 50,
+    "outputUnmatched": 50
+   }
+  },
   "losses": [
    {
     "stage": "plan",

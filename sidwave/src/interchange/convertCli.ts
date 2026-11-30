@@ -51,7 +51,8 @@ Options:
   --report <file>|-    Write the full report (detection, chain, losses, metrics) as JSON; - prints it.
   --strict             Exit 1, and write nothing, when any loss has severity lost.
   --dry-run            Run the chain in memory and report; write no file. A .sid input is not traced (slow): only the plan is shown.
-  --verify             Re-import the output and compare it with the input score: note F1, onset error, octave shifts, voices dropped.
+  --verify             Re-import the output and compare it with the input score: note F1, onset error, octave shifts, voices dropped, and
+                       the agreement of waveform, pulse width and cutoff per note.
   --force              Overwrite existing output files.
   --allow-dir <dir>    Allow sample files and libraries of a SIDWave score below <dir>.
   --json               Machine-readable result on standard output.
@@ -162,7 +163,7 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
     ...(song === undefined ? {} : { song }), ...(voices === undefined ? {} : { voices }), ...(sids === undefined ? {} : { sids }), ...(grid === undefined ? {} : { grid }),
     ...(mode ? { mode } : {}), ...(model ? { model } : {}), ...(seconds === undefined ? {} : { seconds }), ...(title === undefined ? {} : { title }),
     ...(driver ? { driver } : {}),
-    verify: a.flags.has("--verify"),
+    verify: a.flags.has("--verify"), timbre: a.flags.has("--verify"),
     readOptions: confinedReadOptions(io.cwd, a.allowDirs, path),
     ...(io.createEngine ? { createEngine: io.createEngine } : {}), ...(io.signal ? { signal: io.signal } : {}),
     notice: (message: string) => { notices.push(message); if (!json) io.err(`notice: ${message}\n`); },

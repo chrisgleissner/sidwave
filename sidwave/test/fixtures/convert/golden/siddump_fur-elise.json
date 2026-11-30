@@ -1,6 +1,27 @@
 {
  "siddump:fur-elise -> sidwave": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 20
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 20,
+   "notes": {
+    "matched": 6,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -60,6 +81,27 @@
  },
  "siddump:fur-elise -> midi": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.75,
+    "compared": 24
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 24,
+   "notes": {
+    "matched": 4,
+    "referenceUnmatched": 2,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -114,6 +156,27 @@
  },
  "siddump:fur-elise -> musicxml": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.75,
+    "compared": 24
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 24,
+   "notes": {
+    "matched": 4,
+    "referenceUnmatched": 2,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -175,6 +238,27 @@
  },
  "siddump:fur-elise -> goattracker": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.75,
+    "compared": 24
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 24,
+   "notes": {
+    "matched": 4,
+    "referenceUnmatched": 2,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -236,6 +320,27 @@
  },
  "siddump:fur-elise -> furnace": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.75,
+    "compared": 24
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 24,
+   "notes": {
+    "matched": 4,
+    "referenceUnmatched": 2,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -471,6 +576,27 @@
  },
  "siddump:fur-elise -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.75,
+    "compared": 24
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 24,
+   "notes": {
+    "matched": 4,
+    "referenceUnmatched": 2,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -532,6 +658,27 @@
  },
  "siddump:fur-elise -> sf2": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.75,
+    "compared": 24
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 24,
+   "notes": {
+    "matched": 4,
+    "referenceUnmatched": 2,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -600,6 +747,27 @@
  },
  "siddump:fur-elise -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.727,
+    "compared": 22
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 22,
+   "notes": {
+    "matched": 4,
+    "referenceUnmatched": 2,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",

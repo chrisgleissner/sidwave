@@ -1,0 +1,38 @@
+# Timbre fixture of the conversion matrix: a pulse table, a filter table and a delayed vibrato on one short song.
+# The timbre agreement of `sidwave convert --verify` (waveform, pulse width and cutoff per voice and player call) is measured on it.
+sidwave: 1.1
+title: Timbre Tables
+mode: PAL
+tempo: 120
+instruments:
+  sweep_lead:
+    waveform: pulse
+    adsr: [1, 4, 10, 3]
+    pulsetable:
+      loop: 1
+      steps: [{ set: 0.25 }, { add: 28, frames: 15 }, { add: -28, frames: 15 }]
+    vibrato: { depth: 0.35, rate: 5, delay: 8 }
+  filter_bass:
+    waveform: sawtooth
+    adsr: [0, 6, 8, 4]
+    filtertable:
+      loop: 1
+      steps: [{ cutoff: 300, resonance: 10, type: lowpass }, { add: 60, frames: 8 }, { add: -60, frames: 8 }]
+  tri_pad:
+    waveform: triangle
+    adsr: [4, 6, 10, 6]
+voices:
+  - id: 1
+    instrument: sweep_lead
+    patterns:
+      lead: { length: 1, groove: [C5, E5, G5, E5, D5, F5, A5, F5] }
+  - id: 2
+    instrument: filter_bass
+    patterns:
+      bass: { length: 1, groove: [C2, C2, G1, G1, D2, D2, A1, A1] }
+  - id: 3
+    instrument: tri_pad
+    patterns:
+      pad: { length: 2, groove: [C4, G3, D4, A3] }
+timeline:
+  - { section: Main, bars: 4, layers: { v1: lead, v2: bass, v3: pad } }

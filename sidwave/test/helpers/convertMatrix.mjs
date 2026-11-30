@@ -33,6 +33,7 @@ const FIXTURES = {
     ["chamber-waltz", () => read("test/fixtures/sidwave-1.2/chamber_waltz.yaml")],
     ["title-fanfare", () => read("test/fixtures/sidwave-1.2/title_fanfare.yaml")],
     ["digi-groove", () => read("test/fixtures/sidwave-1.2/digi_groove.yaml")],
+    ["timbre-tables", () => generated("timbre-tables.yaml")],
   ],
   midi: ["fuer-elise", "chiptune-drive", "chamber-waltz", "title-fanfare"].map((n) => [n, () => generated(`${n}.mid`)]),
   musicxml: ["fuer-elise", "chiptune-drive", "title-fanfare"].map((n) => [n, () => generated(`${n}.musicxml`)]),
@@ -85,11 +86,40 @@ export function caseOptions(input, target) {
   return { ...driverOptions(target), inputName: input.name, to: target, ...(input.engine ? { seconds: 4 } : {}), ...(ENGINE_TARGETS.includes(target) ? { seconds: 1 } : {}) };
 }
 
-/** Runs one conversion; the result is what the golden file stores. Never throws. */
+/** The timbre numbers a golden file stores: agreement and number of compared calls of waveform, pulse width and cutoff. */
+export function timbreGolden(timbre) {
+  if (!timbre) return undefined;
+  if (!timbre.available) return { available: false, reason: timbre.reason };
+  const pick = ({ agreement, compared }) => ({ agreement, compared });
+  return { available: true, waveform: pick(timbre.waveform), pulse: pick(timbre.pulse), cutoff: pick(timbre.cutoff), calls: timbre.calls, notes: timbre.notes };
+}
+
+/**
+ * Floors of the timbre agreement on the timbre-tables fixture, per target. They are the values measured when the metric
+ * was added minus 0.02, never below 0 (a measured 0 for pulse width and cutoff gives a floor of 0 until a package makes the exporter or importer keep the table); a package that improves the conversion of a pulse table, a filter table or vibrato raises
+ * them. A target that is not listed has no timbre floor (it is not read back, or its reader does not keep the tables).
+ */
+export const TIMBRE_FIXTURE = "sidwave:timbre-tables";
+export const TIMBRE_FLOORS = {
+  sidwave: { waveform: 0.98, pulse: 0.98, cutoff: 0.98 },
+  midi: { waveform: 0.98, pulse: 0, cutoff: 0 },
+  musicxml: { waveform: 0.98, pulse: 0, cutoff: 0 },
+  goattracker: { waveform: 0.97, pulse: 0, cutoff: 0 },
+  furnace: { waveform: 0.97, pulse: 0, cutoff: 0 },
+  cheesecutter: { waveform: 0.97, pulse: 0, cutoff: 0 },
+  sf2: { waveform: 0.97, pulse: 0, cutoff: 0 },
+  sidwizard: { waveform: 0.77, pulse: 0, cutoff: 0 },
+};
+
+/**
+ * Runs one conversion; the result is what the golden file stores. Never throws. Targets that can be read back are
+ * verified (note and timbre agreement) unless `extra.verify` says otherwise.
+ */
 export async function runCase(input, target, extra = {}) {
   try {
-    const result = await convert(input.bytes, { ...caseOptions(input, target), ...extra });
-    return { ok: true, result, golden: { ok: true, losses: result.losses.map(({ stage, code, severity, count, where, message }) => ({ stage, code, severity, count, ...(where ? { where } : {}), message })) } };
+    const result = await convert(input.bytes, { verify: READABLE_TARGETS.includes(target), timbre: READABLE_TARGETS.includes(target), ...caseOptions(input, target), ...extra });
+    const timbre = timbreGolden(result.metrics?.timbre);
+    return { ok: true, result, golden: { ok: true, ...(timbre ? { timbre } : {}), losses: result.losses.map(({ stage, code, severity, count, where, message }) => ({ stage, code, severity, count, ...(where ? { where } : {}), message })) } };
   } catch (error) {
     const report = classifyError(error);
     return { ok: false, error, category: report.category, golden: { ok: false, category: report.category, message: report.message } };

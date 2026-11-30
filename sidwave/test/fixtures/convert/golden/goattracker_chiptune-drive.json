@@ -1,6 +1,27 @@
 {
  "goattracker:chiptune-drive -> sidwave": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 1303
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 838
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1303,
+   "notes": {
+    "matched": 118,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": []
  },
  "goattracker:chiptune-drive -> sid": {
@@ -17,6 +38,27 @@
  },
  "goattracker:chiptune-drive -> midi": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.553,
+    "compared": 1389
+   },
+   "pulse": {
+    "agreement": 0.669,
+    "compared": 1386
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1389,
+   "notes": {
+    "matched": 118,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "write",
@@ -50,6 +92,27 @@
  },
  "goattracker:chiptune-drive -> musicxml": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.553,
+    "compared": 1389
+   },
+   "pulse": {
+    "agreement": 0.669,
+    "compared": 1386
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1389,
+   "notes": {
+    "matched": 118,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "write",
@@ -97,6 +160,27 @@
  },
  "goattracker:chiptune-drive -> goattracker": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.949,
+    "compared": 1303
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 838
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1303,
+   "notes": {
+    "matched": 118,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "write",
@@ -137,6 +221,27 @@
  },
  "goattracker:chiptune-drive -> furnace": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.949,
+    "compared": 1303
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 838
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1303,
+   "notes": {
+    "matched": 118,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "write",
@@ -241,6 +346,27 @@
  },
  "goattracker:chiptune-drive -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 1303
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 838
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1303,
+   "notes": {
+    "matched": 118,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "write",
@@ -274,6 +400,27 @@
  },
  "goattracker:chiptune-drive -> sf2": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 1303
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 838
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1303,
+   "notes": {
+    "matched": 118,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "plan",
@@ -314,6 +461,27 @@
  },
  "goattracker:chiptune-drive -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.949,
+    "compared": 1303
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 838
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 1303,
+   "notes": {
+    "matched": 118,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "write",

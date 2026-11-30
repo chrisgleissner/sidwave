@@ -1,6 +1,27 @@
 {
  "jch:hand-built -> sidwave": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 249
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 129
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 249,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -60,6 +81,27 @@
  },
  "jch:hand-built -> midi": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.944,
+    "compared": 252
+   },
+   "pulse": {
+    "agreement": 0.916,
+    "compared": 131
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 252,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -121,6 +163,27 @@
  },
  "jch:hand-built -> musicxml": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.944,
+    "compared": 252
+   },
+   "pulse": {
+    "agreement": 0.916,
+    "compared": 131
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 252,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -189,6 +252,27 @@
  },
  "jch:hand-built -> goattracker": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.865,
+    "compared": 259
+   },
+   "pulse": {
+    "agreement": 0.926,
+    "compared": 136
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 259,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -264,6 +348,27 @@
  },
  "jch:hand-built -> furnace": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.865,
+    "compared": 259
+   },
+   "pulse": {
+    "agreement": 0.926,
+    "compared": 136
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 259,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -506,6 +611,27 @@
  },
  "jch:hand-built -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.896,
+    "compared": 259
+   },
+   "pulse": {
+    "agreement": 0.926,
+    "compared": 136
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 259,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -588,6 +714,27 @@
  },
  "jch:hand-built -> sf2": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.865,
+    "compared": 259
+   },
+   "pulse": {
+    "agreement": 0.926,
+    "compared": 136
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 259,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -670,6 +817,27 @@
  },
  "jch:hand-built -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.865,
+    "compared": 259
+   },
+   "pulse": {
+    "agreement": 0.926,
+    "compared": 136
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 259,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",

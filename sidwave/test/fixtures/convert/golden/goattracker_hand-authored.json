@@ -1,6 +1,27 @@
 {
  "goattracker:hand-authored -> sidwave": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 166
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 88
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 166,
+   "notes": {
+    "matched": 8,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": []
  },
  "goattracker:hand-authored -> sid": {
@@ -17,6 +38,27 @@
  },
  "goattracker:hand-authored -> midi": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 166
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 88
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 166,
+   "notes": {
+    "matched": 8,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "write",
@@ -50,6 +92,27 @@
  },
  "goattracker:hand-authored -> musicxml": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 166
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 88
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 166,
+   "notes": {
+    "matched": 8,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "write",
@@ -90,6 +153,27 @@
  },
  "goattracker:hand-authored -> goattracker": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.88,
+    "compared": 166
+   },
+   "pulse": {
+    "agreement": 0.886,
+    "compared": 88
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 166,
+   "notes": {
+    "matched": 8,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "write",
@@ -123,6 +207,27 @@
  },
  "goattracker:hand-authored -> furnace": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.88,
+    "compared": 166
+   },
+   "pulse": {
+    "agreement": 0.886,
+    "compared": 88
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 166,
+   "notes": {
+    "matched": 8,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "write",
@@ -220,6 +325,27 @@
  },
  "goattracker:hand-authored -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.976,
+    "compared": 170
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 90
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 170,
+   "notes": {
+    "matched": 8,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "write",
@@ -253,6 +379,27 @@
  },
  "goattracker:hand-authored -> sf2": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.976,
+    "compared": 170
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 90
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 170,
+   "notes": {
+    "matched": 8,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "plan",
@@ -293,6 +440,27 @@
  },
  "goattracker:hand-authored -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.224,
+    "compared": 742
+   },
+   "pulse": {
+    "agreement": 0.239,
+    "compared": 376
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 742,
+   "notes": {
+    "matched": 8,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "write",

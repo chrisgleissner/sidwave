@@ -1,12 +1,17 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { convert } from "../src/interchange/convert.ts";
 import { classifyError } from "../src/cliCore.ts";
-import { ENGINE_SOURCES, ENGINE_TARGETS, MISSING_FIXTURES, READABLE_FORMATS, READABLE_TARGETS, WRITABLE_FORMATS, caseKey, caseList, goldenFile, driverOptions, inputs, runCase } from "./helpers/convertMatrix.mjs";
+import { runCli } from "../src/cli.ts";
+import { ENGINE_SOURCES, ENGINE_TARGETS, MISSING_FIXTURES, READABLE_FORMATS, READABLE_TARGETS, WRITABLE_FORMATS, caseKey, caseList, goldenFile, driverOptions, inputs, runCase, TIMBRE_FIXTURE, TIMBRE_FLOORS } from "./helpers/convertMatrix.mjs";
 import { haveEngine } from "./helpers/trackerDifferential.mjs";
+import { hitsOf, timbreOfScores } from "../src/interchange/convertMetrics.ts";
+import { exportEvents } from "../src/interchange/events.ts";
+import { parseSidwave } from "../src/sidwave.ts";
 
 // The conversion test matrix: every readable format of the registry x every writable format, on committed fixtures.
 // The formats come from the registry, so a new format joins the matrix when its module is added; a readable format
@@ -33,7 +38,7 @@ test("every format of the registry that can be read has a fixture, and every one
   }
 });
 
-test("every importer x exporter pair converts or fails with a typed error within 2 s of CPU time", { timeout: 180_000 }, async () => {
+test("every importer x exporter pair converts or fails with a typed error within 2 s of CPU time", { timeout: 360_000 }, async () => {
   const cases = caseList({ withEngine });
   assert.ok(cases.length >= (withEngine ? 190 : 150), `only ${cases.length} cases`);
   for (const { input, target } of cases) {
@@ -109,6 +114,103 @@ test("re-import note F1, duration overlap and voice agreement of each pair reach
     checked++;
   }
   assert.ok(checked >= 60, `only ${checked} pairs were measured`);
+});
+
+test("the timbre agreement of the timbre-tables fixture reaches the floors of each target (waveform, pulse width, cutoff)", () => {
+  let checked = 0;
+  for (const [key, outcome] of results) {
+    const [inputId, target] = key.split(" -> ");
+    if (inputId !== TIMBRE_FIXTURE || !outcome.ok || !READABLE_TARGETS.includes(target)) continue;
+    const timbre = outcome.result.metrics.timbre;
+    assert.equal(timbre?.available, true, `${key}: no timbre metric (${timbre?.reason})`);
+    const floors = TIMBRE_FLOORS[target];
+    assert.ok(floors, `add the timbre floors of ${target} to TIMBRE_FLOORS in test/helpers/convertMatrix.mjs`);
+    for (const quantity of ["waveform", "pulse", "cutoff"]) {
+      assert.ok(timbre[quantity].compared > 0, `${key}: no call was compared for ${quantity}`);
+      assert.ok(timbre[quantity].agreement >= floors[quantity], `${key}: ${quantity} agreement ${timbre[quantity].agreement} is below ${floors[quantity]}`);
+    }
+    checked++;
+  }
+  assert.equal(checked, READABLE_TARGETS.length, "every readable target is measured on the timbre-tables fixture");
+});
+
+test("removing the pulse table, the filter table or the waveform from the exported score lowers the matching agreement below its floor", () => {
+  const yaml = inputs().find((i) => i.id === TIMBRE_FIXTURE).bytes.toString("utf8");
+  const without = (pattern) => { const text = yaml.replace(pattern, ""); assert.notEqual(text, yaml, `${pattern} is not in the fixture`); return parseSidwave(text); };
+  const reference = parseSidwave(yaml);
+  const exported = exportEvents(reference, { song: 0 });
+  const hits = hitsOf(exported);
+  const timbreOf = (output) => timbreOfScores({ reference, output, referenceHits: hits, outputHits: hits, referenceCallRate: exported.callRate, outputCallRate: exported.callRate, tolerance: 0.02 });
+  const intact = timbreOf(parseSidwave(yaml));
+  assert.deepEqual([intact.waveform.agreement, intact.pulse.agreement, intact.cutoff.agreement], [1, 1, 1]);
+  const noPulse = timbreOf(without(/ {4}pulsetable:\n.*\n.*\n/));
+  assert.ok(noPulse.pulse.agreement < TIMBRE_FLOORS.sidwave.pulse, `pulse agreement ${noPulse.pulse.agreement}`);
+  assert.equal(noPulse.cutoff.agreement, 1, "the filter is untouched");
+  const noFilter = timbreOf(without(/ {4}filtertable:\n.*\n.*\n/));
+  assert.ok(noFilter.cutoff.agreement < TIMBRE_FLOORS.sidwave.cutoff, `cutoff agreement ${noFilter.cutoff.agreement}`);
+  assert.equal(noFilter.pulse.agreement, 1, "the pulse table is untouched");
+  const noWave = timbreOf(parseSidwave(yaml.replace("waveform: pulse", "waveform: sawtooth")));
+  assert.ok(noWave.waveform.agreement < TIMBRE_FLOORS.sidwave.waveform, `waveform agreement ${noWave.waveform.agreement}`);
+});
+
+const TWO_SONGS = `sidwave: 1.4
+tempo: 120
+instruments:
+  lead: { waveform: pulse, adsr: [1, 5, 10, 4], pulse_width: 0.4 }
+  bass: { waveform: sawtooth, adsr: [0, 5, 9, 3] }
+voices:
+  - { id: 1, instrument: lead, patterns: { tune: { length: 1, bars: 1, groove: "A4 C5 E5 D5" } } }
+  - { id: 2, instrument: bass, patterns: { root: { length: 1, bars: 1, groove: "A2 ~ A2 ~" } } }
+sections:
+  melody: { bars: 2, layers: { v1: tune } }
+  bassline: { bars: 2, layers: { v2: root } }
+songs:
+  - { name: low, timeline: [bassline] }
+  - { name: high, timeline: [melody] }
+`;
+
+test("--verify with --song 2 traces the selected song on both sides", async () => {
+  const bytes = Buffer.from(TWO_SONGS);
+  // Song 1 plays a sawtooth bass only, song 2 a pulse lead only: tracing song 1 for song 2 finds no pulse call at all.
+  const second = await convert(bytes, { from: "sidwave", to: "sidwave", song: 2, verify: true, timbre: true });
+  const timbre = second.metrics.timbre;
+  assert.equal(timbre.available, true);
+  assert.ok(timbre.pulse.compared > 20, `pulse calls compared: ${timbre.pulse.compared}`);
+  assert.deepEqual([timbre.waveform.agreement, timbre.pulse.agreement, second.metrics.noteF1], [1, 1, 1]);
+  const first = await convert(bytes, { from: "sidwave", to: "sidwave", song: 1, verify: true, timbre: true });
+  assert.equal(first.metrics.timbre.pulse.compared, 0, "song 1 has no pulse voice");
+  assert.ok(first.metrics.timbre.waveform.compared > 20);
+  assert.equal(first.metrics.timbre.waveform.agreement, 1);
+});
+
+test("the timbre metric is measured with the timbre option and by the CLI --verify, and not by a plain verify", async () => {
+  const bytes = inputs().find((i) => i.id === TIMBRE_FIXTURE).bytes;
+  assert.equal((await convert(bytes, { to: "midi", verify: true })).metrics.timbre, undefined);
+  const timbre = (await convert(bytes, { to: "midi", verify: true, timbre: true })).metrics.timbre;
+  assert.equal(timbre.available, true);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-timbre-"));
+  try {
+    fs.writeFileSync(path.join(dir, "score.yaml"), bytes);
+    const out = [];
+    const code = await runCli(["convert", "score.yaml", "out.mid", "--verify", "--json"], { cwd: dir, out: (t) => out.push(t), err: () => {}, outBytes: () => {} });
+    assert.equal(code, 0);
+    const metrics = JSON.parse(out.join("")).result.metrics;
+    assert.equal(metrics.timbre.available, true);
+    assert.ok(metrics.timbre.pulse.compared > 0);
+    assert.equal(JSON.stringify(metrics).includes("[object Object]"), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the golden files store the timbre numbers of every verified pair", () => {
+  let withTimbre = 0;
+  for (const [key, outcome] of results) {
+    const target = key.split(" -> ")[1];
+    if (!outcome.ok) continue;
+    if (!READABLE_TARGETS.includes(target)) { assert.equal(outcome.golden.timbre, undefined, `${key}: a target that cannot be read back has no timbre`); continue; }
+    assert.equal(outcome.golden.timbre?.available, true, `${key}: no timbre in the golden entry (${outcome.golden.timbre?.reason})`);
+    withTimbre++;
+  }
+  assert.ok(withTimbre >= 60, `only ${withTimbre} pairs carry timbre`);
 });
 
 test("--verify compares a MIDI source with the output through the notes of the MIDI file itself", () => {

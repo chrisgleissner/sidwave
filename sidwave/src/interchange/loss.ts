@@ -8,6 +8,137 @@ export type LossStage = "read" | "plan" | "write" | "verify";
 /** info: nothing musical is lost; approx: the result is close but not equal; lost: content is missing in the output. */
 export type LossSeverity = "info" | "approx" | "lost";
 
+/**
+ * The stable codes of losses. An importer or exporter that knows what it loses reports it with {@link loss} and one of
+ * these codes. `NOTE` is the code of a sentence that no rule of this module recognises; the conversion matrix fails on it.
+ * The reconstruct adds `reconstruct.<kind>` codes for its unsupported constructs, so `Loss.code` stays a string.
+ */
+export const LossCode = {
+  ABC_CHANGE_MOVED: "abc.change.moved",
+  ABC_CHARSET: "abc.charset",
+  ABC_CHORD_TONES_DROPPED: "abc.chord-tones.dropped",
+  ABC_CHORDS: "abc.chords",
+  ABC_METADATA_TRUNCATED: "abc.metadata.truncated",
+  ABC_NOTATION_DROPPED: "abc.notation.dropped",
+  ABC_OVERLAY_DROPPED: "abc.overlay.dropped",
+  ABC_PARTS_IGNORED: "abc.parts.ignored",
+  ABC_PICKUP_PADDED: "abc.pickup.padded",
+  ABC_TEMPO_CLAMPED: "abc.tempo.clamped",
+  ABC_TIES_DROPPED: "abc.ties.dropped",
+  ABC_TIMING_QUANTIZED: "abc.timing.quantized",
+  AUDIO_RENDERED: "audio.rendered",
+  BEND_APPROXIMATED: "bend.approximated",
+  BEND_DROPPED: "bend.dropped",
+  BEND_NOT_WRITTEN: "bend.not-written",
+  COMMAND_DROPPED: "command.dropped",
+  COMPILE_ADVISORY: "compile.advisory",
+  EFFECTS_LEGATO: "effects.legato",
+  EFFECTS_SFX: "effects.sfx",
+  EXPRESSION_DROPPED: "expression.dropped",
+  FILTER_DROPPED: "filter.dropped",
+  FORMAT_UPGRADED: "format.upgraded",
+  GLIDE_DROPPED: "glide.dropped",
+  INSTRUMENT_MAPPED: "instrument.mapped",
+  INSTRUMENT_SIMPLIFIED: "instrument.simplified",
+  JCH_COMMAND_APPROX: "jch.command.approx",
+  JCH_COMMAND_DROPPED: "jch.command.dropped",
+  JCH_GROOVE: "jch.groove",
+  JCH_INSTRUMENT: "jch.instrument",
+  JCH_VOICES_LENGTH: "jch.voices.length",
+  LOOP_RESTART: "loop.restart",
+  METADATA_DROPPED: "metadata.dropped",
+  METER_APPROXIMATED: "meter.approximated",
+  MOD_DRUMS_COLLISION: "mod.drums.collision",
+  MOD_EFFECT_APPROX: "mod.effect.approx",
+  MOD_EFFECT_DROPPED: "mod.effect.dropped",
+  MOD_FEATURE_DROPPED: "mod.feature.dropped",
+  MOD_INSTRUMENT_BUDGET: "mod.instrument.budget",
+  MOD_INSTRUMENT_MERGED: "mod.instrument.merged",
+  MOD_LOOP_START: "mod.loop.start",
+  MOD_NOTE_DELAY: "mod.note.delay",
+  MOD_SAMPLES_APPROX: "mod.samples.approx",
+  MOD_SLIDE_RANGE: "mod.slide.range",
+  MOD_TIMING_BAR: "mod.timing.bar",
+  MOD_TIMING_CLAMPED: "mod.timing.clamped",
+  MOD_VIBRATO_DROPPED: "mod.vibrato.dropped",
+  NOTATION_DURATIONS: "notation.durations",
+  NOTE: "note",
+  NOTES_DROPPED: "notes.dropped",
+  NOTES_DRUMS: "notes.drums",
+  NOTES_HIDDEN: "notes.hidden",
+  NOTES_OCTAVE: "notes.octave",
+  NOTES_ORNAMENT: "notes.ornament",
+  NOTES_POLYPHONY: "notes.polyphony",
+  NOTES_UNPITCHED: "notes.unpitched",
+  PITCH_OCTAVE: "pitch.octave",
+  PITCH_WRITTEN: "pitch.written",
+  PULSE_MODULATION: "pulse.modulation",
+  RECONSTRUCT_APPROXIMATE: "reconstruct.approximate",
+  RECONSTRUCT_EXTENSIONS: "reconstruct.extensions",
+  RECONSTRUCT_FDIFF: "reconstruct.fdiff",
+  RECONSTRUCT_HORIZON: "reconstruct.horizon",
+  ROWS_MERGED: "rows.merged",
+  ROWS_ONE_CALL: "rows.one-call",
+  ROWS_PADDED: "rows.padded",
+  SAMPLES_DIGI: "samples.digi",
+  SLIDE_DROPPED: "slide.dropped",
+  SONG_UNSELECTED: "song.unselected",
+  SONGS_DROPPED: "songs.dropped",
+  STRUCTURE_REPEATS: "structure.repeats",
+  SWING_DROPPED: "swing.dropped",
+  TEMPO_CONSTANT: "tempo.constant",
+  TEMPO_FOLDED: "tempo.folded",
+  TEMPO_QUANTISED: "tempo.quantised",
+  TEMPO_RAMP: "tempo.ramp",
+  TEMPO_SIMPLIFIED: "tempo.simplified",
+  TIMING_APPROXIMATED: "timing.approximated",
+  TIMING_MULTISPEED: "timing.multispeed",
+  TIMING_ROW_GRID: "timing.row-grid",
+  TRACE_APPROXIMATE: "trace.approximate",
+  TRACE_CYCLES: "trace.cycles",
+  TRACE_IGNORED: "trace.ignored",
+  VIBRATO_DROPPED: "vibrato.dropped",
+  VOICES_COPIES: "voices.copies",
+  VOICES_DROPPED: "voices.dropped",
+  VOLUME_DROPPED: "volume.dropped",
+  WARNING: "warning",
+  WAVETABLE_DROPPED: "wavetable.dropped",
+  WAVETABLE_WAVELESS: "wavetable.waveless",
+} as const;
+export type LossCode = (typeof LossCode)[keyof typeof LossCode];
+
+/** A loss as an importer or exporter reports it: the stage is added by the module that collects the losses. */
+export interface TypedLoss {
+  readonly typedLoss: true;
+  readonly code: LossCode;
+  readonly severity: LossSeverity;
+  readonly message: string;
+  readonly count: number;
+  readonly where?: string;
+}
+
+// Wherever a loss is printed or serialised as a sentence (a notice, a report of an importer), it appears as its text.
+// The methods are on the prototype: a non-enumerable own `toJSON` is ignored by some runtimes.
+class TypedLossValue implements TypedLoss {
+  readonly typedLoss = true as const;
+  readonly where?: string;
+  constructor(readonly code: LossCode, readonly severity: LossSeverity, readonly message: string, readonly count: number, where?: string) {
+    if (where !== undefined) this.where = where;
+  }
+  toString(): string { return this.message; }
+  toJSON(): string { return this.message; }
+}
+
+/** Creates a typed loss. `detail` is the sentence shown to the user; `count` is the number of items it concerns (default 1). */
+export function loss(code: LossCode, severity: LossSeverity, detail: string, extra: { count?: number; where?: string } = {}): TypedLoss {
+  return new TypedLossValue(code, severity, detail, extra.count ?? 1, extra.where);
+}
+
+/** The sentence of a reported loss: the text itself, or the detail of a typed loss. */
+export const lossText = (entry: string | TypedLoss): string => (isTypedLoss(entry) ? entry.message : entry);
+
+export const isTypedLoss = (value: unknown): value is TypedLoss => typeof value === "object" && value !== null && (value as { typedLoss?: unknown }).typedLoss === true;
+
 export interface Loss {
   stage: LossStage;
   code: string;
@@ -129,13 +260,44 @@ const RULES: Array<[RegExp, string, LossSeverity]> = [
 /** Severity and code of one sentence reported by an importer or exporter. */
 export function classifyLossText(text: string): { code: string; severity: LossSeverity } {
   for (const [pattern, code, severity] of RULES) if (pattern.test(text)) return { code, severity };
-  return { code: "note", severity: "approx" };
+  return { code: LossCode.NOTE, severity: "approx" };
 }
 
-/** Wraps the sentences of an importer or exporter as structured losses of one stage. */
-export function lossesFromText(stage: LossStage, texts: readonly string[]): Loss[] {
-  return texts.map((message) => {
+/** The codes of the rules of the fallback classification; every one is a {@link LossCode}. */
+export const RULE_CODES: readonly string[] = [...new Set(RULES.map(([, code]) => code))];
+
+type FallbackListener = (message: string, classified: { code: string; severity: LossSeverity }) => void;
+let fallbackListener: FallbackListener | undefined;
+const warned = new Set<string>();
+
+/**
+ * Receives every sentence that the regular-expression fallback classified, so that a developer can turn it into a typed
+ * loss. Without a listener, the fallback is reported once per code through `process.emitWarning` when the environment
+ * variable SIDWAVE_DEV is set. Pass undefined to remove the listener. Returns the previous listener.
+ */
+export function onLossFallback(listener: FallbackListener | undefined): FallbackListener | undefined {
+  const previous = fallbackListener;
+  fallbackListener = listener;
+  return previous;
+}
+
+function reportFallback(message: string, classified: { code: string; severity: LossSeverity }): void {
+  if (fallbackListener) { fallbackListener(message, classified); return; }
+  if (!process.env.SIDWAVE_DEV || warned.has(classified.code)) return;
+  warned.add(classified.code);
+  process.emitWarning(`loss classified by text (${classified.code}); report it with loss() instead: ${message}`, { code: "SIDWAVE_LOSS_FALLBACK" });
+}
+
+/**
+ * Wraps the losses of an importer or exporter as structured losses of one stage. A typed loss keeps its code, severity
+ * and count; a plain sentence is classified by the rules above (the fallback) and reported through {@link onLossFallback}.
+ */
+export function lossesFromText(stage: LossStage, texts: ReadonlyArray<string | TypedLoss>): Loss[] {
+  return texts.map((entry) => {
+    if (isTypedLoss(entry)) return { stage, code: entry.code, severity: entry.severity, count: entry.count, ...(entry.where === undefined ? {} : { where: entry.where }), message: entry.message };
+    const message = entry;
     const { code, severity } = classifyLossText(message);
+    reportFallback(message, { code, severity });
     const number = /^(?:[A-Za-z ]*?:\s*)?(\d+)\s/.exec(message) ?? /\((\d+) uses?\)/.exec(message);
     return { stage, code, severity, count: number ? Number(number[1]) : 1, message };
   });
