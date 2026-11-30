@@ -86,7 +86,7 @@ test("a misspelt mnemonic alone in column 0 is an error, not a silent label (rev
 });
 
 test("unsupported directives say so before the operand is parsed and list what is supported", () => {
-  for (const source of ['.segment "CODE"', ".proc foo", '.incbin2 "x"', "!to \"a.prg\",cbm", ".define x(a) a", "!zone x"]) {
+  for (const source of [".proc foo", '.incbin2 "x"', "!to \"a.prg\",cbm", ".define x(a) a", "!zone x"]) {
     fails(source, /unsupported directive \S+; supported: .*\.byte.*!scr.*\.macro.*\.repeat/s);
   }
 });

@@ -168,7 +168,7 @@ The README of @moonbase-machines/mos6502 describes its assembler as one "for Moo
 ## Limitations
 
 - NMOS 6502 and 6510 only. There are no 65C02 or 65816 instructions.
-- One flat output image of at most 64 KB. There are no segments, no linker and no object files. Several `* =` blocks are joined into one PRG.
+- One flat output image of at most 64 KB. Named `.segment` regions with address ranges are checked and reported, but there is no linker and there are no object files. Several `* =` blocks are joined into one PRG.
 - No listing output. The result has the PRG, the entry address, the symbols and the warnings.
 - Macros must be defined before they are used. Labels inside a macro are global, so a macro that contains a label can be used once.
 - `.repeat` takes a constant count and no counter variable.

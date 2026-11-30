@@ -63,7 +63,7 @@ test("doc/api.md has a heading for every runtime export and every exported type"
   for (const file of fs.readdirSync(path.join(packageRoot, "src")).filter((name) => name.endsWith(".ts"))) {
     for (const match of read(`src/${file}`).matchAll(/^export (?:interface|type) ([A-Za-z0-9_]+)/gm)) types.push(match[1]);
   }
-  assert.deepEqual(types.sort(), ["AssembleOptions", "AssembleWithDiagnosticsOptions", "AssemblyDiagnostic", "AssemblyResult", "BraceToken", "BusCallback", "CpuHooks", "DiagnosticsResult", "DisassembleOptions", "DisassemblyLine", "ListingEntry", "OpcodeAddressingMode", "OpcodeCycleEntry", "OpcodeInventoryEntry", "ScreenAsciiOptions"]);
+  assert.deepEqual(types.sort(), ["AssembleOptions", "AssembleWithDiagnosticsOptions", "AssemblyDiagnostic", "AssemblyResult", "BraceToken", "BusCallback", "CpuHooks", "DiagnosticsResult", "DisassembleOptions", "DisassemblyLine", "ListingEntry", "OpcodeAddressingMode", "OpcodeCycleEntry", "OpcodeInventoryEntry", "ScreenAsciiOptions", "SegmentReport"]);
   const missing = [...new Set([...runtime, ...types])].filter((name) => !apiHeadings.has(name));
   assert.deepEqual(missing, []);
 });

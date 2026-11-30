@@ -66,6 +66,7 @@ interface AssembleOptions {
   fileName?: string;
   resolveInclude?: (requestedPath: string, fromFile: string) => string | { contents: string; fileName?: string };
   resolveIncbin?: (requestedPath: string, fromFile: string) => Uint8Array;
+  segments?: Readonly<Record<string, { readonly start: number; readonly end: number }>>;
 }
 ```
 
@@ -75,6 +76,7 @@ interface AssembleOptions {
 | `fileName` | `"(input)"` | File name shown in error messages and passed to the resolvers as `fromFile`. |
 | `resolveInclude` | none | Called for `.include "path"` with the path and the name of the including file. Returns the source text, or an object with the text and a file name for messages. Without it, `.include` is an error. |
 | `resolveIncbin` | none | Called for `.incbin "path"` and `!binary "path"` with the path and the name of the including file. Returns at most 65536 bytes. Called once per path. Without it, `.incbin` is an error. |
+| `segments` | none | Address ranges of the named segments of `.segment name`, as `{ name: { start, end } }`, both ends inclusive. With it, every `.segment` name must be a key, and a byte or `.res` space outside the range of the current segment is an error that names the segment. Ranges must not overlap, otherwise an `AssemblyError` names both segments and the overlap. Without it, `.segment` groups output and reports it without a limit. See [Segments](syntax.md#segments). |
 
 The stub rule in detail: the stub is added only when an instruction is assembled at the load address before any origin. Data-only source, or data at $0801 followed by code at an explicit origin, gets no stub. A source that sets its own origin, even `* = $0801`, gets no stub. See [commodore.md](commodore.md#basic-sys-stub).
 
@@ -102,6 +104,7 @@ interface AssemblyResult {
   readonly entryAddress: number;
   readonly symbols: ReadonlyMap<string, number>;
   readonly warnings: readonly string[];
+  readonly segments: readonly SegmentReport[];
 }
 ```
 
@@ -111,6 +114,22 @@ interface AssemblyResult {
 | `entryAddress` | The address to start with `SYS`: the target of a leading BASIC `SYS` line at $0801 (the automatic stub or one the source contains), otherwise the first instruction, otherwise the load address. |
 | `symbols` | Global labels and constants with their final values. Local labels (`.name`) are not included. |
 | `warnings` | Things that are legal but probably not intended: a name in column 0 that is taken as a label and that nothing refers to, lower-case letters in `.text`, a `!binary` that is padded with zeros, a zero-filled gap or trailing `.res` of 1024 bytes or more, an empty image. |
+| `segments` | One [`SegmentReport`](#segmentreport) for each segment selected with `.segment`, in order of first use. Empty when the source has no `.segment`. |
+
+### SegmentReport
+
+```ts
+interface SegmentReport {
+  readonly name: string;
+  readonly start: number;
+  readonly end: number;
+  readonly used: number;
+  readonly range?: { readonly start: number; readonly end: number };
+  readonly free?: number;
+}
+```
+
+`start` and `end` are the lowest and highest address (inclusive) that the segment occupies with bytes or `.res` space. An empty segment has `start` at the beginning of its range (or at the program counter where it was selected) and `end` equal to `start - 1`. `used` is the number of bytes written or reserved. It is smaller than `end - start + 1` when an `.org` leaves a gap inside the segment. `range` and `free` (the unused bytes of the range) are present when the `segments` option maps the name.
 
 ### AssemblyError
 
@@ -170,11 +189,12 @@ interface DiagnosticsResult {
   readonly symbols?: ReadonlyMap<string, number>;
   readonly diagnostics: readonly AssemblyDiagnostic[];
   readonly listing: readonly ListingEntry[];
+  readonly segments: readonly SegmentReport[];
   readonly truncated: boolean;
 }
 ```
 
-`ok` is `true` when there is no error. `prg`, `entryAddress` and `symbols` are present only then, as in `AssemblyResult`. `diagnostics` holds errors and warnings in source order (files in order of first appearance, then by line). `listing` is empty when there are errors.
+`ok` is `true` when there is no error. `prg`, `entryAddress` and `symbols` are present only then, as in `AssemblyResult`. `diagnostics` holds errors and warnings in source order (files in order of first appearance, then by line). `listing` is empty when there are errors. `segments` is filled whenever assembly ran to the end, also when a segment overflow is among the errors, so a caller can show how full each segment is.
 
 ### AssemblyDiagnostic
 
@@ -200,6 +220,7 @@ interface ListingEntry {
   readonly line: number;
   readonly text: string;
   readonly context?: string;
+  readonly segment?: string;
   readonly address: number;
   readonly bytes: readonly number[];
   readonly byteCount: number;
@@ -208,7 +229,7 @@ interface ListingEntry {
 }
 ```
 
-One entry for each source line that defines a label or produces bytes, plus one for the automatic BASIC `SYS` stub (`line` 0). `address` is the program counter at the line. `bytes` holds at most the first `LISTING_MAX_BYTES` (8) bytes and `byteCount` the full count. For an instruction, `cycles` is the count with no page crossing and no branch taken (the table of `OPCODE_CYCLES`), and `maxCycles` the most it can take. The `cycles` of a straight-line block add up to the count `Cpu6502` reports for it.
+One entry for each source line that defines a label or produces bytes, plus one for the automatic BASIC `SYS` stub (`line` 0). `address` is the program counter at the line. `segment` is the segment selected by `.segment` when the line starts. `bytes` holds at most the first `LISTING_MAX_BYTES` (8) bytes and `byteCount` the full count. For an instruction, `cycles` is the count with no page crossing and no branch taken (the table of `OPCODE_CYCLES`), and `maxCycles` the most it can take. The `cycles` of a straight-line block add up to the count `Cpu6502` reports for it.
 
 ### LISTING_MAX_BYTES
 
