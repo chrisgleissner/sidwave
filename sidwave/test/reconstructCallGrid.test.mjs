@@ -1,8 +1,10 @@
-// Rows at absolute call positions: the pattern block grid, write-less player calls, uneven multispeed spacing and call
-// rates that are not a whole multiple of the frame rate. The inputs are hand-built register traces; no HVSC tune is used.
+// Rows at absolute call positions: the pattern block grid, write-less player calls, late calls, uneven multispeed spacing,
+// call rates that are not a whole multiple of the frame rate, the VBI play period of a PSID and the start-up steps on the
+// call grid. The inputs are hand-built register traces; no HVSC tune is used.
 import test from "#test/runner";
 import assert from "#test/assert";
 import { blockEntries, callGrid, onCallGrid, recoverScore } from "../src/reconstruct/recover.ts";
+import { expectedOnCallGrid, vbiPlayPeriod } from "../src/reconstruct/reconstruct.ts";
 import { buildIr } from "../src/reconstruct/ir.ts";
 import { parseSidwave } from "../src/sidwave.ts";
 import { compileSidwaveBytes } from "../src/sidwaveOps.ts";
@@ -11,17 +13,38 @@ const FRAME = 19_656;
 
 /**
  * A trace of voice 1: one player call at each cycle of `starts`. Call k plays the frequency register 0x1000 + 64 * note(k)
- * with the gate of gate(k). Every call writes the seven voice registers and the volume.
+ * with the gate of gate(k). Every call writes the seven voice registers and the volume; `silent(k)` calls write only the volume.
  */
-function trace(starts, { gate = () => 1, note = (k) => k >> 3 } = {}) {
+function trace(starts, { gate = () => 1, note = (k) => k >> 3, silent = () => false } = {}) {
   const writes = [];
   starts.forEach((cycle, k) => {
     const freq = 0x1000 + 64 * note(k);
     const regs = [freq & 255, freq >> 8, 0x00, 0x08, 0x40 | gate(k), 0x09, 0x00];
-    regs.forEach((value, reg) => writes.push(0, reg, value, Math.round(cycle) + 10 * reg));
+    if (!silent(k)) regs.forEach((value, reg) => writes.push(0, reg, value, Math.round(cycle) + 10 * reg));
     writes.push(0, 24, 15, Math.round(cycle) + 80);
   });
   return buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: Math.round(starts.at(-1)) + FRAME });
+}
+
+/** Note onsets of voice `v` of a recovered score, in rows (player calls of the score). */
+function onsets(recovered, v = 0) {
+  const voice = recovered.document.voices[v];
+  const sequence = [];
+  for (const name of recovered.document.timeline[0].layers[`v${voice.id}`].split(" ")) {
+    const [id, times = "1"] = name.split("*");
+    for (let i = 0; i < Number(times); i++) sequence.push(voice.patterns[id]);
+  }
+  let beat = 0;
+  const out = [];
+  for (const pattern of sequence) {
+    for (const entry of pattern.groove) {
+      const len = typeof entry === "object" ? entry.len : pattern.length;
+      const name = typeof entry === "object" ? entry.note : entry.split("@")[0];
+      if (name !== "-" && name !== "~") out.push(Math.round(beat * recovered.callsPerBeat));
+      beat += len;
+    }
+  }
+  return out;
 }
 
 const note = (len) => ({ kind: "note", seg: { midi: 60 }, len });
@@ -73,25 +96,34 @@ test("player calls that write nothing are rows of the score: a note after a gap 
   assert.equal(recovered.rows, 40);
   assert.equal(recovered.callGrid.filledRows, 8);
   assert.ok(!recovered.unsupported.some((u) => u.kind === "call_rate"));
-  // The second note starts at row 24: 24 calls of 16 per beat after the first.
-  const groove = recovered.document.voices[0].patterns;
-  const starts = [];
-  for (const name of recovered.document.timeline[0].layers.v1.split(" ")) {
-    const [id, times = "1"] = name.split("*");
-    for (let i = 0; i < Number(times); i++) starts.push(groove[id]);
-  }
-  let beat = 0;
-  const onsets = [];
-  for (const pattern of starts) {
-    for (const entry of pattern.groove) {
-      const len = typeof entry === "object" ? entry.len : pattern.length;
-      const name = typeof entry === "object" ? entry.note : entry;
-      if (name !== "-" && name !== "~") onsets.push(beat * recovered.callsPerBeat);
-      beat += len;
-    }
-  }
-  assert.deepEqual(onsets.map((x) => Math.round(x)), [0, 24]);
+  assert.deepEqual(onsets(recovered), [0, 24]);
   compileSidwaveBytes(parseSidwave(recovered.text), { format: "sid", loop: true });
+});
+
+test("over 60 s of a 1x player with jitter and occasional late calls, every note onset stays within one frame of its time", () => {
+  // 3,000 frames. Each call starts up to 300 cycles late; every 37th frame is skipped and the call after it comes 2.15
+  // frames after the one before. A note starts every 8 frames.
+  const starts = [];
+  const frames = [];
+  for (let f = 0; f < 3000; f++) {
+    if (f % 37 === 36) continue;
+    const late = f % 37 === 0 && f > 0 ? 0.15 * FRAME : ((f * 7919) % 301);
+    starts.push(5000 + f * FRAME + late);
+    frames.push(f);
+  }
+  const ir = trace(starts, { gate: (k) => (frames[k] % 8 === 7 ? 0 : 1), note: (k) => (frames[k] >> 3) % 5 });
+  const grid = callGrid(ir, 0);
+  assert.equal(grid.speed, 1);
+  assert.equal(grid.retimed, false);
+  for (let k = 0; k < frames.length; k++) assert.ok(Math.abs(grid.rows[k] - frames[k]) <= 1, `call ${k}: row ${grid.rows[k]}, frame ${frames[k]}`);
+  const recovered = recoverScore(ir, {});
+  assert.ok(!recovered.unsupported.some((u) => u.kind === "call_rate"), JSON.stringify(recovered.unsupported));
+  // A note starts at a gate-on call after a gate-off call (a skipped frame can remove a gate-off and join two notes).
+  const gate = (k) => (frames[k] % 8 === 7 ? 0 : 1);
+  const expected = frames.filter((f, k) => gate(k) && (k === 0 || !gate(k - 1)));
+  const got = onsets(recovered);
+  assert.equal(got.length, expected.length);
+  got.forEach((row, i) => assert.ok(Math.abs(row - expected[i]) <= 1, `note ${i}: row ${row}, frame ${expected[i]}`));
 });
 
 test("four calls per frame at uneven offsets recover at speed 4 with one row per call, not at the speed of the median spacing", () => {
@@ -118,8 +150,8 @@ test("a timer rate that is not a whole multiple of the frame rate is placed on t
   assert.equal(grid.speed, 1);
   assert.equal(grid.retimed, true);
   assert.ok(Math.abs(grid.callsPerFrame - 1 / 1.3) < 1e-3, String(grid.callsPerFrame));
-  assert.deepEqual([...grid.rows], Array.from({ length: 40 }, (_, k) => Math.round(k * 1.3)));
-  assert.equal(grid.droppedCalls, 0);
+  grid.rows.forEach((row, k) => assert.ok(Math.abs(row - k * 1.3) <= 0.5, `call ${k}: row ${row}`));
+  assert.equal(grid.rowCount, Math.round(39 * 1.3) + 1);
   assert.ok(grid.maxOffsetCycles <= FRAME / 2 && grid.maxOffsetCycles > 0, String(grid.maxOffsetCycles));
   const recovered = recoverScore(ir, {});
   assert.equal(recovered.rows, Math.round(39 * 1.3) + 1);
@@ -131,18 +163,63 @@ test("a timer rate that is not a whole multiple of the frame rate is placed on t
   compileSidwaveBytes(parseSidwave(recovered.text), { format: "sid", loop: true });
 });
 
-test("calls faster than the score's player calls share a row: the later state is kept and the dropped calls are reported", () => {
-  // 1.25 calls per frame rounds to speed 1, so one call in five lands on the same frame as the next one.
-  const ir = trace(Array.from({ length: 50 }, (_, k) => 5000 + k * 0.8 * FRAME), { note: (k) => k >> 3 });
+test("a 60 Hz timer on PAL (1.2 calls per frame) runs at speed 2 and keeps every call, so no gate-off is lost", () => {
+  // The gate is off on every third call; with speed 1 a fifth of the calls would share a frame.
+  const ir = trace(Array.from({ length: 120 }, (_, k) => 5000 + k * (FRAME / 1.2)), { gate: (k) => (k % 3 === 2 ? 0 : 1), note: (k) => Math.floor(k / 3) % 4 });
   const grid = callGrid(ir, 0);
-  assert.equal(grid.speed, 1);
   assert.equal(grid.retimed, true);
-  assert.equal(grid.rowCount, Math.round(49 * 0.8) + 1);
-  assert.equal(grid.droppedCalls, 50 - grid.rowCount);
+  assert.equal(grid.speed, 2);
+  for (let k = 1; k < grid.rows.length; k++) assert.ok(grid.rows[k] > grid.rows[k - 1]);
   const gridded = onCallGrid(ir, 0, grid);
-  assert.equal(gridded.calls.length, grid.rowCount);
-  // The last row holds the state of the last IR call.
-  assert.deepEqual([...gridded.calls.at(-1).sids[0].regs], [...ir.calls.at(-1).sids[0].regs]);
+  const gateOffCalls = (calls) => calls.filter((c) => c.writes > 0 && !(c.sids[0].regs[4] & 1)).length;
+  assert.equal(gateOffCalls(gridded.calls), 40);
   const recovered = recoverScore(ir, {});
-  assert.match(recovered.unsupported.find((u) => u.kind === "call_rate").detail, new RegExp(`${grid.droppedCalls} calls that share a player call`));
+  assert.equal(recovered.speed, 2);
+  assert.equal(onsets(recovered).length, 40);
+  assert.match(recovered.unsupported.find((u) => u.kind === "call_rate").detail, /1\.200 times per frame.*speed 2/);
+});
+
+test("a VBI-timed PSID that writes only on some frames is placed on its frames and is not reported as a call-rate loss", () => {
+  // Writes on frames 0, 1, 5, 6, 10, 11, ...: the median spacing alone would give 0.4 calls per frame.
+  const frames = Array.from({ length: 60 }, (_, k) => 5 * (k >> 1) + (k & 1));
+  const ir = trace(frames.map((f) => 5000 + f * FRAME), { gate: (k) => (k & 1 ? 0 : 1), note: (k) => (k >> 1) % 3 });
+  const psid = { magic: "PSID", speed: 0 };
+  assert.equal(vbiPlayPeriod(psid, 1, ir), FRAME);
+  assert.equal(vbiPlayPeriod({ magic: "PSID", speed: 1 }, 1, ir), undefined);
+  assert.equal(vbiPlayPeriod({ magic: "RSID", speed: 0 }, 1, ir), undefined);
+  const grid = callGrid(ir, 0, FRAME);
+  assert.equal(grid.periodSource, "header");
+  assert.equal(grid.retimed, false);
+  assert.deepEqual([...grid.rows], frames);
+  const recovered = recoverScore(ir, { playPeriodCycles: FRAME });
+  assert.ok(!recovered.unsupported.some((u) => u.kind === "call_rate"), JSON.stringify(recovered.unsupported));
+  assert.deepEqual(onsets(recovered), frames.filter((_, k) => !(k & 1)));
+  // Without the header the same calls are measured as a slower rate.
+  assert.equal(callGrid(ir, 0).periodSource, "measured");
+});
+
+test("the start-up steps use the call grid: a write-less player call before the first note is an empty step", () => {
+  // Calls 0 and 1 write only the volume, then nothing is written for one frame, then the notes start (a 1x player).
+  const frames = [0, 1, 3, ...Array.from({ length: 30 }, (_, k) => 4 + k)];
+  const ir = trace(frames.map((f) => 5000 + f * FRAME), { silent: (k) => k < 2, gate: (k) => (k < 2 ? 0 : 1) });
+  const recovered = recoverScore(ir, { playPeriodCycles: FRAME });
+  const start = recovered.document.player?.start;
+  assert.ok(start, recovered.text);
+  assert.deepEqual(start.map((step) => step.length), [1, 1, 0]);
+  assert.equal(recovered.rowStart, 3);
+  assert.equal(recovered.rows, 31);
+});
+
+test("the tune is compared on the recovery's call grid only when the grid adds write-less calls of the tune's own play period", () => {
+  const frames = Array.from({ length: 60 }, (_, k) => 5 * (k >> 1) + (k & 1));
+  const sparse = trace(frames.map((f) => 5000 + f * FRAME), { gate: (k) => (k & 1 ? 0 : 1), note: (k) => (k >> 1) % 3 });
+  const onFrames = expectedOnCallGrid(sparse, recoverScore(sparse, { playPeriodCycles: FRAME }));
+  assert.equal(onFrames.calls.length, frames.at(-1) + 1);
+  assert.equal(onFrames.calls[2].writes, 0);
+  // A retimed grid is a loss of the recovery: the tune is compared as it was traced.
+  const timer = trace(Array.from({ length: 40 }, (_, k) => 5000 + k * 1.3 * FRAME), { note: (k) => k >> 2 });
+  assert.equal(expectedOnCallGrid(timer, recoverScore(timer, {})), timer);
+  // A tune with a call in every frame is compared as it was traced.
+  const regular = trace(Array.from({ length: 40 }, (_, k) => 5000 + k * FRAME));
+  assert.equal(expectedOnCallGrid(regular, recoverScore(regular, {})), regular);
 });

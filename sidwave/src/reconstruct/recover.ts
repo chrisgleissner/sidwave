@@ -211,7 +211,7 @@ export interface RecoveredScore {
   /** Rows of the score inside the horizon: player calls of the score's speed (callGrid). */
   rows: number;
   /** The call rate measured over the rows and the residual of placing the calls on the score's player calls. */
-  callGrid: { speed: number; callsPerFrame: number; retimed: boolean; maxOffsetCycles: number; droppedCalls: number; filledRows: number };
+  callGrid: Omit<CallGrid, "rows" | "rowCount" | "rowCycles">;
   tuningCents: number;
   noteCount: number;
   phantomNotes: number;
@@ -235,6 +235,11 @@ export interface RecoverOptions {
    * SID of the IR the score declares `sids` and recovers the voices of all of them; without, only SID 1 is recovered.
    */
   sids?: Array<{ address: number; model?: "6581" | "8580" }>;
+  /**
+   * The play period in cycles when it is known without measuring: the frame of a PSID whose header selects VBI timing for
+   * the song. Without it the period is measured from the call spacing (callGrid).
+   */
+  playPeriodCycles?: number;
 }
 
 // ---- helpers -------------------------------------------------------------------------------------------------------
@@ -358,97 +363,117 @@ export function leadingCalls(ir: FrameIr): number {
   return skipped;
 }
 
-/** Where the IR calls from the first row on fall on the player calls of the score (one row per player call). */
+/** Where the IR calls from a first row on fall on the player calls of the score (one row per player call). */
 export interface CallGrid {
-  /** Player calls per frame of the score: the measured rate rounded to the nearest whole number, at least 1. */
+  /** Player calls per frame of the score. */
   speed: number;
-  /** Player calls per frame measured over the rows: the time from the first to the last row call divided into call periods, write-less calls counted. */
+  /** Player calls per frame of the tune: the frame length divided by the play period. */
   callsPerFrame: number;
-  /** Row of each IR call from the first row on, non-decreasing. */
+  /** Play period in cycles: the frame of a VBI-timed PSID (`header`), else measured from the calls (`measured`). */
+  playPeriodCycles: number;
+  periodSource: "header" | "measured";
+  /** Row of each IR call from the first row on, strictly increasing. */
   rows: Int32Array;
   /** Rows covered: the row of the last call plus one. */
   rowCount: number;
   /**
-   * True when the measured rate is not within CALL_RATE_TOLERANCE of the speed: the rows are then placed by absolute
-   * time on the grid of the score's player calls (frame cycles divided by the speed) instead of counting call periods.
+   * True when the tune's rate is not within CALL_RATE_TOLERANCE of a whole number of calls per frame: the speed is then the
+   * next whole number above the rate, and a row is one player call of that speed (frame cycles divided by the speed).
    */
   retimed: boolean;
-  /** Cycles of the score's player call period. */
+  /** Cycles of one row: the play period, or the score's call period on a retimed grid. */
   rowCycles: number;
-  /** Largest distance in cycles between an IR call and the start of its row (retimed grids only; 0 otherwise). */
+  /** Largest distance in cycles between the start of an IR call and the start of its row. */
   maxOffsetCycles: number;
-  /** IR calls that fall on the same row as the next call; the row holds the state after the later one. */
-  droppedCalls: number;
   /** Rows that no IR call starts: player calls that wrote nothing, which hold the registers of the call before. */
   filledRows: number;
 }
 
+/** A spacing of at least this many median periods counts as that many player calls when the gaps are counted. */
+export const GAP_COUNT_MIN_PERIODS = 1.5;
+
 /**
- * Places the IR calls from `rowStart` on the player calls of the score. Row positions are absolute: a row is a number of
- * call periods after the first row, never a sum of rounded note lengths.
- *
- * The IR has one call per group of writes, so a player call that writes nothing is missing from it, and the median
- * spacing of a player that calls at uneven offsets inside a frame (three short spacings and a long one) is not its mean
- * call period. The rate is therefore measured over the rows: a spacing that is a whole number of median periods (at least
- * GAP_MIN_PERIODS) counts as that many calls, any other spacing as one. The speed is the nearest whole rate.
- *
- * When that rate is within CALL_RATE_TOLERANCE of the speed, every spacing advances the row by its number of calls, so a
- * tune with a call in every period keeps row k for call k. Otherwise (a timer rate that is not a multiple of the frame
- * rate, or a player whose calls do not follow one period) each call goes to the row nearest to its start time on the grid
- * of the score's calls; calls that land on one row keep the later state. The residual is reported in the grid.
+ * Estimates the play period from the calls from `from` on. The IR has one call per group of writes, so a player call that
+ * writes nothing is missing from it. Counting a spacing of at least GAP_COUNT_MIN_PERIODS median periods as that many
+ * calls recovers those calls. The count is used only when the mean period it gives agrees with the median within
+ * CALL_RATE_TOLERANCE: a player that calls at uneven offsets inside a frame (three short spacings and a long one) has a
+ * long spacing that is not a gap, and its mean period is the span divided by the number of spacings.
  */
-export function callGrid(ir: FrameIr, rowStart: number): CallGrid {
+function measuredPeriod(ir: FrameIr, from: number): number {
   const calls = ir.calls;
-  const n = Math.max(0, calls.length - rowStart);
-  const period = ir.periodCycles;
-  const callsIn = (spacing: number): number => {
-    const p = period > 0 ? spacing / period : 1;
-    return p >= GAP_MIN_PERIODS && Math.abs(p - Math.round(p)) < GAP_PERIOD_TOLERANCE ? Math.round(p) : 1;
-  };
-  let counted = 0;
-  for (let k = 1; k < n; k++) counted += callsIn(calls[rowStart + k]!.startCycle - calls[rowStart + k - 1]!.startCycle);
-  const span = n >= 2 ? calls[rowStart + n - 1]!.startCycle - calls[rowStart]!.startCycle : 0;
-  const measured = span > 0 ? (ir.frameCycles * counted) / span : ir.callsPerFrameExact;
-  const speed = Math.max(1, Math.round(measured));
-  const retimed = n >= 2 && Math.abs(measured - speed) > CALL_RATE_TOLERANCE * speed;
-  const rowCycles = ir.frameCycles / speed;
+  const fallback = ir.periodCycles || ir.frameCycles;
+  if (calls.length - from < 2) return fallback;
+  const spacings: number[] = [];
+  for (let k = from + 1; k < calls.length; k++) spacings.push(calls[k]!.startCycle - calls[k - 1]!.startCycle);
+  const sorted = [...spacings].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)]!;
+  const span = calls[calls.length - 1]!.startCycle - calls[from]!.startCycle;
+  if (median <= 0 || span <= 0) return fallback;
+  const gapsCounted = [0];
+  for (const s of spacings) gapsCounted.push(gapsCounted[gapsCounted.length - 1]! + (s / median >= GAP_COUNT_MIN_PERIODS ? Math.round(s / median) : 1));
+  const useGaps = Math.abs(span / gapsCounted[gapsCounted.length - 1]! - median) <= CALL_RATE_TOLERANCE * median;
+  // The period is the least-squares slope of the call starts over the call numbers, so that a part frame of uneven calls
+  // at the end of the horizon does not bias it as the span divided by the number of spacings would.
+  const n = gapsCounted.length;
+  let sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (let i = 0; i < n; i++) {
+    const x = useGaps ? gapsCounted[i]! : i;
+    const y = calls[from + i]!.startCycle - calls[from]!.startCycle;
+    sx += x; sy += y; sxx += x * x; sxy += x * y;
+  }
+  const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+  return Number.isFinite(slope) && slope > 0 ? slope : span / (n - 1);
+}
+
+/**
+ * Places the IR calls from `from` on the player calls of the score. Every row is anchored to absolute time: a call takes
+ * the row after the previous call while that row lies within half a row of its start time, and otherwise the row nearest
+ * to its start time, but never the row of the previous call, so no call and no gate change is dropped. Jitter and uneven
+ * offsets inside a frame keep one row per call; a late call or a gap of write-less calls moves the row to the call's time,
+ * so a long horizon does not accumulate drift.
+ *
+ * The play period is `playPeriodCycles` when the caller knows it (the frame of a VBI-timed PSID), else measuredPeriod.
+ * When the rate is a whole number of calls per frame within CALL_RATE_TOLERANCE, a row is one play period. Otherwise the
+ * speed is the next whole number above the rate, so that the score's calls are never further apart than the tune's.
+ */
+export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number): CallGrid {
+  const calls = ir.calls;
+  const n = Math.max(0, calls.length - from);
+  const period = playPeriodCycles ?? measuredPeriod(ir, from);
+  const rate = ir.frameCycles / period;
+  const nearest = Math.max(1, Math.round(rate));
+  const retimed = n >= 2 && Math.abs(rate - nearest) > CALL_RATE_TOLERANCE * nearest;
+  const speed = retimed ? Math.max(1, Math.ceil(rate)) : nearest;
+  const rowCycles = retimed ? ir.frameCycles / speed : period;
   const rows = new Int32Array(n);
   let maxOffsetCycles = 0;
-  let droppedCalls = 0;
   for (let k = 1; k < n; k++) {
-    const start = calls[rowStart + k]!.startCycle;
-    if (!retimed) {
-      rows[k] = rows[k - 1]! + callsIn(start - calls[rowStart + k - 1]!.startCycle);
-      continue;
-    }
-    const at = (start - calls[rowStart]!.startCycle) / rowCycles;
-    rows[k] = Math.max(rows[k - 1]!, Math.round(at));
-    if (rows[k] === rows[k - 1]) droppedCalls++;
+    const at = (calls[from + k]!.startCycle - calls[from]!.startCycle) / rowCycles;
+    const next = rows[k - 1]! + 1;
+    rows[k] = Math.abs(next - at) <= 0.5 ? next : Math.max(next, Math.round(at));
     maxOffsetCycles = Math.max(maxOffsetCycles, Math.abs(rows[k]! - at) * rowCycles);
   }
   const rowCount = n ? rows[n - 1]! + 1 : 0;
   return {
-    speed, callsPerFrame: measured, rows, rowCount, retimed, rowCycles, maxOffsetCycles: Math.round(maxOffsetCycles), droppedCalls,
-    filledRows: rowCount - (n - droppedCalls),
+    speed, callsPerFrame: rate, playPeriodCycles: period, periodSource: playPeriodCycles === undefined ? "measured" : "header",
+    rows, rowCount, retimed, rowCycles, maxOffsetCycles: Math.round(maxOffsetCycles), filledRows: rowCount - n,
   };
 }
 
 /**
- * The IR with the calls from `rowStart` on replaced by one call per row of the grid: the calls before `rowStart` are kept,
- * a row takes the last IR call placed on it, and a row without a call holds the registers of the row before and writes
- * nothing. Returns the IR itself when every row has exactly one call.
+ * The IR with the calls from `from` on replaced by one call per row of the grid: the calls before `from` are kept, a row
+ * with an IR call takes that call, and a row without one holds the registers of the row before and writes nothing.
+ * Returns the IR itself when every row has exactly one call.
  */
-export function onCallGrid(ir: FrameIr, rowStart: number, grid: CallGrid): FrameIr {
-  if (grid.rowCount === grid.rows.length && grid.droppedCalls === 0) return ir;
-  const calls = ir.calls.slice(0, rowStart);
-  const base = ir.calls[rowStart]!.startCycle;
+export function onCallGrid(ir: FrameIr, from: number, grid: CallGrid): FrameIr {
+  if (grid.rowCount === grid.rows.length) return ir;
+  const calls = ir.calls.slice(0, from);
+  const base = ir.calls[from]!.startCycle;
   let k = 0;
   for (let row = 0; row < grid.rowCount; row++) {
-    let source: number | undefined;
-    while (k < grid.rows.length && grid.rows[k]! <= row) source = k++;
     const startCycle = base + Math.round(row * grid.rowCycles);
-    if (source !== undefined) {
-      const call = ir.calls[rowStart + source]!;
+    if (k < grid.rows.length && grid.rows[k] === row) {
+      const call = ir.calls[from + k++]!;
       calls.push({ ...call, index: calls.length, startCycle, endCycle: startCycle + (call.endCycle - call.startCycle) });
     } else {
       const held = calls[calls.length - 1]!;
@@ -1178,8 +1203,12 @@ function layoutVoices(entriesByVoice: Entry[][], rows: number, callsPerBeat: num
       if (!name) {
         name = `P${known.size + 1}`;
         known.set(key, name);
+        // The row length of the pattern: rests and ties are written as one token per row, while a note of another length
+        // carries its own `len`. The unit is therefore the common divisor of the rests and ties, and of the notes only when
+        // the block has no rest or tie, so that a long rest next to a note of an odd length stays one token.
         let unit = 0;
-        for (const e of b) unit = gcd(unit, e.len);
+        for (const e of b) if (e.kind !== "note") unit = gcd(unit, e.len);
+        if (!unit) for (const e of b) unit = gcd(unit, e.len);
         patterns[name] = grooveOf(b, unit || 1, callsPerBeat, instNames, defaults[v]!);
       }
       names.push(name);
@@ -1331,7 +1360,8 @@ function startUpSteps(ir: FrameIr, first: number, tracks: Track[]): { steps: Arr
       if (voice >= 0) for (const value of sid.control[voice]!) writes.push({ reg: r, value });
       else writes.push({ reg: r, value: sid.regs[r]! });
     }
-    if (writes.length === 0 || writes.length > START_MAX_WRITES) break;
+    // A row of the call grid without an IR call (no writes) is a player call that wrote nothing: an empty step.
+    if ((writes.length === 0 && ir.calls[first + calls]!.writes > 0) || writes.length > START_MAX_WRITES) break;
     steps.push(writes);
     const next = ir.calls[first + calls + 1];
     calls++;
@@ -1437,7 +1467,9 @@ export function globalTableSteps(ir: FrameIr, from: number, regs: number[]): Arr
 export function withGlobalTable(source: FrameIr, recovered: RecoveredScore): RecoveredScore | undefined {
   // The table steps count the score's player calls, so the registers are read on the same call grid as the recovery's.
   const from = recovered.rowStart;
-  const ir = onCallGrid(source, from, callGrid(source, from));
+  const first = recovered.firstCall;
+  const header = recovered.callGrid.periodSource === "header" ? recovered.callGrid.playPeriodCycles : undefined;
+  const ir = onCallGrid(source, first, callGrid(source, first, header));
   // The table construct covers one SID.
   if (recovered.document.sids) return undefined;
   const regs = [0x15, 0x16, 0x17, 0x18].filter((r) => {
@@ -1500,19 +1532,22 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const sidMap = given?.length === ir.sidCount && new Set(given.map((sid) => sid.address)).size === given.length
     && given.every(({ address }) => address >= 0xd400 && address <= 0xd7e0 && address % 0x20 === 0) ? given : undefined;
   const sidsRecovered = sidMap?.length ?? 1;
+  // Rows are player calls of the score at absolute positions from the first call after the player's start-up on: write-less
+  // calls are filled in, and a call rate that is not a whole multiple of the frame rate is placed on the calls of the next
+  // higher speed. The start-up steps and the rows use the same grid.
+  const grid = callGrid(source, firstCall, options.playPeriodCycles);
+  ir = onCallGrid(source, firstCall, grid);
   const extract = (from: number): Track[] => extractTracks(ir, from).filter((t) => t.sid < sidsRecovered);
   let tracks = extract(firstCall);
   // Start-up writes: the player calls before the first note of any voice are written out as `player.start` (SIDWave 1.5), and the rows begin after them.
   // `player.start` writes the first SID only, so a score for several SIDs starts its rows at the first call.
   const startUp = sidsRecovered > 1 ? { steps: [], calls: 0 } : startUpSteps(ir, firstCall, tracks);
   const startSteps = startUp.steps;
-  if (startSteps.length) rowStart = firstCall + startUp.calls;
-  // Rows are player calls of the score at absolute positions: write-less calls are filled in, and a call rate that is not a
-  // whole multiple of the frame rate is placed on the nearest call of the score's speed.
-  const grid = callGrid(source, rowStart);
-  ir = onCallGrid(source, rowStart, grid);
+  if (startSteps.length) {
+    rowStart = firstCall + startUp.calls;
+    tracks = extract(rowStart);
+  }
   const rows = ir.calls.length - rowStart;
-  if (startSteps.length || ir !== source) tracks = extract(rowStart);
   const speed = grid.speed;
   if (grid.retimed) {
     const rate = grid.callsPerFrame;
@@ -1520,11 +1555,10 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     unsupported.unshift({
       kind: "call_rate",
       detail: `the player is called ${rate.toFixed(3)} times per frame, not a whole multiple of the frame rate; the score uses speed ${speed}, `
-        + `each call starts at the nearest of its player calls (largest offset ${grid.maxOffsetCycles} cycles), per-call tables run ${(Math.abs(speed / rate - 1) * 100).toFixed(1)} percent ${speed > rate ? "faster" : "slower"}`
-        + `${grid.droppedCalls ? ` and ${grid.droppedCalls} calls that share a player call with the next one are dropped` : ""}`,
+        + `each call starts at the nearest free player call (largest offset ${grid.maxOffsetCycles} cycles), and per-call tables run ${((speed / rate - 1) * 100).toFixed(1)} percent faster`,
       evidence: {
-        periodCycles: source.periodCycles, callsPerFrameExact: source.callsPerFrameExact, callsPerFrameMeasured: rate, speed,
-        maxOffsetCycles: grid.maxOffsetCycles, droppedCalls: grid.droppedCalls, filledRows: grid.filledRows,
+        periodCycles: source.periodCycles, callsPerFrameExact: source.callsPerFrameExact, callsPerFrame: rate, playPeriodCycles: grid.playPeriodCycles,
+        periodSource: grid.periodSource, speed, maxOffsetCycles: grid.maxOffsetCycles, filledRows: grid.filledRows,
       },
     });
   }
@@ -1895,7 +1929,8 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   return {
     document, text, speed, tempo, callsPerBeat, firstCall, rowStart, rows, tuningCents: tuning.cents,
     callGrid: {
-      speed, callsPerFrame: grid.callsPerFrame, retimed: grid.retimed, maxOffsetCycles: grid.maxOffsetCycles, droppedCalls: grid.droppedCalls, filledRows: grid.filledRows,
+      speed, callsPerFrame: grid.callsPerFrame, playPeriodCycles: grid.playPeriodCycles, periodSource: grid.periodSource, retimed: grid.retimed,
+      maxOffsetCycles: grid.maxOffsetCycles, filledRows: grid.filledRows,
     },
     noteCount: allSegs.filter((x) => !x.phantom && !x.lead).length, phantomNotes: allSegs.filter((x) => x.phantom).length, instrumentCount: finalDefs.length, patternCount,
     structure: {
