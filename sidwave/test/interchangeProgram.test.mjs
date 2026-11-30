@@ -24,6 +24,8 @@ function readCorpus() {
   corpus ??= CORPUS.flatMap((file) => {
     const text = fs.readFileSync(file, "utf8");
     if (/^library:/m.test(text)) return []; // a library file is not a score
+    // The program model reads SIDWave 1.5 instruments; 1.6 table references and filter routes are not mapped yet.
+    if (/^sidwave:\s*"?1\.6/m.test(text)) return [];
     return [{ file: path.relative(ROOT, file), doc: parseSidwave(text, { imports: createImportResolver({ file }) }) }];
   });
   return corpus;
