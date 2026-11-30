@@ -245,7 +245,8 @@ test("export: a score with drums, a fourth voice and instrument tables reports w
   const text = r.report.losses.join("\n");
   assert.match(text, /Drum voices/);
   assert.match(text, /vibrato/);
-  assert.match(text, /wavetable/);
+  assert.doesNotMatch(text, /wavetable/, "the bass wavetable is written");
+  assert.ok(parseSwm(r.bytes).instruments.some((i) => i.data[16] !== undefined && i.data.length > 24), "an instrument holds a wave table of two steps");
   assert.deepEqual(r.report.tracks.length, 2);
   assert.ok(parseSwm(r.bytes).instruments.length >= 2);
   const swi = exportSwi(doc, "lead");

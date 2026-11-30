@@ -9,6 +9,10 @@
 import type { ParsedSidwave } from "../sidwave.js";
 import { exportEvents, type EventExportOptions, type ExportedInstrument, type ExportedNote, type ExportedWaveStep } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
+import { LossCode, loss } from "./loss.js";
+import { filterTable, perCall, programOf, pulseTable, uniqueLosses, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
+import { planRowGrid } from "./rowGrid.js";
+import type { FilterStep, InstrumentProgram, ProgramVibrato, PulseStep } from "./program/model.js";
 import { CT, CheeseCutterError, emptyOrderList, parseCheeseCutter, tableAt, writeCheeseCutter, type CtSong } from "./cheesecutter.js";
 
 export interface CheeseCutterExportOptions extends EventExportOptions {
@@ -28,14 +32,14 @@ export interface CheeseCutterExportResult {
   instruments: number;
   voices: number;
   driver: "ct-file" | "player-binary";
-  losses: string[];
+  losses: ExportLoss[];
   warnings: string[];
 }
 
 const WAVE_BITS: Record<string, number> = { triangle: 0x10, tri: 0x10, sawtooth: 0x20, saw: 0x20, pulse: 0x40, noise: 0x80 };
 const INITIAL_SEQ = [0xf0, 0xf0, 0x60, 0x00, 0xbf];
 
-function waveByte(inst: ExportedInstrument): number {
+function waveByte(inst: InstrumentProgram): number {
   let byte = 0;
   for (const part of inst.waveform.split("+")) byte |= WAVE_BITS[part] ?? 0;
   if (byte === 0) byte = 0x40;
@@ -52,9 +56,9 @@ function waveByte(inst: ExportedInstrument): number {
  * to the restart waveform (`restart`); without that the whole program would play one call late. The pitch of that step is not
  * heard on the first call.
  */
-function waveProgram(inst: ExportedInstrument, baseWave: number): { rows: Array<[number, number]>; loop?: number; restart?: number; lowered: boolean } | undefined {
-  const steps = (inst.wavetable ?? []).map((step) => ({ ...step, calls: Math.max(1, step.calls) }));
-  let loopStep = inst.waveLoop;
+function waveProgram(inst: InstrumentProgram, wave: FlatWave, baseWave: number): { rows: Array<[number, number]>; loop?: number; restart?: number; lowered: boolean } | undefined {
+  const steps = wave.steps.map((step) => ({ ...step, calls: Math.max(1, step.calls) }));
+  let loopStep = wave.loop;
   const byteOf = (step: ExportedWaveStep): number => {
     let byte = 0;
     if (step.waveform) for (const part of step.waveform.split("+")) byte |= WAVE_BITS[part] ?? 0;
@@ -98,6 +102,119 @@ function waveProgram(inst: ExportedInstrument, baseWave: number): { rows: Array<
   }
   const loop = loopStep === undefined ? undefined : startOf[loopStep];
   return { rows, ...(loop === undefined ? {} : { loop }), ...(restart === undefined ? {} : { restart }), lowered };
+}
+
+/** Pulse width as the nibble-swapped byte of a pulse table entry: `$48` is `$8400`, so only the top eight bits of the width are kept. */
+const pulseInit = (width: number): number => { const w = Math.max(0, Math.min(4095, Math.round(width))); return ((w >> 8) & 0x0f) | (w & 0xf0); };
+
+export interface CtTableEntries {
+  /** Four bytes per entry: duration (and direction), add or resonance, initial value, next entry. */
+  entries: number[][];
+  /** Steps whose value or timing the entries only approximate. */
+  approximated: number;
+}
+
+/**
+ * Pulse program entries (4 bytes: duration and direction, add, initial value, next). The player adds the entry's `add` on every call
+ * of the entry, the call that starts it included, and an entry lasts duration + 1 calls. A `set` step is an entry with the width as
+ * initial value and add 0; an `add` step is an entry without an initial value. `base` is the table index of the first entry (entry 0
+ * is the player's stop entry). The last entry continues at the loop step, or stops.
+ */
+export function ctPulseEntries(program: InstrumentProgram, table: FlatTable<PulseStep>, base: number): CtTableEntries {
+  const entries: number[][] = [];
+  const starts: number[] = [];
+  let approximated = 0;
+  table.steps.forEach((step, i) => {
+    starts[i] = entries.length;
+    let remaining = Math.max(1, step.calls);
+    let init = step.set !== undefined ? pulseInit(step.set) : i === 0 ? pulseInit(program.pulseWidth) : 0xff;
+    let add = 0, sign = 0;
+    if (step.set === undefined) {
+      const per = perCall(step);
+      const magnitude = Math.round(Math.abs(per));
+      if (step.cadence && step.cadence > 1 || Math.abs(per) !== magnitude) approximated++;
+      if (magnitude > 255) approximated++;
+      add = Math.min(255, magnitude);
+      sign = per < 0 ? 0x80 : 0;
+    }
+    while (remaining > 0) {
+      const duration = Math.min(127, remaining - 1);
+      entries.push([sign | duration, add, init, 0]);
+      remaining -= duration + 1;
+      init = 0xff;
+    }
+  });
+  if (entries.length) entries[entries.length - 1]![3] = table.loop === undefined ? 0x7f : base + starts[table.loop]!;
+  return { entries, approximated };
+}
+
+/**
+ * Filter program entries. The player starts an entry on one call without adding, then adds `2 * add` (11-bit cutoff units) on each of
+ * the following `duration` calls, so an entry lasts duration + 1 calls. An entry whose first byte has bit 7 also sets the filter type
+ * (bits 4 to 6) and writes its second byte (resonance and the voices routed) to $D417; it lasts one call.
+ *
+ * Every step becomes entries that start at the cutoff the step has at its first call (the initial value keeps the top eight bits), so
+ * a sweep that goes up and down returns to the same value on each pass. A loop whose cutoff differs from one pass to the next
+ * (a sweep that keeps rising) writes no initial value inside the loop, which gives the player's own timing: one call without add per entry.
+ * `mask` is the set of voices that play the instrument (bit 0 is the first voice).
+ */
+export function ctFilterEntries(table: FlatTable<FilterStep>, mask: number, base: number): CtTableEntries {
+  const entries: number[][] = [];
+  const starts: number[] = [];
+  let approximated = 0;
+  const clamp = (v: number): number => Math.max(0, Math.min(2047, v));
+  const simulate = (from: number, to: number, start: number): number => {
+    let cur = start;
+    for (let i = from; i < to; i++) { const s = table.steps[i]!; cur = s.cutoff !== undefined ? clamp(s.cutoff) : clamp(cur + perCall(s) * Math.max(1, s.calls)); }
+    return cur;
+  };
+  // Cutoff at the first call of every step, and whether the loop returns to the cutoff it started from.
+  let drifts = false;
+  if (table.loop !== undefined) {
+    const atLoop = simulate(0, table.loop, 0);
+    const afterCycle = simulate(table.loop, table.steps.length, atLoop);
+    drifts = Math.abs(afterCycle - atLoop) >= 8;
+  }
+  let type = 0x10, resonance = 0, cur = 0;
+  const init = (): number => Math.min(0xfe, Math.round(cur / 8));
+  table.steps.forEach((step, i) => {
+    starts[i] = entries.length;
+    const useInit = !(drifts && i >= table.loop!);
+    const calls = Math.max(1, step.calls);
+    if (step.cutoff !== undefined) {
+      cur = clamp(step.cutoff);
+      if (step.type !== undefined) type = step.type & 0x70;
+      if (step.resonance !== undefined) resonance = step.resonance & 15;
+      entries.push([0x80 | type, (resonance << 4) | (mask & 15), useInit ? init() : 0xff, 0]);
+      let remaining = calls - 1;
+      while (remaining > 0) {
+        const duration = Math.min(127, remaining - 1);
+        entries.push([duration, 0, useInit ? init() : 0xff, 0]);
+        remaining -= duration + 1;
+      }
+      return;
+    }
+    const per = perCall(step);
+    if (step.cadence && step.cadence > 1) approximated++;
+    let remaining = calls;
+    while (remaining > 0) {
+      const chunk = Math.min(128, remaining);
+      if (chunk === 1) {
+        // One call cannot both start an entry and add: the entry sets the cutoff of that call.
+        cur = clamp(cur + per);
+        entries.push([0, 0, useInit ? init() : 0xff, 0]);
+        if (!useInit && per !== 0) approximated++;
+      } else {
+        const b1 = Math.max(-128, Math.min(127, Math.round((per * chunk) / ((chunk - 1) * 2))));
+        if (Math.abs(b1 * 2 * (chunk - 1) - per * chunk) > Math.max(2, Math.abs(per * chunk) * 0.05)) approximated++;
+        entries.push([chunk - 1, b1 & 0xff, useInit ? init() : 0xff, 0]);
+        cur = clamp(cur + per * chunk);
+      }
+      remaining -= chunk;
+    }
+  });
+  if (entries.length) entries[entries.length - 1]![3] = table.loop === undefined ? 0x7f : base + starts[table.loop]!;
+  return { entries, approximated };
 }
 
 /** Throws unless every area the export writes lies inside the memory image of the driver. */
@@ -161,7 +278,7 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
   if (!options.driver || options.driver.length === 0) throw new RangeError("a CheeseCutter driver is required: pass a .ct file or the player binary (--driver <file>)");
   const { song, kind } = driverTemplate(options.driver);
   const score = exportEvents(doc, options);
-  const losses = [...score.losses];
+  const losses: ExportLoss[] = [...score.losses];
   const warnings: string[] = [];
   const O = CT.OFS, im = song.image, p = song.pointers;
   clearSongData(song);
@@ -176,77 +293,148 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
   const frames: number[] = [];
   for (const v of voices) for (const n of v.notes) frames.push(frameOf(n.on.time), frameOf(n.off.time));
   frames.push(frameOf(score.durationSeconds));
-  // Row length: the largest frame count from 3 to 12 at which every note start and end is within one frame of a row.
-  const errorOf = (t: number): number => { let m = 0; for (const f of frames) m = Math.max(m, Math.abs(f - t * Math.round(f / t))); return m; };
-  let rowFrames = 3, best = Infinity;
-  for (let t = 12; t >= 3; t--) { const e = errorOf(t); if (e <= 1) { rowFrames = t; best = e; break; } if (e < best) { best = e; rowFrames = t; } }
-  if (best > 1) warnings.push(`No row length from 3 to 12 frames fits every note start and end; ${rowFrames} frames per row leaves an error of up to ${best} frames.`);
-  const totalRows0 = Math.max(1, Math.ceil(frameOf(score.durationSeconds) / rowFrames));
+  // Row grid: a constant row length, or a repeating list of row lengths (the speed list of the player) that keeps the tempo.
+  const grid = planRowGrid(score, frames, { minRow: 3, maxRow: 12, maxChain: 100, frameRate });
+  const rowFrames = grid.rowFrames, best = grid.error;
+  if (best > 1) warnings.push(`No row length from 3 to 12 frames fits every note start and end; ${grid.chain[0]} frames per row leaves an error of up to ${best} frames.`);
+  const totalRows0 = grid.totalRows;
+  const rowOf = (frame: number): number => grid.rowOf(frame);
 
   // Instruments: one CheeseCutter instrument per score instrument (and drum kit entry).
   const exported = new Map(score.instruments.map((i) => [i.index, i]));
   const instMap = new Map<string, number>();
   const offsetColumn = im.subarray(p[O.arpeggioFirst]!, p[O.arpeggioFirst]! + 256), waveColumn = im.subarray(p[O.arpeggioSecond]!, p[O.arpeggioSecond]! + 256);
   const instTable = im.subarray(p[O.instrumentTable]!, p[O.instrumentTable]! + 512);
+  // Voices that play each instrument: the filter program routes them (its second byte holds the voice mask).
+  const voiceMask = new Map<number, number>();
+  voices.forEach((voice, v) => { for (const n of voice.notes) voiceMask.set(n.instrument, (voiceMask.get(n.instrument) ?? 0) | (1 << v)); });
+  const pulseTab = im.subarray(p[O.pulseProgram]!, p[O.pulseProgram]! + 256), filterTab = im.subarray(p[O.filterProgram]!, p[O.filterProgram]! + 256);
+  const pulseStarts = new Map<string, number>(), filterStarts = new Map<string, number>();
+  let pulseUsed = 1, filterUsed = 1;
+  const putEntries = (table: Uint8Array, entries: number[][], at: number): void => { entries.forEach((e, k) => table.set(e, (at + k) * 4)); };
   let wlen = 1;
-  let usedFilter = false, usedVibrato = false, usedSlide = false, usedPulseTable = false, wavetableDropped = 0, negativeOffsets = 0;
+  let usedFilter = 0, vibratoNotes = 0, usedSlide = 0, pulseDropped = 0, filterDropped = 0, wavetableDropped = 0, negativeOffsets = 0, approximatedSteps = 0, droppedJumps = 0, wavePitchApprox = 0;
+  const vibratoCommands = new Map<string, number>();
+  let commandRows = 1;
+  const callRate = frameRate * multiplier;
+  /** Command table row of a vibrato (type 2): the second byte has the feel (0), the third the frequency in its high nibble (calls per half period - 1) and the depth divider in its low nibble. */
+  const vibratoCommand = (vibrato: ProgramVibrato): number | undefined => {
+    if (vibrato.kind !== "semitone") return undefined;
+    const frq = Math.max(1, Math.min(16, Math.round(callRate / (2 * Math.max(0.05, vibrato.rateHz)))));
+    const amp = Math.max(0, Math.min(15, Math.round(Math.log2(frq / Math.max(0.01, vibrato.depth))) - 1));
+    const lo = ((frq - 1) << 4) | amp;
+    const key = `${lo}`;
+    let id = vibratoCommands.get(key);
+    if (id !== undefined) return id;
+    if (commandRows >= 64) return undefined;
+    id = commandRows++;
+    vibratoCommands.set(key, id);
+    const table = im.subarray(p[O.commandTable]!, p[O.commandTable]! + 256);
+    table[id] = 2; table[0x40 + id] = 0; table[0x80 + id] = lo;
+    return id;
+  };
   const names: string[] = [];
   const instrumentFor = (note: ExportedNote): number => {
     const key = `${note.instrument}:${note.percussion ? note.drum ?? "" : ""}`;
     let id = instMap.get(key);
     if (id !== undefined) return id;
     const inst = exported.get(note.instrument);
+    const program = inst ? programOf(inst) : undefined;
     id = instMap.size;
     if (id >= CT.INSTRUMENTS) throw new InterchangeLimitError(`the score uses more than ${CT.INSTRUMENTS} instruments`);
     instMap.set(key, id);
-    const wave = inst ? waveByte(inst) : 0x40;
-    const ad = inst ? (inst.adsr[0] << 4) | inst.adsr[1] : 0x09;
-    const sr = inst ? (inst.adsr[2] << 4) | inst.adsr[3] : 0xa4;
-    const arp = inst?.arpeggio && inst.arpeggio.offsets.length > 1 ? inst.arpeggio : undefined;
+    const wave = program ? waveByte(program) : 0x40;
+    const ad = program ? (program.adsr[0] << 4) | program.adsr[1] : 0x09;
+    const sr = program ? (program.adsr[2] << 4) | program.adsr[3] : 0xa4;
+    const arp = program?.arpeggio && program.arpeggio.offsets.length > 1 ? program.arpeggio : undefined;
     // Wave program. A wavetable of the instrument becomes wave rows (a step that holds for several calls is a row followed by a
     // delay row); otherwise one row per arpeggio tone with a jump back to the first, or a stop row after a single row.
-    let program = !arp && inst?.wavetable ? waveProgram(inst, wave) : undefined;
-    if (program && wlen + program.rows.length + 1 > 255) program = undefined;
-    if (!arp && inst?.wavetable && !program) wavetableDropped++;
-    const rows: Array<[number, number]> = program ? program.rows : [];
-    if (program?.lowered || arp?.offsets.some((offset) => offset < 0)) negativeOffsets++;
-    if (!program) {
+    const flatWave = program && !arp ? waveSteps(program) : undefined;
+    let wprogram = flatWave ? waveProgram(program!, flatWave, wave) : undefined;
+    if (wprogram && wlen + wprogram.rows.length + 1 > 255) wprogram = undefined;
+    if (flatWave && !wprogram) wavetableDropped++;
+    if (flatWave && wprogram) wavePitchApprox += flatWave.approximated;
+    const rows: Array<[number, number]> = wprogram ? wprogram.rows : [];
+    if (wprogram?.lowered || arp?.offsets.some((offset) => offset < 0)) negativeOffsets++;
+    if (!wprogram) {
       if (arp) for (const [k, offset] of arp.offsets.entries()) rows.push([Math.max(0, Math.min(0x5f, offset)), k === 0 ? wave | 1 : 0]);
       else rows.push([0x00, wave | 1]);
     }
     if (wlen + rows.length + 1 > 255) throw new InterchangeLimitError("the wave tables of the instruments do not fit the 255 rows of a CheeseCutter wave table");
     const start = wlen;
     for (const [trans, w] of rows) { offsetColumn[wlen] = trans; waveColumn[wlen] = w; wlen++; }
-    if (program?.loop !== undefined) { offsetColumn[wlen] = 0x7f; waveColumn[wlen] = start + program.loop; } else if (arp) { offsetColumn[wlen] = 0x7f; waveColumn[wlen] = start; } else { offsetColumn[wlen] = 0x7e; waveColumn[wlen] = 0; }
+    if (wprogram?.loop !== undefined) { offsetColumn[wlen] = 0x7f; waveColumn[wlen] = start + wprogram.loop; } else if (arp) { offsetColumn[wlen] = 0x7f; waveColumn[wlen] = start; } else { offsetColumn[wlen] = 0x7e; waveColumn[wlen] = 0; }
     wlen++;
-    const arpDelay = arp && !program ? Math.max(0, Math.min(15, arp.callsPerStep - 1)) : 0;
+    const arpDelay = arp && !wprogram ? Math.max(0, Math.min(15, arp.callsPerStep - 1)) : 0;
+
+    // Pulse: a pulse table becomes pulse program entries. A fixed width that the top nibble holds is written in the instrument,
+    // any other width as a program entry that sets it.
+    let pulseByte = 0;
+    const flatPulse = program ? pulseTable(program) : undefined;
+    const fixedWidth = Math.max(1, Math.min(4095, program?.pulseWidth ?? 2048));
+    const usesPulse = (wave & 0x40) !== 0 || flatPulse !== undefined;
+    if (usesPulse) {
+      const entry = flatPulse ? undefined : [[0x7f, 0, ((fixedWidth >> 8) & 0x0f) | (fixedWidth & 0xf0), 0x7f]];
+      if (!flatPulse && (fixedWidth & 0xff) === 0) pulseByte = 0x80 | ((fixedWidth >> 8) & 0x0f);
+      else {
+        const encoded = flatPulse ? ctPulseEntries(program!, flatPulse, pulseUsed) : { entries: entry!, approximated: 0 };
+        const key = JSON.stringify(encoded.entries.map((e) => [e[0], e[1], e[2], e[3] === 0 || e[3] === 0x7f ? e[3] : e[3]! - pulseUsed]));
+        let at = pulseStarts.get(key);
+        if (at === undefined && pulseUsed + encoded.entries.length <= 64) {
+          at = pulseUsed;
+          putEntries(pulseTab, encoded.entries, at);
+          pulseUsed += encoded.entries.length;
+          pulseStarts.set(key, at);
+          approximatedSteps += encoded.approximated;
+          droppedJumps += flatPulse?.droppedJumps ?? 0;
+        }
+        if (at !== undefined) pulseByte = at; else { pulseDropped++; pulseByte = (wave & 0x40) !== 0 ? 0x80 | ((fixedWidth >> 8) & 0x0f) : 0; }
+      }
+    }
+
+    // Filter program.
+    let filterByte = 0;
+    const flatFilter = program ? filterTable(program) : undefined;
+    if (flatFilter) {
+      const mask = voiceMask.get(note.instrument) ?? 1;
+      const encoded = ctFilterEntries(flatFilter, mask, filterUsed);
+      const key = JSON.stringify([mask, encoded.entries.map((e) => [e[0], e[1], e[2], e[3] === 0 || e[3] === 0x7f ? e[3] : e[3]! - filterUsed])]);
+      let at = filterStarts.get(key);
+      if (at === undefined && filterUsed + encoded.entries.length <= 64) {
+        at = filterUsed;
+        putEntries(filterTab, encoded.entries, at);
+        filterUsed += encoded.entries.length;
+        filterStarts.set(key, at);
+        approximatedSteps += encoded.approximated;
+        droppedJumps += flatFilter.droppedJumps;
+      }
+      if (at !== undefined) filterByte = at; else filterDropped++;
+    } else if (program?.filterRoute.filtered) usedFilter++;
+
     instTable[0 * CT.INSTRUMENTS + id] = ad;
     instTable[1 * CT.INSTRUMENTS + id] = sr;
     instTable[2 * CT.INSTRUMENTS + id] = 0x80 | arpDelay;
-    instTable[3 * CT.INSTRUMENTS + id] = (program?.restart ?? wave) | 1;
-    instTable[4 * CT.INSTRUMENTS + id] = 0;
-    instTable[5 * CT.INSTRUMENTS + id] = inst?.pulseWidth !== undefined && (wave & 0x40) ? 0x80 | ((Math.max(1, Math.min(4095, inst.pulseWidth)) >> 8) & 0x0f) : 0;
+    instTable[3 * CT.INSTRUMENTS + id] = (wprogram?.restart ?? wave) | 1;
+    instTable[4 * CT.INSTRUMENTS + id] = filterByte;
+    instTable[5 * CT.INSTRUMENTS + id] = pulseByte;
     instTable[6 * CT.INSTRUMENTS + id] = 0;
     instTable[7 * CT.INSTRUMENTS + id] = start;
     names[id] = (inst?.name ?? `inst ${note.instrument}`).replace(/^lib:/, "").slice(0, 31);
-    if (inst?.tables.filter || inst?.filterRouted) usedFilter = true;
-    if (inst?.vibrato) usedVibrato = true;
-    if (inst?.slide) usedSlide = true;
-    if (inst?.tables.pulse) usedPulseTable = true;
+    if (program?.slide) usedSlide++;
     return id;
   };
 
   // Rows per voice (note value 0 holds, 1 releases the gate, 3.. a note; MIDI note = 12 + value).
   const maxMidi = 12 + 0x5e;
-  interface Row { note: number; instrument: number; tied?: boolean }
+  interface Row { note: number; instrument: number; tied?: boolean; command?: number }
   const grids: Row[][] = [];
-  let shifted = 0, glides = 0, dropped = 0;
+  let shifted = 0, glides = 0, dropped = 0, vibratoDelayed = 0, vibratoUnwritten = 0;
   for (const voice of voices) {
     const rows: Row[] = Array.from({ length: totalRows0 }, () => ({ note: 0, instrument: -1 }));
     const notes = [...voice.notes].sort((a, b) => a.on.tick - b.on.tick || a.id - b.id);
     let previous = -1;
     for (const [ni, note] of notes.entries()) {
-      const row = Math.min(totalRows0 - 1, Math.round(frameOf(note.on.time) / rowFrames));
+      const row = Math.min(totalRows0 - 1, rowOf(frameOf(note.on.time)));
       let pitch = note.pitch;
       const original = pitch;
       while (pitch < 15) pitch += 12;
@@ -256,27 +444,44 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
       if (rows[row]!.note !== 0) { dropped++; continue; }
       // A legato note that changes the pitch is a tie note: pitch and instrument change without a new envelope. A tie note at the
       // same pitch would only lengthen the note before it, so such a note keeps its own start.
-      rows[row] = { note: pitch - 12, instrument: instrumentFor(note), ...(note.effects?.legato && previous >= 0 && previous !== pitch - 12 ? { tied: true } : {}) };
+      const instrument = instrumentFor(note);
+      rows[row] = { note: pitch - 12, instrument, ...(note.effects?.legato && previous >= 0 && previous !== pitch - 12 ? { tied: true } : {}) };
       previous = pitch - 12;
       const next = notes[ni + 1];
-      const offRow = Math.max(row + 1, Math.round(frameOf(note.off.time) / rowFrames));
-      const nextRow = next ? Math.round(frameOf(next.on.time) / rowFrames) : totalRows0;
+      const offRow = Math.max(row + 1, rowOf(frameOf(note.off.time)));
+      const nextRow = next ? rowOf(frameOf(next.on.time)) : totalRows0;
       if (offRow < nextRow && offRow < totalRows0 && rows[offRow]!.note === 0) rows[offRow] = { note: 1, instrument: -1 };
+      // Vibrato: a command on the note's row. A command on a later row would make the importer read a second, legato note, so the
+      // start delay of the vibrato is not kept.
+      const source = exported.get(note.instrument);
+      const vibrato = source ? programOf(source).vibrato : undefined;
+      if (vibrato) {
+        const command = vibratoCommand(vibrato);
+        if (command === undefined) vibratoUnwritten++;
+        else { rows[row]!.command = command; vibratoNotes++; if (vibrato.delayCalls > 0) vibratoDelayed++; }
+      }
     }
     grids.push(rows);
   }
   while (grids.length < 3) grids.push(Array.from({ length: totalRows0 }, () => ({ note: 0, instrument: -1 })));
   if (dropped) warnings.push(`${dropped} note(s) fall on a row that already holds a note and are dropped.`);
-  if (shifted) losses.push(`${shifted} notes are outside the CheeseCutter range D#0 to A#7 and were moved by octaves.`);
-  if (glides) losses.push(`${glides} glides and portamento notes are exported as plain notes.`);
-  if (usedFilter) losses.push("Filter settings and filter tables are not exported.");
-  if (usedVibrato) losses.push("Vibrato is not exported.");
-  if (usedSlide) losses.push("Instrument slides are not exported.");
-  if (wavetableDropped) losses.push(`${wavetableDropped} wavetable program(s) do not fit the wave table and are exported as their waveform.`);
-  if (negativeOffsets) losses.push(`${negativeOffsets} instrument(s) with wavetable or arpeggio offsets below the note: a CheeseCutter wave table adds only upwards, so those steps play the note itself.`);
-  if (usedPulseTable) losses.push("Pulse tables are not exported; an instrument keeps its fixed pulse width.");
-  losses.push("Pulse width modulation, hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR.");
-  losses.push("Rows are whole multiples of the row length; note starts and ends are moved to the nearest row.");
+  if (shifted) losses.push(loss(LossCode.PITCH_OCTAVE, "approx", `${shifted} notes are outside the CheeseCutter range D#0 to A#7 and were moved by octaves.`, { count: shifted }));
+  if (glides) losses.push(loss(LossCode.GLIDE_DROPPED, "lost", `${glides} glides and portamento notes are exported as plain notes.`, { count: glides }));
+  if (usedFilter) losses.push(loss(LossCode.FILTER_DROPPED, "lost", "Filter routing of instruments without a filter table is not exported.", { count: usedFilter }));
+  if (filterDropped) losses.push(loss(LossCode.FILTER_DROPPED, "lost", `${filterDropped} filter table(s) do not fit the 63 entries of the filter program and are not exported.`, { count: filterDropped }));
+  if (vibratoDelayed) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${vibratoDelayed} vibrato(s) start after a delay in the score; the command table has no delay, so they start with the note.`, { count: vibratoDelayed }));
+  if (vibratoUnwritten) losses.push(loss(LossCode.VIBRATO_DROPPED, "lost", `${vibratoUnwritten} vibrato(s) cannot be written (the command table is full or the vibrato is in register units) and are not exported.`, { count: vibratoUnwritten }));
+  if (vibratoNotes) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", "Vibrato fade is not kept; a vibrato is one command per note with the depth and rate rounded to the steps of the command table.", { count: vibratoNotes }));
+  if (usedSlide) losses.push(loss(LossCode.SLIDE_DROPPED, "lost", "Instrument slides are not exported.", { count: usedSlide }));
+  if (wavetableDropped) losses.push(loss(LossCode.WAVETABLE_DROPPED, "lost", `${wavetableDropped} wavetable program(s) do not fit the wave table and are exported as their waveform.`, { count: wavetableDropped }));
+  if (wavePitchApprox) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${wavePitchApprox} wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch.`, { count: wavePitchApprox }));
+  if (negativeOffsets) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${negativeOffsets} instrument(s) with wavetable or arpeggio offsets below the note: a CheeseCutter wave table adds only upwards, so those steps play the note itself.`, { count: negativeOffsets }));
+  if (pulseDropped) losses.push(loss(LossCode.PULSE_MODULATION, "approx", `${pulseDropped} pulse table(s) do not fit the 63 entries of the pulse program; those instruments keep their fixed pulse width.`, { count: pulseDropped }));
+  if (approximatedSteps) losses.push(loss(LossCode.PULSE_MODULATION, "approx", `${approximatedSteps} pulse or filter step(s) are rounded: an add per call is a whole number up to 255 (pulse) or an even number up to 254 (filter), a cadence is averaged, and a filter step of one call sets its cutoff.`, { count: approximatedSteps }));
+  if (droppedJumps) losses.push(loss(LossCode.PULSE_MODULATION, "lost", `${droppedJumps} jump step(s) inside a pulse or filter table are not exported; only a jump at the end (a loop) is.`, { count: droppedJumps }));
+  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."));
+  losses.push(loss(LossCode.TIMING_ROW_GRID, "approx", "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."));
+  if (grid.chain.length > 1) losses.push(loss(LossCode.TEMPO_QUANTISED, "info", `The beat is not a whole number of rows of whole frames: the song uses a speed list of ${grid.chain.length} row lengths (${grid.chain.join(", ")} frames) with the mean ${Math.round(grid.rowFrames * 1000) / 1000} frames per row.`, { count: grid.chain.length }));
 
   // Sequences: identical chunks share one sequence. The chunk length grows until the order lists and the 128 sequences suffice.
   let chosen: { chunk: number; sequences: Uint8Array[]; lists: number[][] } | undefined;
@@ -297,7 +502,7 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
           raw[r * 4] = cell.instrument >= 0 ? 0xc0 + cell.instrument : 0xf0;
           raw[r * 4 + 1] = cell.tied ? CT.TIE_MARK : 0xf0;
           raw[r * 4 + 2] = 0x60 + cell.note;
-          raw[r * 4 + 3] = 0;
+          raw[r * 4 + 3] = cell.command ?? 0;
         }
         if (length < 64) raw[length * 4] = CT.END_MARK;
         const key = Buffer.from(raw).toString("latin1");
@@ -315,7 +520,6 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
     im.set(raw, at);
   }
   const songTable = p[O.songTable]!;
-  const speed = rowFrames - 1;
   for (let v = 0; v < 3; v++) {
     const list = emptyOrderList();
     const entries = chosen.lists[v]!;
@@ -325,6 +529,14 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
     im.set(list, p[O.orderListVoice1 + v]!);
     im[songTable + v * 2] = p[O.orderListVoice1 + v]! & 255;
     im[songTable + v * 2 + 1] = p[O.orderListVoice1 + v]! >> 8;
+  }
+  // A constant row length is the song speed (frames per row minus one). A speed below 2 makes the player take the row lengths from
+  // a list at the start of the chord table instead, ended by a value of $80 or more, which wraps to its first entry.
+  const speed = grid.chain.length > 1 ? 1 : grid.chain[0]! - 1;
+  if (grid.chain.length > 1) {
+    const chord = im.subarray(p[O.chordNotes]!, p[O.chordNotes]! + 128);
+    grid.chain.forEach((rowLength, k) => { chord[k] = rowLength - 1; });
+    chord[grid.chain.length] = 0x80;
   }
   im[songTable + 6] = speed; im[songTable + 7] = 7;
   im[p[O.speedTable]!] = speed;
@@ -340,6 +552,6 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
   const bytes = writeCheeseCutter(song);
   return {
     bytes, framesPerRow: rowFrames, multiplier, maxTimingErrorFrames: best, rows: totalRows0, sequences: chosen.sequences.length, sequenceRows: chosen.chunk,
-    instruments: instMap.size, voices: voices.length, driver: kind, losses: [...new Set(losses)], warnings,
+    instruments: instMap.size, voices: voices.length, driver: kind, losses: uniqueLosses(losses), warnings,
   };
 }

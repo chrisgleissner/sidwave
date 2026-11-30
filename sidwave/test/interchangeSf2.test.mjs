@@ -128,13 +128,13 @@ test("export needs a driver of the right kind and writes a file that the reader 
   for (let n = 1; n < 128; n++) { prgLike[2 + L.seqlo + n - L.load] = 0; prgLike[2 + L.seqhi + n - L.load] = 0; }
   for (const driver of [prgLike, smallSf2()]) {
     const result = exportSf2(doc, { driver });
-    assert.equal(result.framesPerRow, 12);
-    assert.ok(result.losses.some((l) => /Pulse width modulation/.test(l)));
+    assert.equal(result.framesPerRow, 6);
+    assert.ok(result.losses.some((l) => /Hard restart/.test(l)));
     const song = parseSf2(result.bytes);
     assert.equal(song.driver.major, 11);
     const back = importSf2(result.bytes);
     assert.deepEqual(pitches(back.yaml).filter((p) => p.length), exportEvents(doc).voices.map((v) => v.notes.map((n) => n.pitch)));
-    assert.deepEqual(back.report.tempo.values, [11]);
+    assert.deepEqual(back.report.tempo.values, [5]);
     assert.ok(result.maxTimingErrorFrames <= 1);
   }
 });

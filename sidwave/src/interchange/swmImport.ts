@@ -108,9 +108,11 @@ export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | 
     const at = new Map<number, number>();
     for (const [i, r] of pw.entries()) {
       at.set(d[10]! + i * 3, pulse.length);
-      if (r.a & 0x80) pulse.push({ set: clamp(((r.a & 0x0f) << 8) | r.b, 1, 4094), frames: 1 });
-      else if (r.a === 0xfe) { const target = at.get(r.b); if (target !== undefined) pwLoop = target; break; }
-      else if (r.a >= 1 && r.a <= 0x7f && signed(r.b) !== 0) pulse.push({ add: signed(r.b), frames: r.a });
+      // The player (player.asm, SETPWID) reads $FE as a jump before $80 to $FD as a set; a sweep row of `a` cycles adds on `a` calls and
+      // takes one more call to advance to the next row.
+      if (r.a === 0xfe) { const target = at.get(r.b); if (target !== undefined) pwLoop = target; break; }
+      else if (r.a & 0x80) pulse.push({ set: clamp(((r.a & 0x0f) << 8) | r.b, 1, 4094), frames: 1 });
+      else if (r.a <= 0x7f) pulse.push({ add: signed(r.b), frames: r.a + 1 });
     }
     if (pulse.length) {
       const f = pulse[0]!;
@@ -127,9 +129,9 @@ export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | 
     const at = new Map<number, number>();
     for (const [i, r] of ft.entries()) {
       at.set(d[11]! + i * 3, steps2.length);
-      if (r.a & 0x80) { const type = FILTER_TYPES[(r.a >> 4) & 7]; steps2.push({ cutoff: clamp(r.b << 3, 0, 2047), resonance: r.a & 15, ...(type ? { type } : {}), frames: 1 }); }
-      else if (r.a === 0xfe) { const target = at.get(r.b); if (target !== undefined) fLoop = target; break; }
-      else if (r.a >= 1 && r.a <= 0x7f && signed(r.b) !== 0) steps2.push({ add: clamp(signed(r.b) * 8, -2048, 2047), frames: r.a });
+      if (r.a === 0xfe) { const target = at.get(r.b); if (target !== undefined) fLoop = target; break; }
+      else if (r.a & 0x80) { const type = FILTER_TYPES[(r.a >> 4) & 7]; steps2.push({ cutoff: clamp(r.b << 3, 0, 2047), resonance: r.a & 15, ...(type ? { type } : {}), frames: 1 }); }
+      else if (r.a <= 0x7f) steps2.push({ add: clamp(signed(r.b) * 8, -2048, 2047), frames: r.a + 1 });
     }
     if (steps2.length) out.filtertable = { steps: steps2.slice(0, 255), ...(fLoop !== undefined && fLoop < steps2.length ? { loop: fLoop } : {}) };
     approximated.push("filter table cutoff steps are scaled from the high byte (8 units per step); keyboard tracking and the filter switch are not imported");
@@ -182,6 +184,7 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
   const seqs = Array.from({ length: tracksPerSubtune }, (_, t) => m.sequences[(subtune - 1) * per + t] ?? Uint8Array.of(0xfe, 1));
   const tempos: Tempo[] = seqs.map(() => ({ entries: [...base], idx: 0 }));
   const durations = new Set<number>();
+  let durationSum = 0, durationCount = 0;
   const insConv = m.instruments.map((ins, i) => convertInstrument(ins, `i${i + 1}`, mode));
 
   const results: TrackResult[] = [];
@@ -250,6 +253,7 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
     const entry = tm.entries[Math.min(tm.idx, tm.entries.length - 1)]!;
     const dur = Math.max(1, entry & 0x7f);
     durations.add(dur);
+    durationSum += dur; durationCount++;
     tm.idx = entry & 0x80 ? 0 : Math.min(tm.idx + 1, tm.entries.length - 1);
     s.time += dur;
     s.row++;
@@ -264,13 +268,17 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
   const minCalls = 3 * m.speed;
   let k = 1;
   while (g * k < minCalls) k++;
-  const cellCalls = g * k;
+  // Rows of different lengths whose shortest is a playable note (a funk tempo or tempo program, such as the 5 and 6 call rows that
+  // give 140 BPM): the grid cell is their mean, which keeps the tempo; every row start then lies within a call of a cell line.
+  const meanRow = durationCount ? durationSum / durationCount : g;
+  const meanGrid = durations.size > 1 && Math.min(...durations) >= minCalls && meanRow >= minCalls;
+  const cellCalls = meanGrid ? meanRow : g * k;
   const framesPerBeatBase = 60 * callRate;
   let cellBeats = 0.25;
   for (const candidate of [0.25, 0.125, 0.0625, 0.5, 1, 2]) { const bpm = framesPerBeatBase * candidate / cellCalls; if (bpm >= 60 && bpm <= 200) { cellBeats = candidate; break; } }
   let bpm = framesPerBeatBase * cellBeats / cellCalls;
   if (bpm < 30 || bpm > 220) { warnings.push(`the tempo ${bpm.toFixed(1)} BPM is outside SIDWave's 30 to 220 and was clamped`); bpm = clamp(bpm, 30, 220); }
-  if (k > 1) lose(`rows are 1 to ${[...durations].sort((a, b) => a - b)[0]} calls long; SIDWave needs at least 3 frames per note, so ${k} grid steps of ${g} calls are merged and note starts are moved to the merged grid`);
+  if (k > 1 && !meanGrid) lose(`rows are 1 to ${[...durations].sort((a, b) => a - b)[0]} calls long; SIDWave needs at least 3 frames per note, so ${k} grid steps of ${g} calls are merged and note starts are moved to the merged grid`);
   const alternates = durations.size > 1;
 
   const end = Math.max(...results.map((r) => r.end), 0);
