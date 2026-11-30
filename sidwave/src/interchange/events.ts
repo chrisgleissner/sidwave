@@ -6,6 +6,8 @@
 import { noteNameToMidi, type ParsedSidwave } from "../sidwave.js";
 import { songDoc } from "../sidwaveSongs.js";
 import { arrangeSidwave, type ArrangedNote, type Arrangement, type Instrument } from "../sidwaveCompiler.js";
+import { programFromArrangement } from "./program/fromScore.js";
+import type { InstrumentProgram } from "./program/model.js";
 
 export const EVENT_SCHEMA = "sidwave.events/1";
 export const DEFAULT_PPQ = 480;
@@ -34,6 +36,12 @@ export interface ExportedInstrument {
   wavetable?: ExportedWaveStep[];
   /** Index of the step the program loops back to; the program stays on its last step when absent. */
   waveLoop?: number;
+  /**
+   * The complete program of this compiled instrument (`index`), as it plays: tables, vibrato, slide, portamento, hard
+   * restart and routing in player calls. The written definition supplies only names, step boundaries and written
+   * units; see `program/model.ts`. Absent only when the program could not be read; the export then reports a loss.
+   */
+  program?: InstrumentProgram;
 }
 export interface ExportedWaveStep {
   /** Waveform name as in `ExportedInstrument.waveform`; absent: the instrument's own waveform. */
@@ -319,6 +327,8 @@ function buildEvents(doc: ParsedSidwave, options: EventExportOptions): ExportedS
 
   // Voices and notes.
   const instrumentNames = new Map<number, string>();
+  /** Zero-based SID of the first note of each instrument; its model resolves cutoffs in Hz. */
+  const instrumentSids = new Map<number, number>();
   const used = new Set<number>();
   const voices: ExportedVoice[] = [];
   const notesOut: ExportedNote[] = [];
@@ -336,6 +346,7 @@ function buildEvents(doc: ParsedSidwave, options: EventExportOptions): ExportedS
       if (note.hidden) { hidden += 1; continue; }
       const inst = arr.instruments[note.inst]!;
       if (note.instrumentName && !instrumentNames.has(note.inst)) instrumentNames.set(note.inst, note.instrumentName);
+      if (!used.has(note.inst)) instrumentSids.set(note.inst, Math.floor(slot / 3));
       used.add(note.inst);
       const { velocity, basis } = velocityOf(note, inst);
       const on = tickOf(note.start);
@@ -395,7 +406,18 @@ function buildEvents(doc: ParsedSidwave, options: EventExportOptions): ExportedS
     for (let i = tempoMap.length - 1; i > 0; i--) if (tempoMap[i]!.bpm === tempoMap[i - 1]!.bpm) tempoMap.splice(i, 1);
   }
 
-  const instruments = [...used].sort((a, b) => a - b).map((index) => describeInstrument(arr.instruments[index]!, index, fps, instrumentNames.get(index), doc.speed));
+  const instruments = [...used].sort((a, b) => a - b).map((index) => {
+    const inst = arr.instruments[index]!;
+    const name = instrumentNames.get(index);
+    const out = describeInstrument(inst, index, fps, name, doc.speed);
+    try {
+      out.program = programFromArrangement(view, arr, index, { name, sid: instrumentSids.get(index) });
+    } catch (error) {
+      // The program is additive: a failure must not stop the export, which worked before the program existed.
+      losses.push(`The instrument program of instrument ${index} could not be read: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    return out;
+  });
 
   // Flat event list.
   const events: ExportedEvent[] = [];
