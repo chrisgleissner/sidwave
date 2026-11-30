@@ -700,6 +700,14 @@ const BLOCK_CLOSERS: Record<string, { opens: string[]; closes: string[] }> = {
   repeat: { opens: [".REPEAT", ".REPT"], closes: [".ENDREPEAT", ".ENDREP", ".ENDREPT"] },
 };
 
+/** "macro" or "repeat" when the line opens such a block (including the 64tass "name .macro" form), else undefined. */
+function blockOpenerKind(text: string): "macro" | "repeat" | undefined {
+  const directive = leadingDirective(text);
+  if (directive && BLOCK_CLOSERS.macro!.opens.includes(directive)) return "macro";
+  if (directive && BLOCK_CLOSERS.repeat!.opens.includes(directive)) return "repeat";
+  return /^[A-Za-z_]\w*\s+\.(?:macro|mac)\b/i.test(text) ? "macro" : undefined;
+}
+
 /** Upper-cased first directive of a line (after any "label:" prefixes), or undefined. */
 function leadingDirective(text: string): string | undefined {
   let tokens: Token[];
@@ -1106,6 +1114,9 @@ class Parser {
         // Collecting: record the error, keep the labels of the line so later references still resolve, and go on.
         this.sink.error(named);
         statements.push({ labels, statement: undefined, location });
+        // A block opener that failed (duplicate macro name, bad repeat count, bad header): skip its body and closer too.
+        const kind = blockOpenerKind(originalLine);
+        if (kind) index = this.findBlockEnd(lines, index, kind, location);
         continue;
       }
 
@@ -1991,6 +2002,8 @@ class Assembler {
   private pc = 0;
   /** Bytes written so far in the current pass, for the listing. */
   private emitted = 0;
+  /** Program counter after each line in pass 0, so a line that fails in pass 1 still advances it (collect mode). */
+  private readonly lineEnd = new Map<ParsedLine, number>();
   private lowestWritten = MAX_ADDRESS;
   private highestWritten = 0;
   private firstInstructionAddress: number | undefined;
@@ -2115,9 +2128,13 @@ class Assembler {
       const emittedBefore = this.emitted;
       try {
         this.processLine(line, pass);
+        if (pass === 0 && this.sink) this.lineEnd.set(line, this.pc);
         if (pass === 1 && this.sink) this.addListing(line, before, emittedBefore);
       } catch (error) {
         if (error instanceof StopCollecting) throw error;
+        // A failed statement keeps the size it had in pass 0 (its unwritten bytes are holes), so the labels after it stay put.
+        const end = pass === 1 ? this.lineEnd.get(line) : undefined;
+        if (end !== undefined) this.pc = end;
         this.fail(error instanceof AssemblyError ? error : new AssemblyError(error instanceof Error ? error.message : String(error), line.location));
       }
     }
@@ -2326,9 +2343,16 @@ class Assembler {
         return;
       }
       const expr = (statement.args[0] as { kind: "expr"; expr: Expression }).expr;
-      const value = this.evaluate(expr, pass, location);
-      if (value === undefined) {
-        throw this.undefinedError(expr, location, ".if needs a value that is known at this point (labels defined later in the file are not)");
+      let value: number | undefined;
+      try {
+        value = this.evaluate(expr, pass, location);
+        if (value === undefined) {
+          throw this.undefinedError(expr, location, ".if needs a value that is known at this point (labels defined later in the file are not)");
+        }
+      } catch (error) {
+        // Collecting: skip both branches, so neither is assembled and .else/.endif still pair up.
+        if (this.sink) this.ifStack.push({ active: false, parentActive: false, taken: true, seenElse: false, location });
+        throw error;
       }
       const taken = value !== 0;
       this.ifStack.push({ active: taken, parentActive: true, taken, seenElse: false, location });

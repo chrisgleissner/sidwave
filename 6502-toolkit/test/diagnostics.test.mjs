@@ -155,3 +155,25 @@ test("a valid source gives the same bytes as the throwing function", () => {
   assert.equal(result.entryAddress, 0xc000);
   assert.equal(result.symbols.get("main"), 0xc000);
 });
+
+test("a failed statement keeps its size, so later labels and branches stay correct", () => {
+  const result = assembleWithDiagnostics("* = $c000\n  lda nope\nnext: nop\n  bne next\n");
+  assert.deepEqual(errors(result).map((d) => d.line), [2]);
+  assert.deepEqual(result.diagnostics.filter((d) => /changed value/.test(d.message)), []);
+});
+
+test("a failed .if expression skips both branches and its .endif pairs up", () => {
+  const result = assembleWithDiagnostics("  .if nope\n  nop\n  .else\n  inx\n  .endif\n  rts\n");
+  assert.deepEqual(errors(result).map((d) => d.line), [1]);
+  const nested = assembleWithDiagnostics("  .if 1\n  .if nope\n  nop\n  .else\n  inx\n  .endif\n  .else\n  iny\n  .endif\n");
+  assert.deepEqual(errors(nested).map((d) => d.line), [2]);
+});
+
+test("a failed block opener skips the body and the closer", () => {
+  const dup = assembleWithDiagnostics(".macro m\n  nop\n.endmacro\n.macro m\n  nop\n  inx\n.endmacro\n  rts\n");
+  assert.deepEqual(errors(dup).map((d) => d.line), [4]);
+  const repeat = assembleWithDiagnostics(".repeat nope\n  nop\n.endrepeat\n  rts\n");
+  assert.deepEqual(errors(repeat).map((d) => d.line), [1]);
+  const tass = assembleWithDiagnostics("m .macro\n  nop\n.endmacro\nm .macro\n  nop\n  inx\n.endmacro\n  rts\n");
+  assert.deepEqual(errors(tass).map((d) => d.line), [4]);
+});
