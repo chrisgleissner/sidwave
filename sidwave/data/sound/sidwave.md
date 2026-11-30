@@ -593,6 +593,7 @@ voices:
 - Accent: `D5!` raises that note's level by the song's `accent` (default 3, range 0-8).
 - Glide: `/G2` is a portamento from the previous note, with the instrument's `portamento` or 3 frames.
 - Order: `[/]NOTE[!][@inst]`, for example `/G2!@bass`.
+- Object form: a groove note object accepts `accented: true` and `glide: true` (1.2 and later) as the equivalents of `!` and `/`, for notes that also need `len`, `level`, `portamento` or `slide_from`, for example `{ note: C5, len: 1.5, glide: true }`.
 - A kit key plays its instrument at C3 and is exempt from every transposition. A key that parses as a note, chord, rest or tie is rejected.
 
 ### Sequences, named sections and the timeline

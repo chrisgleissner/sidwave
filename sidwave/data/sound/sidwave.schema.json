@@ -393,7 +393,11 @@
         "arp": { "type": "string", "description": "Comma-separated semitone offsets, e.g. 0,3,7,10." },
         "speed": { "type": "integer", "minimum": 1, "maximum": 255, "default": 1 },
         "inst": { "$ref": "#/$defs/instrumentRef" },
-        "len": { "$ref": "#/$defs/length" }
+        "len": { "$ref": "#/$defs/length" },
+        "legato": { "$ref": "#/$defs/legato" },
+        "level": { "$ref": "#/$defs/level" },
+        "accented": { "type": "boolean", "description": "1.2: the object form of the ! accent." },
+        "glide": { "type": "boolean", "description": "1.2: the object form of the / glide." }
       },
       "additionalProperties": false
     },
@@ -795,8 +799,7 @@
     "pulsetableStep": {
       "type": "object",
       "oneOf": [{ "required": ["set"] }, { "required": ["add"] }, { "$ref": "#/$defs/jumpStep" }],
-      "dependentSchemas": { "jump": { "maxProperties": 1, "description": "A jump step has no other fields." } },
-      "dependentRequired": { "add": ["frames"] },
+      "dependentSchemas": { "jump": { "maxProperties": 1, "description": "A jump step has no other fields." }, "add": { "anyOf": [{ "required": ["frames"] }, { "required": ["calls"] }], "description": "An add step needs a duration: frames, or calls in 1.2." } },
       "properties": {
         "jump": { "$ref": "#/$defs/jump" },
         "set": { "anyOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, { "type": "integer", "minimum": 0, "maximum": 4094 }], "description": "1.5 accepts the integer 0." },
@@ -868,6 +871,8 @@
         "bend": { "$ref": "#/$defs/bend" },
         "gate_off": { "type": "integer", "minimum": 0, "maximum": 255, "description": "Frames to release the gate before the end of this note." },
         "level": { "$ref": "#/$defs/level" },
+        "accented": { "type": "boolean", "description": "1.2: the object form of the D5! accent; raises the level by the song accent." },
+        "glide": { "type": "boolean", "description": "1.2: the object form of the /G2 glide; a portamento from the previous note." },
         "vibrato": { "$ref": "#/$defs/vibrato", "description": "1.3: depth, rate, delay or fade for this note, merged over the instrument or pattern vibrato." }
       },
       "additionalProperties": false

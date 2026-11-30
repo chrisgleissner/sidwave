@@ -657,12 +657,8 @@ test("every example of the SIDWave 1.6 chapter parses, and the schema accepts it
   }
 });
 
-// These scores already fail the schema of origin/main (pattern and pulse table forms that the schema does not
-// describe); that gap is older than 1.6 and is not part of this change.
-const SCHEMA_GAPS_BEFORE_16 = new Set(["data/sound/examples/funk_bass.yaml", "data/sound/examples/stereo_echo.yaml", "test/fixtures/reconstruct-regressions/combined-seed2.yaml"]);
-
 test("the schema accepts the committed scores and the 1.6 forms of this file", () => {
-  for (const file of corpus().filter((f) => !SCHEMA_GAPS_BEFORE_16.has(relative(ROOT, f)) && /^sidwave:/m.test(readFileSync(f, "utf8")))) {
+  for (const file of corpus().filter((f) => /^sidwave:/m.test(readFileSync(f, "utf8")))) {
     const data = YAML.parse(readFileSync(file, "utf8"));
     if (data.imports) continue;
     assert.deepEqual(schemaErrors(SCHEMA, data), [], relative(ROOT, file));
@@ -704,6 +700,10 @@ test("the parser and the schema agree on the 1.6 forms, under 1.6 and under 1.5"
     ...both("pattern slide add", score().replace("length: 1,", "length: 1, fx: { slide: { add: 3 } },")),
     ...both("note portamento add", grooveScore("{ note: C4, portamento: { add: 3 } }")),
     ...both("note vibrato depth_reg", grooveScore("{ note: C4, vibrato: { depth_reg: 3 } }")),
+    ...both("chord arp level, accented, glide and legato", grooveScore("{ chord: Cm7, level: 10, accented: true, glide: true, legato: true }")),
+    ["chord arp with bend", grooveScore("{ chord: Cm7, bend: { to: G4, frames: 6 } }")],
+    ["chord arp with portamento", grooveScore("{ chord: Cm7, portamento: 4 }")],
+    ["chord arp level 16", grooveScore("{ chord: Cm7, level: 16 }")],
     ...both("legato set", grooveScore("C4, { note: E4, legato: true, set: { volume: 3 } }")),
     ...both("section frame grid", score({ timeline: "timeline:\n  - { bars: 1, tempo: { frames: [3] }, layers: { v1: a } }" })),
     ...both("named section frame grid", score({ timeline: "sections:\n  s: { bars: 1, tempo: { frames: [3] }, layers: { v1: a } }\ntimeline: [s]" })),
