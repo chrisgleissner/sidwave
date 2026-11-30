@@ -9,7 +9,7 @@
 import { maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { SIDWAVE_TEMPO_RANGE } from "../sidwave.js";
 import { GridScoreError, buildGridScore, resolveMotion, type GridBar, type GridCell, type GridVoice } from "./gridScore.js";
-import type { Loss } from "./loss.js";
+import { LossCode, loss, type LossSeverity, type TypedLoss } from "./loss.js";
 import { MusError, parseMus, type MusBody, type MusFile, type MusLength, type MusOp } from "./sidplayerMus.js";
 
 export { MusError } from "./sidplayerMus.js";
@@ -41,7 +41,7 @@ export interface MusImportReport {
   instruments: number;
   losses: string[];
 }
-export interface MusImportResult { yaml: string; losses: Loss[]; report: MusImportReport }
+export interface MusImportResult { yaml: string; losses: TypedLoss[]; report: MusImportReport }
 
 /** The Sidplayer counts time in jiffies of 1/60 s; a whole note lasts as many jiffies as the tempo value. */
 const JIFFIES_PER_SECOND = 60;
@@ -508,25 +508,25 @@ export function importMus(bytes: Uint8Array, options: MusOptions = {}): MusImpor
 
   function result(yaml: string, title: string, credits: string[], drops: string[]): MusImportResult {
     const counts = countCommands(file);
-    const losses: Loss[] = [];
-    const add = (code: string, severity: Loss["severity"], count: number, message: string): void => { losses.push({ stage: "read", code, severity, count, message }); };
+    const losses: TypedLoss[] = [];
+    const add = (code: LossCode, severity: LossSeverity, count: number, message: string): void => { losses.push(loss(code, severity, message, { count })); };
     const approx = listOf(counts, APPROX, false);
-    if (approx.total) add("mus.command.approx", "approx", approx.total, `Sidplayer commands imported approximately: ${approx.text}. Vibrato depth and rate and the portamento speed are converted with assumed units; the filter becomes one static filter table per note.`);
+    if (approx.total) add(LossCode.MUS_COMMAND_APPROX, "approx", approx.total, `Sidplayer commands imported approximately: ${approx.text}. Vibrato depth and rate and the portamento speed are converted with assumed units; the filter becomes one static filter table per note.`);
     const lost = listOf(counts, new Set([...EXACT, ...APPROX, ...MARKERS]), true);
-    if (lost.total) add("mus.command.dropped", "lost", lost.total, `Sidplayer commands not imported: ${lost.text}.`);
+    if (lost.total) add(LossCode.MUS_COMMAND_DROPPED, "lost", lost.total, `Sidplayer commands not imported: ${lost.text}.`);
     const markers = listOf(counts, MARKERS, false);
-    if (markers.total) add("mus.markers.ignored", "info", markers.total, `Sidplayer commands without an effect on the sound: ${markers.text}.`);
+    if (markers.total) add(LossCode.MUS_MARKERS_IGNORED, "info", markers.total, `Sidplayer commands without an effect on the sound: ${markers.text}.`);
     const anomalies = song.runs.flatMap((r) => r.anomalies);
-    if (anomalies.length) add("mus.structure.ignored", "lost", anomalies.length, `Sidplayer phrase and repeat commands that cannot be followed are ignored (${[...new Set(anomalies)].join("; ")}).`);
-    if (moved) add("mus.timing.quantised", "approx", moved, `${moved} note starts or ends are moved to the grid of ${gridQ} beats (largest move ${Math.round(maxErrorCells * gridQ * 60 / slowest * 1000)} ms).`);
-    if (tempoMoved) add("mus.tempo.moved", "approx", tempoMoved, `${tempoMoved} tempo change(s) fall inside a bar; SIDWave tempo changes at section starts, so each takes effect at the next bar line.`);
-    if (clampedTempo) add("mus.tempo.clamped", "approx", 1, "The tempo of the song is outside the SIDWave tempo range and is limited to it.");
-    if (octaveShifted) add("mus.pitch.octave", "approx", octaveShifted, `${octaveShifted} notes are outside the SIDWave range and were moved by octaves.`);
-    if (volumeChanged) add("mus.volume.approx", "approx", volumeChanged, `${volumeChanged} notes change their volume or reach volume 0 while they sound; the volume is the master volume of the chip, SIDWave keeps the level that the note starts with.`);
-    if (silent) add("mus.volume.silent", "lost", silent, `${silent} notes start at volume 0 and are silent in the song; they are not imported.`);
-    if (merged) add("mus.notes.merged", "lost", merged, `${merged} notes start in the same grid cell as the next note of their voice and are not imported.`);
-    if (mergedInstruments) add("mus.instrument.merged", "approx", mergedInstruments, `${mergedInstruments} notes use sound settings beyond the ${MAX_INSTRUMENTS} SIDWave instruments and play an instrument with the same waveform.`);
-    for (const d of drops) add("mus.feature.dropped", "lost", 1, `SIDWave did not accept the ${d === "vibrato" ? "vibratos" : "portamentos"} on this score; they are not imported.`);
+    if (anomalies.length) add(LossCode.MUS_STRUCTURE_IGNORED, "lost", anomalies.length, `Sidplayer phrase and repeat commands that cannot be followed are ignored (${[...new Set(anomalies)].join("; ")}).`);
+    if (moved) add(LossCode.MUS_TIMING_QUANTISED, "approx", moved, `${moved} note starts or ends are moved to the grid of ${gridQ} beats (largest move ${Math.round(maxErrorCells * gridQ * 60 / slowest * 1000)} ms).`);
+    if (tempoMoved) add(LossCode.MUS_TEMPO_MOVED, "approx", tempoMoved, `${tempoMoved} tempo change(s) fall inside a bar; SIDWave tempo changes at section starts, so each takes effect at the next bar line.`);
+    if (clampedTempo) add(LossCode.MUS_TEMPO_CLAMPED, "approx", 1, "The tempo of the song is outside the SIDWave tempo range and is limited to it.");
+    if (octaveShifted) add(LossCode.MUS_PITCH_OCTAVE, "approx", octaveShifted, `${octaveShifted} notes are outside the SIDWave range and were moved by octaves.`);
+    if (volumeChanged) add(LossCode.MUS_VOLUME_APPROX, "approx", volumeChanged, `${volumeChanged} notes change their volume or reach volume 0 while they sound; the volume is the master volume of the chip, SIDWave keeps the level that the note starts with.`);
+    if (silent) add(LossCode.MUS_VOLUME_SILENT, "lost", silent, `${silent} notes start at volume 0 and are silent in the song; they are not imported.`);
+    if (merged) add(LossCode.MUS_NOTES_MERGED, "lost", merged, `${merged} notes start in the same grid cell as the next note of their voice and are not imported.`);
+    if (mergedInstruments) add(LossCode.MUS_INSTRUMENT_MERGED, "approx", mergedInstruments, `${mergedInstruments} notes use sound settings beyond the ${MAX_INSTRUMENTS} SIDWave instruments and play an instrument with the same waveform.`);
+    for (const d of drops) add(LossCode.MUS_FEATURE_DROPPED, "lost", 1, `SIDWave did not accept the ${d === "vibrato" ? "vibratos" : "portamentos"} on this score; they are not imported.`);
     const initial = song.map[0]!;
     return {
       yaml, losses,

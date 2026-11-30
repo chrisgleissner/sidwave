@@ -1,6 +1,27 @@
 {
  "mus:phrases -> sidwave": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 638
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 638
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 638,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -40,12 +61,33 @@
     "code": "compile.advisory",
     "severity": "info",
     "count": 1,
-    "message": "TEMPO-GRID: A sixteenth lasts 7.52 calls; use tempo 107.41 or 93.98 for an exact grid (2 times, first at song tempo)"
+    "message": "TEMPO-GRID: A sixteenth lasts 7.52 calls; use tempo 107.41 or 93.98 for an exact grid (3 times, first at song tempo)"
    }
   ]
  },
  "mus:phrases -> midi": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.964,
+    "compared": 638
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 638
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 638,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -86,6 +128,27 @@
  },
  "mus:phrases -> musicxml": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.964,
+    "compared": 638
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 638
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 638,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -140,6 +203,27 @@
  },
  "mus:phrases -> goattracker": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.947,
+    "compared": 643
+   },
+   "pulse": {
+    "agreement": 0.995,
+    "compared": 643
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 643,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -159,8 +243,8 @@
     "stage": "plan",
     "code": "tempo.folded",
     "severity": "approx",
-    "count": 1,
-    "message": "1 tempo change cannot be stored: the target has one tempo and the row grid carries the timing."
+    "count": 2,
+    "message": "2 tempo changes cannot be stored: the target has one tempo and the row grid carries the timing."
    },
    {
     "stage": "write",
@@ -187,6 +271,27 @@
  },
  "mus:phrases -> furnace": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.947,
+    "compared": 643
+   },
+   "pulse": {
+    "agreement": 0.995,
+    "compared": 643
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 643,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -206,8 +311,8 @@
     "stage": "plan",
     "code": "tempo.folded",
     "severity": "approx",
-    "count": 1,
-    "message": "1 tempo change cannot be stored: the target has one tempo and the row grid carries the timing."
+    "count": 2,
+    "message": "2 tempo changes cannot be stored: the target has one tempo and the row grid carries the timing."
    },
    {
     "stage": "write",
@@ -261,7 +366,7 @@
     "code": "compile.advisory",
     "severity": "info",
     "count": 1,
-    "message": "TEMPO-GRID: A sixteenth lasts 7.52 calls; use tempo 107.41 or 93.98 for an exact grid (2 times, first at song tempo)"
+    "message": "TEMPO-GRID: A sixteenth lasts 7.52 calls; use tempo 107.41 or 93.98 for an exact grid (3 times, first at song tempo)"
    }
   ]
  },
@@ -333,6 +438,27 @@
  },
  "mus:phrases -> cheesecutter": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.947,
+    "compared": 643
+   },
+   "pulse": {
+    "agreement": 0.995,
+    "compared": 643
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 643,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -352,8 +478,8 @@
     "stage": "plan",
     "code": "tempo.folded",
     "severity": "approx",
-    "count": 1,
-    "message": "1 tempo change cannot be stored: the target has one tempo and the row grid carries the timing."
+    "count": 2,
+    "message": "2 tempo changes cannot be stored: the target has one tempo and the row grid carries the timing."
    },
    {
     "stage": "write",
@@ -380,6 +506,27 @@
  },
  "mus:phrases -> sf2": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.947,
+    "compared": 643
+   },
+   "pulse": {
+    "agreement": 0.995,
+    "compared": 643
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 643,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -399,8 +546,8 @@
     "stage": "plan",
     "code": "tempo.folded",
     "severity": "approx",
-    "count": 1,
-    "message": "1 tempo change cannot be stored: the target has one tempo and the row grid carries the timing."
+    "count": 2,
+    "message": "2 tempo changes cannot be stored: the target has one tempo and the row grid carries the timing."
    },
    {
     "stage": "plan",
@@ -434,6 +581,27 @@
  },
  "mus:phrases -> sidwizard": {
   "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.947,
+    "compared": 643
+   },
+   "pulse": {
+    "agreement": 0.995,
+    "compared": 643
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 643,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
   "losses": [
    {
     "stage": "read",
@@ -453,8 +621,8 @@
     "stage": "plan",
     "code": "tempo.folded",
     "severity": "approx",
-    "count": 1,
-    "message": "1 tempo change cannot be stored: the target has one tempo and the row grid carries the timing."
+    "count": 2,
+    "message": "2 tempo changes cannot be stored: the target has one tempo and the row grid carries the timing."
    },
    {
     "stage": "write",
@@ -467,8 +635,8 @@
     "stage": "write",
     "code": "tempo.folded",
     "severity": "approx",
-    "count": 1,
-    "message": "1 tempo changes are not exported; the module has one tempo."
+    "count": 2,
+    "message": "2 tempo changes are not exported; the module has one tempo."
    }
   ]
  }

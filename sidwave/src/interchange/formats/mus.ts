@@ -5,6 +5,7 @@
 
 import { InterchangeUsageError } from "../errors.js";
 import type { FormatDefinition } from "../formatTypes.js";
+import { lossesFromText } from "../loss.js";
 import { importMus, musNotes } from "../musImport.js";
 import { looksLikeMus, parseMus } from "../sidplayerMus.js";
 
@@ -16,7 +17,7 @@ export const SIDPLAYER_MUS: FormatDefinition = {
   lossSummary: "read only: notes, tempo, envelope, waveform, pulse width, volume, ring, sync, transposition, phrases and repeats are imported; vibrato, portamento and the filter are approximated; pulse and filter sweeps, detune, hold and release points, the software LFO and the jiffy length are not imported; a stereo song needs the MUS and STR files written one after the other",
   read: (bytes, ctx) => {
     const result = importMus(bytes, { ...(ctx.title === undefined ? {} : { title: ctx.title }), ...(ctx.grid === undefined ? {} : { grid: ctx.grid }), ...(ctx.mode ? { mode: ctx.mode } : {}), validate: ctx.validate !== false });
-    return { yaml: result.yaml, report: result.report, losses: result.losses };
+    return { yaml: result.yaml, report: result.report, losses: lossesFromText("read", result.losses) };
   },
   sourceNotes: (bytes) => musNotes(bytes),
   describe: (bytes) => {

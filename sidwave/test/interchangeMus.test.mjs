@@ -8,6 +8,7 @@ import { parseMus, looksLikeMus, decodeWord, MusError } from "../src/interchange
 import { importMus, musNotes, musNoteDetails } from "../src/interchange/musImport.js";
 import { InterchangeUsageError } from "../src/interchange/errors.js";
 import { GridScoreError } from "../src/interchange/gridScore.js";
+import { isTypedLoss, lossesFromText } from "../src/interchange/loss.js";
 import { parseSidwave } from "../src/sidwave.js";
 import { convert } from "../src/interchange/convert.js";
 import { detectFormat, getFormat } from "../src/interchange/registry.js";
@@ -198,7 +199,8 @@ test("import: the filter becomes a filter table; unsupported commands are typed 
   for (const name of ["3-O", "AUT", "DST", "F-S", "F-X", "HLD", "LFO", "MAX", "P-S", "P&V", "PNT", "PVD", "PVR", "RDN", "RTP", "RUP", "SCA", "SRC"]) assert.match(by["mus.command.dropped"].message, new RegExp(`${name.replace("&", "&")} \\(1\\)`));
   assert.equal(by["mus.markers.ignored"].severity, "info");
   assert.equal(by["mus.structure.ignored"].severity, "lost");
-  assert.ok(r.losses.every((l) => l.stage === "read" && l.code.startsWith("mus.")));
+  assert.ok(r.losses.every((l) => isTypedLoss(l) && l.code.startsWith("mus.")), "every loss is typed with a mus.* code");
+  assert.ok(lossesFromText("read", r.losses).every((l) => l.stage === "read" && l.code.startsWith("mus.")), "the hub keeps the typed code and severity");
   assert.equal(r.report.commands["F-C"], 2);
 });
 
