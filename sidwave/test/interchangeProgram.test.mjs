@@ -105,8 +105,16 @@ test("every instrument of every corpus score round-trips through the writer, the
   assert.ok(compiledCompared >= 300, `only ${compiledCompared} compiled instruments compared`);
 });
 
+const programFromScoreOfModel = programFromScore;
+
 test("SIDWave 1.6 tables, references, jumps, routes and voice3_off give the programs of the linearised instruments", () => {
   const read = (name) => parseSidwave(fs.readFileSync(path.join(ROOT, "test/fixtures/sidwave-1.6", name), "utf8"));
+  // A program model that cannot read 1.6 tables throws; doesNotThrow reports that as a failed assertion.
+  const programFromScore = (doc, name) => {
+    let program;
+    assert.doesNotThrow(() => { program = programFromScoreOfModel(doc, name); });
+    return program;
+  };
   const shared = read("shared_tables.yaml");
   const kick = programFromScore(shared, "kick");
   assert.deepEqual(kick.wave.steps.map((s) => s.pitch), [{ abs: 84 }, { abs: 48 }, { rel: 0 }, { rel: 12 }]);
