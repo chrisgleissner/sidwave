@@ -27,6 +27,10 @@
       "types": "./dist/cpu6502.d.ts",
       "default": "./dist/cpu6502.js"
     },
+    "./cycleAnalysis": {
+      "types": "./dist/cycleAnalysis.d.ts",
+      "default": "./dist/cycleAnalysis.js"
+    },
     "./petscii": {
       "types": "./dist/petscii.d.ts",
       "default": "./dist/petscii.js"

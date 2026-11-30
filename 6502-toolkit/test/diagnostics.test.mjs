@@ -78,7 +78,7 @@ test("listing: address, bytes and cycles per line", () => {
   const result = assembleWithDiagnostics(".org $2000\nstart:\n  lda #$01\n  sta $d020\n  jmp start\n.byte 1,2,3\n");
   assert.equal(result.ok, true);
   const byLine = Object.fromEntries(result.listing.map((e) => [e.line, e]));
-  assert.deepEqual(byLine[2], { file: "(input)", line: 2, text: "start:", address: 0x2000, bytes: [], byteCount: 0 });
+  assert.deepEqual(byLine[2], { file: "(input)", line: 2, text: "start:", labels: ["start"], address: 0x2000, bytes: [], byteCount: 0 });
   assert.deepEqual([byLine[3].address, byLine[3].bytes, byLine[3].cycles], [0x2000, [0xa9, 0x01], 2]);
   assert.deepEqual([byLine[4].address, byLine[4].bytes, byLine[4].cycles], [0x2002, [0x8d, 0x20, 0xd0], 4]);
   assert.deepEqual([byLine[5].bytes, byLine[5].cycles], [[0x4c, 0x00, 0x20], 3]);

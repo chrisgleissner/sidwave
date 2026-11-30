@@ -3,9 +3,9 @@
 All functions are synchronous. Apart from the CPU emulator, they are pure: they take values and return values, and they never read files, use the network or keep state between calls. The `Cpu6502` object keeps the state of one emulated CPU. The package has no dependencies.
 The signatures below are TypeScript. The package ships its own type declarations.
 
-The package root exports everything. The subpaths `6502-toolkit/assembler`, `6502-toolkit/disassembler`, `6502-toolkit/opcodeInventory`, `6502-toolkit/cpu6502`, `6502-toolkit/petscii` and `6502-toolkit/ioRange` export one module each.
+The package root exports everything. The subpaths `6502-toolkit/assembler`, `6502-toolkit/disassembler`, `6502-toolkit/opcodeInventory`, `6502-toolkit/cpu6502`, `6502-toolkit/cycleAnalysis`, `6502-toolkit/petscii` and `6502-toolkit/ioRange` export one module each.
 
-Contents: [assembler](#assembler), [disassembler](#disassembler), [opcode inventory](#opcode-inventory), [CPU emulator](#cpu-emulator), [PETSCII](#petscii), [I/O range](#io-range).
+Contents: [assembler](#assembler), [disassembler](#disassembler), [opcode inventory](#opcode-inventory), [CPU emulator](#cpu-emulator), [cycle analysis](#cycle-analysis), [PETSCII](#petscii), [I/O range](#io-range).
 
 ## Assembler
 
@@ -221,6 +221,7 @@ interface ListingEntry {
   readonly text: string;
   readonly context?: string;
   readonly segment?: string;
+  readonly labels?: readonly string[];
   readonly address: number;
   readonly bytes: readonly number[];
   readonly byteCount: number;
@@ -229,7 +230,7 @@ interface ListingEntry {
 }
 ```
 
-One entry for each source line that defines a label or produces bytes, plus one for the automatic BASIC `SYS` stub (`line` 0). `address` is the program counter at the line. `segment` is the segment selected by `.segment` when the line starts. `bytes` holds at most the first `LISTING_MAX_BYTES` (8) bytes and `byteCount` the full count. For an instruction, `cycles` is the count with no page crossing and no branch taken (the table of `OPCODE_CYCLES`), and `maxCycles` the most it can take. The `cycles` of a straight-line block add up to the count `Cpu6502` reports for it.
+One entry for each source line that defines a label or produces bytes, plus one for the automatic BASIC `SYS` stub (`line` 0). `address` is the program counter at the line. `segment` is the segment selected by `.segment` when the line starts. `labels` lists the labels defined on the line as written (a local label keeps its leading dot); [`analyzeCycles`](#analyzecycles) uses it to find the blocks. `bytes` holds at most the first `LISTING_MAX_BYTES` (8) bytes and `byteCount` the full count. For an instruction, `cycles` is the count with no page crossing and no branch taken (the table of `OPCODE_CYCLES`), and `maxCycles` the most it can take. The `cycles` of a straight-line block add up to the count `Cpu6502` reports for it.
 
 ### LISTING_MAX_BYTES
 
@@ -559,6 +560,84 @@ type BusCallback = (address: number, data: number, isWrite: boolean) => void
 ```
 
 Called once per CPU cycle with the address, the byte on the data bus and whether the CPU wrote it. The sequences are those of the NMOS 6502, including the dummy reads of implied and indexed instructions and the dummy write of read-modify-write instructions, so the number of calls for an instruction equals its cycle count (taken branches and page crossings included).
+
+## Cycle analysis
+
+`6502-toolkit/cycleAnalysis` works on the `listing` of `assembleWithDiagnostics`.
+
+### analyzeCycles
+
+```ts
+function analyzeCycles(listing: readonly ListingEntry[]): CycleAnalysis;
+```
+
+Returns the cycles of every labelled block and the branches that cross a page. A block starts at a listing entry that defines a label (a local label starts one too) and ends before the next label, or where the addresses stop being contiguous, for example after a `.org` or a `.res`. Instructions before the first label form a block without a name. A block without any instruction is left out. The BASIC `SYS` stub is not part of a block.
+
+Each instruction counts once, so a loop is one pass through its text, not its iterations. `minCycles` assumes no page crossing and no branch taken. `maxCycles` adds one cycle for every `absolute,X`, `absolute,Y` and `(indirect),Y` read, and for each branch the cycles of a taken branch: 3, or 4 when the target is on another page than the address after the branch. The target comes from the assembled offset, so the branch cost is exact. Stores and read-modify-write instructions have their longest time in the base count, as in [`OPCODE_CYCLES`](#opcode_cycles). For a block of straight-line code `minCycles` equals the count that `Cpu6502` reports when no read crosses a page.
+
+```js
+import { assembleWithDiagnostics, analyzeCycles } from "6502-toolkit";
+
+const { listing } = assembleWithDiagnostics("* = $20f0\nloop:\n  nop\n  beq far\n  .fill 20\nfar:\n  rts\n");
+const { blocks, pageCrossBranches } = analyzeCycles(listing);
+console.log(blocks[0].name, blocks[0].minCycles, blocks[0].maxCycles);
+console.log(pageCrossBranches[0].address.toString(16), pageCrossBranches[0].target.toString(16));
+```
+
+```output
+loop 4 6
+20f1 2107
+```
+
+### CycleAnalysis
+
+```ts
+interface CycleAnalysis {
+  readonly blocks: readonly CycleBlock[];
+  readonly pageCrossBranches: readonly PageCrossBranch[];
+}
+```
+
+`blocks` are in listing order.
+
+### CycleBlock
+
+```ts
+interface CycleBlock {
+  readonly name?: string;
+  readonly labels: readonly string[];
+  readonly file: string;
+  readonly line: number;
+  readonly start: number;
+  readonly end: number;
+  readonly instructions: number;
+  readonly dataBytes: number;
+  readonly minCycles: number;
+  readonly maxCycles: number;
+  readonly pageCrossReads: number;
+  readonly branches: number;
+  readonly pageCrossingBranches: number;
+}
+```
+
+`name` is the first label of the block and is absent when the block follows no label. `labels` lists every label at the start of the block. `file` and `line` locate the first listing entry. `start` and `end` are the first and last address (inclusive). `dataBytes` counts bytes from data directives inside the block. `pageCrossReads` counts the instructions that take one more cycle when the index carries. `branches` and `pageCrossingBranches` count relative branches and those whose target is on another page.
+
+### PageCrossBranch
+
+```ts
+interface PageCrossBranch {
+  readonly address: number;
+  readonly target: number;
+  readonly block?: string;
+  readonly file: string;
+  readonly line: number;
+  readonly text: string;
+  readonly notTakenCycles: number;
+  readonly takenCycles: number;
+}
+```
+
+A relative branch whose target is on a different page than the address after it. `block` is the name of the block it is in. `notTakenCycles` is 2 and `takenCycles` is 4.
 
 ## PETSCII
 
