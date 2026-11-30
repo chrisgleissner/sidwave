@@ -13,12 +13,14 @@ export interface Conflict { path: string; base?: unknown; ours?: unknown; theirs
 
 // Ordered from the SIDWave spec/schema. Nested objects use their own schema field order.
 const orders: Record<string, string[]> = {
-  $: ["sidwave", "song", "title", "author", "tempo", "meter", "mode", "length_bars", "speed", "cpu", "sids", "instruments", "global_fx", "samples", "kit", "voices", "sections", "timeline", "loop_to", "accent", "end", "swing", "swing_unit"],
+  $: ["sidwave", "song", "title", "author", "tempo", "meter", "mode", "length_bars", "speed", "cpu", "sids", "tables", "instruments", "global_fx", "samples", "kit", "voices", "sections", "timeline", "tracks", "loop_to", "accent", "end", "swing", "swing_unit"],
   song: ["title", "author", "tempo", "mode", "length_bars", "global_fx"],
   voices: ["id", "sid", "channel", "name", "role", "center", "level", "waveform", "pulse_width", "adsr", "detune", "instrument", "echo", "unison", "follow", "patterns"],
   pattern: ["type", "groove", "drums", "notes", "motif", "root", "length", "frame_rate", "transpositions", "fx", "bars"],
   section: ["section", "bars", "meter", "tempo", "swing", "transpose", "level", "levels", "volume", "filter", "layers"],
-  note: ["note", "inst", "len", "legato", "portamento", "slide_from", "bend", "gate_off", "level", "vibrato"],
+  note: ["note", "inst", "len", "legato", "portamento", "slide_from", "bend", "gate_off", "level", "vibrato", "set"],
+  tempo: ["frames", "row"],
+  track: ["play", "loop_to", "loop", "tempo"],
   sid: ["id", "address", "model", "volume", "pan", "filter"],
   instrument: ["waveform", "pulse_width", "adsr", "portamento", "legato", "hard_restart", "sync", "ring", "wavetable", "pulsetable", "filtertable", "vibrato", "fx"],
   fx: ["vibrato", "pwm_sweep", "slide", "filter_mod"],
@@ -26,11 +28,11 @@ const orders: Record<string, string[]> = {
 // Classification is by position in the score schema, never by a key name found at an arbitrary depth: an instrument
 // named "sid" or "timeline", or a section named "mode", is user data and classifies by where it sits.
 const ROOT_HARDWARE = new Set(["sids", "mode", "cpu", "speed", "clock", "layout", "overrides"]);
-const ROOT_SYNTHESIS = new Set(["instruments", "global_fx", "samples", "kit"]);
-const ROOT_MUSICAL = new Set(["tempo", "meter", "length_bars", "sections", "timeline", "loop_to", "accent", "end", "swing", "swing_unit"]);
+const ROOT_SYNTHESIS = new Set(["instruments", "global_fx", "samples", "kit", "tables"]);
+const ROOT_MUSICAL = new Set(["tempo", "meter", "length_bars", "sections", "timeline", "tracks", "loop_to", "accent", "end", "swing", "swing_unit"]);
 const VOICE_SYNTHESIS = new Set(["waveform", "pulse_width", "adsr", "detune", "instrument", "echo", "unison", "follow", "fx"]);
 const VOICE_MUSICAL = new Set(["patterns", "level", "center"]);
-const SYNTHESIS_ENTRY = new Set(["inst", "instrument", "fx", "vibrato"]);
+const SYNTHESIS_ENTRY = new Set(["inst", "instrument", "fx", "vibrato", "set"]);
 const un = (s: string) => s.replace(/~1/g, "/").replace(/~0/g, "~");
 function classify(path: string): ChangeClass {
   const parts = path.split("/").slice(1).map(un);
@@ -104,10 +106,11 @@ function compileEqual(a: string, b: string, sameData: boolean, read?: SidwaveRea
 }
 /** Schema kind of the value under each key, per parent kind. "named" is a map whose keys are user chosen names and whose values have the given kind; "list" is a sequence of that kind. */
 const children: Record<string, Record<string, string>> = {
-  $: { song: "song", voices: "list:voices", sections: "named:section", timeline: "list:section", instruments: "named:instrument", sids: "list:sid", global_fx: "fx" },
+  $: { song: "song", voices: "list:voices", sections: "named:section", timeline: "list:section", instruments: "named:instrument", sids: "list:sid", global_fx: "fx", tempo: "tempo", tracks: "named:track" },
   voices: { patterns: "named:pattern", fx: "fx" },
   pattern: { groove: "list:note", fx: "fx" },
-  section: {},
+  section: { tempo: "tempo" },
+  track: { tempo: "tempo" },
   instrument: { fx: "fx" },
   song: { global_fx: "fx" },
 };

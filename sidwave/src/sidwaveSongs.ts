@@ -21,9 +21,13 @@ export function hasSongSelect(doc: Pick<ParsedSidwave, "songs">): boolean {
 export function songDoc(doc: ParsedSidwave, index: number): ParsedSidwave {
   const song = doc.songs?.[index];
   if (!song) throw new RangeError(`song ${index} does not exist`);
-  const { songs: _songs, definedSections: _defined, ...rest } = doc;
+  const { songs: _songs, definedSections: _defined, tempoGrid: _grid, tracks: _tracks, ...rest } = doc;
   return {
     ...rest,
+    // SIDWave 1.6: the song's own frame grid (or the document's, which the parser copies to a song without a tempo)
+    // and its tracks. A song with a number tempo has no grid.
+    ...(song.tempoGrid ? { tempoGrid: song.tempoGrid } : {}),
+    ...(song.tracks ? { tracks: song.tracks } : {}),
     timeline: song.timeline,
     speed: song.speed,
     song: { ...doc.song, tempo: song.tempo, length_bars: song.length_bars },

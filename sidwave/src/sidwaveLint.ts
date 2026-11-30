@@ -156,8 +156,9 @@ export function lintArrangement(doc: ParsedSidwave, full: Arrangement, findings:
       findings.add("TEMPO-GRID", where_, `A sixteenth lasts ${calls.toFixed(2)} calls; use tempo ${tempos.join(" or ")} for an exact grid`);
     }
   };
-  grid(doc.song.tempo, "song tempo");
-  doc.timeline.forEach((s, i) => { if (typeof s.tempo === "number") grid(s.tempo, `entry ${i + 1}`); });
+  // A SIDWave 1.6 frame grid places every row on an exact frame, so the tempo it implies is not checked.
+  if (!doc.tempoGrid) grid(doc.song.tempo, "song tempo");
+  doc.timeline.forEach((s, i) => { if (typeof s.tempo === "number" && !s.tempoGrid) grid(s.tempo, `entry ${i + 1}`); });
   doc.voices.forEach((v) => {
     if (v.echo?.delay !== undefined && (v.echo.delay * speed) % (fpb / 4) > 0.02 && Math.abs(((v.echo.delay * speed) % (fpb / 4)) - fpb / 4) > 0.02) {
       findings.add("TEMPO-GRID", `v${v.id} echo`, `Echo delay ${v.echo.delay} frames is not a multiple of a sixteenth (${(fpb / 4 / speed).toFixed(2)} frames); use delay_beats`);
