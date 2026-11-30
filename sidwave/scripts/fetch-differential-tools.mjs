@@ -113,6 +113,22 @@ export async function fetchAll({ lock = loadLock(), cacheDir, only, download = h
   const hvscRoot = path.join(cacheDir, "hvsc");
   for (const [id, entry] of Object.entries(lock.entries)) {
     if (only && !only.includes(id)) continue;
+    if (entry.archive === "files") {
+      // A list of single files under one base URL, each pinned by its own SHA-256 (the CGSC songs of the MUS tests).
+      const root = path.join(cacheDir, id);
+      fs.rmSync(root, { recursive: true, force: true });
+      for (const f of entry.files) {
+        const target = path.resolve(root, f.name);
+        if (!target.startsWith(`${path.resolve(root)}${path.sep}`)) throw new DifferentialToolError(`${id}: file name ${f.name} leaves the target directory`);
+        const single = { name: `${entry.name}, ${f.name}`, version: entry.version, url: new URL(f.name.split("/").map(encodeURIComponent).join("/"), entry.url).href, sha256: f.sha256 };
+        const { bytes } = await fetchVerified(id, single, cacheDir, download);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, bytes);
+      }
+      log(`${id}: ${entry.name}, ${entry.files.length} files, each verified against its SHA-256`);
+      env.SIDWAVE_CGSC_PINNED_DIR = root;
+      continue;
+    }
     const { file, bytes, cached } = await fetchVerified(id, entry, cacheDir, download);
     log(`${id}: ${entry.name} ${entry.version}, SHA-256 ${entry.sha256} ${cached ? "(cached)" : "(downloaded)"}`);
     if (entry.archive === "file") {

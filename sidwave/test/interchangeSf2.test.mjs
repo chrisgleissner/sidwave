@@ -417,7 +417,7 @@ test("differential: the driver inside each driver 11 example song against the im
   }
   // The lowest voice (0.28, Pipes and Pearls voice 2) releases its gate with a wave program on a continuing note, which a
   // SIDWave legato note cannot do.
-  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.25, gateSong: 0.5, gateMedian: 0.952, noteSong: 0.15, noteMedian: 0.704 });
+  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.279, gateSong: 0.558, gateMedian: 0.952, noteSong: 0.162, noteMedian: 0.704 });
   console.log(`# sf2 quality: ${rows.length} songs, ${summary.voices} voices, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 
@@ -443,7 +443,7 @@ test("differential: each driver 11 example song exported with itself as driver, 
     console.log(`# export of ${path.basename(file)}: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)} (of ${diff.agree.both.join('/')} calls with both gates on), best shift ${diff.agree.bestShift}`);
     rows.push({ name: path.basename(file), gate: diff.agree.gate, note: diff.agree.pitch, both: diff.agree.both });
   }
-  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.65, gateSong: 0.8, gateMedian: 0.974, noteSong: 0.08, noteMedian: 0.751 });
+  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.722, gateSong: 0.842, gateMedian: 0.974, noteSong: 0.103, noteMedian: 0.751 });
   console.log(`# sf2 export quality: ${rows.length} songs, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 

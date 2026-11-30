@@ -279,7 +279,7 @@ test("differential: the player inside each example song against the imported sco
     rows.push({ name: file, gate: diff.agree.gate, note: diff.agree.pitch, both: diff.agree.both });
     assert.ok(Math.abs(diff.agree.bestShift + STARTUP_CALLS) <= 1 || result.report.tempo.alternatingSpeeds, `${file}: best shift ${diff.agree.bestShift}`);
   }
-  const summary = assertQuality(rows, { songs: 10, gateVoice: 0.5, gateSong: 0.75, gateMedian: 0.984, noteSong: 0.35, noteMedian: 0.844 });
+  const summary = assertQuality(rows, { songs: 10, gateVoice: 0.623, gateSong: 0.802, gateMedian: 0.984, noteSong: 0.498, noteMedian: 0.844 });
   console.log(`# cheesecutter quality: ${rows.length} songs, ${summary.voices} voices, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 
@@ -374,7 +374,7 @@ test("differential: each example song exported with itself as driver, in its pla
     console.log(`# export of ${file}: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)} (of ${diff.agree.both.join('/')} calls with both gates on), best shift ${diff.agree.bestShift}`);
     rows.push({ name: file, gate: diff.agree.gate, note: diff.agree.pitch, both: diff.agree.both });
   }
-  const summary = assertQuality(rows, { songs: 12, gateVoice: 0.85, gateSong: 0.9, gateMedian: 0.992, noteSong: 0.45, noteMedian: 0.878 });
+  const summary = assertQuality(rows, { songs: 12, gateVoice: 0.896, gateSong: 0.947, gateMedian: 0.992, noteSong: 0.535, noteMedian: 0.878 });
   console.log(`# cheesecutter export quality: ${rows.length} songs, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 

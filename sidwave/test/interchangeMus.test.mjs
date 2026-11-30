@@ -13,6 +13,7 @@ import { parseSidwave } from "../src/sidwave.js";
 import { convert } from "../src/interchange/convert.js";
 import { detectFormat, getFormat } from "../src/interchange/registry.js";
 import { fuzz } from "./helpers/formatKit.mjs";
+import { skipUnless } from "./helpers/differentialTools.mjs";
 import { body, cmd, fixtures, note } from "./fixtures/mus/build.mjs";
 
 const dir = new URL("./fixtures/mus/", import.meta.url);
@@ -398,8 +399,9 @@ test("fuzz: 1500 mutated files give a result or a typed error", () => {
 });
 
 // The Compute!'s Gazette Sidplayer Collection (CGSC) is third-party content and is not committed. Point SIDWAVE_CGSC_DIR at a
-// directory that holds .mus files (with their .str files next to them) to import 200 of them.
-const CGSC = process.env.SIDWAVE_CGSC_DIR ?? "";
+// directory that holds .mus files (with their .str files next to them) to import 200 of them. The pinned songs of the
+// differential job (SIDWAVE_CGSC_PINNED_DIR) serve as the directory when SIDWAVE_CGSC_DIR is not set.
+const CGSC = process.env.SIDWAVE_CGSC_DIR ?? process.env.SIDWAVE_CGSC_PINNED_DIR ?? "";
 function walk(root) {
   const out = [];
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
@@ -408,7 +410,7 @@ function walk(root) {
   }
   return out;
 }
-test("CGSC: 200 random files import without untyped errors", { skip: !CGSC || !fs.existsSync(CGSC) ? "set SIDWAVE_CGSC_DIR to a CGSC directory" : false, timeout: 600_000 }, () => {
+test("CGSC: 200 random files import without untyped errors", { skip: skipUnless("SIDWAVE_CGSC_PINNED_DIR", Boolean(CGSC) && fs.existsSync(CGSC), "set SIDWAVE_CGSC_DIR to a CGSC directory"), timeout: 600_000 }, () => {
   const files = walk(CGSC).sort();
   let seed = 12345;
   const next = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; };
@@ -433,29 +435,20 @@ test("CGSC: 200 random files import without untyped errors", { skip: !CGSC || !f
 // The fixtures above are written by test/fixtures/mus/build.mjs from the same reading of the format as the importer, so
 // they cannot show that the reading is right. These tests compare the importer with libsidplayfp, which plays MUS and STR
 // files with the original Sidplayer player: the gate rises and the frequency registers of its SID writes are the reference.
-// The songs are third-party content. They are listed with their SHA-256 in test/fixtures/mus/cgsc.lock.json and are not
-// committed. They are read from SIDWAVE_CGSC_PINNED_DIR, or downloaded into the system temporary directory when
-// SIDWAVE_FETCH_THIRD_PARTY=1; every file is checked against its hash before it is used. The test is skipped without them.
-const lock = JSON.parse(fs.readFileSync(new URL("cgsc.lock.json", dir), "utf8"));
-const FETCH = process.env.SIDWAVE_FETCH_THIRD_PARTY === "1";
-const PINNED_DIR = process.env.SIDWAVE_CGSC_PINNED_DIR ?? (FETCH ? path.join(os.tmpdir(), "sidwave-cgsc-pinned") : "");
+// The songs are third-party content. They are listed with their SHA-256 in the "cgsc" entry of
+// test/fixtures/differential.lock.json and are not committed. scripts/fetch-differential-tools.mjs downloads them and sets
+// SIDWAVE_CGSC_PINNED_DIR (the differential CI job does this, and the tests then must not be skipped). Every file is
+// checked against its hash again before it is used.
+const lock = JSON.parse(fs.readFileSync(new URL("./fixtures/differential.lock.json", import.meta.url), "utf8")).entries.cgsc;
+const PINNED_DIR = process.env.SIDWAVE_CGSC_PINNED_DIR ?? "";
+const pinnedSkip = skipUnless("SIDWAVE_CGSC_PINNED_DIR", PINNED_DIR !== "" && lock.files.every((f) => fs.existsSync(path.join(PINNED_DIR, f.name))), "run scripts/fetch-differential-tools.mjs and set SIDWAVE_CGSC_PINNED_DIR");
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 
 async function pinnedFiles() {
-  if (!PINNED_DIR) return undefined;
   const files = new Map();
   for (const entry of lock.files) {
-    const target = path.join(PINNED_DIR, entry.name);
-    let bytes = fs.existsSync(target) ? fs.readFileSync(target) : undefined;
-    if (!bytes && FETCH) {
-      const response = await fetch(new URL(entry.name.split("/").map(encodeURIComponent).join("/"), lock.base));
-      if (!response.ok) throw new Error(`${entry.name}: HTTP ${response.status}`);
-      bytes = Buffer.from(await response.arrayBuffer());
-    }
-    if (!bytes) return undefined;
+    const bytes = fs.readFileSync(path.join(PINNED_DIR, entry.name));
     assert.equal(sha256(bytes), entry.sha256, `${entry.name} does not match its pinned SHA-256`);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    if (!fs.existsSync(target)) fs.writeFileSync(target, bytes);
     files.set(entry.name, new Uint8Array(bytes));
   }
   return files;
@@ -506,9 +499,8 @@ async function referenceNotes(bytes, seconds) {
 const WINDOW = 30; // seconds compared per song
 const ONSET = 0.08; // the Sidplayer starts 35 ms after the trace origin; a jiffy is 17 ms
 
-test("real CGSC songs: the notes, pitches, envelopes and waveforms of the importer equal the reference", { skip: !PINNED_DIR ? "set SIDWAVE_FETCH_THIRD_PARTY=1 or SIDWAVE_CGSC_PINNED_DIR" : false, timeout: 600_000 }, async (t) => {
+test("real CGSC songs: the notes, pitches, envelopes and waveforms of the importer equal the reference", { skip: pinnedSkip, timeout: 600_000 }, async () => {
   const files = await pinnedFiles();
-  if (!files) return t.skip("the pinned CGSC files are not in SIDWAVE_CGSC_PINNED_DIR");
   const songs = pinnedSongs(files);
   assert.ok(songs.length >= 10);
   let totals = { ref: 0, mine: 0, hit: 0, pitch: 0, pitchChecked: 0, envelope: 0, envelopeChecked: 0, wave: 0, pulseWidth: 0 };
@@ -542,9 +534,8 @@ test("real CGSC songs: the notes, pitches, envelopes and waveforms of the import
   console.log(`# CGSC reference, ${songs.length} songs: onset F1 ${((2 * totals.hit) / (totals.ref + totals.mine)).toFixed(4)}, pitch ${totals.pitch}/${totals.pitchChecked}, envelope ${totals.envelope}/${totals.envelopeChecked}`);
 });
 
-test("real CGSC songs: the compiled import plays the notes of the reference (F1 on onsets and pitch)", { skip: !PINNED_DIR ? "set SIDWAVE_FETCH_THIRD_PARTY=1 or SIDWAVE_CGSC_PINNED_DIR" : false, timeout: 600_000 }, async (t) => {
+test("real CGSC songs: the compiled import plays the notes of the reference (F1 on onsets and pitch)", { skip: pinnedSkip, timeout: 600_000 }, async () => {
   const files = await pinnedFiles();
-  if (!files) return t.skip("the pinned CGSC files are not in SIDWAVE_CGSC_PINNED_DIR");
   for (const song of pinnedSongs(files)) {
     const ref = (await referenceNotes(song.bytes, WINDOW)).filter((n) => n.time < WINDOW - 0.5);
     const result = await convert(song.bytes, { to: "events", inputName: "song.mus" });

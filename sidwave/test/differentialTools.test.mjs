@@ -14,17 +14,20 @@ const entry = (bytes, extra = {}) => ({ name: "Tool", version: "1.0", url: "http
 
 test("the lock pins every entry by https URL, SHA-256, version and licence on an official host", () => {
   const lock = loadLock();
-  const hosts = new Set(["sourceforge.net", "codeload.github.com", "hvsc.c64.org"]);
+  const hosts = new Set(["sourceforge.net", "codeload.github.com", "hvsc.c64.org", "ftp.acc.umu.se"]);
   const ids = Object.keys(lock.entries);
-  for (const id of ["goattracker", "sidfactory2", "cheesecutter", "sid-wizard"]) assert.ok(ids.includes(id), id);
+  for (const id of ["goattracker", "sidfactory2", "cheesecutter", "sid-wizard", "cgsc"]) assert.ok(ids.includes(id), id);
   assert.equal(ids.filter((id) => id.startsWith("hvsc-")).length, 3);
   for (const [id, e] of Object.entries(lock.entries)) {
     const url = new URL(e.url);
     assert.equal(url.protocol, "https:", id);
     assert.ok(hosts.has(url.hostname), `${id}: ${url.hostname}`);
-    assert.match(e.sha256, /^[0-9a-f]{64}$/, id);
+    if (e.archive === "files") {
+      assert.ok(e.url.endsWith("/") && e.files.length >= 10, id);
+      for (const f of e.files) { assert.match(f.sha256, /^[0-9a-f]{64}$/, `${id}/${f.name}`); assert.ok(!f.name.includes(".."), f.name); }
+    } else assert.match(e.sha256, /^[0-9a-f]{64}$/, id);
     for (const key of ["name", "version", "license", "source"]) assert.ok(typeof e[key] === "string" && e[key].length > 0, `${id}.${key}`);
-    assert.ok(["zip", "tar.gz", "file"].includes(e.archive), id);
+    assert.ok(["zip", "tar.gz", "file", "files"].includes(e.archive), id);
     assert.ok(Array.isArray(e.provides) && e.provides.length > 0, id);
   }
   // Branches and floating tags are not allowed: a GitHub archive is a commit SHA or a version tag.
@@ -112,6 +115,23 @@ test("fetchAll unpacks archives, places HVSC files under one root and reports th
     assert.deepEqual(Object.keys(some), ["SIDWAVE_CHEESECUTTER_DIR"]);
     // A tampered archive stops the whole run.
     await assert.rejects(fetchAll({ lock, cacheDir: path.join(dir, "other"), download: async () => Buffer.from("tampered") }), DifferentialToolError);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a list of pinned files is downloaded one by one, verified, and written under its names", async () => {
+  const dir = tmp();
+  try {
+    const a = Buffer.from("song a"), b = Buffer.from("song b");
+    const lock = { schema: 1, entries: { cgsc: { name: "Songs", version: "1", url: "https://example.invalid/base/", archive: "files", files: [{ name: "X Y/a.mus", sha256: sha256Of(a) }, { name: "b.str", sha256: sha256Of(b) }] } } };
+    const urls = [];
+    const bodies = { "https://example.invalid/base/X%20Y/a.mus": a, "https://example.invalid/base/b.str": b };
+    const env = await fetchAll({ lock, cacheDir: dir, download: async (url) => { urls.push(url); return bodies[url]; } });
+    assert.deepEqual(urls, Object.keys(bodies));
+    assert.deepEqual(fs.readFileSync(path.join(env.SIDWAVE_CGSC_PINNED_DIR, "X Y/a.mus")), a);
+    assert.deepEqual(fs.readFileSync(path.join(env.SIDWAVE_CGSC_PINNED_DIR, "b.str")), b);
+    await assert.rejects(fetchAll({ lock, cacheDir: path.join(dir, "bad"), download: async () => Buffer.from("tampered") }), /checksum mismatch for cgsc .*Songs, X Y\/a.mus/);
+    const escape = { schema: 1, entries: { cgsc: { ...lock.entries.cgsc, files: [{ name: "../x.mus", sha256: sha256Of(a) }] } } };
+    await assert.rejects(fetchAll({ lock: escape, cacheDir: path.join(dir, "esc"), download: async () => a }), /leaves the target directory/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
