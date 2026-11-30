@@ -7,14 +7,17 @@ import yaml, { isMap, isScalar, isSeq } from "yaml";
 import { SidwaveValidationError, midiToNoteName, parseSidwave } from "../sidwave.js";
 import { compileSidwaveToPrg, maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { IMPORT_DRUMS, instrumentForProgram, type ImportInstrument } from "./gm.js";
+import { benefitsFromTwoVoices, countUnknownHits, selectDrumHits, sidList, type DrumGroup, type DrumHit } from "./drumVoices.js";
 import { MidiError, parseSmf, type MidiEvent, type SmfLimits } from "./smf.js";
 
 export interface MidiImportOptions {
   title?: string;
   /** Quantisation grid in quarter-note beats. Default 0.25 (a sixteenth note in x/4 metres). */
   grid?: number;
-  /** SIDWave voices to allocate, 1..3 (one SID). Default 3. */
+  /** SIDWave voices to allocate, 1 to 3 times `sids`. Default: 3 voices per SID. */
   voices?: number;
+  /** SIDs to spread the voices over, 1..10; voices fill them three at a time. Default 1. */
+  sids?: number;
   /** Import the percussion channel as a drum voice. Default true. */
   drums?: boolean;
   /** Import pitch bend that moves a note to another pitch as a SIDWave bend. Default true. */
@@ -43,6 +46,8 @@ export interface ImportedVoiceReport {
   bendsLost: number;
   /** Drum hits dropped: unknown percussion key, or another hit in the same cell had priority. */
   droppedHits?: number;
+  /** Drum voices only: which hits this voice plays (`all` when the drum part has one voice). */
+  drumGroup?: DrumGroup;
 }
 
 export interface ImportReport {
@@ -70,6 +75,7 @@ const SIGNATURES_BY_BEATS: Record<string, string> = { "2": "2/4", "3": "3/4", "4
 const SUPPORTED = new Set(["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "12/8"]);
 
 interface Note { s: number; e: number; pitch: number; vel: number; startTick: number; endTick: number }
+interface Slot { p: Part; group: DrumGroup }
 interface Part {
   track: number; channel: number; name?: string; program?: number; drum: boolean; notes: Note[];
   bends: Array<{ tick: number; value: number }>; rangeChanges: Array<{ tick: number; semitones: number }>;
@@ -96,8 +102,12 @@ function lastAtOrBefore(list: ReadonlyArray<{ tick: number }>, t: number): numbe
 export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): MidiImportResult {
   const grid = options.grid ?? 0.25;
   if (!(grid >= 1 / 48 && grid <= 4)) throw new RangeError("grid must be between 1/48 and 4 beats");
-  const voiceLimit = options.voices ?? 3;
-  if (!Number.isInteger(voiceLimit) || voiceLimit < 1 || voiceLimit > 3) throw new RangeError("voices must be 1, 2 or 3 (one SID)");
+  const sidCount = options.sids ?? 1;
+  if (!Number.isInteger(sidCount) || sidCount < 1 || sidCount > 10) throw new RangeError("sids must be an integer from 1 to 10");
+  const voiceLimit = options.voices ?? 3 * sidCount;
+  if (!Number.isInteger(voiceLimit) || voiceLimit < 1 || voiceLimit > 3 * sidCount) {
+    throw new RangeError(sidCount === 1 ? "voices must be 1, 2 or 3 (one SID)" : `voices must be from 1 to ${3 * sidCount} (${sidCount} SIDs)`);
+  }
   const mode = options.mode ?? "PAL";
   const maxBars = options.limits?.maxBars ?? 2048;
   const maxCells = options.limits?.maxCells ?? 400_000;
@@ -248,17 +258,23 @@ export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): 
   const droppedParts: ImportReport["droppedParts"] = [];
   const drumParts = withNotes.filter((p) => p.drum);
   const melodic = withNotes.filter((p) => !p.drum).sort((a, b) => rank(b) - rank(a) || a.track - b.track || a.channel - b.channel);
-  const chosen: Part[] = [];
   const drumPart = drumParts.length ? drumParts.sort((a, b) => b.notes.length - a.notes.length)[0] : undefined;
-  if (drumPart && options.drums !== false) chosen.push(drumPart);
-  else if (drumPart) droppedParts.push({ track: drumPart.track, channel: drumPart.channel, notes: drumPart.notes.length, reason: "drums disabled" });
+  const slots: Slot[] = [];
+  const drumCells = new Map<number, DrumHit[]>();
+  for (const n of drumPart?.notes ?? []) (drumCells.get(n.s) ?? drumCells.set(n.s, []).get(n.s)!).push({ key: n.pitch });
+  const drumEnabled = drumPart !== undefined && options.drums !== false;
+  if (drumPart && !drumEnabled) droppedParts.push({ track: drumPart.track, channel: drumPart.channel, notes: drumPart.notes.length, reason: "drums disabled" });
   for (const extra of drumParts.slice(1)) droppedParts.push({ track: extra.track, channel: extra.channel, name: extra.name, notes: extra.notes.length, reason: "only one drum voice is allocated" });
-  for (const p of melodic) {
-    if (chosen.length < voiceLimit) chosen.push(p);
-    else droppedParts.push({ track: p.track, channel: p.channel, ...(p.name ? { name: p.name } : {}), notes: p.notes.length, reason: `all ${voiceLimit} voices are taken by parts with higher importance` });
+  const melodicChosen = melodic.slice(0, voiceLimit - (drumEnabled ? 1 : 0));
+  // A second drum voice (hats and cymbals) is used only when a voice is left over after every melodic part has one and a cell has hits for both drum voices.
+  const twoDrumVoices = drumEnabled && melodicChosen.length + 2 <= voiceLimit && benefitsFromTwoVoices(drumCells);
+  for (const p of melodicChosen) slots.push({ p, group: "all" });
+  if (drumEnabled) {
+    if (twoDrumVoices) slots.push({ p: drumPart!, group: "body" }, { p: drumPart!, group: "top" });
+    else slots.push({ p: drumPart!, group: "all" });
   }
+  for (const p of melodic.slice(melodicChosen.length)) droppedParts.push({ track: p.track, channel: p.channel, ...(p.name ? { name: p.name } : {}), notes: p.notes.length, reason: `all ${voiceLimit} voices are taken by parts with higher importance` });
   // Voice order: melodic by importance, drums last (so v1 is the most important melody).
-  chosen.sort((a, b) => Number(a.drum) - Number(b.drum));
   if (droppedParts.length) losses.push(`${droppedParts.reduce((n, d) => n + d.notes, 0)} notes of ${droppedParts.length} source part(s) do not fit in ${voiceLimit} voices and are not imported (${droppedParts.map((d) => `${d.name ?? `track ${d.track} channel ${d.channel}`}: ${d.notes} notes`).join('; ')}).`);
 
   const maxMidi = maxSidwaveMidi(mode);
@@ -269,7 +285,8 @@ export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): 
   const voiceReports: ImportedVoiceReport[] = [];
   const bendDefault = options.bend !== false;
 
-  for (const [index, p] of chosen.entries()) {
+  const drumTotals = { unknown: 0, simultaneous: 0 };
+  for (const [index, { p, group }] of slots.entries()) {
     const id = index + 1;
     const report: ImportedVoiceReport = {
       id, role: p.drum ? "drums" : "melodic", source: { track: p.track, channel: p.channel, ...(p.name ? { name: p.name } : {}), ...(p.program === undefined ? {} : { program: p.program }) },
@@ -277,19 +294,13 @@ export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): 
     };
     const cellsOut: typeof voiceCells[number] = Array.from({ length: totalCells }, () => ({ kind: "rest" as const }));
     if (p.drum) {
-      report.droppedHits = 0;
-      const byCell = new Map<number, Note[]>();
-      for (const n of p.notes) (byCell.get(n.s) ?? byCell.set(n.s, []).get(n.s)!).push(n);
-      for (const [cell, hits] of byCell) {
-        const known = hits.filter((n) => IMPORT_DRUMS[n.pitch]);
-        report.droppedHits += hits.length - known.length;
-        if (!known.length) continue;
-        known.sort((a, b) => IMPORT_DRUMS[b.pitch]!.priority - IMPORT_DRUMS[a.pitch]!.priority);
-        report.droppedHits += known.length - 1;
-        cellsOut[cell] = { kind: "note", drum: IMPORT_DRUMS[known[0]!.pitch]!.letter };
-        report.notes++;
-      }
-      if (report.droppedHits) losses.push(`Drum voice: ${report.droppedHits} hits dropped (unknown percussion key, or lower priority than a simultaneous hit); drum velocity is not imported.`);
+      const picked = selectDrumHits(drumCells, group);
+      const unknown = group === "top" ? 0 : countUnknownHits(drumCells);
+      report.drumGroup = group;
+      report.droppedHits = unknown + picked.simultaneous;
+      drumTotals.unknown += unknown;
+      drumTotals.simultaneous += picked.simultaneous;
+      for (const [cell, letter] of picked.cells) { cellsOut[cell] = { kind: "note", drum: letter }; report.notes++; }
     } else {
       const sorted = [...p.notes].sort((a, b) => a.s - b.s || a.pitch - b.pitch);
       const median = [...p.notes].map((n) => n.pitch).sort((a, b) => a - b)[Math.floor(p.notes.length / 2)]!;
@@ -367,6 +378,12 @@ export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): 
     voiceCells.push(cellsOut);
   }
 
+  if (drumTotals.unknown) losses.push(`Drum voice: ${drumTotals.unknown} hits dropped because their percussion key has no kit instrument.`);
+  if (drumTotals.simultaneous) {
+    const hint = slots.some((slot) => slot.p.drum && slot.group === "all") && benefitsFromTwoVoices(drumCells) ? `; with a spare voice${sidCount === 1 ? " (--sids 2)" : ""} hats and cymbals play on a second drum voice` : "";
+    losses.push(`Drum voice: ${drumTotals.simultaneous} hits dropped because a hit of higher priority sounds in the same cell (kick, snare, clap, tom, crash, open hat, hat)${hint}.`);
+  }
+
   // Quantisation and tempo summaries.
   const changes = tempos.length;
   let atBar = 0, moved = 0, clamped = 0;
@@ -389,13 +406,13 @@ export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): 
   const timeline: Array<Record<string, unknown>> = [];
   const firstTempo = barTempo(bars[0]!);
   const songSig = bars[0]!.sig.sidwave;
-  const levelOf = chosen.map((p, i) => {
+  const levelOf = slots.map(({ p }, i) => {
     if (p.drum) return 15;
     const counts = new Map<number, number>();
     for (const cell of voiceCells[i]!) if (cell.kind === "note" && cell.level !== undefined) counts.set(cell.level, (counts.get(cell.level) ?? 0) + 1);
     return [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 15;
   });
-  const kitUsed = chosen.map((p, i) => new Set(p.drum ? voiceCells[i]!.filter((c) => c.drum).map((c) => c.drum!) : []));
+  const kitUsed = slots.map(({ p }, i) => new Set(p.drum ? voiceCells[i]!.filter((c) => c.drum).map((c) => c.drum!) : []));
   let sectionNo = 0;
   for (let b = 0; b < bars.length;) {
     const bar = bars[b]!;
@@ -405,7 +422,7 @@ export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): 
     const first = bar.cellStart;
     const last = bars[b + count - 1]!.cellStart + bars[b + count - 1]!.cells;
     const layers: Record<string, string> = {};
-    for (const [i, p] of chosen.entries()) {
+    for (const [i, { p }] of slots.entries()) {
       const slice = voiceCells[i]!.slice(first, last);
       if (slice.every((cell) => cell.kind === "rest")) { layers[`v${i + 1}`] = "-"; continue; }
       const encoded = p.drum ? drumSteps(slice) : grooveTokens(slice, levelOf[i]!);
@@ -426,8 +443,8 @@ export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): 
     b += count;
   }
   const title = options.title ?? trackNames.find((t) => t && t.text.trim())?.text.trim() ?? "Imported MIDI";
-  for (const [i, p] of chosen.entries()) {
-    const label = p.drum ? "Drums" : p.name ?? `Channel ${p.channel + 1}`;
+  for (const [i, { p, group }] of slots.entries()) {
+    const label = p.drum ? (group === "top" ? "Hats" : "Drums") : p.name ?? `Channel ${p.channel + 1}`;
     const report = voiceReports[i]!;
     voiceDefs.push({
       id: i + 1, name: label,
@@ -439,6 +456,7 @@ export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): 
   const doc: Record<string, unknown> = {
     sidwave: 1.3, title: title.slice(0, 80), tempo: firstTempo, mode, ...(songSig === "4/4" ? {} : { meter: songSig === "3/4" ? 3 : songSig }),
     ...(instruments.size ? { instruments: Object.fromEntries([...instruments.values()].map(({ name, ...rest }) => [name, rest])) } : {}),
+    ...(sidCount > 1 ? { sids: sidList(slots.length) } : {}),
     voices: voiceDefs, timeline,
   };
   const document = new yaml.Document(doc);

@@ -265,11 +265,12 @@ export const IMPORT_BARE = ["--no-drums", "--no-bend", "--no-validate", "--json"
 importers.set("musicxml", (bytes, a) => {
   const grid = numberFlag(a, "--grid");
   const voices = numberFlag(a, "--voices");
+  const sids = numberFlag(a, "--sids");
   const mode = a.flags.get("--mode") as string | undefined;
   if (mode !== undefined && mode !== "PAL" && mode !== "NTSC") throw new UsageError("--mode must be PAL or NTSC");
   try {
     return importMusicXml(bytes, {
-      ...(grid === undefined ? {} : { grid }), ...(voices === undefined ? {} : { voices }),
+      ...(grid === undefined ? {} : { grid }), ...(voices === undefined ? {} : { voices }), ...(sids === undefined ? {} : { sids }),
       ...(typeof a.flags.get("--title") === "string" ? { title: a.flags.get("--title") as string } : {}),
       ...(mode ? { mode } : {}), drums: !a.flags.has("--no-drums"), validate: !a.flags.has("--no-validate"),
     });
@@ -373,11 +374,12 @@ const detect = (file: string, bytes: Buffer): string | undefined => {
 importers.set("midi", (bytes, a) => {
   const grid = numberFlag(a, "--grid");
   const voices = numberFlag(a, "--voices");
+  const sids = numberFlag(a, "--sids");
   const mode = a.flags.get("--mode") as string | undefined;
   if (mode !== undefined && mode !== "PAL" && mode !== "NTSC") throw new UsageError("--mode must be PAL or NTSC");
   try {
     return importMidi(bytes, {
-      ...(grid === undefined ? {} : { grid }), ...(voices === undefined ? {} : { voices }),
+      ...(grid === undefined ? {} : { grid }), ...(voices === undefined ? {} : { voices }), ...(sids === undefined ? {} : { sids }),
       ...(typeof a.flags.get("--title") === "string" ? { title: a.flags.get("--title") as string } : {}),
       ...(mode ? { mode } : {}), drums: !a.flags.has("--no-drums"), bend: !a.flags.has("--no-bend"), validate: !a.flags.has("--no-validate"),
     });
@@ -439,7 +441,7 @@ export const INTERCHANGE_HELP = `  Examples (the format is detected from the fil
     sidwave reconstruct run.dump                   score from a VICE dump or a siddump table (SID files work as before)
   sidwave export <file> [--format events|midi|musicxml|goattracker|furnace|cheesecutter|sf2|vice-dump|swm|swi] [--instrument <name|n>] [--pattern-rows 16|32|64] [-o <out>] [--song <n>] [--ppq <n>] [--bend] [--driver <file>] [--seconds <s>] [--json]
   sidwave reconstruct <trace> [--from vice-dump|siddump] [--clock PAL|NTSC] [--seconds <s>] [--title <text>] [-o <score.yaml>] [--json]
-  sidwave import <file> [--format midi|musicxml|goattracker|furnace|cheesecutter|sf2|mod|jch|swm|swi] [-o <out.yaml>] [--grid <beats>] [--voices 1-3] [--song <n>] [--subtune <n>] [--sids 1-10] [--transpose <n>] [--quality]
+  sidwave import <file> [--format midi|musicxml|goattracker|furnace|cheesecutter|sf2|mod|jch|swm|swi] [-o <out.yaml>] [--grid <beats>] [--voices 1-3 per SID] [--song <n>] [--subtune <n>] [--sids 1-10] [--transpose <n>] [--quality]
                         [--no-drums] [--no-bend] [--title <text>] [--mode PAL|NTSC] [--no-validate] [--force] [--json]
   CheeseCutter: sidwave import song.ct                                  (found by the CC2 magic or the .ct extension; --song <n> picks a subtune)
                 sidwave export score.yaml --driver song.ct -o out.ct    (--driver: any .ct file or the CheeseCutter player binary; SIDWave does not ship the player)

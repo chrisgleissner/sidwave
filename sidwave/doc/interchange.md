@@ -64,15 +64,15 @@ Losses (always listed in the command's `losses`): ADSR, waveform, pulse width an
 
 ### Import
 
-`sidwave import tune.mid -o tune.yaml [--grid 0.25] [--voices 3] [--no-drums] [--no-bend]`
+`sidwave import tune.mid -o tune.yaml [--grid 0.25] [--voices 3] [--sids 1-10] [--no-drums] [--no-bend]`
 
 The result is a SIDWave 1.3 score for one SID (at most 3 voices), validated by compiling it. The report lists everything below that happened to this file.
 
-* **Tracks to voices.** A part is the notes of one channel in one track. The percussion channel (10) is a drum part. Parts are ranked by importance, `notes x (1 + pitch range in octaves)`, the highest first. One drum voice is allocated first (it is always `v3` or the last voice), then melodic parts by rank until `--voices` voices exist. Remaining parts are listed in `droppedParts` with the reason.
+* **Tracks to voices.** A part is the notes of one channel in one track. The percussion channel (10) is a drum part. Parts are ranked by importance, `notes x (1 + pitch range in octaves)`, the highest first. One drum voice is allocated first (it is always the last voice, or the last two), then melodic parts by rank until `--voices` voices exist (default 3 per SID; `--sids n` gives 3 n voices, filled three at a time on SIDs at $D400, $D420, ...). Remaining parts are listed in `droppedParts` with the reason.
 * **Monophony.** A SID voice plays one note at a time. When notes of a part overlap, the highest note wins, except in a part whose median pitch is below C3 (MIDI 48): that part is a bass and the lowest note wins. A held note stays unless a winning note starts; an equal pitch retriggers. `droppedPolyphony` and `truncated` count the effects.
 * **Range.** Notes are moved by octaves into the playable range C0 to the highest note of the system. `octaveShifted` counts them.
 * **Instruments.** GM program of the part, by family: pianos `keys` (pulse), chromatic percussion `mallet` (triangle), organ `organ` (pulse), guitar `guitar` (pulse), bass `bass` (saw), strings `strings` (saw), brass `brass` (saw), reed and pipe `wind` (triangle), synth lead `lead` (pulse), pad `pad` (triangle), synth effects `pluck` (pulse); anything else and parts without program `lead`. A low part without program uses `bass`.
-* **Drums.** Percussion keys map to the library drums (kick 35 36; snare 37 38 40; clap 39; toms 41 43 45 47 48 50; crash and ride 49 51 52 53 55 57 59; open hat 46; closed hat 42 44 54 56 69 70 80 81). Only one hit per grid cell plays; priority is kick, snare, clap, tom, crash, open hat, hat. Other keys and lower-priority hits are counted in `droppedHits`. Drum velocity is not imported.
+* **Drums.** Percussion keys map to the library drums (kick 35 36; snare 37 38 40; clap 39; toms 41 43 45 47 48 50; crash and ride 49 51 52 53 55 57 59; open hat 46; closed hat 42 44 54 56 69 70 80 81). One drum voice plays one hit per grid cell; priority is kick, snare, clap, tom, crash, open hat, hat. When a voice is left after every melodic part has one and a cell holds hits for both groups, the drum part gets two voices: kick, snare, clap and toms on the first, crash, open hat and hat on the second (`drumGroup` in the report). This does not need `--sids`: on one SID it applies whenever the file has at most one melodic part, so that fewer hits are dropped. With three or more melodic parts on one SID, the single drum voice drops the lower priority hit and the loss names `--sids`. Within a voice the higher priority hit plays. Unknown keys and hits that lose by priority are counted in `droppedHits`, and the loss lists the two causes separately. With `--verify`, the notes of a MIDI source are compared with the output by their notes, and a known percussion key on channel 10 is compared at C3, the pitch at which every kit instrument plays. Drum velocity is not imported: a note level scales the sustain nibble, and the library drums have sustain 0, so a level would not change how loud they are.
 * **Quantisation.** Onsets and note ends are rounded to the grid (`--grid`, in quarter notes, default 0.25 = a sixteenth in 4/4; it must divide every bar). `quantisation` reports the largest and mean onset error in ticks and the largest in milliseconds, the number of notes that moved, and the largest note-end error. Note lengths are whole cells, so staccato and legato articulation is not preserved; gaps up to the next onset are rests.
 * **Velocity.** Velocity maps to the SIDWave `level` of a note (`round(15 x velocity/127)`, 1 to 15). The most common level of a voice is the voice level; a note carries its own level only when it differs. A level scales the sustain of an instrument, so it has no effect on instruments with sustain 0.
 * **Tempo map.** The tempo at the start of each bar is the tempo of that bar. A tempo change inside a bar takes effect at the next bar line (`tempoChanges.movedToBarLine`). Tempos are clamped to 30-220 BPM (`clamped`). Sections break at every change of tempo or metre and after 4 bars.
@@ -131,7 +131,7 @@ input raises `AbcImportError` with the line number where one applies.
 
 Uncompressed partwise MusicXML (`.musicxml`, `.xml`). SIDWave reads and writes it with its own bounded XML reader (`parseXml`, no dependency). The tests verify the output with the independent `fast-xml-parser` (MIT, dev dependency only).
 
-Reader limits (untrusted input): at most 16 MiB; elements nested at most 64 deep; at most 1,000,000 elements and 64 attributes per element; at most 2,000,000 notes, 2048 bars and 400,000 grid cells. Only the five predefined XML entities and numeric character references are decoded. A `DOCTYPE` with an internal subset (where entities are declared) and any other entity reference are rejected; the external DTD named by a `DOCTYPE` is never fetched. Compressed `.mxl` (zip) files are rejected with a message that asks for an uncompressed export (no zip reader without a new dependency). `score-timewise` is rejected.
+Reader limits (untrusted input): at most 16 MiB; elements nested at most 64 deep; at most 1,000,000 elements and 64 attributes per element; at most 2,000,000 notes, 2048 bars and 400,000 grid cells. Only the five predefined XML entities and numeric character references are decoded. A `DOCTYPE` with an internal subset (where entities are declared) and any other entity reference are rejected; the external DTD named by a `DOCTYPE` is never fetched. Compressed `.mxl` files (a zip archive; the score is the first `rootfile` of `META-INF/container.xml`) are read with `node:zlib` and no other dependency. Only stored and deflate entries are read, an entry is checked against its recorded size and CRC-32, and the score may not inflate to more than 16 MiB. Repeat signs and endings (including `times` and ending number lists) are written out in playing order, so the result is exact. Repeats nest: a backward repeat returns to the innermost open forward repeat, so an inner repeat plays all of its passes in every pass of the outer one; a backward repeat with no forward repeat returns to the start of the piece or to the measure after the previous repeat or volta group. Ending numbers are read leniently (`1.`, `2nd`, `1, 2`, `1-3`); an ending whose number has no integer plays in every pass and is reported. A tempo mark moves with its measure, and a replayed measure without a mark continues at the tempo that was playing before the jump; patterns that repeat unchanged share one definition and consecutive identical sections become one longer section. A repeat structure that cannot be followed (an ending without a closing bracket) is reported and the measures play once. D.C., D.S. and Coda jumps are not expanded. Key signatures are written to the comment header and `keySignatures` of the report, with bar numbers that count the expanded bars. `score-timewise` is rejected.
 
 ### Export
 
@@ -153,7 +153,7 @@ Exact: pitch, order, voice assignment, bar structure, tempo and metre at bar lin
 
 ### Import
 
-`sidwave import tune.musicxml -o tune.yaml [--grid 0.25] [--voices 3] [--no-drums]`
+`sidwave import tune.musicxml -o tune.yaml [--grid 0.25] [--voices 3] [--sids 1-10] [--no-drums]`
 
 Voice allocation, monophony (skyline: highest note wins, lowest in a part with a median below C3), range, quantisation, tempo-per-bar and time-signature rules are those of the MIDI import. Differences:
 
@@ -430,7 +430,7 @@ sidwave convert song.sng song.mid          # GoatTracker song to MIDI
 sidwave convert tune.mid tune.sid          # MIDI to a playable SID file
 sidwave convert tune.sid tune.sng          # SID to GoatTracker (traces the tune: slower, approximate)
 sidwave convert song.fur song.sng --dry-run --json
-sidwave convert tune.mod tune.yaml --sids 2   # MOD input only: 1 to 10 SIDs, three voices each
+sidwave convert tune.mod tune.yaml --sids 2   # MOD, MIDI and MusicXML input: 1 to 10 SIDs, three voices each
 sidwave convert song.sf2 song.mid          # SID Factory II (driver 11) to MIDI
 sidwave convert song.ct song.sng           # CheeseCutter to GoatTracker
 sidwave convert song.sng out.sf2 --driver other.sf2   # a CheeseCutter or SID Factory II output needs --driver
@@ -445,7 +445,7 @@ sidwave info unknown.bin                   # detect and describe any supported f
 | `sidwave` | yes | yes | `.yaml` `.yml` `.sidwave` | top-level key `sidwave:` (older scores: `song:` and `voices:`) |
 | `sid` | approximate (reconstruct) | yes | `.sid` | magic `PSID` or `RSID` |
 | `midi` | yes | yes | `.mid` `.midi` `.smf` | header chunk `MThd` |
-| `musicxml` | yes (uncompressed) | yes | `.musicxml` `.xml` (`.mxl` input only) | root element `score-partwise` or `score-timewise` |
+| `musicxml` | yes (also compressed `.mxl`) | yes | `.musicxml` `.xml` (`.mxl` input only) | root element `score-partwise` or `score-timewise` |
 | `abc` | yes | no | `.abc` | an `X:` tune line followed by a `K:` line |
 | `goattracker` | yes | yes | `.sng` | magic `GTS!`, `GTS2` to `GTS5` |
 | `sidwizard` | yes | yes | `.swm` `.sws` | identifier `SWM1` or `SWMS` at offset 2 (`.swi` instruments are not handled by convert) |
@@ -809,7 +809,7 @@ block for it to the threshold tables below, and run `scripts/regenerate-convert-
 
 ## ProTracker MOD (`.mod`)
 
-`sidwave import tune.mod -o tune.yaml [--sids n] [--transpose n] [--quality] [--mode PAL|NTSC]`. `import` detects the format from the extension `.mod` or the signature at offset 1080. `convert` and `info` detect it from the signature, or, for a 15-sample module, from the extension `.mod` together with the plausibility check below. `sidwave convert` accepts `--sids 1-10` for a MOD input (any other input with `--sids` is a usage error). The mapping is written from the published ProTracker module format description. SID Factory II ships a MOD converter (`converter_mod`, GPL-2.0); it was read to find out which behaviour users expect, nothing was copied, and the importer differs from it on purpose (see the table at the end of this section).
+`sidwave import tune.mod -o tune.yaml [--sids n] [--transpose n] [--quality] [--mode PAL|NTSC]`. `import` detects the format from the extension `.mod` or the signature at offset 1080. `convert` and `info` detect it from the signature, or, for a 15-sample module, from the extension `.mod` together with the plausibility check below. `sidwave convert` accepts `--sids 1-10` for MOD, MIDI and MusicXML input (any other input with `--sids` is a usage error). The mapping is written from the published ProTracker module format description. SID Factory II ships a MOD converter (`converter_mod`, GPL-2.0); it was read to find out which behaviour users expect, nothing was copied, and the importer differs from it on purpose (see the table at the end of this section).
 
 Variants: 31-sample files with the signatures `M.K.`, `M!K!`, `M&K!`, `N.T.`, `FLT4`, `4CHN`, `6CHN`, `8CHN`, `CD81`, `OCTA`, `nCHN` (1 to 9), `nnCH` (10 to 32), `TDZ1` to `TDZ3`; `FLT8` (every pattern is two stored 4-channel patterns and the order list holds even numbers, which are halved); and the 15-sample Soundtracker layout, which has no signature and is accepted only when every pattern cell is plausible (no sample number above 15, periods 0 or 28 to 1712). Not supported: Oktalyzer, other 8-channel formats, and files above 8 MiB.
 

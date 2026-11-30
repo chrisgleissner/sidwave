@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { convert } from "../src/interchange/convert.ts";
+import { makeMxl } from "../test/helpers/zip.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.join(root, "test/fixtures/convert");
@@ -29,3 +30,9 @@ for (const [name, file, targets] of SOURCES) {
     console.log(`${name}${EXT[to]}: ${result.output.length} bytes`);
   }
 }
+
+// The compressed twin of fuer-elise.musicxml: the same document in a .mxl archive (test/interchangeMusicXml.test.mjs
+// checks that both import to the same score).
+const twin = fs.readFileSync(path.join(out, "fuer-elise.musicxml"));
+fs.writeFileSync(path.join(out, "fuer-elise.mxl"), makeMxl(twin, "fuer-elise.musicxml"));
+console.log("fuer-elise.mxl written");

@@ -642,7 +642,7 @@ test("convert --sids: keeps three voices per SID for MOD input and is a usage er
     r = await cli(["convert", ...args, "--sids", "2", "--json"], dir);
     assert.equal(r.code, 2, `${args.join(" ")}: ${r.out}${r.err}`);
     assert.equal(JSON.parse(r.out).error.category, "usage");
-    assert.match(r.out, /--sids is supported only for MOD input/);
+    assert.match(r.out, /--sids is supported only for MOD, MIDI and MusicXML input/);
   }
   for (const value of ["0", "11", "x"]) assert.equal((await cli(["convert", "four.mod", "y.yaml", "--sids", value], dir)).code, 2, value);
   await assert.rejects(convert(songFourChannel(), { inputName: "four.mod", to: "sidwave", sids: 11 }), UsageError);
