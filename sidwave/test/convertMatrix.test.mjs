@@ -7,7 +7,8 @@ import { convert } from "../src/interchange/convert.ts";
 import { classifyError } from "../src/cliCore.ts";
 import { ENGINE_SOURCES, ENGINE_TARGETS, MISSING_FIXTURES, READABLE_FORMATS, READABLE_TARGETS, WRITABLE_FORMATS, caseKey, caseList, goldenFile, driverOptions, inputs, runCase, TIMBRE_FIXTURE, TIMBRE_FLOORS } from "./helpers/convertMatrix.mjs";
 import { haveEngine } from "./helpers/trackerDifferential.mjs";
-import { timbreOfScores } from "../src/interchange/convertMetrics.ts";
+import { hitsOf, timbreOfScores } from "../src/interchange/convertMetrics.ts";
+import { exportEvents } from "../src/interchange/events.ts";
 import { parseSidwave } from "../src/sidwave.ts";
 
 // The conversion test matrix: every readable format of the registry x every writable format, on committed fixtures.
@@ -135,16 +136,49 @@ test("removing the pulse table, the filter table or the waveform from the export
   const yaml = inputs().find((i) => i.id === TIMBRE_FIXTURE).bytes.toString("utf8");
   const without = (pattern) => { const text = yaml.replace(pattern, ""); assert.notEqual(text, yaml, `${pattern} is not in the fixture`); return parseSidwave(text); };
   const reference = parseSidwave(yaml);
-  const intact = timbreOfScores(reference, parseSidwave(yaml));
+  const exported = exportEvents(reference, { song: 0 });
+  const hits = hitsOf(exported);
+  const timbreOf = (output) => timbreOfScores({ reference, output, referenceHits: hits, outputHits: hits, referenceCallRate: exported.callRate, outputCallRate: exported.callRate, tolerance: 0.02 });
+  const intact = timbreOf(parseSidwave(yaml));
   assert.deepEqual([intact.waveform.agreement, intact.pulse.agreement, intact.cutoff.agreement], [1, 1, 1]);
-  const noPulse = timbreOfScores(reference, without(/ {4}pulsetable:\n.*\n.*\n/));
+  const noPulse = timbreOf(without(/ {4}pulsetable:\n.*\n.*\n/));
   assert.ok(noPulse.pulse.agreement < TIMBRE_FLOORS.sidwave.pulse, `pulse agreement ${noPulse.pulse.agreement}`);
   assert.equal(noPulse.cutoff.agreement, 1, "the filter is untouched");
-  const noFilter = timbreOfScores(reference, without(/ {4}filtertable:\n.*\n.*\n/));
+  const noFilter = timbreOf(without(/ {4}filtertable:\n.*\n.*\n/));
   assert.ok(noFilter.cutoff.agreement < TIMBRE_FLOORS.sidwave.cutoff, `cutoff agreement ${noFilter.cutoff.agreement}`);
   assert.equal(noFilter.pulse.agreement, 1, "the pulse table is untouched");
-  const noWave = timbreOfScores(reference, parseSidwave(yaml.replace("waveform: pulse", "waveform: sawtooth")));
+  const noWave = timbreOf(parseSidwave(yaml.replace("waveform: pulse", "waveform: sawtooth")));
   assert.ok(noWave.waveform.agreement < TIMBRE_FLOORS.sidwave.waveform, `waveform agreement ${noWave.waveform.agreement}`);
+});
+
+const TWO_SONGS = `sidwave: 1.4
+tempo: 120
+instruments:
+  lead: { waveform: pulse, adsr: [1, 5, 10, 4], pulse_width: 0.4 }
+  bass: { waveform: sawtooth, adsr: [0, 5, 9, 3] }
+voices:
+  - { id: 1, instrument: lead, patterns: { tune: { length: 1, bars: 1, groove: "A4 C5 E5 D5" } } }
+  - { id: 2, instrument: bass, patterns: { root: { length: 1, bars: 1, groove: "A2 ~ A2 ~" } } }
+sections:
+  melody: { bars: 2, layers: { v1: tune } }
+  bassline: { bars: 2, layers: { v2: root } }
+songs:
+  - { name: low, timeline: [bassline] }
+  - { name: high, timeline: [melody] }
+`;
+
+test("--verify with --song 2 traces the selected song on both sides", async () => {
+  const bytes = Buffer.from(TWO_SONGS);
+  // Song 1 plays a sawtooth bass only, song 2 a pulse lead only: tracing song 1 for song 2 finds no pulse call at all.
+  const second = await convert(bytes, { from: "sidwave", to: "sidwave", song: 2, verify: true });
+  const timbre = second.metrics.timbre;
+  assert.equal(timbre.available, true);
+  assert.ok(timbre.pulse.compared > 20, `pulse calls compared: ${timbre.pulse.compared}`);
+  assert.deepEqual([timbre.waveform.agreement, timbre.pulse.agreement, second.metrics.noteF1], [1, 1, 1]);
+  const first = await convert(bytes, { from: "sidwave", to: "sidwave", song: 1, verify: true });
+  assert.equal(first.metrics.timbre.pulse.compared, 0, "song 1 has no pulse voice");
+  assert.ok(first.metrics.timbre.waveform.compared > 20);
+  assert.equal(first.metrics.timbre.waveform.agreement, 1);
 });
 
 test("the golden files store the timbre numbers of every verified pair", () => {
@@ -153,7 +187,7 @@ test("the golden files store the timbre numbers of every verified pair", () => {
     const target = key.split(" -> ")[1];
     if (!outcome.ok) continue;
     if (!READABLE_TARGETS.includes(target)) { assert.equal(outcome.golden.timbre, undefined, `${key}: a target that cannot be read back has no timbre`); continue; }
-    assert.ok(outcome.golden.timbre, `${key}: no timbre in the golden entry`);
+    assert.equal(outcome.golden.timbre?.available, true, `${key}: no timbre in the golden entry (${outcome.golden.timbre?.reason})`);
     withTimbre++;
   }
   assert.ok(withTimbre >= 60, `only ${withTimbre} pairs carry timbre`);

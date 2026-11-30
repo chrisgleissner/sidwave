@@ -119,8 +119,15 @@ export interface TypedLoss {
 
 /** Creates a typed loss. `detail` is the sentence shown to the user; `count` is the number of items it concerns (default 1). */
 export function loss(code: LossCode, severity: LossSeverity, detail: string, extra: { count?: number; where?: string } = {}): TypedLoss {
-  return { typedLoss: true, code, severity, message: detail, count: extra.count ?? 1, ...(extra.where === undefined ? {} : { where: extra.where }) };
+  const typed: TypedLoss = { typedLoss: true, code, severity, message: detail, count: extra.count ?? 1, ...(extra.where === undefined ? {} : { where: extra.where }) };
+  // Wherever a loss is printed or serialised as a sentence (a notice, a report of an importer), it appears as its text.
+  Object.defineProperty(typed, "toString", { value: () => detail });
+  Object.defineProperty(typed, "toJSON", { value: () => detail });
+  return typed;
 }
+
+/** The sentence of a reported loss: the text itself, or the detail of a typed loss. */
+export const lossText = (entry: string | TypedLoss): string => (isTypedLoss(entry) ? entry.message : entry);
 
 export const isTypedLoss = (value: unknown): value is TypedLoss => typeof value === "object" && value !== null && (value as { typedLoss?: unknown }).typedLoss === true;
 

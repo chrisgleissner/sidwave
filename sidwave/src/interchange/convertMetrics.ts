@@ -5,6 +5,7 @@
 
 import type { ParsedSidwave } from "../sidwave.js";
 import { traceDocument, type DocTrace } from "../compose/trace.js";
+import { songDoc } from "../sidwaveSongs.js";
 import { exportEvents, type ExportedScore } from "./events.js";
 import type { FormatDefinition } from "./formatTypes.js";
 import type { ScorePlanResult } from "./scorePlan.js";
@@ -62,8 +63,10 @@ export interface TimbreAgreement {
   pulse: TimbreMeasure;
   cutoff: TimbreMeasure;
   voices: TimbreVoice[];
-  /** Player calls of each side and the number compared (the shorter trace). */
-  calls: { reference: number; output: number; compared: number };
+  /** Note pairs whose calls were compared, and the notes of each side that found no partner (their sounding calls count as disagreement). */
+  notes: { matched: number; referenceUnmatched: number; outputUnmatched: number };
+  /** Calls compared in total (matched calls plus the calls of unmatched notes and of the longer note of a pair). */
+  calls: number;
   /** Largest accepted difference of the 12-bit pulse width and of the 11-bit cutoff. */
   pulseTolerance: number;
   cutoffTolerance: number;
@@ -74,8 +77,11 @@ export type TimbreMetrics = ({ available: true } & TimbreAgreement) | { availabl
 /** SID register state after every player call: `regs[(call * sids + sid) * 32 + register]`. */
 export interface RegisterTrack { calls: number; sids: number; regs: Uint8Array }
 
+/** One side of a timbre comparison: the register track, the player calls per second and the notes (with their SID and channel). */
+export interface TimbreSide { track: RegisterTrack; callRate: number; hits: readonly Hit[] }
+
 const SID_STRIDE = 32;
-/** A call-by-call comparison needs the same number of calls per second on both sides, so the track is capped, not resampled. */
+/** The trace is limited, not resampled: a longer score is compared over its first calls. */
 export const TIMBRE_MAX_CALLS = 1500;
 export const PULSE_TOLERANCE = 256;
 export const CUTOFF_TOLERANCE = 128;
@@ -94,58 +100,126 @@ export function registerTrack(trace: DocTrace, maxCalls = TIMBRE_MAX_CALLS): Reg
   return { calls, sids, regs };
 }
 
+type Tally = Record<"waveform" | "pulse" | "cutoff", [number, number]>;
+const newTally = (): Tally => ({ waveform: [0, 0], pulse: [0, 0], cutoff: [0, 0] });
+
+/** The register of one SID of a track after a call; 0 outside the track (a SID or call that the side does not have). */
+const regOf = (t: RegisterTrack, call: number, sid: number, r: number): number => (sid < t.sids && call >= 0 && call < t.calls ? t.regs[(call * t.sids + sid) * SID_STRIDE + r]! : 0);
+
 /**
- * Compares the registers of two tracks call by call. Calls where the voice sounds on neither side (gate off) are skipped.
- * - waveform: the control bits for waveform, sync and ring (bits 1, 2 and 4 to 7), when the voice sounds.
- * - pulse: the 12-bit pulse width, when the voice sounds and either side selects the pulse waveform.
- * - cutoff: the 11-bit cutoff, when the voice sounds, either side routes it through the filter and either side selects a filter mode.
- * A voice that exists on one side only is compared with silence, so a voice dropped by the target lowers the agreement.
+ * Compares waveform, pulse width and cutoff note by note. The notes of the two sides are paired with the matching of the
+ * note metrics (same pitch or drum, onsets within `tolerance` seconds). For a pair, the calls of both notes are compared
+ * relative to their onsets, each side on the SID voice that plays the note, so a different row grid or voice order does
+ * not count as a different timbre. A note has the calls from its onset to its end; the longer note of a pair is cut to the
+ * shorter one, and its remaining calls, like all calls of an unpaired note, count as disagreement.
+ * - waveform: the gate and the control bits for sync, ring and waveform (bits 1, 2 and 4 to 7); compared when the voice sounds
+ *   (gate on) on at least one side, so a gate that is on on one side only is a disagreement.
+ * - pulse: the 12-bit pulse width, when either side selects the pulse waveform.
+ * - cutoff: the 11-bit cutoff, when either side routes the voice through the filter and selects a filter mode.
  */
-export function compareTimbre(reference: RegisterTrack, output: RegisterTrack, pulseTolerance = PULSE_TOLERANCE, cutoffTolerance = CUTOFF_TOLERANCE): TimbreAgreement {
-  const compared = Math.min(reference.calls, output.calls);
-  const sids = Math.max(reference.sids, output.sids);
-  const reg = (t: RegisterTrack, call: number, sid: number, r: number): number => (sid < t.sids ? t.regs[(call * t.sids + sid) * SID_STRIDE + r]! : 0);
-  const voices: TimbreVoice[] = [];
-  const total = { waveform: [0, 0], pulse: [0, 0], cutoff: [0, 0] } as Record<"waveform" | "pulse" | "cutoff", [number, number]>;
-  for (let sid = 0; sid < sids; sid++) {
-    for (let voice = 0; voice < 3; voice++) {
-      const own = { waveform: [0, 0], pulse: [0, 0], cutoff: [0, 0] } as typeof total;
-      const base = voice * 7;
-      for (let call = 0; call < compared; call++) {
-        const a = (r: number): number => reg(reference, call, sid, r);
-        const b = (r: number): number => reg(output, call, sid, r);
-        const ca = a(base + 4), cb = b(base + 4);
-        if (!((ca | cb) & 1)) continue;
-        const tally = (key: keyof typeof own, ok: boolean): void => { own[key][0] += ok ? 1 : 0; own[key][1]++; };
-        tally("waveform", (ca & 0xf6) === (cb & 0xf6));
-        if ((ca | cb) & 0x40) tally("pulse", Math.abs((a(base + 2) | ((a(base + 3) & 15) << 8)) - (b(base + 2) | ((b(base + 3) & 15) << 8))) <= pulseTolerance);
-        if ((((a(0x17) | b(0x17)) >> voice) & 1) && ((a(0x18) | b(0x18)) & 0x70)) {
-          tally("cutoff", Math.abs((a(0x15) & 7 | (a(0x16) << 3)) - (b(0x15) & 7 | (b(0x16) << 3))) <= cutoffTolerance);
-        }
-      }
-      for (const key of ["waveform", "pulse", "cutoff"] as const) { total[key][0] += own[key][0]; total[key][1] += own[key][1]; }
-      if (own.waveform[1] || own.pulse[1] || own.cutoff[1]) voices.push({ sid, voice: voice + 1, waveform: measure(own.waveform), pulse: measure(own.pulse), cutoff: measure(own.cutoff) });
+export function compareTimbre(reference: TimbreSide, output: TimbreSide, tolerance: number, pulseTolerance = PULSE_TOLERANCE, cutoffTolerance = CUTOFF_TOLERANCE): TimbreAgreement {
+  const { pairs, refLeft, outLeft } = matchHits(reference.hits, output.hits, tolerance);
+  const total = newTally();
+  const perVoice = new Map<string, Tally>();
+  let compared = 0;
+  const voiceTally = (hit: Hit): Tally => {
+    const key = `${hit.sid ?? 0}:${hit.channel ?? 1}`;
+    return perVoice.get(key) ?? perVoice.set(key, newTally()).get(key)!;
+  };
+  const range = (side: TimbreSide, hit: Hit): [number, number] => {
+    const first = Math.round(hit.time * side.callRate);
+    return [first, Math.max(first + 1, Math.round(hit.end * side.callRate))];
+  };
+  const add = (own: Tally, key: keyof Tally, ok: boolean): void => { for (const t of [own[key], total[key]]) { t[0] += ok ? 1 : 0; t[1]++; } };
+  const control = (side: TimbreSide, hit: Hit, call: number): number => regOf(side.track, call, hit.sid ?? 0, ((hit.channel ?? 1) - 1) * 7 + 4);
+  // A call of a note that has no partner on the other side: it disagrees in every quantity that the note itself uses.
+  const alone = (side: TimbreSide, hit: Hit, from: number, to: number): void => {
+    const own = voiceTally(hit);
+    for (let call = from; call < to && call < side.track.calls; call++) {
+      const ctl = control(side, hit, call);
+      if (!(ctl & 1)) continue;
+      compared++;
+      add(own, "waveform", false);
+      if (ctl & 0x40) add(own, "pulse", false);
+      const sid = hit.sid ?? 0, voice = (hit.channel ?? 1) - 1;
+      if (((regOf(side.track, call, sid, 0x17) >> voice) & 1) && (regOf(side.track, call, sid, 0x18) & 0x70)) add(own, "cutoff", false);
     }
+  };
+  for (const [a, b] of pairs) {
+    const [a0, a1] = range(reference, a), [b0, b1] = range(output, b);
+    const length = Math.min(a1 - a0, b1 - b0);
+    const own = voiceTally(a);
+    const asid = a.sid ?? 0, bsid = b.sid ?? 0, avoice = (a.channel ?? 1) - 1, bvoice = (b.channel ?? 1) - 1;
+    for (let k = 0; k < length; k++) {
+      const ca = control(reference, a, a0 + k), cb = control(output, b, b0 + k);
+      if (!((ca | cb) & 1)) continue;
+      const ra = (r: number): number => regOf(reference.track, a0 + k, asid, r);
+      const rb = (r: number): number => regOf(output.track, b0 + k, bsid, r);
+      compared++;
+      add(own, "waveform", (ca & 0xf7) === (cb & 0xf7));
+      if ((ca | cb) & 0x40) add(own, "pulse", Math.abs((ra(avoice * 7 + 2) | ((ra(avoice * 7 + 3) & 15) << 8)) - (rb(bvoice * 7 + 2) | ((rb(bvoice * 7 + 3) & 15) << 8))) <= pulseTolerance);
+      if ((((ra(0x17) >> avoice) | (rb(0x17) >> bvoice)) & 1) && ((ra(0x18) | rb(0x18)) & 0x70)) {
+        add(own, "cutoff", Math.abs(((ra(0x15) & 7) | (ra(0x16) << 3)) - ((rb(0x15) & 7) | (rb(0x16) << 3))) <= cutoffTolerance);
+      }
+    }
+    alone(reference, a, a0 + length, a1);
+    alone(output, b, b0 + length, b1);
   }
-  return { waveform: measure(total.waveform), pulse: measure(total.pulse), cutoff: measure(total.cutoff), voices, calls: { reference: reference.calls, output: output.calls, compared }, pulseTolerance, cutoffTolerance };
+  for (const h of refLeft) { const [from, to] = range(reference, h); alone(reference, h, from, to); }
+  for (const h of outLeft) { const [from, to] = range(output, h); alone(output, h, from, to); }
+  const voices: TimbreVoice[] = [...perVoice].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).flatMap(([key, t]) => {
+    if (!t.waveform[1] && !t.pulse[1] && !t.cutoff[1]) return [];
+    const [sid, channel] = key.split(":").map(Number) as [number, number];
+    return [{ sid, voice: channel, waveform: measure(t.waveform), pulse: measure(t.pulse), cutoff: measure(t.cutoff) }];
+  });
+  return {
+    waveform: measure(total.waveform), pulse: measure(total.pulse), cutoff: measure(total.cutoff), voices,
+    notes: { matched: pairs.length, referenceUnmatched: refLeft.length, outputUnmatched: outLeft.length },
+    calls: compared, pulseTolerance, cutoffTolerance,
+  };
 }
 
 const measure = ([agree, compared]: [number, number]): TimbreMeasure => ({ agreement: round(compared ? agree / compared : 1), compared });
 
-/** Timbre agreement of two scores: both are compiled and run on the player, and the register traces are compared. Never throws. */
-export function timbreOfScores(reference: ParsedSidwave, output: ParsedSidwave): TimbreMetrics {
+export interface TimbreInput {
+  reference: ParsedSidwave;
+  output: ParsedSidwave;
+  /** Song of each score that is traced (0-based). */
+  referenceSong?: number;
+  outputSong?: number;
+  referenceHits: readonly Hit[];
+  outputHits: readonly Hit[];
+  referenceCallRate: number;
+  outputCallRate: number;
+  tolerance: number;
+}
+
+function traceSong(doc: ParsedSidwave, song: number | undefined): DocTrace {
+  // A PRG holds every song and its init selects one, so the trace runs the document reduced to the selected song.
+  const single = doc.songs && song !== undefined ? songDoc(doc, song) : doc;
+  return traceDocument(single, { calls: TIMBRE_MAX_CALLS });
+}
+
+/** Timbre agreement of two scores: both are compiled and run on the player, and the register traces are compared note by note. Never throws. */
+export function timbreOfScores(input: TimbreInput): TimbreMetrics {
   try {
-    return { available: true, ...compareTimbre(registerTrack(traceDocument(reference, { calls: TIMBRE_MAX_CALLS })), registerTrack(traceDocument(output, { calls: TIMBRE_MAX_CALLS }))) };
+    const reference: TimbreSide = { track: registerTrack(traceSong(input.reference, input.referenceSong)), callRate: input.referenceCallRate, hits: input.referenceHits };
+    const output: TimbreSide = { track: registerTrack(traceSong(input.output, input.outputSong)), callRate: input.outputCallRate, hits: input.outputHits };
+    return { available: true, ...compareTimbre(reference, output, input.tolerance) };
   } catch (error) {
     return { available: false, reason: `a score could not be traced: ${error instanceof Error ? error.message : String(error)}` };
   }
 }
 
-export interface Hit { time: number; end: number; pitch: number; voice: number; drum?: string }
+export interface Hit {
+  time: number; end: number; pitch: number; voice: number; drum?: string;
+  /** Zero-based SID and channel (1..3) of the voice that plays the note, when known. */
+  sid?: number; channel?: number;
+}
 
 export function hitsOf(score: ExportedScore): Hit[] {
   const out: Hit[] = [];
-  for (const v of score.voices) for (const n of v.notes) out.push({ time: n.on.time, end: n.off.time, pitch: n.pitch, voice: v.index, ...(n.percussion ? { drum: n.drum ?? "drum" } : {}) });
+  for (const v of score.voices) for (const n of v.notes) out.push({ time: n.on.time, end: n.off.time, pitch: n.pitch, voice: v.index, sid: v.sid, channel: v.channel, ...(n.percussion ? { drum: n.drum ?? "drum" } : {}) });
   return out.sort((a, b) => a.time - b.time);
 }
 
@@ -192,9 +266,15 @@ const f1 = (matched: number, ref: number, out: number): { p: number; r: number; 
   return { p, r, f: p + r ? (2 * p * r) / (p + r) : 0 };
 };
 
+const identity = (h: Hit): string => (h.drum !== undefined ? `d:${h.drum}` : `p:${h.pitch}`);
+
+/** The pairing of the note metrics: notes of the same pitch (drum hits: the same drum) whose onsets differ by at most `tol` seconds. */
+export function matchHits(ref: readonly Hit[], out: readonly Hit[], tol: number): { pairs: Array<[Hit, Hit]>; refLeft: Hit[]; outLeft: Hit[] } {
+  return matchBy(ref, out, tol, identity);
+}
+
 /** Compares two note lists. See NoteAgreement for the meaning of each value. */
 export function compareHits(ref: readonly Hit[], out: readonly Hit[], tol: number): NoteAgreement {
-  const identity = (h: Hit): string => (h.drum !== undefined ? `d:${h.drum}` : `p:${h.pitch}`);
   const exact = matchBy(ref, out, tol, identity);
   const pitchOnly = matchBy(ref, out, tol, (h) => `p:${h.pitch}`);
   const octave = matchBy(exact.refLeft, exact.outLeft, tol, (h) => `c:${((h.pitch % 12) + 12) % 12}`);
@@ -237,6 +317,8 @@ export interface VerifyInput {
   reference: ExportedScore;
   /** The score after the import: the reference of the timbre comparison. */
   referenceDoc?: ParsedSidwave;
+  /** The song of the reference that was converted (0-based). */
+  song?: number;
   plan: ScorePlanResult;
   options: { mode?: "PAL" | "NTSC"; grid?: number; onsetToleranceSeconds?: number };
   parse: (yaml: string) => ParsedSidwave;
@@ -252,7 +334,11 @@ export async function verifyOutput(input: VerifyInput): Promise<ConvertMetrics> 
     return { available: false, reason: target.read ? `reading ${target.id} is a reconstruct; use "sidwave verify" to compare compiled tunes` : `${target.id} cannot be read back`, voicesDropped: plan.dropped.length, instruments };
   }
   const read = await target.read(input.output, { name: `output.${target.id}`, validate: false, ...(input.options.mode ? { mode: input.options.mode } : {}), ...(input.options.grid === undefined ? {} : { grid: input.options.grid }) });
-  const again = exportEvents(input.parse(read.yaml), { song: 0 });
+  const outputDoc = input.parse(read.yaml);
+  // A target that keeps every song of a multi-song score (SIDWave) is read back with the same songs: compare the selected one. A single-song target has song 0.
+  const song = input.song ?? 0;
+  const outputSong = input.referenceDoc?.songs && outputDoc.songs?.length === input.referenceDoc.songs.length ? song : 0;
+  const again = exportEvents(outputDoc, { song: outputSong });
   const ref = hitsOf(reference), out = hitsOf(again);
   const rowSeconds = (input.writeReport as { rowSeconds?: number } | undefined)?.rowSeconds;
   // An importer that quantises to a grid (MIDI, MusicXML) moves onsets by up to half a grid cell.
@@ -264,7 +350,12 @@ export async function verifyOutput(input: VerifyInput): Promise<ConvertMetrics> 
     durationSeconds: { reference: round(reference.durationSeconds, 2), output: round(again.durationSeconds, 2) },
     voicesDropped: plan.dropped.length, instruments,
   };
-  if (input.referenceDoc) metrics.timbre = timbreOfScores(input.referenceDoc, input.parse(read.yaml));
+  if (input.referenceDoc) {
+    metrics.timbre = timbreOfScores({
+      reference: input.referenceDoc, output: outputDoc, referenceSong: song, outputSong, referenceHits: ref, outputHits: out,
+      referenceCallRate: reference.callRate, outputCallRate: again.callRate, tolerance: tol,
+    });
+  }
   if (input.source.sourceNotes) {
     const notes = input.source.sourceNotes(input.sourceBytes);
     if (notes.length) metrics.sourceVsOutput = { source: `notes of the ${input.source.id} file`, ...compareHits(notes, out.map((h) => ({ ...h, drum: undefined })), onsetTolerance(notes, Math.max(rowSeconds ?? 0, gridSeconds ?? 0) || undefined)) };

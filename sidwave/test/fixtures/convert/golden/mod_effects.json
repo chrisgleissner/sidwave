@@ -2,6 +2,7 @@
  "mod:effects -> sidwave": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 794
@@ -14,7 +15,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 441
+   "calls": 794,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -90,8 +96,9 @@
  "mod:effects -> midi": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.479,
+    "agreement": 0.452,
     "compared": 801
    },
    "pulse": {
@@ -102,7 +109,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 441
+   "calls": 801,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -166,8 +178,9 @@
  "mod:effects -> musicxml": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.479,
+    "agreement": 0.452,
     "compared": 801
    },
    "pulse": {
@@ -178,7 +191,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 441
+   "calls": 801,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -256,9 +274,10 @@
  "mod:effects -> goattracker": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
-    "compared": 813
+    "agreement": 0.953,
+    "compared": 807
    },
    "pulse": {
     "agreement": 1,
@@ -268,7 +287,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 441
+   "calls": 807,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -353,9 +377,10 @@
  "mod:effects -> furnace": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
-    "compared": 813
+    "agreement": 0.953,
+    "compared": 807
    },
    "pulse": {
     "agreement": 1,
@@ -365,7 +390,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 441
+   "calls": 807,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -584,9 +614,10 @@
  "mod:effects -> cheesecutter": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
-    "compared": 813
+    "agreement": 0.955,
+    "compared": 807
    },
    "pulse": {
     "agreement": 1,
@@ -596,7 +627,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 441
+   "calls": 807,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -681,9 +717,10 @@
  "mod:effects -> sf2": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
-    "compared": 813
+    "agreement": 0.953,
+    "compared": 807
    },
    "pulse": {
     "agreement": 1,
@@ -693,7 +730,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 441
+   "calls": 807,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -778,9 +820,10 @@
  "mod:effects -> sidwizard": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
-    "compared": 806
+    "agreement": 0.963,
+    "compared": 802
    },
    "pulse": {
     "agreement": 1,
@@ -790,7 +833,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 441
+   "calls": 802,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {

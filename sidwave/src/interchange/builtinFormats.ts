@@ -27,7 +27,7 @@ import { exportMusicXml } from "./musicxmlExport.js";
 import { importMusicXml } from "./musicxmlImport.js";
 import { writeWav } from "./wav.js";
 import type { FormatDefinition, ReadContext } from "./formatTypes.js";
-import { isTypedLoss, lossesFromText, type Loss, type LossStage, type TypedLoss } from "./loss.js";
+import { isTypedLoss, lossText, lossesFromText, type Loss, type LossStage, type TypedLoss } from "./loss.js";
 
 const head = (bytes: Uint8Array, n: number): string => Buffer.from(bytes.buffer, bytes.byteOffset, Math.min(n, bytes.length)).toString("latin1");
 const startsWith = (bytes: Uint8Array, text: string): boolean => head(bytes, text.length) === text;
@@ -53,11 +53,13 @@ const importOptions = (ctx: ReadContext) => ({
 });
 
 function fromImport(result: { yaml: string; report: { losses: ReportedLoss[]; warnings?: ReportedLoss[] } }) {
-  return { yaml: result.yaml, report: result.report, losses: [...lossesFromText("read", result.report.losses), ...warningLosses("read", result.report.warnings ?? [])] };
+  // The report keeps sentences: a typed loss appears in it as its text, and in `losses` with its code.
+  const report = { ...result.report, losses: result.report.losses.map(lossText), ...(result.report.warnings ? { warnings: result.report.warnings.map(lossText) } : {}) };
+  return { yaml: result.yaml, report, losses: [...lossesFromText("read", result.report.losses), ...warningLosses("read", result.report.warnings ?? [])] };
 }
 
 function fromExport(result: { losses: ReportedLoss[]; warnings: ReportedLoss[] }, extra: Record<string, unknown> = {}): { losses: Loss[]; warnings: string[] } & Record<string, unknown> {
-  return { ...extra, losses: [...lossesFromText("write", result.losses), ...warningLosses("write", result.warnings)], warnings: result.warnings.map((w) => (isTypedLoss(w) ? w.message : w)) };
+  return { ...extra, losses: [...lossesFromText("write", result.losses), ...warningLosses("write", result.warnings)], warnings: result.warnings.map(lossText) };
 }
 
 function rangeToUsage<T>(fn: () => T): T {

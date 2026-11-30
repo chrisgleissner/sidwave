@@ -2,6 +2,7 @@
  "midi:fuer-elise -> sidwave": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 1784
@@ -14,7 +15,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1266
+   "calls": 1784,
+   "notes": {
+    "matched": 47,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": []
  },
@@ -33,6 +39,7 @@
  "midi:fuer-elise -> midi": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 0.911,
     "compared": 1784
@@ -45,7 +52,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1266
+   "calls": 1784,
+   "notes": {
+    "matched": 47,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -74,6 +86,7 @@
  "midi:fuer-elise -> musicxml": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 0.911,
     "compared": 1784
@@ -86,7 +99,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1266
+   "calls": 1784,
+   "notes": {
+    "matched": 47,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -122,9 +140,10 @@
  "midi:fuer-elise -> goattracker": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.999,
-    "compared": 1816
+    "agreement": 0.982,
+    "compared": 1800
    },
    "pulse": {
     "agreement": 1,
@@ -134,7 +153,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1266
+   "calls": 1800,
+   "notes": {
+    "matched": 47,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -163,9 +187,10 @@
  "midi:fuer-elise -> furnace": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.999,
-    "compared": 1816
+    "agreement": 0.982,
+    "compared": 1800
    },
    "pulse": {
     "agreement": 1,
@@ -175,7 +200,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1266
+   "calls": 1800,
+   "notes": {
+    "matched": 47,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -280,9 +310,10 @@
  "midi:fuer-elise -> cheesecutter": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.999,
-    "compared": 1816
+    "agreement": 0.982,
+    "compared": 1800
    },
    "pulse": {
     "agreement": 1,
@@ -292,7 +323,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1266
+   "calls": 1800,
+   "notes": {
+    "matched": 47,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -321,9 +357,10 @@
  "midi:fuer-elise -> sf2": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.999,
-    "compared": 1816
+    "agreement": 0.982,
+    "compared": 1800
    },
    "pulse": {
     "agreement": 1,
@@ -333,7 +370,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1266
+   "calls": 1800,
+   "notes": {
+    "matched": 47,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -369,9 +411,10 @@
  "midi:fuer-elise -> sidwizard": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.999,
-    "compared": 1816
+    "agreement": 0.982,
+    "compared": 1800
    },
    "pulse": {
     "agreement": 1,
@@ -381,7 +424,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1266
+   "calls": 1800,
+   "notes": {
+    "matched": 47,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {

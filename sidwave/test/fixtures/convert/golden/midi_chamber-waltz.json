@@ -2,6 +2,7 @@
  "midi:chamber-waltz -> sidwave": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 3598
@@ -14,7 +15,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1500
+   "calls": 3598,
+   "notes": {
+    "matched": 748,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -48,6 +54,7 @@
  "midi:chamber-waltz -> midi": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 3598
@@ -60,7 +67,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1500
+   "calls": 3598,
+   "notes": {
+    "matched": 748,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -96,6 +108,7 @@
  "midi:chamber-waltz -> musicxml": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 3598
@@ -108,7 +121,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1500
+   "calls": 3598,
+   "notes": {
+    "matched": 748,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -158,19 +176,25 @@
  "midi:chamber-waltz -> goattracker": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
+    "agreement": 0.945,
     "compared": 3684
    },
    "pulse": {
-    "agreement": 1,
+    "agreement": 0.999,
     "compared": 1375
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1500
+   "calls": 3684,
+   "notes": {
+    "matched": 748,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -213,19 +237,25 @@
  "midi:chamber-waltz -> furnace": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
+    "agreement": 0.945,
     "compared": 3684
    },
    "pulse": {
-    "agreement": 1,
+    "agreement": 0.999,
     "compared": 1375
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1500
+   "calls": 3684,
+   "notes": {
+    "matched": 748,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -346,19 +376,25 @@
  "midi:chamber-waltz -> cheesecutter": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
+    "agreement": 0.945,
     "compared": 3684
    },
    "pulse": {
-    "agreement": 1,
+    "agreement": 0.999,
     "compared": 1375
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1500
+   "calls": 3684,
+   "notes": {
+    "matched": 748,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -401,19 +437,25 @@
  "midi:chamber-waltz -> sf2": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
+    "agreement": 0.945,
     "compared": 3684
    },
    "pulse": {
-    "agreement": 1,
+    "agreement": 0.999,
     "compared": 1375
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1500
+   "calls": 3684,
+   "notes": {
+    "matched": 748,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {

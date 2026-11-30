@@ -2,6 +2,7 @@
  "furnace:hand-authored -> sidwave": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 56
@@ -14,7 +15,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 80
+   "calls": 56,
+   "notes": {
+    "matched": 3,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -41,6 +47,7 @@
  "furnace:hand-authored -> midi": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 56
@@ -53,7 +60,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 80
+   "calls": 56,
+   "notes": {
+    "matched": 3,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -89,6 +101,7 @@
  "furnace:hand-authored -> musicxml": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 56
@@ -101,7 +114,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 80
+   "calls": 56,
+   "notes": {
+    "matched": 3,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -144,6 +162,7 @@
  "furnace:hand-authored -> goattracker": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 56
@@ -156,7 +175,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 80
+   "calls": 56,
+   "notes": {
+    "matched": 3,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -199,6 +223,7 @@
  "furnace:hand-authored -> furnace": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 56
@@ -211,7 +236,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 80
+   "calls": 56,
+   "notes": {
+    "matched": 3,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -325,6 +355,7 @@
  "furnace:hand-authored -> cheesecutter": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 56
@@ -337,7 +368,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 80
+   "calls": 56,
+   "notes": {
+    "matched": 3,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -373,6 +409,7 @@
  "furnace:hand-authored -> sf2": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 56
@@ -385,7 +422,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 80
+   "calls": 56,
+   "notes": {
+    "matched": 3,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -428,6 +470,7 @@
  "furnace:hand-authored -> sidwizard": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 56
@@ -440,7 +483,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 80
+   "calls": 56,
+   "notes": {
+    "matched": 3,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {

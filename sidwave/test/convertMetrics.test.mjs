@@ -1,8 +1,9 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
-import { compareHits, compareTimbre, onsetTolerance, registerTrack, timbreOfScores } from "../src/interchange/convertMetrics.ts";
+import { compareHits, compareTimbre, hitsOf, onsetTolerance, registerTrack, timbreOfScores } from "../src/interchange/convertMetrics.ts";
 import { parseSidwave } from "../src/sidwave.ts";
+import { exportEvents } from "../src/interchange/events.ts";
 
 const notes = () => [
   { time: 0, end: 0.5, pitch: 60, voice: 0 },
@@ -89,52 +90,81 @@ function track(calls, set, sids = 1) {
   return { calls, sids, regs };
 }
 const pulseVoice = (width) => ({ 2: width & 255, 3: width >> 8, 4: 0x41 });
+// A side with a call rate of 10 per second, so that a note of `calls` calls starting at call `at` lasts calls / 10 seconds.
+const note = (at, calls, extra = {}) => ({ time: at / 10, end: (at + calls) / 10, pitch: 60, voice: 0, sid: 0, channel: 1, ...extra });
+const side = (tr, hits) => ({ track: tr, callRate: 10, hits });
 
-test("compareTimbre reports full agreement for equal tracks and counts only sounding calls", () => {
-  const a = track(10, (call) => (call === 0 ? pulseVoice(0x800) : call === 5 ? { 4: 0x40 } : {}));
-  const result = compareTimbre(a, a);
-  assert.deepEqual(result.waveform, { agreement: 1, compared: 5 });
-  assert.deepEqual(result.pulse, { agreement: 1, compared: 5 });
+test("compareTimbre reports full agreement for equal tracks and counts the calls of the matched notes", () => {
+  const a = track(30, (call) => (call === 0 ? pulseVoice(0x800) : call === 25 ? { 4: 0x40 } : {}));
+  const hits = [note(0, 10), note(10, 10, { pitch: 62 })];
+  const result = compareTimbre(side(a, hits), side(a, hits), 0.02);
+  assert.deepEqual(result.waveform, { agreement: 1, compared: 20 });
+  assert.deepEqual(result.pulse, { agreement: 1, compared: 20 });
   assert.deepEqual(result.cutoff, { agreement: 1, compared: 0 });
-  assert.deepEqual(result.calls, { reference: 10, output: 10, compared: 10 });
+  assert.deepEqual(result.notes, { matched: 2, referenceUnmatched: 0, outputUnmatched: 0 });
+  assert.equal(result.calls, 20);
   assert.deepEqual(result.voices.map((v) => [v.sid, v.voice]), [[0, 1]]);
+});
+
+test("compareTimbre compares each note relative to its onset: a shifted copy of the same notes agrees", () => {
+  const late = (call) => (call >= 4 ? { 4: 0x41, 2: 0, 3: 8 } : {});
+  const early = (call) => (call >= 2 ? { 4: 0x41, 2: 0, 3: 8 } : {});
+  const shifted = compareTimbre(side(track(20, early), [note(2, 8)]), side(track(20, late), [note(4, 8)]), 0.25);
+  assert.deepEqual(shifted.notes, { matched: 1, referenceUnmatched: 0, outputUnmatched: 0 });
+  assert.equal(shifted.waveform.agreement, 1);
+  assert.equal(shifted.pulse.agreement, 1);
 });
 
 test("compareTimbre sees a static pulse width instead of a sweep, a missing filter and a different waveform", () => {
   const sweep = track(20, (call) => ({ ...pulseVoice(0x400 + call * 64), 0x17: 0x01, 0x18: 0x1f, 0x15: 0, 0x16: call * 4 }));
   const fixed = track(20, (call) => (call === 0 ? { ...pulseVoice(0x400), 0x17: 0x01, 0x18: 0x1f } : {}));
-  const result = compareTimbre(sweep, fixed);
+  const hits = [note(0, 20)];
+  const result = compareTimbre(side(sweep, hits), side(fixed, hits), 0.02);
   assert.equal(result.waveform.agreement, 1);
   assert.equal(result.pulse.compared, 20);
   assert.equal(result.pulse.agreement, 0.25); // the sweep is within 256 of the fixed width (64 * call) in calls 0 to 4
   assert.equal(result.cutoff.compared, 20);
   assert.equal(result.cutoff.agreement, 0.25); // cutoff 32 * call (register $16 = 4 * call) against 0, tolerance 128: calls 0 to 4
   const saw = track(20, (call) => (call === 0 ? { 4: 0x21 } : {}));
-  assert.equal(compareTimbre(sweep, saw).waveform.agreement, 0);
+  assert.equal(compareTimbre(side(sweep, hits), side(saw, hits), 0.02).waveform.agreement, 0);
 });
 
-test("compareTimbre ignores the gate and test bits of the waveform and the pulse of a voice without pulse waveform", () => {
-  const result = compareTimbre(track(4, () => ({ 4: 0x21 })), track(4, () => ({ 4: 0x29 })));
-  assert.equal(result.waveform.agreement, 1);
-  assert.equal(result.pulse.compared, 0);
+test("compareTimbre counts a gate that is on on one side only as a waveform disagreement, and ignores the test bit", () => {
+  const hits = [note(0, 10)];
+  const open = track(10, () => ({ 4: 0x21 }));
+  const halfClosed = track(10, (call) => ({ 4: call < 5 ? 0x21 : 0x20 }));
+  const result = compareTimbre(side(open, hits), side(halfClosed, hits), 0.02);
+  assert.deepEqual(result.waveform, { agreement: 0.5, compared: 10 });
+  const test = compareTimbre(side(open, hits), side(track(10, () => ({ 4: 0x29 })), hits), 0.02);
+  assert.equal(test.waveform.agreement, 1);
+  assert.equal(test.pulse.compared, 0);
 });
 
-test("compareTimbre compares a voice that exists on one side only with silence", () => {
-  const two = track(6, () => ({ 4: 0x41, 11: 0x41 }));
-  const one = track(6, () => ({ 4: 0x41 }));
-  const result = compareTimbre(two, one);
-  assert.equal(result.waveform.compared, 12);
-  assert.equal(result.waveform.agreement, 0.5);
-  assert.deepEqual(result.voices.map((v) => v.voice), [1, 2]);
-  const second = track(6, () => ({ 4: 0x41, 36: 0x21 }), 2);
-  const withSecondSid = compareTimbre(second, one);
-  assert.deepEqual(withSecondSid.voices.map((v) => [v.sid, v.voice]), [[0, 1], [1, 1]]);
-  assert.equal(withSecondSid.voices[1].waveform.agreement, 0);
+test("compareTimbre counts the calls of unmatched notes and of the longer note of a pair as disagreement", () => {
+  const sounding = track(30, () => ({ 4: 0x41 }));
+  const result = compareTimbre(side(sounding, [note(0, 10), note(10, 10, { pitch: 64 })]), side(sounding, [note(0, 6)]), 0.02);
+  assert.deepEqual(result.notes, { matched: 1, referenceUnmatched: 1, outputUnmatched: 0 });
+  // 6 matched calls agree; 4 calls of the longer note and the 10 calls of the unmatched note disagree.
+  assert.deepEqual(result.waveform, { agreement: 0.3, compared: 20 });
+  assert.deepEqual(result.pulse, { agreement: 0.3, compared: 20 });
+  const surplus = compareTimbre(side(sounding, []), side(sounding, [note(0, 5, { pitch: 70 })]), 0.02);
+  assert.deepEqual(surplus.notes, { matched: 0, referenceUnmatched: 0, outputUnmatched: 1 });
+  assert.deepEqual(surplus.waveform, { agreement: 0, compared: 5 });
 });
 
-test("compareTimbre compares the shorter of two tracks", () => {
-  const result = compareTimbre(track(10, () => ({ 4: 0x41 })), track(4, () => ({ 4: 0x41 })));
-  assert.deepEqual(result.calls, { reference: 10, output: 4, compared: 4 });
+test("compareTimbre counts an unpaired note that uses the filter as a cutoff disagreement and reads each side's own SID voice", () => {
+  const filtered = track(10, () => ({ 11: 0x41, 0x17: 0x02, 0x18: 0x1f }));
+  const lone = compareTimbre(side(filtered, [note(0, 10, { channel: 2 })]), side(filtered, []), 0.02);
+  assert.deepEqual(lone.cutoff, { agreement: 0, compared: 10 });
+  assert.deepEqual(lone.voices.map((v) => [v.sid, v.voice]), [[0, 2]]);
+  const moved = track(10, () => ({ 4: 0x41, 0x17: 0x01, 0x18: 0x1f }));
+  const pair = compareTimbre(side(filtered, [note(0, 10, { channel: 2 })]), side(moved, [note(0, 10, { channel: 1 })]), 0.02);
+  assert.deepEqual(pair.waveform, { agreement: 1, compared: 10 });
+  assert.deepEqual(pair.cutoff, { agreement: 1, compared: 10 });
+  const second = track(10, () => ({ 36: 0x21 }), 2);
+  const onSecondSid = compareTimbre(side(second, [note(0, 10, { sid: 1 })]), side(second, [note(0, 10, { sid: 1 })]), 0.02);
+  assert.deepEqual(onSecondSid.voices.map((v) => [v.sid, v.voice]), [[1, 1]]);
+  assert.equal(onSecondSid.waveform.agreement, 1);
 });
 
 test("registerTrack keeps registers between calls and sizes the track by the highest SID written", () => {
@@ -153,11 +183,14 @@ test("registerTrack keeps registers between calls and sizes the track by the hig
 
 test("timbreOfScores compiles and traces both scores, and reports a score that cannot be traced", () => {
   const doc = parseSidwave(fs.readFileSync(new URL("./fixtures/convert/timbre-tables.yaml", import.meta.url), "utf8"));
-  const same = timbreOfScores(doc, doc);
+  const exported = exportEvents(doc, { song: 0 });
+  const hits = hitsOf(exported);
+  const input = { reference: doc, output: doc, referenceHits: hits, outputHits: hits, referenceCallRate: exported.callRate, outputCallRate: exported.callRate, tolerance: 0.02 };
+  const same = timbreOfScores(input);
   assert.equal(same.available, true);
   assert.equal(same.pulse.agreement, 1);
   assert.ok(same.pulse.compared > 100 && same.cutoff.compared > 100);
-  const broken = timbreOfScores(doc, { not: "a score" });
+  const broken = timbreOfScores({ ...input, output: { not: "a score" } });
   assert.equal(broken.available, false);
   assert.match(broken.reason, /could not be traced/);
 });

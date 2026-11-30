@@ -2,6 +2,7 @@
  "abc:two-part-air -> sidwave": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 1665
@@ -14,7 +15,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 859
+   "calls": 1665,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -62,19 +68,25 @@
  "abc:two-part-air -> midi": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.388,
-    "compared": 2399
+    "agreement": 1,
+    "compared": 1665
    },
    "pulse": {
-    "agreement": 0.388,
-    "compared": 2399
+    "agreement": 1,
+    "compared": 1665
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 859
+   "calls": 1665,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -117,19 +129,25 @@
  "abc:two-part-air -> musicxml": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.388,
-    "compared": 2399
+    "agreement": 1,
+    "compared": 1665
    },
    "pulse": {
-    "agreement": 0.388,
-    "compared": 2399
+    "agreement": 1,
+    "compared": 1665
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 859
+   "calls": 1665,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -186,19 +204,25 @@
  "abc:two-part-air -> goattracker": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.999,
-    "compared": 1684
+    "agreement": 0.99,
+    "compared": 1671
    },
    "pulse": {
-    "agreement": 0.999,
-    "compared": 1684
+    "agreement": 0.996,
+    "compared": 1671
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 859
+   "calls": 1671,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -241,19 +265,25 @@
  "abc:two-part-air -> furnace": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.999,
-    "compared": 1684
+    "agreement": 0.99,
+    "compared": 1671
    },
    "pulse": {
-    "agreement": 0.999,
-    "compared": 1684
+    "agreement": 0.996,
+    "compared": 1671
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 859
+   "calls": 1671,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -428,19 +458,25 @@
  "abc:two-part-air -> cheesecutter": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.999,
-    "compared": 1684
+    "agreement": 0.99,
+    "compared": 1671
    },
    "pulse": {
-    "agreement": 0.999,
-    "compared": 1684
+    "agreement": 0.996,
+    "compared": 1671
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 859
+   "calls": 1671,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -483,19 +519,25 @@
  "abc:two-part-air -> sf2": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.999,
-    "compared": 1684
+    "agreement": 0.99,
+    "compared": 1671
    },
    "pulse": {
-    "agreement": 0.999,
-    "compared": 1684
+    "agreement": 0.996,
+    "compared": 1671
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 859
+   "calls": 1671,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -545,19 +587,25 @@
  "abc:two-part-air -> sidwizard": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.999,
-    "compared": 1684
+    "agreement": 0.99,
+    "compared": 1671
    },
    "pulse": {
-    "agreement": 0.999,
-    "compared": 1684
+    "agreement": 0.996,
+    "compared": 1671
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 859
+   "calls": 1671,
+   "notes": {
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {

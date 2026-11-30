@@ -2,6 +2,7 @@
  "cheesecutter:small-song -> sidwave": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
     "compared": 152
@@ -14,7 +15,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 96
+   "calls": 152,
+   "notes": {
+    "matched": 14,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -55,6 +61,7 @@
  "cheesecutter:small-song -> midi": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 0.474,
     "compared": 152
@@ -67,7 +74,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 96
+   "calls": 152,
+   "notes": {
+    "matched": 14,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -117,6 +129,7 @@
  "cheesecutter:small-song -> musicxml": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 0.474,
     "compared": 152
@@ -129,7 +142,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 96
+   "calls": 152,
+   "notes": {
+    "matched": 14,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -186,8 +204,9 @@
  "cheesecutter:small-song -> goattracker": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
+    "agreement": 0.974,
     "compared": 152
    },
    "pulse": {
@@ -198,7 +217,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 96
+   "calls": 152,
+   "notes": {
+    "matched": 14,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -248,8 +272,9 @@
  "cheesecutter:small-song -> furnace": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
+    "agreement": 0.974,
     "compared": 152
    },
    "pulse": {
@@ -260,7 +285,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 96
+   "calls": 152,
+   "notes": {
+    "matched": 14,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -449,8 +479,9 @@
  "cheesecutter:small-song -> cheesecutter": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
+    "agreement": 0.974,
     "compared": 152
    },
    "pulse": {
@@ -461,7 +492,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 96
+   "calls": 152,
+   "notes": {
+    "matched": 14,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -511,8 +547,9 @@
  "cheesecutter:small-song -> sf2": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
+    "agreement": 0.974,
     "compared": 152
    },
    "pulse": {
@@ -523,7 +560,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 96
+   "calls": 152,
+   "notes": {
+    "matched": 14,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -580,8 +622,9 @@
  "cheesecutter:small-song -> sidwizard": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 1,
+    "agreement": 0.974,
     "compared": 152
    },
    "pulse": {
@@ -592,7 +635,12 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 96
+   "calls": 152,
+   "notes": {
+    "matched": 14,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {

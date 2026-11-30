@@ -2,19 +2,25 @@
  "sidwave:title-fanfare -> sidwave": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
     "agreement": 1,
-    "compared": 2818
+    "compared": 2256
    },
    "pulse": {
     "agreement": 1,
-    "compared": 1124
+    "compared": 562
    },
    "cutoff": {
     "agreement": 1,
     "compared": 1584
    },
-   "calls": 652
+   "calls": 2256,
+   "notes": {
+    "matched": 104,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
   },
   "losses": []
  },
@@ -25,19 +31,25 @@
  "sidwave:title-fanfare -> midi": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0,
-    "compared": 2820
+    "agreement": 0.003,
+    "compared": 2360
    },
    "pulse": {
-    "agreement": 0.74,
-    "compared": 2160
+    "agreement": 0.648,
+    "compared": 1596
    },
    "cutoff": {
-    "agreement": 0.013,
-    "compared": 1586
+    "agreement": 0,
+    "compared": 1584
    },
-   "calls": 576
+   "calls": 2360,
+   "notes": {
+    "matched": 62,
+    "referenceUnmatched": 42,
+    "outputUnmatched": 20
+   }
   },
   "losses": [
    {
@@ -87,19 +99,25 @@
  "sidwave:title-fanfare -> musicxml": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0,
-    "compared": 2820
+    "agreement": 0.003,
+    "compared": 2360
    },
    "pulse": {
-    "agreement": 0.74,
-    "compared": 2160
+    "agreement": 0.648,
+    "compared": 1596
    },
    "cutoff": {
-    "agreement": 0.013,
-    "compared": 1586
+    "agreement": 0,
+    "compared": 1584
    },
-   "calls": 652
+   "calls": 2360,
+   "notes": {
+    "matched": 62,
+    "referenceUnmatched": 42,
+    "outputUnmatched": 20
+   }
   },
   "losses": [
    {
@@ -156,19 +174,25 @@
  "sidwave:title-fanfare -> goattracker": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.367,
-    "compared": 2818
+    "agreement": 0.44,
+    "compared": 2350
    },
    "pulse": {
-    "agreement": 0.5,
-    "compared": 1124
+    "agreement": 0.032,
+    "compared": 562
    },
    "cutoff": {
-    "agreement": 0.013,
+    "agreement": 0,
     "compared": 1584
    },
-   "calls": 652
+   "calls": 2350,
+   "notes": {
+    "matched": 64,
+    "referenceUnmatched": 40,
+    "outputUnmatched": 18
+   }
   },
   "losses": [
    {
@@ -226,19 +250,25 @@
  "sidwave:title-fanfare -> furnace": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.367,
-    "compared": 2818
+    "agreement": 0.44,
+    "compared": 2350
    },
    "pulse": {
-    "agreement": 0.5,
-    "compared": 1124
+    "agreement": 0.032,
+    "compared": 562
    },
    "cutoff": {
-    "agreement": 0.013,
+    "agreement": 0,
     "compared": 1584
    },
-   "calls": 652
+   "calls": 2350,
+   "notes": {
+    "matched": 64,
+    "referenceUnmatched": 40,
+    "outputUnmatched": 18
+   }
   },
   "losses": [
    {
@@ -375,19 +405,25 @@
  "sidwave:title-fanfare -> cheesecutter": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.367,
-    "compared": 2818
+    "agreement": 0.458,
+    "compared": 2256
    },
    "pulse": {
     "agreement": 0,
-    "compared": 1124
+    "compared": 562
    },
    "cutoff": {
-    "agreement": 0.013,
+    "agreement": 0,
     "compared": 1584
    },
-   "calls": 652
+   "calls": 2256,
+   "notes": {
+    "matched": 61,
+    "referenceUnmatched": 43,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -452,19 +488,25 @@
  "sidwave:title-fanfare -> sf2": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.566,
-    "compared": 2818
+    "agreement": 0.707,
+    "compared": 2256
    },
    "pulse": {
-    "agreement": 0.5,
-    "compared": 1124
+    "agreement": 1,
+    "compared": 562
    },
    "cutoff": {
-    "agreement": 0.013,
+    "agreement": 0,
     "compared": 1584
    },
-   "calls": 652
+   "calls": 2256,
+   "notes": {
+    "matched": 69,
+    "referenceUnmatched": 35,
+    "outputUnmatched": 0
+   }
   },
   "losses": [
    {
@@ -521,19 +563,25 @@
  "sidwave:title-fanfare -> sidwizard": {
   "ok": true,
   "timbre": {
+   "available": true,
    "waveform": {
-    "agreement": 0.371,
-    "compared": 2838
+    "agreement": 0.433,
+    "compared": 2296
    },
    "pulse": {
     "agreement": 0,
-    "compared": 1124
+    "compared": 562
    },
    "cutoff": {
-    "agreement": 0.012,
+    "agreement": 0,
     "compared": 1604
    },
-   "calls": 652
+   "calls": 2296,
+   "notes": {
+    "matched": 51,
+    "referenceUnmatched": 53,
+    "outputUnmatched": 10
+   }
   },
   "losses": [
    {

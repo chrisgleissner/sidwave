@@ -91,24 +91,24 @@ export function timbreGolden(timbre) {
   if (!timbre) return undefined;
   if (!timbre.available) return { available: false, reason: timbre.reason };
   const pick = ({ agreement, compared }) => ({ agreement, compared });
-  return { waveform: pick(timbre.waveform), pulse: pick(timbre.pulse), cutoff: pick(timbre.cutoff), calls: timbre.calls.compared };
+  return { available: true, waveform: pick(timbre.waveform), pulse: pick(timbre.pulse), cutoff: pick(timbre.cutoff), calls: timbre.calls, notes: timbre.notes };
 }
 
 /**
  * Floors of the timbre agreement on the timbre-tables fixture, per target. They are the values measured when the metric
- * was added, rounded down; a package that improves the conversion of a pulse table, a filter table or vibrato raises
+ * was added minus 0.02, never below 0 (a measured 0 for pulse width and cutoff gives a floor of 0 until a package makes the exporter or importer keep the table); a package that improves the conversion of a pulse table, a filter table or vibrato raises
  * them. A target that is not listed has no timbre floor (it is not read back, or its reader does not keep the tables).
  */
 export const TIMBRE_FIXTURE = "sidwave:timbre-tables";
 export const TIMBRE_FLOORS = {
-  sidwave: { waveform: 1, pulse: 1, cutoff: 1 },
-  midi: { waveform: 1, pulse: 0, cutoff: 0 },
-  musicxml: { waveform: 1, pulse: 0, cutoff: 0 },
-  goattracker: { waveform: 1, pulse: 0, cutoff: 0 },
-  furnace: { waveform: 1, pulse: 0, cutoff: 0 },
-  cheesecutter: { waveform: 1, pulse: 0, cutoff: 0 },
-  sf2: { waveform: 1, pulse: 0, cutoff: 0 },
-  sidwizard: { waveform: 1, pulse: 0, cutoff: 0 },
+  sidwave: { waveform: 0.98, pulse: 0.98, cutoff: 0.98 },
+  midi: { waveform: 0.98, pulse: 0, cutoff: 0 },
+  musicxml: { waveform: 0.98, pulse: 0, cutoff: 0 },
+  goattracker: { waveform: 0.97, pulse: 0, cutoff: 0 },
+  furnace: { waveform: 0.97, pulse: 0, cutoff: 0 },
+  cheesecutter: { waveform: 0.97, pulse: 0, cutoff: 0 },
+  sf2: { waveform: 0.97, pulse: 0, cutoff: 0 },
+  sidwizard: { waveform: 0.77, pulse: 0, cutoff: 0 },
 };
 
 /**

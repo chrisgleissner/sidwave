@@ -1,6 +1,6 @@
 import test from "#test/runner";
 import assert from "#test/assert";
-import { LossCode, RULE_CODES, classifyLossText, groupLosses, isTypedLoss, loss, lossesFromText, onLossFallback } from "../src/interchange/loss.ts";
+import { LossCode, RULE_CODES, classifyLossText, groupLosses, isTypedLoss, loss, lossText, lossesFromText, onLossFallback } from "../src/interchange/loss.ts";
 import { warningLosses } from "../src/interchange/builtinFormats.ts";
 
 // A sentence that the rules of loss.ts classify as `filter.dropped` / `lost`.
@@ -77,4 +77,21 @@ test("every code of the text rules is a LossCode, and LossCode values are unique
   assert.equal(known.size, Object.values(LossCode).length);
   assert.deepEqual(RULE_CODES.filter((code) => !known.has(code)), []);
   for (const [name, value] of Object.entries(LossCode)) assert.equal(name, value.replace(/[.-]/g, "_").toUpperCase());
+});
+
+test("a typed loss prints and serialises as its sentence, never as [object Object]", () => {
+  const typed = loss(LossCode.VIBRATO_DROPPED, "lost", "Vibrato is not exported.", { count: 2 });
+  assert.equal(`${typed}`, "Vibrato is not exported.");
+  assert.equal(String(typed), "Vibrato is not exported.");
+  assert.equal(["notice:", typed].join(" "), "notice: Vibrato is not exported.");
+  const json = JSON.stringify({ losses: [typed, "a sentence"], report: { warnings: [typed] } });
+  assert.equal(json.includes("[object Object]"), false);
+  assert.deepEqual(JSON.parse(json), { losses: ["Vibrato is not exported.", "a sentence"], report: { warnings: ["Vibrato is not exported."] } });
+  assert.equal(lossText(typed), "Vibrato is not exported.");
+  assert.equal(lossText("a sentence"), "a sentence");
+  // The structured loss that the report lists keeps the code.
+  const [structured] = lossesFromText("write", [typed]);
+  assert.equal(JSON.parse(JSON.stringify(structured)).code, "vibrato.dropped");
+  const [warning] = warningLosses("write", [typed]);
+  assert.equal(JSON.stringify(warning).includes("[object Object]"), false);
 });
