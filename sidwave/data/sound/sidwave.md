@@ -102,7 +102,7 @@ timeline:
 | `tuning` | 1.5: `cents` shift and exact `registers` per note (see "Tuning"). |
 | `title`, `author` | Written to the PSID header (Latin-1, 32 characters). |
 | `meter` | Quarter notes per bar. Defaults to 4. In 1.2 use `meter: 3` for 3/4. 1.3 also accepts time signatures (see SIDWave 1.3). |
-| `tempo` | Beats (quarter notes) per minute, 30–220. Default 100. |
+| `tempo` | Beats (quarter notes) per minute, 30–220 (30–900 in 1.6, which also accepts a frame grid). Default 100. |
 | `mode` | `PAL` (985248 Hz clock, 50.12 frames/s) or `NTSC` (1022727 Hz clock, 59.83 frames/s). Default `PAL`. |
 | `length_bars` | Optional song length. Shorter than the timeline truncates it; longer repeats the timeline from the start. Default: the sum of the timeline's bars. |
 | `global_fx` | `reverb_sim` and `filter_env`, described below. |
@@ -1450,6 +1450,15 @@ These keys are reserved in 1.6 and rejected with "is reserved for a later SIDWav
 the instrument fields `detune` and `keytrack`, `global_table.sid`, and `global_table` together with `songs`.
 
 A library file may declare `sidwave: 1.6`. Its 1.6 constructs are accepted only when the importing score declares 1.6.
+A 1.6 library may also have `tables`. Every `use` target in a library (an instrument table reference, a `jump` to
+another table and the table references of `set` in its patterns) names an instrument or a table of that library, or an
+item of one of its own imports. The import qualifies the target as `<as>.<name>`, like the library's instruments, and
+adds the instruments and tables it refers to, transitively, to the score. A target that the library does not define is an
+error that names the library: `use "<x>": the library <name> defines no instrument or <kind> named "<x>"`.
+
+In 1.6 the tempo range is 30 to 900 BPM, for a number tempo and for the tempo that a frame grid implies (see "Exact
+frame-grid tempo"). The upper limit admits a grid of one frame per sixteenth (`tempo: { frames: [1] }`, about 752 BPM
+on PAL and 897 BPM on NTSC). Documents below 1.6 keep the range of 30 to 220 BPM.
 
 ### Mid-note changes: `set` on a tie
 
@@ -1626,12 +1635,14 @@ slide and vibrato commands; Hubbard vibrato, which is based on the frequency dif
 **Design.**
 
 - `vibrato.depth_reg: N` (1-4095) replaces `depth`; the two exclude each other. The triangle swings by plus or minus N
-  frequency register units. `rate` (Hz), `delay` and `fade` (frames) keep their meaning.
+  frequency register units. `rate` (Hz), `delay` and `fade` (frames) keep their meaning. A per-note vibrato merges
+  over the instrument's or pattern's as in 1.3, and its depth field replaces the other one: a note with `depth_reg`
+  drops the instrument's `depth`, and a note with `depth` drops its `depth_reg`.
 - `portamento: { add: N }` (1-65535) is accepted wherever `portamento: N` is. The frequency moves N units per frame
   toward the target and stops on it. `portamento: N` keeps its meaning (N calls).
 - `slide: { add: N, wrap: false }` is accepted wherever `slide` is, and in `set`. N is -32768 to 32767 and not 0. It is
   added to the frequency every frame for the rest of the note; the result clamps to 0-65535, or wraps with
-  `wrap: true`. It excludes `depth` and `speed`.
+  `wrap: true`. It excludes `depth` and `speed`, and `wrap` without `add` is an error.
 
 ```yaml
 sidwave: "1.6"
@@ -1666,7 +1677,8 @@ SID-Wizard tempo programs; JCH and DMC frame speeds.
 **Design.** `tempo` accepts `{ frames: [f1, ..., fn], row: r }` at the top level, in sections, in timeline entries, in
 songs and in tracks. `frames` has 1 to 16 integers from 1 to 255; `row` is in beats and defaults to 0.25. Row k starts
 at the sum of `frames[i mod n]` for i < k, counted from the start of the entry, in video frames multiplied by `speed`.
-The BPM for reports and exports is `60 × fps × row / mean(frames)`. A frame grid excludes `swing` and `tempo: { to }`
+The BPM for reports and exports is `60 × fps × row / mean(frames)`; it must lie in the 1.6 tempo range of 30 to 900
+BPM, like a number tempo. A frame grid excludes `swing` and `tempo: { to }`
 in the same entry, and `row` must divide every pattern length played under it. A section without its own tempo plays
 on the grid of the document or song; a section with a number tempo leaves the grid.
 

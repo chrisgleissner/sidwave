@@ -17,6 +17,10 @@ export const PLAYER_FEATURES: readonly Sidwave16Feature[] = ["set", "depthReg", 
  * and any normalisation; the SET opcode, the event bytes and the player code are added in the compiler where WP9's
  * plan places them. It must return `doc` itself when the document uses none of PLAYER_FEATURES (rule A).
  *
+ * Per-note vibrato: `mergeNoteVibrato` in sidwaveCompiler.ts merges a note's vibrato over the instrument's or
+ * pattern's. A depth field of the note replaces the other depth field of the base (`depth_reg` removes `depth`, `depth`
+ * removes `depth_reg`), so the merged vibrato has exactly one depth field.
+ *
  * Stub: throws "<construct> is not compiled yet" at the first use of any PLAYER_FEATURES construct.
  */
 export function preparePlayerFeatures(doc: ParsedSidwave): ParsedSidwave {

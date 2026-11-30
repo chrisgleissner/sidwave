@@ -1320,6 +1320,18 @@ function resolveCenterMirrors(doc: ParsedSidwave): Array<[number, number]> {
   return pairs;
 }
 
+/**
+ * The vibrato of a note with a per-note `vibrato` (1.3): the note's fields over the instrument's or pattern's. A depth
+ * field of the note replaces the other depth field of the base (SIDWave 1.6: `depth_reg` removes `depth` and `depth`
+ * removes `depth_reg`), so the result never holds both.
+ */
+export function mergeNoteVibrato(base: Record<string, any> | undefined, note: Record<string, any>): Record<string, any> {
+  const merged: Record<string, any> = { ...(base ?? {}) };
+  if (note.depth !== undefined) delete merged.depth_reg;
+  if (note.depth_reg !== undefined) delete merged.depth;
+  return Object.assign(merged, note);
+}
+
 /** Arranges one song of a document. `pool` lets several songs share one instrument table (SIDWave 1.4 songs). */
 export function arrangeSidwave(doc: ParsedSidwave, pool?: InstrumentPool): Arrangement {
   if (!isModern(doc) || !doc.end) return arrangeAll(doc, 0, undefined, pool);
@@ -1887,13 +1899,13 @@ function arrangeChip(
             const fx = { ...fxRaw, ...(namedInstrument ?? {}) };
             if (entry.vibrato) {
               // A per-note vibrato merges over the instrument's or pattern's and becomes its own instrument variant.
-              fx.vibrato = { ...(fx.vibrato ?? {}), ...entry.vibrato };
-              if (fx.vibrato.depth === undefined || fx.vibrato.rate === undefined) {
+              fx.vibrato = mergeNoteVibrato(fx.vibrato, entry.vibrato);
+              if ((fx.vibrato.depth === undefined && fx.vibrato.depth_reg === undefined) || fx.vibrato.rate === undefined) {
                 throw new SidwaveValidationError(`${patPath}.vibrato`, "a per-note vibrato needs depth and rate when the instrument and pattern have none");
               }
               const top = base + Math.max(...offsets);
               const depth = Number(fx.vibrato.depth);
-              if (Math.round((midiToHz(top) * Math.pow(2, depth / 12) * 16_777_216) / CLOCK_HZ[system]) > 0xffff) {
+              if (fx.vibrato.depth !== undefined && Math.round((midiToHz(top) * Math.pow(2, depth / 12) * 16_777_216) / CLOCK_HZ[system]) > 0xffff) {
                 throw new SidwaveValidationError(`${patPath}.vibrato.depth`, `a vibrato of ${depth} semitones on ${midiToNoteName(top)} would rise above the SID's highest frequency on ${system}`);
               }
             }

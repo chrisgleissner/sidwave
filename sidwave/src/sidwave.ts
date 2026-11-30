@@ -521,6 +521,11 @@ export class SidwaveValidationError extends Error {
 }
 
 export const SIDWAVE_TEMPO_RANGE = { min: 30, max: 220 } as const;
+/**
+ * SIDWave 1.6 tempo range, for a number tempo and for the BPM a frame grid implies. The maximum admits a grid of one
+ * frame per sixteenth row (`tempo: { frames: [1] }`: about 752 BPM on PAL, 897 on NTSC), as trackers allow.
+ */
+export const SIDWAVE16_TEMPO_RANGE = { min: 30, max: 900 } as const;
 /** MIDI numbers of C0 and B7, the note range of the player's frequency table. */
 export const SIDWAVE_NOTE_RANGE = { min: 12, max: 107 } as const;
 
@@ -642,7 +647,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
   const mode = parseMode(header.mode, `${headerPath}.mode`);
   gridFps = VIDEO_FPS[mode];
   const tempoGrid = gridForm ? parseTempoGrid(header.tempo as Record<string, unknown>, "$.tempo") : undefined;
-  const tempo = tempoGrid ? gridBpm(tempoGrid) : tempoNumber;
+  const tempo = tempoGrid ? gridBpm(tempoGrid, "$.tempo") : tempoNumber;
   const global_fx = parseGlobalFx(header.global_fx, `${headerPath}.global_fx`, modern);
   const meterSig = v13 && obj.meter !== undefined ? parseMeter(obj.meter, "$.meter") : undefined;
   if (!v13 && (isPlainObject(obj.meter) || (typeof obj.meter === "string" && obj.meter.includes("/")))) {
@@ -1227,14 +1232,16 @@ function parseStepRoute(raw: unknown, path: string): number[] {
 /** SIDWave 1.6: parses `tables`, named tables in the shape of the instrument table fields. */
 function parseTables(raw: unknown, modern: boolean): SidwaveTables {
   const value = requireObject(raw, "$.tables", [...TABLE_KINDS]);
+  if (!Object.keys(value).length) throw new SidwaveValidationError("$.tables", "expected at least one of wavetable, pulsetable and filtertable");
   const tables: SidwaveTables = { wavetable: Object.create(null), pulsetable: Object.create(null), filtertable: Object.create(null) };
   for (const kind of TABLE_KINDS) {
     if (value[kind] === undefined) continue;
     const kp = `$.tables.${kind}`;
-    if (!isPlainObject(value[kind])) throw new SidwaveValidationError(kp, `expected a mapping from table names to ${kind}s`);
+    if (!isPlainObject(value[kind]) || !Object.keys(value[kind] as object).length) throw new SidwaveValidationError(kp, `expected a mapping from table names to ${kind}s`);
     for (const [name, entry] of Object.entries(value[kind] as Record<string, unknown>)) {
       const tp = `${kp}.${name}`;
-      if (!/^[A-Za-z_][\w-]*$/.test(name)) throw new SidwaveValidationError(tp, "a table name starts with a letter or underscore and has letters, digits, underscores or hyphens");
+      // Tables of an imported library arrive qualified with its namespace (`kit.tail`).
+      if (!/^[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*$/.test(name)) throw new SidwaveValidationError(tp, "a table name starts with a letter or underscore and has letters, digits, underscores or hyphens");
       if (!isPlainObject(entry)) throw new SidwaveValidationError(tp, "expected a mapping with steps");
       if (kind === "wavetable") {
         const table = requireObject(entry, tp, ["steps", "loop"]);
@@ -1417,9 +1424,13 @@ function parseFilterType(raw: unknown, path: string, record: boolean): number {
   return SIDWAVE_FILTER_TABLE_TYPES[raw as keyof typeof SIDWAVE_FILTER_TABLE_TYPES];
 }
 
+/** The tempo range of the document being parsed: SIDWave 1.6 raises the maximum (see SIDWAVE16_TEMPO_RANGE). */
+const tempoRange = () => (v16Doc ? SIDWAVE16_TEMPO_RANGE : SIDWAVE_TEMPO_RANGE);
+
 function parseTempo(value: unknown, path: string): number {
   if (value === undefined) return 100;
-  return requireNumber(value, path, { min: SIDWAVE_TEMPO_RANGE.min, max: SIDWAVE_TEMPO_RANGE.max });
+  const range = tempoRange();
+  return requireNumber(value, path, { min: range.min, max: range.max });
 }
 
 /** Video frames per second; the same clock and line counts as `sidwaveFrameRate` in the compiler. */
@@ -1430,8 +1441,14 @@ export function sidwaveGridBpm(grid: SidwaveTempoGrid, mode: SystemMode): number
   return 60 * VIDEO_FPS[mode] * grid.row * grid.frames.length / grid.frames.reduce((sum, n) => sum + n, 0);
 }
 
-function gridBpm(grid: SidwaveTempoGrid): number {
-  return 60 * gridFps * grid.row * grid.frames.length / grid.frames.reduce((sum, n) => sum + n, 0);
+/** The BPM of a frame grid at `path`; it must lie in the same range as a number tempo. */
+function gridBpm(grid: SidwaveTempoGrid, path: string): number {
+  const bpm = 60 * gridFps * grid.row * grid.frames.length / grid.frames.reduce((sum, n) => sum + n, 0);
+  const range = tempoRange();
+  if (bpm < range.min || bpm > range.max) {
+    throw new SidwaveValidationError(path, `the frame grid gives ${Math.round(bpm * 100) / 100} BPM; the tempo range is ${range.min} to ${range.max} BPM`);
+  }
+  return bpm;
 }
 
 /** A tempo mapping in the 1.6 frame-grid form (it has `frames` or `row`). */
@@ -1518,7 +1535,7 @@ function parseTracks(raw: unknown, base: string, voices: SidwaveVoice[], digis: 
       }
     }
     const ownGrid = isGridForm(track.tempo) ? parseTempoGrid(track.tempo, path + ".tempo") : undefined;
-    const tempo = ownGrid ? gridBpm(ownGrid) : track.tempo === undefined ? undefined : parseTempo(track.tempo, path + ".tempo");
+    const tempo = ownGrid ? gridBpm(ownGrid, path + ".tempo") : track.tempo === undefined ? undefined : parseTempo(track.tempo, path + ".tempo");
     const grid = ownGrid ?? (track.tempo === undefined ? inherited?.grid : undefined);
     if (grid) checkRowDivides(grid, ownGrid ? path + ".tempo" : inherited!.path, items.flatMap((item) => item.pattern ? [patterns[item.pattern]!] : []));
     tracks[key] = { voice: key, play, items, loopTo, loop, ...(tempo === undefined ? {} : { tempo }), ...(grid ? { tempoGrid: grid } : {}) };
@@ -1796,9 +1813,11 @@ function validatePatternFx(raw: unknown, path: string, v13 = false): void {
     requireNumber(v.depth, `${path}.pwm_sweep.depth`, { min: 0, max: 2047, exclusiveMin: true });
     requireNumber(v.speed, `${path}.pwm_sweep.speed`, { min: 0, max: 25, exclusiveMin: true });
   }
-  if (isPlainObject(fx.slide) && (fx.slide.add !== undefined || (v16Doc && fx.slide.wrap !== undefined))) {
+  if (isPlainObject(fx.slide) && fx.slide.add !== undefined) {
     useV16("slideAdd", `${path}.slide`);
     parseSlideAdd(fx.slide, `${path}.slide`);
+  } else if (v16Doc && isPlainObject(fx.slide) && fx.slide.wrap !== undefined) {
+    throw new SidwaveValidationError(`${path}.slide.wrap`, "wrap applies only to slide: { add }");
   } else if (fx.slide !== undefined) {
     const v = requireObject(fx.slide, `${path}.slide`, ["depth", "speed"]);
     const d = requireNumber(v.depth, `${path}.slide.depth`, { min: -24, max: 24, integer: true });
@@ -2431,7 +2450,7 @@ function parseSongs(raw: unknown, definitions: unknown, voices: SidwaveVoice[], 
       const ownGrid = isGridForm(entry.tempo) ? parseTempoGrid(entry.tempo, path + ".tempo") : undefined;
       const tempoGrid = ownGrid ?? (entry.tempo === undefined ? defaultGrid : undefined);
       return {
-        tempo: ownGrid ? gridBpm(ownGrid) : entry.tempo === undefined ? defaultTempo : parseTempo(entry.tempo, path + ".tempo"),
+        tempo: ownGrid ? gridBpm(ownGrid, path + ".tempo") : entry.tempo === undefined ? defaultTempo : parseTempo(entry.tempo, path + ".tempo"),
         speed: entry.speed === undefined ? docSpeed : requireNumber(entry.speed, path + ".speed", { min: 1, max: speedMaximum, integer: true }),
         ...(tempoGrid ? { tempoGrid, gridPath: ownGrid ? path + ".tempo" : "$.tempo" } : {}),
       };
@@ -2560,7 +2579,7 @@ function formSection(t: Record<string, any>, path: string, voices: SidwaveVoice[
     ? Object.fromEntries(Object.entries(requireObject(t.filter, path + ".filter", ids)).map(([id, value]) => [id, filterMove(value, path + ".filter." + id)]))
     : Object.fromEntries(ids.map((id) => [id, filterMove(t.filter, path + ".filter")]));
   const tempoGrid = isGridForm(t.tempo) ? parseTempoGrid(t.tempo, path + ".tempo") : undefined;
-  const tempo = t.tempo === undefined ? undefined : tempoGrid ? gridBpm(tempoGrid) : isPlainObject(t.tempo)
+  const tempo = t.tempo === undefined ? undefined : tempoGrid ? gridBpm(tempoGrid, path + ".tempo") : isPlainObject(t.tempo)
     ? { to: parseTempo(requireObject(t.tempo, path + ".tempo", ["to"]).to, path + ".tempo.to") }
     : parseTempo(t.tempo, path + ".tempo");
   const swing = t.swing === undefined ? undefined : requireNumber(t.swing, path + ".swing", { min: 0.5, max: 0.75 });
