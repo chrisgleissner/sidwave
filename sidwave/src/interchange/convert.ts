@@ -90,9 +90,13 @@ export function ambiguityMessage(name: string, detection: Detection, size?: numb
   return `cannot tell the format of ${name} with confidence: candidates ${list}. Pass ${fixes}.`;
 }
 
+/** Importers that spread their voices over several SIDs. */
+const SIDS_FORMATS = ["mod", "midi", "musicxml"];
+const SIDS_FORMATS_TEXT = "MOD, MIDI and MusicXML";
+
 function checkSids(sids: number | undefined, source: FormatDefinition): void {
   if (sids === undefined) return;
-  if (source.id !== "mod") throw new UsageError(`--sids is supported only for MOD input; the input is ${source.id}`);
+  if (!SIDS_FORMATS.includes(source.id)) throw new UsageError(`--sids is supported only for ${SIDS_FORMATS_TEXT} input; the input is ${source.id}`);
   if (!Number.isInteger(sids) || sids < 1 || sids > 10) throw new UsageError(`--sids must be from 1 to 10; it is ${sids}`);
 }
 

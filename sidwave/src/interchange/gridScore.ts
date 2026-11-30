@@ -56,6 +56,12 @@ export interface GridScoreInput {
   speed?: number;
   /** SIDs of a multi-SID score. Voices fill them three at a time in order. */
   sids?: Array<{ id: string; address: string }>;
+  /**
+   * Merge consecutive sections that have the same patterns, metre and tempo into one longer section. A pattern repeats until
+   * its section ends, so the merged section plays exactly what the separate sections played. Used for repeats that were
+   * written out, where the second pass reuses the patterns of the first.
+   */
+  foldIdentical?: boolean;
   /** Extra top-level keys, for example `samples` of a score with digi drums. */
   extra?: Record<string, unknown>;
 }
@@ -100,6 +106,7 @@ export function buildGridScore(input: GridScoreInput): string {
   const firstTempo = bars[0]!.tempo;
   const songSig = bars[0]!.sig;
   let sectionNo = 0;
+  let previousCount = 0;
   for (let b = 0; b < bars.length;) {
     const bar = bars[b]!;
     let count = 1;
@@ -120,9 +127,16 @@ export function buildGridScore(input: GridScoreInput): string {
       }
       layers[`v${i + 1}`] = name;
     }
-    sectionNo++;
-    timeline.push({ section: `s${sectionNo}`, bars: count, ...(bar.sig !== songSig ? { meter: bar.sig } : {}), ...(bar.tempo !== firstTempo ? { tempo: bar.tempo } : {}), layers });
     b += count;
+    const rest = { ...(bar.sig !== songSig ? { meter: bar.sig } : {}), ...(bar.tempo !== firstTempo ? { tempo: bar.tempo } : {}), layers };
+    const previous = timeline[timeline.length - 1];
+    if (input.foldIdentical && previous && JSON.stringify([previousCount, previous.meter, previous.tempo, previous.layers]) === JSON.stringify([count, rest.meter, rest.tempo, layers])) {
+      previous.bars = (previous.bars as number) + count;
+      continue;
+    }
+    previousCount = count;
+    sectionNo++;
+    timeline.push({ section: `s${sectionNo}`, bars: count, ...rest });
   }
   const voiceDefs = voices.map((v, i) => ({
     id: i + 1, name: v.name.slice(0, 40),

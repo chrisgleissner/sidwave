@@ -20,6 +20,7 @@ import { exportGoatTracker } from "./goattrackerExport.js";
 import { importGoatTracker } from "./goattrackerImport.js";
 import { parseGoatTracker } from "./goattracker.js";
 import { exportMidi } from "./midiExport.js";
+import { IMPORT_DRUMS } from "./gm.js";
 import { importMidi } from "./midiImport.js";
 import { parseSmf } from "./smf.js";
 import { exportMusicXml } from "./musicxmlExport.js";
@@ -89,6 +90,9 @@ export const EVENTS: FormatDefinition = {
   describe: (bytes) => { const e = JSON.parse(Buffer.from(bytes).toString("utf8")) as { title?: string; durationSeconds?: number; voices?: unknown[] }; return { title: e.title, seconds: e.durationSeconds, voices: e.voices?.length }; },
 };
 
+/** MIDI pitch of C3, at which every kit note plays. */
+const KIT_PITCH = 48;
+
 /** The notes of a Standard MIDI File with their times in seconds (tempo map applied), independent of the importer. */
 function midiNotes(bytes: Uint8Array): Array<{ time: number; end: number; pitch: number; voice: number }> {
   const smf = parseSmf(bytes);
@@ -111,7 +115,10 @@ function midiNotes(bytes: Uint8Array): Array<{ time: number; end: number; pitch:
       const key = `${e.channel}:${e.note}`;
       if (e.type === "noteOn" && e.velocity > 0) { const q = open.get(key) ?? open.set(key, []).get(key)!; q.push(e.tick); continue; }
       const start = open.get(key)?.shift();
-      if (start !== undefined) notes.push({ time: toSeconds(start), end: toSeconds(e.tick), pitch: e.note, voice: ti * 16 + e.channel });
+      if (start === undefined) continue;
+      // An imported drum hit plays its kit instrument at C3, whatever the percussion key was.
+      const pitch = e.channel === 9 && IMPORT_DRUMS[e.note] ? KIT_PITCH : e.note;
+      notes.push({ time: toSeconds(start), end: toSeconds(e.tick), pitch, voice: ti * 16 + e.channel });
     }
   });
   return notes.sort((a, b) => a.time - b.time);
@@ -123,7 +130,7 @@ export const MIDI: FormatDefinition = {
   detection: "the header chunk MThd",
   caps: { kind: "notation", tempo: "map", instruments: "program", expression: "none", loop: false, metadata: true },
   lossSummary: "ADSR, waveforms, pulse width, ring, sync and filter are not written (instruments become GM programs); import keeps one note per voice and quantises to a grid",
-  read: (bytes, ctx) => fromImport(rangeToUsage(() => importMidi(bytes, { ...importOptions(ctx), ...(ctx.grid === undefined ? {} : { grid: ctx.grid }), ...(ctx.voices === undefined ? {} : { voices: ctx.voices }) }))),
+  read: (bytes, ctx) => fromImport(rangeToUsage(() => importMidi(bytes, { ...importOptions(ctx), ...(ctx.grid === undefined ? {} : { grid: ctx.grid }), ...(ctx.voices === undefined ? {} : { voices: ctx.voices }), ...(ctx.sids === undefined ? {} : { sids: ctx.sids }) }))),
   write: ({ doc, plan }) => {
     const result = rangeToUsage(() => exportMidi(doc, plan.exportOptions));
     const out = fromExport(result, { report: { ppq: result.ppq, tracks: result.tracks } });
@@ -144,7 +151,7 @@ export const MUSICXML: FormatDefinition = {
   detection: "the root element score-partwise or score-timewise (a zip archive is recognised as compressed MusicXML)",
   caps: { kind: "notation", tempo: "map", instruments: "program", expression: "none", loop: false, metadata: true },
   lossSummary: "write: instruments become GM programs, no articulations or note types; read: uncompressed files only, dynamics, slurs, ornaments and repeats are not imported",
-  read: (bytes, ctx) => fromImport(rangeToUsage(() => importMusicXml(bytes, { ...importOptions(ctx), ...(ctx.grid === undefined ? {} : { grid: ctx.grid }), ...(ctx.voices === undefined ? {} : { voices: ctx.voices }) }))),
+  read: (bytes, ctx) => fromImport(rangeToUsage(() => importMusicXml(bytes, { ...importOptions(ctx), ...(ctx.grid === undefined ? {} : { grid: ctx.grid }), ...(ctx.voices === undefined ? {} : { voices: ctx.voices }), ...(ctx.sids === undefined ? {} : { sids: ctx.sids }) }))),
   write: ({ doc, plan }) => {
     const result = rangeToUsage(() => exportMusicXml(doc, plan.exportOptions));
     const out = fromExport(result);

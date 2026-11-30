@@ -40,7 +40,7 @@ Options:
   --to <format>        Target format (id, alias or extension). Run "sidwave formats" for the list.
   --from <format>      Input format; skips detection.
   --song <n>           Song or subtune, 1-based (default 1; a .sid: its start song).
-  --sids <n>           MOD only: keep 1 to 10 SIDs (3 voices each).
+  --sids <n>           MOD, MIDI and MusicXML input: spread the voices over 1 to 10 SIDs (3 voices each).
   --voices <n>         Keep at most n voices. The voices with the most notes x pitch range are kept; the others are listed as lost.
   --grid <beats>       Quantisation grid of MIDI and MusicXML input, in quarter notes (default 0.25).
   --mode PAL|NTSC      Clock of imported scores (default PAL).
