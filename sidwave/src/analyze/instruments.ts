@@ -68,8 +68,28 @@ export interface ExtractResult {
 
 const isMap = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The version of a document derived from `source`: 1.5 when the source declares 1.5, because its instruments may use 1.5 constructs, else 1.4. */
-const derivedVersion = (source: Record<string, unknown>): "1.4" | "1.5" => (String(source.sidwave) === "1.5" ? "1.5" : "1.4");
+/**
+ * The version of a document derived from `source`: the source's own version when it is 1.5 or 1.6, because its
+ * instruments may use constructs of that version, else 1.4 (the first version with libraries). It is never lower than
+ * the source's version.
+ */
+const derivedVersion = (source: Record<string, unknown>): "1.4" | "1.5" | "1.6" => {
+  const version = String(source.sidwave);
+  return version === "1.5" || version === "1.6" ? version : "1.4";
+};
+
+const TABLE_KINDS = ["wavetable", "pulsetable", "filtertable"] as const;
+
+/** SIDWave 1.6: renames the `use` targets (table references, jumps, set references) in a definition, in place. */
+function renameUses(value: unknown, rename: (name: string) => string): void {
+  if (Array.isArray(value)) value.forEach((v) => renameUses(v, rename));
+  else if (isMap(value)) {
+    for (const [key, child] of Object.entries(value)) {
+      if (isMap(child) && typeof child.use === "string" && ((TABLE_KINDS as readonly string[]).includes(key) || key === "jump")) child.use = rename(child.use);
+      renameUses(child, rename);
+    }
+  }
+}
 
 function sanitize(name: string): string {
   const cleaned = name.replace(/[^A-Za-z0-9_]/g, "_");
@@ -126,6 +146,25 @@ export function extractInstrumentsFromScore(text: string, options: ExtractOption
       programs: ["wavetable", "pulsetable", "filtertable"].filter((k) => def[k] !== undefined),
     });
   }
+  // SIDWave 1.6: the named tables go into the library under valid library names, and every `use` follows the renames.
+  const tables: Record<string, Record<string, unknown>> = {};
+  if (isMap(doc.tables)) {
+    for (const kind of TABLE_KINDS) {
+      const named = doc.tables[kind];
+      if (!isMap(named)) continue;
+      tables[kind] = {};
+      for (const [name, def] of Object.entries(named)) {
+        let target = sanitize(name);
+        while (taken.has(target)) target = `${target}_`;
+        taken.add(target);
+        renamed.set(name, target);
+        tables[kind]![target] = JSON.parse(JSON.stringify(def));
+      }
+    }
+  }
+  const rename = (name: string) => renamed.get(name) ?? name;
+  for (const instrument of instruments) renameUses(instrument.definition, rename);
+  renameUses(tables, rename);
   const external = [...uses.keys()].filter((n) => !(n in defined)).sort();
   const created = options.created ?? new Date().toISOString().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(created)) throw new Error(`created must be a date such as 2026-11-27, not "${created}"`);
@@ -137,6 +176,7 @@ export function extractInstrumentsFromScore(text: string, options: ExtractOption
     sidwave: derivedVersion(doc),
     library: { name: libraryName, version: "1.0.0", licence: options.licence ?? "LicenseRef-unknown", provenance: { author, source: sourceText, created } },
     instruments: Object.fromEntries(instruments.map((i) => [i.name, i.definition])),
+    ...(Object.keys(tables).length ? { tables } : {}),
   };
   const header = [
     `# SIDWave instrument library extracted by sidwave. Source ${provenance.source.kind}: sha256 ${provenance.source.sha256}${provenance.source.md5 ? `, md5 ${provenance.source.md5}` : ""}.`,

@@ -50,7 +50,9 @@ export interface ResolvedImports {
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const SHA256 = /^[0-9a-f]{64}$/i;
-const LIBRARY_KEYS = new Set(["sidwave", "library", "imports", "instruments", "patterns", "effects"]);
+const LIBRARY_KEYS = new Set(["sidwave", "library", "imports", "instruments", "patterns", "effects", "tables"]);
+const TABLE_KINDS = ["wavetable", "pulsetable", "filtertable"] as const;
+type TableKind = (typeof TABLE_KINDS)[number];
 const IMPORT_KEYS = new Set(["as", "from", "version", "sha256", "effects"]);
 const QUALIFIED = /[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+/g;
 const hasOwn = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
@@ -139,6 +141,8 @@ interface LoadedLibrary {
   instruments: Record<string, Record<string, any>>;
   patterns: Record<string, Record<string, any>>;
   effects: Record<string, Record<string, any>>;
+  /** SIDWave 1.6: named tables by kind (wavetable, pulsetable, filtertable). */
+  tables: Record<TableKind, Record<string, Record<string, any>>>;
   imports: LoadedImport[];
   resolved: boolean;
   /** 0 for a library without imports, otherwise 1 plus the greatest height of the libraries it imports. */
@@ -330,9 +334,24 @@ class Loader {
         bodies[kind][name] = def;
       }
     }
+    const tables: LoadedLibrary["tables"] = { wavetable: {}, pulsetable: {}, filtertable: {} };
+    if (raw.tables !== undefined) {
+      if (String(raw.sidwave) !== "1.6") fail(at("$.tables"), "tables requires sidwave: 1.6");
+      if (!isMap(raw.tables)) fail(at("$.tables"), "expected a mapping with wavetable, pulsetable and filtertable");
+      for (const [kind, value] of Object.entries(raw.tables)) {
+        if (!(TABLE_KINDS as readonly string[]).includes(kind)) fail(at(`$.tables.${kind}`), "unknown table kind (use wavetable, pulsetable or filtertable)");
+        if (!isMap(value)) fail(at(`$.tables.${kind}`), `expected a mapping from table names to ${kind}s`);
+        for (const [name, def] of Object.entries(value)) {
+          if (!NAME.test(name)) fail(at(`$.tables.${kind}.${name}`), "names are letters, digits and underscores, starting with a letter or underscore");
+          if (hasOwn(bodies.instruments, name)) fail(at(`$.tables.${kind}.${name}`), `the name "${name}" is also an instrument`);
+          if (!isMap(def)) fail(at(`$.tables.${kind}.${name}`), "expected a mapping with steps");
+          tables[kind as TableKind][name] = def;
+        }
+      }
+    }
     const entries = raw.imports === undefined ? [] : parseEntries(raw.imports, at("$.imports"));
     const loaded: LoadedLibrary = {
-      file, label, size, contentHash: "", sha256: "", imports: [], resolved: false, height: 0, entries, ...bodies,
+      file, label, size, contentHash: "", sha256: "", imports: [], resolved: false, height: 0, entries, ...bodies, tables,
       meta: { name: lib.name, version: lib.version, licence: lib.licence, provenance: { author: prov.author, source: prov.source, created } },
     };
     try {
@@ -406,7 +425,41 @@ export function readImportEntries(raw: unknown): ImportEntry[] {
 // ---------------------------------------------------------------------------
 // Expansion
 
-interface Item { qualified: string; def: Record<string, any>; owner: LoadedLibrary; namespace: string }
+interface Item {
+  qualified: string;
+  def: Record<string, any>;
+  owner: LoadedLibrary;
+  namespace: string;
+  /** SIDWave 1.6: the qualified `use` targets of the item with the table kind each one is used as. */
+  uses?: Array<[TableKind, string]>;
+}
+
+const isTableKind = (key: string): key is TableKind => (TABLE_KINDS as readonly string[]).includes(key);
+
+/**
+ * SIDWave 1.6: rewrites the `use` targets of a library item (an instrument table reference, a `jump` to another table
+ * and the table references of `set`) with `qualify`, and returns the qualified targets with their table kinds.
+ */
+function qualifyUses(def: Record<string, any>, kind: TableKind | undefined, qualify: (name: string, kind: TableKind, path: string) => string, path: string): Array<[TableKind, string]> {
+  const uses: Array<[TableKind, string]> = [];
+  const rewrite = (node: Record<string, any>, k: TableKind, at: string) => {
+    if (typeof node.use !== "string") return;
+    node.use = qualify(node.use, k, `${at}.use`);
+    uses.push([k, node.use]);
+  };
+  const walk = (value: unknown, current: TableKind | undefined, at: string): void => {
+    if (Array.isArray(value)) value.forEach((v, i) => walk(v, current, `${at}[${i}]`));
+    else if (isMap(value)) {
+      for (const [key, child] of Object.entries(value)) {
+        const childKind = isTableKind(key) ? key : current;
+        if (isMap(child) && childKind && (isTableKind(key) || key === "jump")) rewrite(child, childKind, `${at}.${key}`);
+        walk(child, childKind, `${at}.${key}`);
+      }
+    }
+  };
+  walk(def, kind, path);
+  return uses;
+}
 
 function walkStrings(value: unknown, visit: (s: string) => void): void {
   if (typeof value === "string") visit(value);
@@ -454,6 +507,8 @@ export function expandImports(raw: Record<string, unknown>, options: ImportResol
   const instruments = new Map<string, Item>();
   const patterns = new Map<string, Item>();
   const effects = new Map<string, Item>();
+  /** SIDWave 1.6 named tables of the libraries, by `<kind>:<qualified name>`. */
+  const tables = new Map<string, Item & { kind: TableKind }>();
   const register = (list: LoadedImport[], prefix: string) => {
     for (const { as, lib } of list) {
       const ns = `${prefix}${as}`;
@@ -463,8 +518,22 @@ export function expandImports(raw: Record<string, unknown>, options: ImportResol
         if (dot > 0 && lib.imports.some((i) => i.as === name.slice(0, dot))) return `${ns}.${name}`;
         return name;
       };
-      for (const [name, def] of Object.entries(lib.instruments)) instruments.set(`${ns}.${name}`, { qualified: `${ns}.${name}`, def: structuredClone(def), owner: lib, namespace: ns });
-      for (const [name, def] of Object.entries(lib.patterns)) patterns.set(`${ns}.${name}`, { qualified: `${ns}.${name}`, def: qualifyPattern(def, resolveName), owner: lib, namespace: ns });
+      // A `use` target is an instrument or a table of the library, or an item of one of its own imports.
+      const resolveUse = (name: string, kind: TableKind, path: string): string => {
+        if (!name.includes(".") && (hasOwn(lib.instruments, name) || hasOwn(lib.tables[kind], name))) return `${ns}.${name}`;
+        const dot = name.indexOf(".");
+        if (dot > 0 && lib.imports.some((i) => i.as === name.slice(0, dot))) return `${ns}.${name}`;
+        return fail(`$.imports (${lib.label}) ${path}`, `use "${name}": the library ${lib.meta.name} defines no instrument or ${kind} named "${name}"`);
+      };
+      const item = (name: string, def: Record<string, any>, kind: TableKind | undefined, path: string): Item => {
+        const uses = qualifyUses(def, kind, resolveUse, path);
+        return { qualified: `${ns}.${name}`, def, owner: lib, namespace: ns, ...(uses.length ? { uses } : {}) };
+      };
+      for (const [name, def] of Object.entries(lib.instruments)) instruments.set(`${ns}.${name}`, item(name, structuredClone(def), undefined, `$.instruments.${name}`));
+      for (const [name, def] of Object.entries(lib.patterns)) patterns.set(`${ns}.${name}`, item(name, qualifyPattern(def, resolveName), undefined, `$.patterns.${name}`));
+      for (const kind of TABLE_KINDS) {
+        for (const [name, def] of Object.entries(lib.tables[kind])) tables.set(`${kind}:${ns}.${name}`, { ...item(name, structuredClone(def), kind, `$.tables.${kind}.${name}`), kind });
+      }
       for (const [name, def] of Object.entries(lib.effects)) effects.set(`${ns}.${name}`, { qualified: `${ns.replace(/\./g, "_")}_${name}`, def: structuredClone(def), owner: lib, namespace: ns });
       register(lib.imports, `${ns}.`);
     }
@@ -535,6 +604,28 @@ export function expandImports(raw: Record<string, unknown>, options: ImportResol
     if (isMap(score.instruments)) for (const item of add) score.instruments[item.qualified] = item.def;
   }
 
+  // SIDWave 1.6: the instruments and tables that the included items refer to with `use`, transitively.
+  const pending = [...included].flatMap((item) => item.uses ?? []);
+  while (pending.length) {
+    const [kind, name] = pending.shift()!;
+    const instrument = instruments.get(name);
+    const table = tables.get(`${kind}:${name}`);
+    const target = instrument && !included.has(instrument) ? instrument : table && !included.has(table) ? table : undefined;
+    if (!target) continue;
+    included.add(target);
+    pending.push(...(target.uses ?? []));
+    if (target === instrument) {
+      if (score.instruments === undefined) score.instruments = {};
+      if (isMap(score.instruments)) score.instruments[name] = target.def;
+    } else {
+      if (score.tables === undefined) score.tables = {};
+      if (!isMap(score.tables)) fail("$.tables", "expected a mapping with wavetable, pulsetable and filtertable");
+      if (score.tables[kind] === undefined) score.tables[kind] = {};
+      if (hasOwn(score.tables[kind], name)) fail(`$.tables.${kind}.${name}`, `collides with the library table ${name}`);
+      score.tables[kind][name] = target.def;
+    }
+  }
+
   // Effects: only those an import lists in its `effects`.
   const selected: Item[] = [];
   const addEffects = (list: LoadedImport[], prefix: string, entryList: ImportEntry[], basePath: string) => {
@@ -560,7 +651,7 @@ export function expandImports(raw: Record<string, unknown>, options: ImportResol
   }
 
   const used = new Map<string, SidwaveUsedLibrary>();
-  const everything = [...instruments.values(), ...patterns.values(), ...effects.values()];
+  const everything = [...instruments.values(), ...patterns.values(), ...effects.values(), ...tables.values()];
   for (const item of [...included].sort((a, b) => everything.indexOf(a) - everything.indexOf(b))) {
     if (!used.has(item.owner.file)) {
       used.set(item.owner.file, { namespace: item.namespace, name: item.owner.meta.name, version: item.owner.meta.version, sha256: item.owner.sha256, licence: item.owner.meta.licence });
