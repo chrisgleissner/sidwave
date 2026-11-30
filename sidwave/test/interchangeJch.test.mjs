@@ -13,9 +13,10 @@ import { handBuilt, buildJch } from "./helpers/jchKit.mjs";
 import { convert } from "../src/interchange/convert.js";
 import { detectFormat } from "../src/interchange/registry.js";
 import { haveEngine, compileScoreToSid, irOf, agreement } from "./helpers/trackerDifferential.mjs";
+import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
 
 const fixtures = new URL("./fixtures/jch/", import.meta.url);
-const HVSC = process.env.SIDWAVE_HVSC_DIR ?? path.join(os.homedir(), "dev/c64/C64Music");
+const HVSC = toolPath("SIDWAVE_HVSC_DIR");
 const REAL = ["MUSICIANS/D/DRAX/Worktunes/24th_Amaranth_Grand_Prix_3.sid", "MUSICIANS/D/DRAX/Worktunes/5KJ5.sid", "MUSICIANS/D/DRAX/Worktunes/24th_Amaranth_GP_2_channels.sid"].map((p) => path.join(HVSC, p));
 const typed = [JchError, InterchangeUsageError, RangeError];
 function cli(args, cwd) {
@@ -117,14 +118,27 @@ test("an unsupported NewPlayer version is detected and gives the typed error fro
   assert.equal(detectFormat(Uint8Array.from([...header, ...image]), "tune.sid").best?.id, "sid");
 });
 
-const haveHvsc = REAL.every((f) => fs.existsSync(f)) && await haveEngine();
-test("differential: the tune's own player against the imported score (local HVSC tunes; skipped without them)", { skip: !haveHvsc }, async () => {
+const haveTunes = REAL.every((f) => fs.existsSync(f));
+const hvscSkip = skipUnless("SIDWAVE_HVSC_DIR", haveTunes, `HVSC tunes not found under ${HVSC}`) || skipUnless([], haveTunes && await haveEngine(), "libsidplayfp-wasm not available");
+/** Gate and pitch agreement per voice and the best start shift, measured in CI with the tune's own player (10 s). The test requires each figure minus 0.005. */
+const JCH_AGREEMENT = {
+  "24th_Amaranth_Grand_Prix_3.sid": { shift: 3, gate: [0.574, 0.958, 1.0], pitch: [0.522, 0.784, 0] },
+  "5KJ5.sid": { shift: 2, gate: [0.97, 0.8, 0.861], pitch: [0.261, 0.82, 0.855] },
+  "24th_Amaranth_GP_2_channels.sid": { shift: 3, gate: [0.688, 0.861, 1.0], pitch: [0.29, 0.279, 0] },
+};
+test("differential: the tune's own player against the imported score (HVSC tunes)", { skip: hvscSkip }, async () => {
   for (const file of REAL) {
     const ref = fs.readFileSync(file);
     const r = importJch(ref);
     const [x, y] = [await irOf(ref, 10), await irOf(compileScoreToSid(r.yaml), 10)];
     const a = agreement(x, y, agreement(x, y, 0).bestShift);
-    console.log(`${path.basename(file)}: best shift ${a.bestShift} calls, gate ${a.gate.map((x) => x.toFixed(2)).join("/")}, pitch ${a.pitch.map((x) => x.toFixed(2)).join("/")}`);
-    assert.ok(Math.max(...a.gate) >= 0.7, `${file}: no voice has gate agreement of 0.7`);
+    console.log(`${path.basename(file)}: best shift ${a.bestShift} calls, gate ${a.gate.map((x) => x.toFixed(3)).join("/")}, pitch ${a.pitch.map((x) => x.toFixed(3)).join("/")}`);
+    const want = JCH_AGREEMENT[path.basename(file)];
+    assert.ok(Math.abs(a.bestShift - want.shift) <= 1, `${file}: best start shift ${a.bestShift}, measured ${want.shift}`);
+    for (let v = 0; v < 3; v++) {
+      assert.ok(a.gate[v] >= want.gate[v] - 0.005, `${file} voice ${v + 1}: gate ${a.gate[v].toFixed(3)}, measured ${want.gate[v]}`);
+      // A voice without comparable calls (both gates on) has pitch agreement 0 by construction; a floor of 0 would check nothing.
+      if (want.pitch[v] > 0) assert.ok(a.pitch[v] >= want.pitch[v] - 0.005, `${file} voice ${v + 1}: pitch ${a.pitch[v].toFixed(3)}, measured ${want.pitch[v]}`);
+    }
   }
 });

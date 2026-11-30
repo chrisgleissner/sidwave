@@ -3,7 +3,7 @@ import assert from "#test/assert";
 import yaml from "yaml";
 import fs from "node:fs";
 import os from "node:os";
-import { homeDirectory } from "./helpers/home.mjs";
+import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
 import path from "node:path";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
@@ -392,11 +392,11 @@ test("the command line does not overwrite the driver with the output", async () 
 });
 
 // ---- differential against the real driver ------------------------------------------------------------------------
-const MUSIC = path.join(homeDirectory(), ".c64bridge/sidwave-standalone/research-src/Chordian_sidfactory2/SIDFactoryII/music");
+const MUSIC = path.join(toolPath("SIDWAVE_SF2_DIR"), "SIDFactoryII/music");
 const listSf2 = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? listSf2(path.join(dir, e.name)) : e.name.endsWith(".sf2") ? [path.join(dir, e.name)] : []));
 const haveSongs = fs.existsSync(MUSIC) && listSf2(MUSIC).length > 0;
 const engineOk = haveSongs ? await haveEngine() : false;
-const reason = !haveSongs ? `no SID Factory II checkout with example songs at ${MUSIC}` : !engineOk ? "libsidplayfp-wasm not available" : undefined;
+const reason = skipUnless("SIDWAVE_SF2_DIR", haveSongs, `no SID Factory II checkout with example songs at ${MUSIC}`) || skipUnless([], engineOk, "libsidplayfp-wasm not available");
 /**
  * Fixed alignment, not searched: the driver rises the gate of the first note on call 4 (call 0 is its init, the note
  * plays two calls after its row starts), SIDWave on call 1, so the driver lags by 3 calls. A search over -12..12 is
@@ -417,7 +417,7 @@ test("differential: the driver inside each driver 11 example song against the im
   }
   // The lowest voice (0.28, Pipes and Pearls voice 2) releases its gate with a wave program on a continuing note, which a
   // SIDWave legato note cannot do.
-  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.25, gateSong: 0.5, gateMedian: 0.94, noteSong: 0.15, noteMedian: 0.67 });
+  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.279, gateSong: 0.558, gateMedian: 0.952, noteSong: 0.162, noteMedian: 0.704 });
   console.log(`# sf2 quality: ${rows.length} songs, ${summary.voices} voices, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 
@@ -443,13 +443,13 @@ test("differential: each driver 11 example song exported with itself as driver, 
     console.log(`# export of ${path.basename(file)}: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)} (of ${diff.agree.both.join('/')} calls with both gates on), best shift ${diff.agree.bestShift}`);
     rows.push({ name: path.basename(file), gate: diff.agree.gate, note: diff.agree.pitch, both: diff.agree.both });
   }
-  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.65, gateSong: 0.8, gateMedian: 0.95, noteSong: 0.08, noteMedian: 0.7 });
+  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.722, gateSong: 0.842, gateMedian: 0.974, noteSong: 0.103, noteMedian: 0.751 });
   console.log(`# sf2 export quality: ${rows.length} songs, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 
 // ---- multi-SID drivers (local checkout) --------------------------------------------------------------------------
-const DRIVERS = path.join(homeDirectory(), ".c64bridge/sidwave-standalone/research-src/Chordian_sidfactory2/SIDFactoryII/drivers");
-const multiReason = !fs.existsSync(path.join(DRIVERS, "sf2driver11_05_2sid.prg")) ? `no SID Factory II drivers at ${DRIVERS}` : undefined;
+const DRIVERS = path.join(toolPath("SIDWAVE_SF2_DIR"), "SIDFactoryII/drivers");
+const multiReason = skipUnless("SIDWAVE_SF2_DIR", fs.existsSync(path.join(DRIVERS, "sf2driver11_05_2sid.prg")), `no SID Factory II drivers at ${DRIVERS}`);
 const sixVoices = (sids) => yaml.stringify({
   sidwave: 1.3, title: "Multi", tempo: 125.3114,
   sids: Array.from({ length: sids }, (_, n) => ({ id: `s${n + 1}`, address: `$D4${(n * 0x20).toString(16).padStart(2, "0")}` })),

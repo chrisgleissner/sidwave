@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "note": "Third-party tools and example songs that the differential tests fetch at test time. Nothing listed here is committed. Every archive is verified by SHA-256 before it is extracted, and the CI cache holds only verified downloads. To re-pin an entry whose bytes changed upstream (codeload re-compresses archives rarely; HVSC replaces tunes): download the URL again, check that the content is still the intended release or commit (for example by diffing the extracted tree against the previous pin), run sha256sum on the file, and replace sha256 and version here. Never change a hash without that check. Procedure and the environment variables are described in README.md of the repository, section Differential tests. scripts/fetch-differential-tools.mjs reads this file.",
+  "entries": {
+    "goattracker": {
+      "name": "GoatTracker",
+      "version": "2.77",
+      "url": "https://sourceforge.net/projects/goattracker2/files/GoatTracker%202/2.77/GoatTracker_2.77.zip/download",
+      "source": "GoatTracker project site (SourceForge), release file GoatTracker_2.77.zip",
+      "license": "GPL-2.0-or-later",
+      "sha256": "96c2bd6a6ab3aca2f5bb18b1c764ac6ea69ac245cae14002a72cd87c554561ef",
+      "archive": "zip",
+      "build": "gt2reloc",
+      "provides": [
+        "GT2RELOC",
+        "SIDWAVE_GT_EXAMPLES"
+      ]
+    },
+    "sidfactory2": {
+      "name": "SID Factory II",
+      "version": "master commit c72b7106fb7d9e081f982183515d5e73f915859f (2026-11-16)",
+      "url": "https://codeload.github.com/Chordian/sidfactory2/tar.gz/c72b7106fb7d9e081f982183515d5e73f915859f",
+      "source": "https://github.com/Chordian/sidfactory2, source archive of the pinned commit; the latest release tag (release-20260314) does not yet contain the multi-SID drivers sf2driver11_05_2sid, _3sid and _4sid that the tests use",
+      "license": "GPL-2.0 (SIDFactoryII/COPYING in the archive)",
+      "sha256": "63c8a1f6cd3486c6b4b6cc08f028096b4e7be1b1c3c20647fa5fcc00c4ce7588",
+      "archive": "tar.gz",
+      "provides": [
+        "SIDWAVE_SF2_DIR"
+      ]
+    },
+    "cheesecutter": {
+      "name": "CheeseCutter",
+      "version": "2.10 (tag v2.10, commit 85323d872116ee45fdc5eaab63f945914ea4ad5e)",
+      "url": "https://codeload.github.com/theyamo/CheeseCutter/tar.gz/85323d872116ee45fdc5eaab63f945914ea4ad5e",
+      "source": "https://github.com/theyamo/CheeseCutter, source archive of the commit that tag v2.10 points to",
+      "license": "GPL-2.0 (LICENSE.md in the archive)",
+      "sha256": "efded851e764b664d156c1d548addaaf62d4ebeafc825b2111cb41292a11ae25",
+      "archive": "tar.gz",
+      "provides": [
+        "SIDWAVE_CHEESECUTTER_DIR"
+      ]
+    },
+    "sid-wizard": {
+      "name": "SID-Wizard",
+      "version": "1.97 (tag v1.9.7, commit a6174849360e51e8f7008acda78fcdd86942f84d)",
+      "url": "https://codeload.github.com/anarkiwi/sid-wizard/tar.gz/a6174849360e51e8f7008acda78fcdd86942f84d",
+      "source": "https://github.com/anarkiwi/sid-wizard, source archive of the commit that tag v1.9.7 points to, which carries SID-Wizard 1.97 of Hermit Software; the project site on SourceForge offers only release 1.7 (2014), which lacks the examples and tools the tests use",
+      "license": "WTF (declared in the README of SID-Wizard: 'WTF-licensed')",
+      "sha256": "e3d3b147c5506bd837b790279261cc494814eb12cd6cb600ed01c0483f2892f3",
+      "archive": "tar.gz",
+      "provides": [
+        "SIDWAVE_SIDWIZARD_DIR"
+      ]
+    },
+    "hvsc-5kj5": {
+      "name": "HVSC: DRAX, 5KJ5.sid (JCH NewPlayer 20.G0)",
+      "version": "HVSC download area, file as of 2026-11-29",
+      "url": "https://hvsc.c64.org/download/C64Music/MUSICIANS/D/DRAX/Worktunes/5KJ5.sid",
+      "source": "High Voltage SID Collection, hvsc.c64.org",
+      "license": "Copyright of the composer; distributed by HVSC for non-commercial listening. Fetched at test time and never redistributed.",
+      "sha256": "b3ffbfca838de74ca2445620e21b7f4616405583b45ae346db52958e2244f04f",
+      "archive": "file",
+      "hvscPath": "MUSICIANS/D/DRAX/Worktunes/5KJ5.sid",
+      "provides": [
+        "SIDWAVE_HVSC_DIR"
+      ]
+    },
+    "hvsc-amaranth-gp-2-channels": {
+      "name": "HVSC: DRAX, 24th_Amaranth_GP_2_channels.sid (JCH NewPlayer 20.G2)",
+      "version": "HVSC download area, file as of 2026-11-29",
+      "url": "https://hvsc.c64.org/download/C64Music/MUSICIANS/D/DRAX/Worktunes/24th_Amaranth_GP_2_channels.sid",
+      "source": "High Voltage SID Collection, hvsc.c64.org",
+      "license": "Copyright of the composer; distributed by HVSC for non-commercial listening. Fetched at test time and never redistributed.",
+      "sha256": "612153f3efb2aafa776ad8ccbeba1bffbe99eba887000dc66e3265a5925582a3",
+      "archive": "file",
+      "hvscPath": "MUSICIANS/D/DRAX/Worktunes/24th_Amaranth_GP_2_channels.sid",
+      "provides": [
+        "SIDWAVE_HVSC_DIR"
+      ]
+    },
+    "hvsc-amaranth-grand-prix-3": {
+      "name": "HVSC: DRAX, 24th_Amaranth_Grand_Prix_3.sid (JCH NewPlayer 20.G4)",
+      "version": "HVSC download area, file as of 2026-11-29",
+      "url": "https://hvsc.c64.org/download/C64Music/MUSICIANS/D/DRAX/Worktunes/24th_Amaranth_Grand_Prix_3.sid",
+      "source": "High Voltage SID Collection, hvsc.c64.org",
+      "license": "Copyright of the composer; distributed by HVSC for non-commercial listening. Fetched at test time and never redistributed.",
+      "sha256": "1608670c3221e24b738d3d5f0af5f85143d11cdf95b981de98124ddf12bdb592",
+      "archive": "file",
+      "hvscPath": "MUSICIANS/D/DRAX/Worktunes/24th_Amaranth_Grand_Prix_3.sid",
+      "provides": [
+        "SIDWAVE_HVSC_DIR"
+      ]
+    },
+    "cgsc": {
+      "name": "Compute!'s Gazette Sidplayer Collection (CGSC), MUS and STR songs",
+      "version": "CGSC collection 133 as mirrored by the Oakvalley SOASC archive, files as of 2026-11-30",
+      "url": "https://ftp.acc.umu.se/mirror/media/Oakvalley/soasc/cgsc/133/MUS/",
+      "source": "SOASC (Oakvalley) mirror of the CGSC, ftp.acc.umu.se; the ground truth of test/interchangeMus.test.mjs",
+      "license": "Copyright of the composers; distributed by the CGSC and SOASC for non-commercial listening. Fetched at test time and never redistributed.",
+      "archive": "files",
+      "files": [
+        {
+          "name": "A_Brown/Against_all_Odds.mus",
+          "size": 1260,
+          "sha256": "f35ea9fe165993db4ef3d856d4b9b8f795b640154f1e320223da7a7b56e1e86c"
+        },
+        {
+          "name": "Alex_Morales/Casey_Jr.mus",
+          "size": 650,
+          "sha256": "fa6b882e7a83355f3ccc0bba5f39f884118b9ef39edc6550e65be1d0bc67ab45"
+        },
+        {
+          "name": "Andy_Clements/Babe.mus",
+          "size": 1226,
+          "sha256": "839862bd2c6e433128d28c7be470f011386bd1fd6c4b6a53fcbfe811aa558621"
+        },
+        {
+          "name": "Andy_Clements/Imperial_March.mus",
+          "size": 1210,
+          "sha256": "b81d0ad04e4cbfe4bb11cdee9293ecf9975ab63026e9aa1b12327c78ccf1e3df"
+        },
+        {
+          "name": "Andy_Clements/Imperial_March.str",
+          "size": 1111,
+          "sha256": "68630bfaea47a56e2c562241f16980e592b50a124c455a122aaf9cbdd19e1d5b"
+        },
+        {
+          "name": "Becky/Away_in_a_Manger.mus",
+          "size": 213,
+          "sha256": "b58538bc108769bedea33e571759be4ec5b4eba487687083f0d0a88d2a6c7936"
+        },
+        {
+          "name": "Becky/Close_to_You.mus",
+          "size": 1264,
+          "sha256": "ec42e675a16d227375de67cbeb43854c471e3dc9efed43ebef766494c429fd89"
+        },
+        {
+          "name": "Bertron/3_Ecossaises.mus",
+          "size": 3543,
+          "sha256": "3e27ed26f1f0c3b5ede7b96ba2fe71fc6a0c349ac6f95b12fdcb51cba58ccb18"
+        },
+        {
+          "name": "Bertron/3_Ecossaises.str",
+          "size": 3355,
+          "sha256": "7297619d59d80cc522c6982ba9894d01e2266be54a3e391ba6fe22204854f5f5"
+        },
+        {
+          "name": "Bill_Bastian/Belle_of_the_Ball.mus",
+          "size": 4625,
+          "sha256": "8a00cfc954fb12c4c9b7e93ebeb09035af7ff1b9f6db63e640a3be8729f05c05"
+        },
+        {
+          "name": "Bill_Bastian/Pine_Apple_Rag.mus",
+          "size": 2349,
+          "sha256": "2b9b3e329f28d812fb6ab4c6d07288c22925927e749c2a4b372a7d7c49da0d5e"
+        },
+        {
+          "name": "Bill_Bastian/Pine_Apple_Rag.str",
+          "size": 1695,
+          "sha256": "c7fd4c60082eb6ce274205532b83fda65d51e47e5ff4bd8075d5b75e28d87854"
+        },
+        {
+          "name": "Blue_Adept/Air_of_Elizabeth.mus",
+          "size": 2775,
+          "sha256": "9c8d8433498de55e4d50147f71fc722ee5d64b4dd0a529e6a0472c12dc27b858"
+        },
+        {
+          "name": "Blue_Adept/Angel_of_Music.mus",
+          "size": 1770,
+          "sha256": "5009a96e4381edae2f0eb54869acd7b4bb9e543d4549034e2718c5f55140d656"
+        }
+      ],
+      "provides": [
+        "SIDWAVE_CGSC_PINNED_DIR"
+      ]
+    }
+  }
+}

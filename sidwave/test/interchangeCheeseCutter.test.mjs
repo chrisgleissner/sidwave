@@ -3,7 +3,7 @@ import assert from "#test/assert";
 import yaml from "yaml";
 import fs from "node:fs";
 import os from "node:os";
-import { homeDirectory } from "./helpers/home.mjs";
+import { isRequired, skipUnless, toolPath } from "./helpers/differentialTools.mjs";
 import path from "node:path";
 import { deflateSync } from "node:zlib";
 import { parseSidwave } from "../src/sidwave.js";
@@ -254,10 +254,10 @@ test("import and export of the largest song stay within the CPU bound", () => {
 });
 
 // ---- differential against the real player ------------------------------------------------------------------------
-const TUNES = path.join(homeDirectory(), ".c64bridge/sidwave-standalone/research-src/theyamo_CheeseCutter/tunes");
+const TUNES = path.join(toolPath("SIDWAVE_CHEESECUTTER_DIR"), "tunes");
 const haveTunes = fs.existsSync(TUNES) && fs.readdirSync(TUNES).some((f) => f.endsWith(".ct"));
 const engineOk = haveTunes ? await haveEngine() : false;
-const reason = !haveTunes ? `no CheeseCutter checkout with example songs at ${TUNES}` : !engineOk ? "libsidplayfp-wasm not available" : undefined;
+const reason = skipUnless("SIDWAVE_CHEESECUTTER_DIR", haveTunes, `no CheeseCutter checkout with example songs at ${TUNES}`) || skipUnless([], engineOk, "libsidplayfp-wasm not available");
 /**
  * Fixed alignment, not searched: the player spends one call on its init, one on loading the first sequence, and the
  * gate rises two calls after a row starts (the restart takes two calls), so the player's trace lags the SIDWave
@@ -279,7 +279,7 @@ test("differential: the player inside each example song against the imported sco
     rows.push({ name: file, gate: diff.agree.gate, note: diff.agree.pitch, both: diff.agree.both });
     assert.ok(Math.abs(diff.agree.bestShift + STARTUP_CALLS) <= 1 || result.report.tempo.alternatingSpeeds, `${file}: best shift ${diff.agree.bestShift}`);
   }
-  const summary = assertQuality(rows, { songs: 10, gateVoice: 0.5, gateSong: 0.75, gateMedian: 0.95, noteSong: 0.35, noteMedian: 0.75 });
+  const summary = assertQuality(rows, { songs: 10, gateVoice: 0.623, gateSong: 0.802, gateMedian: 0.984, noteSong: 0.498, noteMedian: 0.844 });
   console.log(`# cheesecutter quality: ${rows.length} songs, ${summary.voices} voices, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 
@@ -302,7 +302,11 @@ test("differential: the exported song in the player of the example songs against
 
 test("differential: export with a raw player binary built from the local sources (assembled with the ACME of the checkout)", { skip: reason }, async () => {
   const player = buildCtPlayer();
-  if (!player) { console.log("# raw player.bin path: skipped (no C compiler or checkout sources)"); return; }
+  if (!player) {
+    assert.ok(!isRequired(["SIDWAVE_CHEESECUTTER_DIR"]), "the raw player.bin could not be built: gcc or the ACME sources of the checkout are missing");
+    console.log("# raw player.bin path: skipped (no C compiler or checkout sources)");
+    return;
+  }
   assert.equal(player[0], 0x00); assert.equal(player[1], 0x0e);
   const text = yaml.stringify({
     sidwave: 1.3, title: "Exp", tempo: 125.3114,
@@ -370,7 +374,7 @@ test("differential: each example song exported with itself as driver, in its pla
     console.log(`# export of ${file}: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)} (of ${diff.agree.both.join('/')} calls with both gates on), best shift ${diff.agree.bestShift}`);
     rows.push({ name: file, gate: diff.agree.gate, note: diff.agree.pitch, both: diff.agree.both });
   }
-  const summary = assertQuality(rows, { songs: 12, gateVoice: 0.85, gateSong: 0.9, gateMedian: 0.97, noteSong: 0.45, noteMedian: 0.8 });
+  const summary = assertQuality(rows, { songs: 12, gateVoice: 0.896, gateSong: 0.947, gateMedian: 0.992, noteSong: 0.535, noteMedian: 0.878 });
   console.log(`# cheesecutter export quality: ${rows.length} songs, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 

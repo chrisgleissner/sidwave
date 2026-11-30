@@ -234,6 +234,22 @@ npm run test:bun
 
 `npm test` runs the Node test runner in both packages. `npm run test:bun` runs the same tests with Bun. Tests that need an external tool or local data, such as `sidplayfp`, an assembler or HVSC, are skipped when it is not available.
 
+### Differential tests
+
+The tracker import and export tests compare SIDWave with the original players of GoatTracker, CheeseCutter, SID Factory II, SID-Wizard and JCH NewPlayer. The `differential` CI job runs them against third-party tools and songs that it downloads at test time. Nothing third-party is committed.
+
+`sidwave/test/fixtures/differential.lock.json` pins every download by URL, version, licence and SHA-256. To run the tests locally with the same files:
+
+```sh
+node sidwave/scripts/fetch-differential-tools.mjs --dir ~/.cache/sidwave-differential > differential.env
+set -a; . ./differential.env; set +a   # GT2RELOC, SIDWAVE_*_DIR and SIDWAVE_DIFFERENTIAL=1
+cd sidwave && node --import tsx/esm --test test/interchange{GoatTracker,CheeseCutter,Sf2,Swm,Jch}.test.mjs
+```
+
+Building `gt2reloc` needs `gcc`, `g++`, `make`, `unzip` and the SDL 1.2 development files (`sdl-config`). The script runs the downloaded build with only `PATH`, `HOME` and `CFLAGS` in its environment. With `SIDWAVE_DIFFERENTIAL=1`, or when the variable of a tool is set, a missing tool is an error instead of a skip.
+
+To re-pin an entry whose bytes changed upstream (for example GitHub re-compressing a source archive, or HVSC replacing a tune), the fetch fails with a checksum mismatch that shows both checksums. Download the URL, check that the content is still the intended release or commit (diff the extracted tree against the previous pin), then replace `sha256` and `version` in the lock file. Update the thresholds of the affected tests only if the measured agreement changed.
+
 ### Releases
 
 Each package is released separately by pushing a tag. The tag is `<package>@<version>` and the version must equal `version` in that package's `package.json`. The tagged commit must be on `main`. `sidwave` depends on `6502-toolkit`, so tag `6502-toolkit` first and wait until that version is on npm:

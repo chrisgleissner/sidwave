@@ -4,11 +4,11 @@
 // the repository; the result is cached in the temp directory. Returns undefined when the checkout or a compiler is missing.
 import fs from "node:fs";
 import os from "node:os";
-import { homeDirectory } from "./home.mjs";
+import { toolPath } from "./differentialTools.mjs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
-const SRC = path.join(homeDirectory(), ".c64bridge/sidwave-standalone/research-src/theyamo_CheeseCutter");
+const SRC = toolPath("SIDWAVE_CHEESECUTTER_DIR");
 const HARNESS = `#include <stdio.h>
 #include <stdlib.h>
 extern char* acme_assemble(const char* src, const int *length, char *error);

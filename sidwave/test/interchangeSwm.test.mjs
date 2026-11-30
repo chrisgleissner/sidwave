@@ -18,13 +18,14 @@ import { irOfTrace } from "../src/reconstruct/reconstruct.js";
 import { runCli } from "../src/cli.js";
 import { HAND, HAND_SWS, HAND_SWI, buildSwm, instrumentBytes, P1, P2 } from "./helpers/swmKit.mjs";
 import { fuzz, cpuMs } from "./helpers/formatKit.mjs";
-import { homeDirectory } from "./helpers/home.mjs";
+import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
 
 const fixtures = new URL("./fixtures/sidwizard/", import.meta.url);
 const traces = new URL("./fixtures/traces/", import.meta.url);
-const SW_DIR = process.env.SIDWAVE_SIDWIZARD_DIR ?? path.join(homeDirectory(), ".c64bridge/sidwave-standalone/research-src/anarkiwi_sid-wizard");
+const SW_DIR = toolPath("SIDWAVE_SIDWIZARD_DIR");
 const EXAMPLES = path.join(SW_DIR, "native/examples");
 const haveExamples = fs.existsSync(path.join(EXAMPLES, "echo-test.swm"));
+const examplesSkip = skipUnless("SIDWAVE_SIDWIZARD_DIR", haveExamples, `no SID-Wizard checkout at ${SW_DIR}`);
 
 function cli(args, cwd) {
   let out = "", err = "";
@@ -92,7 +93,7 @@ test("NOP packing: runs, folding after a zero parameter, runs longer than ten ro
   assert.deepEqual(encodePatternRows([{ note: 5, inst: 0x81 & 0x7f, fx: 0x03, value: 0 }, ...nop(3)]), [0x85, 0x81, 0x03, 0x00, 0x71]);
 });
 
-test("real SID-Wizard examples (local checkout): every module and instrument parses; the writer reproduces every file byte for byte", { skip: haveExamples ? false : `no SID-Wizard checkout at ${SW_DIR}` }, () => {
+test("real SID-Wizard examples (local checkout): every module and instrument parses; the writer reproduces every file byte for byte", { skip: examplesSkip }, () => {
   let modules = 0, instruments = 0;
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(swm|sws)$/i.test(e.name)) { modules++; const b = fs.readFileSync(p); assert.deepEqual(Buffer.from(writeSwm(parseSwm(b), { limits: "reader" })), b, `${p} does not round-trip`); } else if (/\.swi$/i.test(e.name)) { const b = fs.readFileSync(p); const r = parseSwi(b); assert.deepEqual(Buffer.from(writeSwi(r.instrument, r.loadAddress)), b); instruments++; } } };
   walk(EXAMPLES);
@@ -160,7 +161,7 @@ test("import: SWS gives six voices on two SIDs, SWI gives an instrument", () => 
   assert.doesNotThrow(() => compileSidwaveBytes(parseSidwave(i.yaml), { format: "prg" }));
 });
 
-test("import of real modules (local checkout): every file converts or is refused with a typed error", { skip: haveExamples ? false : `no SID-Wizard checkout at ${SW_DIR}` }, () => {
+test("import of real modules (local checkout): every file converts or is refused with a typed error", { skip: examplesSkip }, () => {
   let ok = 0, refused = 0, swiOk = 0;
   const reasons = new Map();
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(swm|sws|swi)$/i.test(e.name)) { try { if (/\.swi$/i.test(e.name)) { importSwi(fs.readFileSync(p)); swiOk++; } else { importSwm(fs.readFileSync(p)); ok++; } } catch (error) { assert.ok(error instanceof SwmError, `${p}: ${error}`); refused++; reasons.set(error.message.slice(-110), path.basename(p)); } } } };
@@ -169,7 +170,7 @@ test("import of real modules (local checkout): every file converts or is refused
   assert.ok(ok >= 38 && swiOk >= 320, `${ok} modules, ${swiOk} instruments converted`);
 });
 
-test("differential against the SID-Wizard player: SID files exported by SID-Maker vs the imported scores (local checkout)", { skip: haveExamples ? false : `no SID-Wizard checkout at ${SW_DIR}` }, async () => {
+test("differential against the SID-Wizard player: SID files exported by SID-Maker vs the imported scores (local checkout)", { skip: examplesSkip }, async () => {
   const engine = createLibsidplayfpEngine({ emulation: "sidlite" });
   const hz = 985248;
   const midi = (f) => (f > 0 ? Math.round(12 * Math.log2(((f * hz) / 16777216) / 440) + 69) : -1);
@@ -203,8 +204,9 @@ test("differential against the SID-Wizard player: SID files exported by SID-Make
     const best = { hit, same, n, shift };
     total += best.n; timed += best.hit; pitched += best.same;
     console.log(`${name}: stock note starts ${best.n}, matched on the same call ${best.hit}, same semitone 8 calls after the start ${best.same} (fixed offset ${best.shift} calls)`);
-    assert.ok(best.hit / best.n >= 0.98, `${name}: note starts ${best.hit}/${best.n}`);
-    assert.ok(best.same / best.n >= 0.8, `${name}: same semitone ${best.same}/${best.n}`);
+    // Measured in CI: every note start on the same call (149/149 and 185/185); same semitone 144/149 = 0.966 (echo-test) and 151/185 = 0.816 (bronkosaurus). Floor: measured - 0.005.
+    assert.ok(best.hit / best.n >= 0.995, `${name}: note starts ${best.hit}/${best.n}`);
+    assert.ok(best.same / best.n >= (name === "echo-test" ? 0.961 : 0.811), `${name}: same semitone ${best.same}/${best.n}`);
   }
   console.log(`DIFF total: ${total} stock note starts, ${timed} matched, ${pitched} same semitone`);
 });
@@ -252,7 +254,7 @@ test("export: a score with drums, a fourth voice and instrument tables reports w
   assert.throws(() => exportSwi(doc, "nope"), SwmError);
 });
 
-test("independent reader: SWMconvert (the SID-Wizard author's converter, built from source) reads the exported module and gets the same notes", { skip: (() => { try { execFileSync("gcc", ["--version"], { stdio: "ignore" }); } catch { return "gcc not installed"; } return fs.existsSync(path.join(SW_DIR, "native/sources/SWMconvert.c")) ? false : `no SWMconvert.c at ${SW_DIR}`; })() }, () => {
+test("independent reader: SWMconvert (the SID-Wizard author's converter, built from source) reads the exported module and gets the same notes", { skip: (() => { let gcc = true; try { execFileSync("gcc", ["--version"], { stdio: "ignore" }); } catch { gcc = false; } return skipUnless([], gcc, "gcc not installed") || skipUnless("SIDWAVE_SIDWIZARD_DIR", fs.existsSync(path.join(SW_DIR, "native/sources/SWMconvert.c")), `no SWMconvert.c at ${SW_DIR}`); })() }, () => {
   const dir = tmpdir();
   const src = path.join(SW_DIR, "native/sources");
   fs.copyFileSync(path.join(src, "SWMconvert.c"), path.join(dir, "SWMconvert.c"));
