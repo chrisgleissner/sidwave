@@ -287,7 +287,8 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
   const notes: string[] = [];
   const def: Record<string, unknown> = { adsr: [inst.ad >> 4, inst.ad & 15, inst.sr >> 4, inst.sr & 15] };
   const wl = song.ltable[GT.WTBL]!, wr = song.rtable[GT.WTBL]!;
-  const first = wavePart(inst.firstwave & 0x7f);
+  // First-frame values 0x00, 0xFE and 0xFF keep the waveform; they name none.
+  const first = wavePart(inst.firstwave >= 0xfe ? 0 : inst.firstwave & 0x7f);
   let baseWave: string | undefined = first.name;
   // Wavetable.
   if (inst.ptr[GT.WTBL]) {
@@ -375,7 +376,7 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
         calls.push(1);
       } else if (pl[k]! > 0) { steps.push({ add: signed8(pr[k]!) }); calls.push(pl[k]!); }
     }
-    steps.forEach((step, i) => Object.assign(step, duration(step, calls[i]!, speed)));
+    steps.forEach((step, i) => Object.assign(step, duration(step, lastHolds(steps, i, seg.hasJump && pr[seg.end]) ? speed : calls[i]!, speed)));
     if (steps.length) {
       const target = seg.hasJump && pr[seg.end] ? pr[seg.end]! - 1 : -1;
       const loop = indexOf.get(target);
@@ -410,7 +411,7 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
       } else if (fl[k]! === 0x00) { cutoff = fr[k]! << 3; steps.push({ cutoff, resonance, type }); }
       else steps.push({ add: signed8(fr[k]!) * 8 });
     }
-    steps.forEach((step, i) => Object.assign(step, duration(step, calls[i]!, speed)));
+    steps.forEach((step, i) => Object.assign(step, duration(step, lastHolds(steps, i, seg.hasJump && fr[seg.end]) ? speed : calls[i]!, speed)));
     if (steps.length) {
       const target = seg.hasJump && fr[seg.end] ? fr[seg.end]! - 1 : -1;
       const loop = indexOf.get(target);
@@ -421,11 +422,11 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
   }
   // Vibrato (speed table) and hard restart.
   if (inst.ptr[GT.STBL]) {
-    const cmp = song.ltable[GT.STBL]![inst.ptr[GT.STBL] - 1]!, speed = song.rtable[GT.STBL]![inst.ptr[GT.STBL] - 1]!;
+    const cmp = song.ltable[GT.STBL]![inst.ptr[GT.STBL] - 1]!, step = song.rtable[GT.STBL]![inst.ptr[GT.STBL] - 1]!;
     const half = (cmp & 0x7f) / 2 + 1;
-    const depth = cmp >= 0x80 ? half / 2 ** speed : speed * half / semitonesPerRegister();
+    const depth = cmp >= 0x80 ? half / 2 ** step : step * half / semitonesPerRegister();
     const rate = fps / (4 * half);
-    if (depth > 0.01 && speed > 0) {
+    if (depth > 0.01 && step > 0) {
       const d = Math.max(0.03, Math.min(6, Math.round(depth * 100) / 100));
       const rt = Math.max(0.2, Math.min(12, Math.round(rate * 100) / 100));
       def.vibrato = { depth: d, rate: rt, ...(inst.vibdelay > 1 ? { delay: Math.min(255, Math.max(1, Math.round(inst.vibdelay / speed))) } : {}) };
@@ -450,6 +451,11 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
  * Set steps of pulse and filter tables leave out a duration of one frame; wavetable and add steps always state it.
  * Durations above 255 frames are cut to 255.
  */
+/** True for the last set step of a table that does not loop: it holds, so its length does not matter. */
+function lastHolds(steps: Array<Record<string, unknown>>, i: number, loops: unknown): boolean {
+  return !loops && i === steps.length - 1 && steps[i]!.add === undefined;
+}
+
 function duration(step: Record<string, unknown>, calls: number, speed: number, always = typeof step.add === "number"): Record<string, unknown> {
   delete step.frames;
   const capped = Math.min(255 * speed, calls);

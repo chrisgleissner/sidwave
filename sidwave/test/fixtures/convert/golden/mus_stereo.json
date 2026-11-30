@@ -142,7 +142,7 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.49,
+    "agreement": 0.499,
     "compared": 355
    },
    "pulse": {
@@ -171,24 +171,10 @@
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
-   },
-   {
-    "stage": "write",
-    "code": "instrument.simplified",
+    "code": "volume.dropped",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, ring and sync partners, hard restart settings, level and chip volume changes are not exported; every instrument uses GoatTracker's default hard restart of 2 calls."
-   },
-   {
-    "stage": "write",
-    "code": "timing.row-grid",
-    "severity": "approx",
-    "count": 1,
-    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
    }
   ]
  },

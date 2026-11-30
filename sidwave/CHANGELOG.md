@@ -36,6 +36,14 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 - `sidwave reconstruct` no longer produces a pattern with a negative length after a note that spans several blocks (#52).
 - `sidwave.schema.json` now accepts `calls` on a pulse table `add` step and `accented` and `glide` in a groove note object; three committed scores failed the schema before (#53).
 - For a MIDI source, `convert --verify` compares drum hits by the kit pitch, so imported drum hits no longer count as mismatches (#44).
+### Changed
+
+- GoatTracker export builds each instrument from its compiled instrument program: wavetable (waveforms, relative and absolute notes, delays, loops, slides per semitone), pulse table, filter table, speed-table vibrato with its delay, and the hard restart as gate timer and first wave. Identical tables are stored once. What GoatTracker cannot hold is reported with typed losses. See `doc/interchange.md`.
+- GoatTracker export chooses rows per beat and gives every row the number of player calls that keeps the beat length, with funk tempo or tempo commands where the row length changes: a 140 BPM score plays at 139.88 BPM instead of 125.31 BPM. The result reports `tempo`, the speed `multiplier` and the global `hardRestartAdsr`.
+
+### Added
+
+- `sidwave import song.sng --speed <n> --hard-restart-adsr <hex>` (library options `speed` and `hardRestartAdsr` of `importGoatTracker`) read a song made for the multispeed player and with a hard-restart ADSR other than `0F00`. `convert --verify` passes both from the export.
 
 ## 0.9.1 - 2026-11-29
 

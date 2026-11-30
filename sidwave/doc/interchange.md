@@ -172,7 +172,9 @@ Input bounds: 256 KiB per file (the largest file GoatTracker writes is about 125
 
 ### Import
 
-`sidwave import tune.sng -o tune.yaml [--song n] [--mode PAL|NTSC]`
+`sidwave import tune.sng -o tune.yaml [--song n] [--mode PAL|NTSC] [--speed 1-4] [--hard-restart-adsr <hex>]`
+
+`--speed` is the multispeed factor the song was relocated with (`gt2reloc -S`); the score then has `speed` calls per frame and the tables keep their per-call timing. `--hard-restart-adsr` is the global hard-restart ADSR (`gt2reloc -A`, default `0F00`).
 
 | GoatTracker | SIDWave |
 | --- | --- |
@@ -193,7 +195,25 @@ Per-version conversions reported in `report.conversions`: `GTS!` (GoatTracker 1.
 
 `sidwave export score.yaml -o song.sng`
 
-Writes GTS5 for the first three voices of the first SID. The row length is the largest number of player calls from 3 to 12 at which every note start and end is within one call of a row (the result reports `ticksPerRow` and `maxTimingErrorCalls`); a tempo command sets it. Patterns have 64 rows and identical patterns are shared. Instruments: ADSR, waveform, ring and sync bits, a fixed pulse width in a pulse table, arpeggios as wavetable steps, hard restart 2 calls. Lost: filter, vibrato, slides, glides (plain notes), pulse width modulation, volume levels, wavetables other than arpeggios, notes beyond three voices, two notes on one row.
+Writes GTS5 for the first three voices of the first SID.
+
+Rows: the exporter tries 4, 1, 2, 3, 6, 8, 12, 16, 24 and 32 rows per beat and takes the first grid on which every note start and end falls on a row. Each row lasts the number of player calls between its start and the next row start (3 to 127 calls), so the beat keeps the score's length: 140 BPM at speed 2 plays as rows of 10 and 11 calls (139.88 BPM), not as a constant row length of 125.31 BPM. A constant length is one tempo command on the first row; two alternating lengths are a funk tempo (command `E` with a speed-table pair); otherwise a tempo command is written on every row whose length changes. When no grid fits every note start, the first grid on which every note start and end is within one call of a row is used; when none is (a traced or reconstructed tune, or a tempo whose rows would be shorter than 3 or longer than 127 calls), the rows have a constant length, the longest from 12 down to 3 calls that keeps every note within one call. Both are reported as `timing.row-grid`. The result reports `tempo` (rows per beat, shortest, longest and mean row length, funk, number of tempo commands, the tempo GoatTracker plays), `ticksPerRow`, `rowSeconds` and `maxTimingErrorCalls`.
+
+Speed: a score with more than one call per frame (`speed`) is written for the GoatTracker multispeed player. The `.sng` file does not store the multiplier, so the result reports `multiplier` (and a `timing.multispeed` loss); relocate with `gt2reloc -S<multiplier>` and import with `--speed <multiplier>`.
+
+Instruments are built from the compiled instrument programs (one GoatTracker instrument per instrument, and per channel when it has a filter table):
+
+| Program | GoatTracker |
+| --- | --- |
+| Wave steps | Wavetable rows: waveform with gate, sync, ring and test bits; relative notes (-32 to +95) and absolute notes (C#0 to B7); a register pitch becomes the nearest note, a held pitch `$80`; steps longer than one call get a delay row; the loop is a `$FF` jump. A semitone slide or a glide between two pitches becomes one row per call at the nearest semitone. Arpeggios are a looping wavetable of their offsets. |
+| Pulse steps | Pulse table: set rows, then modulation rows with the per-call speed (limited to -128 to +127), loop jump. A pulse-width sweep is a looping up and down pair. |
+| Filter steps | Filter table: a parameter row (type, resonance, routed channels) when they change, the cutoff (11 bit to 8 bit) in the same call, modulation rows of the per-call change, loop jump. The table is started by the instrument. |
+| Vibrato | Speed-table entry, delay `vibdelay` (at least 1 call). A semitone vibrato uses the note-independent form (bit 7): the turn time and the semitone fraction closest to its rate and depth. A register vibrato uses the plain form. |
+| Hard restart | Gate timer = hard-restart calls (smaller than the shortest row); first wave `$09` (test and gate) or `$01`. `none` sets the no-hard-restart bit. The hard-restart ADSR is global in GoatTracker: the most common one is reported as `hardRestartAdsr`, for `gt2reloc -A` and `import --hard-restart-adsr`. Legato sets the no-gate-off bit. |
+
+Each difference is a typed loss: `wavetable.approximated` (clamped or rounded pitches, glides per semitone), `pulse.approximated`, `filter.approximated` (voice 3 off, routing changes, a filter set outside an instrument), `vibrato.approximated`, `hard-restart.approximated` (gate timer limited, a second hard-restart ADSR), `slide.dropped`, `glide.dropped` (portamento between notes), `volume.dropped`, `instrument.simplified` (a note without a program). Patterns are aligned to bars, at most 64 rows and small enough for the 250-byte packed limit; identical patterns are shared, and identical tables are stored once. Lost: notes beyond three voices, two notes on one row.
+
+Round trip: the video score `test/fixtures/goattracker/bridge-tune.yaml` (140 BPM, speed 2) exported and imported with `--speed 2 --hard-restart-adsr 0000` keeps 139.88 BPM and its 10 bars, and the vibrato (as GoatTracker quantises it), filter table, drum wave tables and hard restart of every instrument. Drum identity (the kit) is not read back.
 
 ### Differential check against gt2reloc
 

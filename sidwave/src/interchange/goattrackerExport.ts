@@ -28,7 +28,7 @@ export interface GoatTrackerExportResult {
   /**
    * The row grid and how GoatTracker plays it: `rowsPerBeat` rows per beat; row lengths in calls from `min` to `max`;
    * `funk` when the lengths alternate between two values (one funk-tempo command); `commands` tempo commands written;
-   * `bpm` the tempo of the first beat as GoatTracker plays it.
+   * `bpm` the mean tempo as GoatTracker plays it.
    */
   tempo: { rowsPerBeat: number; min: number; max: number; mean: number; funk: boolean; commands: number; bpm: number };
   /**
@@ -92,6 +92,8 @@ class Table {
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+/** Rounds halves away from zero, so a rising and a falling modulation of the same size stay symmetric. */
+const roundAway = (v: number): number => Math.sign(v) * Math.round(Math.abs(v));
 const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 const midiOfHz = (f: number): number => 69 + 12 * Math.log2(f / 440);
 
@@ -186,7 +188,7 @@ function pulseRows(p: InstrumentProgram, lose: LossSink): Row[] | undefined {
   const set = (value: number): Row => { const v = clamp(Math.round(value), 0, 4095); return [0x80 | (v >> 8), v & 0xff]; };
   const add = (rows: Row[], calls: number, speed: number) => { for (const t of timed(calls, 127)) rows.push([t, speed & 0xff]); };
   const speedOf = (perCall: number): number => {
-    const s = clamp(Math.round(perCall), -128, 127);
+    const s = clamp(roundAway(perCall), -128, 127);
     if (s !== perCall) lose(LossCode.PULSE_APPROXIMATED, "approx", "A pulse modulation speed that is not a whole number of register units per call, or beyond ±127, is rounded or limited.");
     return s;
   };
@@ -253,7 +255,7 @@ function filterRows(table: TableProgram<FilterStep>, baseMask: number, lose: Los
     } else {
       if (changed) calls -= 1;
       const perCall = (step.add ?? 0) / (step.cadence ?? 1) / 8;
-      const speed = clamp(Math.round(perCall), -128, 127);
+      const speed = clamp(roundAway(perCall), -128, 127);
       if (speed !== perCall) lose(LossCode.FILTER_APPROXIMATED, "approx", "GoatTracker moves the cutoff in steps of 8 register units per call; a filter modulation speed in between is rounded.");
       for (const t of timed(calls, 127)) rows.push([t, speed & 0xff]);
     }
@@ -306,7 +308,9 @@ function fallbackProgram(inst: ExportedInstrument | undefined, multiplier: numbe
 /** Exports one song of a score as GTS5. See doc/interchange.md for the mapping and losses. */
 export function exportGoatTracker(doc: ParsedSidwave, options: EventExportOptions = {}): GoatTrackerExportResult {
   const score = exportEvents(doc, options);
-  const losses: Array<string | TypedLoss> = [...score.losses];
+  // The event export describes what its note stream leaves out; this exporter writes filter and pulse tables, vibrato
+  // and wavetables itself and reports its own losses for them.
+  const losses: Array<string | TypedLoss> = score.losses.filter((l) => !/^(Filter settings, cutoff sweeps|Pulse width modulation is described|Pitches are the written notes)/.test(l));
   const typed = new Map<string, TypedLoss>();
   const lose: LossSink = (code, severity, detail) => { if (!typed.has(detail)) typed.set(detail, loss(code, severity, detail)); };
   const warnings: string[] = [];
@@ -331,39 +335,49 @@ export function exportGoatTracker(doc: ParsedSidwave, options: EventExportOption
   const onTicks: number[] = [], offTicks: number[] = [];
   for (const v of voices) for (const n of v.notes) { onTicks.push(n.on.tick); offTicks.push(n.off.tick); }
 
-  // Row grid: 4 rows per beat when every note start and end is on a row, else the coarsest grid that is; without an
-  // exact grid, the grid with the smallest onset error.
+  // Row grid: 4 rows per beat when every note start and end is on a row, else the first of ROWS_PER_BEAT that is, then
+  // the first on which every note start is, then the first on which every note start and end is within one call of a
+  // row start (notes the compiler moved to whole frames).
   let grid: { starts: number[]; rowTicks: number } | undefined;
   let rowsPerBeat = 4;
-  const fits = (rowTicks: number, ticks: number[]) => ticks.every((t) => t % rowTicks === 0);
-  for (const exactness of [[...onTicks, ...offTicks], onTicks]) {
+  const noteCalls = voices.flatMap((v) => v.notes.flatMap((n) => [callOf(n.on.time), callOf(n.off.time)]));
+  const near = (starts: number[]) => noteCalls.every((c) => {
+    let lo = 0, hi = starts.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid]! <= c) lo = mid; else hi = mid - 1; }
+    return c - starts[lo]! <= 1 || (lo + 1 < starts.length && starts[lo + 1]! - c <= 1);
+  });
+  for (const pass of [[...onTicks, ...offTicks], onTicks, undefined]) {
     for (const r of ROWS_PER_BEAT) {
       if (grid) break;
-      if (!Number.isInteger(score.ppq / r) || !fits(score.ppq / r, exactness)) continue;
+      if (!Number.isInteger(score.ppq / r) || (pass && !pass.every((t) => t % (score.ppq / r) === 0))) continue;
       const g = rowGrid(score, r, callAt);
-      if (g) { grid = g; rowsPerBeat = r; }
+      if (g && (pass || near(g.starts))) {
+        grid = g; rowsPerBeat = r;
+        if (!pass) lose(LossCode.TIMING_ROW_GRID, "approx", `Some note starts or ends are not on a row of ${r} rows per beat; they move by up to one call.`);
+      }
     }
   }
   if (!grid) {
-    let bestError = Infinity;
-    for (const r of ROWS_PER_BEAT) {
-      const g = rowGrid(score, r, callAt);
-      if (!g) continue;
-      const error = Math.max(0, ...onTicks.map((t) => Math.abs(t / g.rowTicks - Math.round(t / g.rowTicks)) * (g.starts[1]! - g.starts[0]!)));
-      if (error < bestError) { bestError = error; grid = g; rowsPerBeat = r; }
-    }
-    if (!grid) throw new InterchangeLimitError("no row grid of 1 to 32 rows per beat gives rows of 3 to 127 calls; the tempo is too fast or too slow for GoatTracker");
-    lose(LossCode.TIMING_ROW_GRID, "approx", `The note starts do not fall on a grid of 1 to 32 rows per beat; ${rowsPerBeat} rows per beat are used and note starts and ends move to the nearest row.`);
+    // Without a beat grid (a traced or reconstructed score, or a tempo outside the row lengths), rows of a constant
+    // length: the longest from 12 down to 3 calls on which every note start and end is within one call of a row. Rows of
+    // 3 calls always meet this.
+    let len = 12;
+    while (len > MIN_ROW && !noteCalls.every((c) => Math.abs(c - len * Math.round(c / len)) <= 1)) len--;
+    const rows = Math.max(1, Math.ceil(callAt(score.totalTicks) / len));
+    grid = { starts: Array.from({ length: rows + 1 }, (_, k) => k * len), rowTicks: 0 };
+    rowsPerBeat = Math.round(((callAt(score.ppq) - callAt(0)) / len) * 1000) / 1000;
+    lose(LossCode.TIMING_ROW_GRID, "approx", `The note starts do not fall on a grid of 1 to 32 rows per beat; rows of ${len} calls are used (${rowsPerBeat} rows per beat), and note starts and ends move by up to one call.`);
   }
   const { starts } = grid;
   const rows = starts.length - 1;
   if (rows > GT.MAX_SONGLEN * 64) throw new InterchangeLimitError(`the score has ${rows} rows; a GoatTracker order list holds at most ${GT.MAX_SONGLEN * 64}`);
   const lengths = starts.slice(1).map((s, k) => s - starts[k]!);
   const minRow = Math.min(...lengths), maxRow = Math.max(...lengths);
-  const rowOf = (call: number): number => {
-    let lo = 0, hi = rows - 1;
+  /** The row nearest to a call, from 0 to `last` (`rows` for a note end: the end of the song). */
+  const rowOf = (call: number, last = rows - 1): number => {
+    let lo = 0, hi = last;
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid]! <= call) lo = mid; else hi = mid - 1; }
-    return lo + 1 < rows && Math.abs(starts[lo + 1]! - call) < Math.abs(call - starts[lo]!) ? lo + 1 : lo;
+    return lo < last && starts[lo + 1]! - call < call - starts[lo]! ? lo + 1 : lo;
   };
 
   // Tempo: one funk-tempo command when the rows alternate between two lengths, else a tempo command on row 0 and on
@@ -456,9 +470,9 @@ export function exportGoatTracker(doc: ParsedSidwave, options: EventExportOption
       data[row * 4] = pitch - 12 + GT.FIRSTNOTE;
       data[row * 4 + 1] = instrumentFor(note, channel);
       const next = notes[ni + 1];
-      const offRow = Math.max(row + 1, rowOf(offCall));
+      const offRow = Math.max(row + 1, rowOf(offCall, rows));
       const nextRow = next ? rowOf(callOf(next.on.time)) : rows;
-      maxError = Math.max(maxError, Math.abs(starts[row]! - onCall), offRow < rows ? Math.abs(starts[offRow]! - offCall) : 0);
+      maxError = Math.max(maxError, Math.abs(starts[row]! - onCall), Math.abs(starts[offRow]! - offCall));
       if (offRow < nextRow && offRow < rows && data[offRow * 4] === GT.REST) data[offRow * 4] = GT.KEYOFF;
     }
     channelRows.push(data);
@@ -530,7 +544,7 @@ export function exportGoatTracker(doc: ParsedSidwave, options: EventExportOption
   for (const len of lengths) counts.set(len, (counts.get(len) ?? 0) + 1);
   const ticksPerRow = [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0];
   const mean = (starts[rows]! - starts[0]!) / rows;
-  const beatCalls = rows >= rowsPerBeat ? starts[rowsPerBeat]! - starts[0]! : mean * rowsPerBeat;
+  const beatCalls = mean * rowsPerBeat;
   return {
     bytes, ticksPerRow, rowSeconds: mean / callRate,
     tempo: { rowsPerBeat, min: minRow, max: maxRow, mean: Math.round(mean * 1000) / 1000, funk, commands: commands.size, bpm: Math.round(60 * callRate / beatCalls * 1000) / 1000 },

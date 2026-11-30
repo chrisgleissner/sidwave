@@ -198,18 +198,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.874,
-    "compared": 1385
+    "agreement": 0.992,
+    "compared": 1310
    },
    "pulse": {
-    "agreement": 0.993,
-    "compared": 566
+    "agreement": 1,
+    "compared": 562
    },
    "cutoff": {
-    "agreement": 0.659,
-    "compared": 760
+    "agreement": 0.686,
+    "compared": 748
    },
-   "calls": 1385,
+   "calls": 1310,
    "notes": {
     "matched": 812,
     "referenceUnmatched": 0,
@@ -226,27 +226,6 @@
    },
    {
     "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 2,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported. | Filter settings and filter tables are not exported."
-   },
-   {
-    "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "info",
-    "count": 1,
-    "message": "Pulse width modulation is described per instrument but not exported as events."
-   },
-   {
-    "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
-   },
-   {
-    "stage": "write",
     "code": "glide.dropped",
     "severity": "lost",
     "count": 24,
@@ -254,31 +233,31 @@
    },
    {
     "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "Vibrato is not exported."
-   },
-   {
-    "stage": "write",
-    "code": "wavetable.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "Wavetable steps of an instrument are not exported (the instrument plays its waveform; arpeggios are kept)."
-   },
-   {
-    "stage": "write",
-    "code": "instrument.simplified",
+    "code": "pulse.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, ring and sync partners, hard restart settings, level and chip volume changes are not exported; every instrument uses GoatTracker's default hard restart of 2 calls."
+    "message": "GoatTracker restarts the pulse table at every note; a table that keeps running across notes (reset: false) restarts."
    },
    {
     "stage": "write",
-    "code": "timing.row-grid",
+    "code": "vibrato.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+    "message": "A vibrato of ±0.15 semitones at 5 Hz plays as ±0.188 semitones at 4.18 Hz (GoatTracker vibrato turns after a whole number of calls and moves by a power-of-two fraction of a semitone)."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "info",
+    "count": 1,
+    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0000 or gt2reloc -A0000."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
    }
   ]
  },
