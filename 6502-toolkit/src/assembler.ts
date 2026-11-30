@@ -3,7 +3,7 @@
 
 import { rangeOverlapsIo } from "./ioRange.js";
 import { parseBraceToken } from "./petscii.js";
-import { OPCODE_INVENTORY } from "./opcodeInventory.js";
+import { OPCODE_CYCLES, OPCODE_INVENTORY } from "./opcodeInventory.js";
 import type { OpcodeAddressingMode } from "./opcodeInventory.js";
 
 /*
@@ -72,11 +72,180 @@ export interface AssembleOptions {
 }
 
 export class AssemblyError extends Error {
+  /** Nearest defined names for the undefined symbols of the message, set only for undefined-symbol errors. */
+  suggestions?: readonly string[];
+  /** Set for errors that make every later line meaningless (an unclosed .macro, runaway expansion). */
+  fatal = false;
+  /** The message without file, line and source text. */
+  readonly detail: string;
   constructor(message: string, readonly location: SourceLocation) {
     const where = `${location.file}:${location.line}${location.context ? ` (in ${location.context})` : ""}`;
     const shown = location.text.trim();
     super(`${where}: ${message}${shown ? `\n    ${shown.length > 160 ? `${shown.slice(0, 157)}...` : shown}` : ""}`);
+    this.detail = message;
   }
+}
+
+/** One problem found by {@link assembleWithDiagnostics}. */
+export interface AssemblyDiagnostic {
+  readonly severity: "error" | "warning";
+  readonly message: string;
+  readonly file: string;
+  /** 1-based source line; 0 when the problem belongs to no line. */
+  readonly line: number;
+  /** The source line. */
+  readonly text: string;
+  /** Set for lines produced by a macro or repeat expansion, for example "macro wait". */
+  readonly context?: string;
+  /** The defined name nearest to a misspelt label, by edit distance. */
+  readonly suggestion?: string;
+}
+
+/** One assembled source line: where it landed, what it produced and what it costs. */
+export interface ListingEntry {
+  readonly file: string;
+  readonly line: number;
+  readonly text: string;
+  readonly context?: string;
+  /** Address of the first byte of the line (the program counter at the line). */
+  readonly address: number;
+  /** Bytes produced, at most the first {@link LISTING_MAX_BYTES}; see `byteCount`. */
+  readonly bytes: readonly number[];
+  readonly byteCount: number;
+  /** Instructions only: cycles with no page crossing and no branch taken. */
+  readonly cycles?: number;
+  /** Instructions only: the most cycles the instruction can take (page crossing, branch taken to another page). */
+  readonly maxCycles?: number;
+}
+
+/** The number of bytes a listing entry carries. */
+export const LISTING_MAX_BYTES = 8;
+
+export interface AssembleWithDiagnosticsOptions extends AssembleOptions {
+  /** Stop collecting after this many errors (default 50). */
+  maxErrors?: number;
+}
+
+export interface DiagnosticsResult {
+  /** True when there is no error. */
+  readonly ok: boolean;
+  /** The program; undefined when there are errors. */
+  readonly prg?: Uint8Array;
+  readonly entryAddress?: number;
+  readonly symbols?: ReadonlyMap<string, number>;
+  /** Errors and warnings in source order (files by first appearance, then line). */
+  readonly diagnostics: readonly AssemblyDiagnostic[];
+  /** One entry per source line that has a label or produces output; empty when there are errors. */
+  readonly listing: readonly ListingEntry[];
+  /** True when collection stopped early (error limit or an error that makes later lines meaningless). */
+  readonly truncated: boolean;
+}
+
+const DEFAULT_MAX_ERRORS = 50;
+
+/** Thrown by the sink to end collection. */
+class StopCollecting extends Error {}
+
+/** Collects errors and warnings of one assembly instead of throwing at the first error. */
+class DiagnosticSink {
+  readonly diagnostics: AssemblyDiagnostic[] = [];
+  private readonly seen = new Set<string>();
+  private errors = 0;
+  truncated = false;
+  listing: ListingEntry[] = [];
+
+  constructor(private readonly maxErrors: number) {}
+
+  get errorCount(): number {
+    return this.errors;
+  }
+
+  /** Records an error; throws StopCollecting when the limit is reached or the error is fatal. */
+  error(error: AssemblyError): void {
+    const { location } = error;
+    const bare = error.detail;
+    const suggestion = error.suggestions?.[0];
+    const message = error.suggestions && error.suggestions.length > 0 && !bare.includes("did you mean")
+      ? `${bare} (did you mean ${error.suggestions.map((name) => `"${name}"`).join(", ")}?)`
+      : bare;
+    const key = `${location.file}:${location.line}:${message}`;
+    if (!this.seen.has(key)) {
+      this.seen.add(key);
+      this.errors += 1;
+      this.diagnostics.push({
+        severity: "error",
+        message,
+        file: location.file,
+        line: location.line,
+        text: location.text.trim(),
+        ...(location.context ? { context: location.context } : {}),
+        ...(suggestion ? { suggestion } : {}),
+      });
+    }
+    if (error.fatal || this.errors >= this.maxErrors) {
+      this.truncated = true;
+      throw new StopCollecting();
+    }
+  }
+
+  warning(message: string, location: SourceLocation): void {
+    const key = `W${location.file}:${location.line}:${message}`;
+    if (this.seen.has(key)) return;
+    this.seen.add(key);
+    this.diagnostics.push({
+      severity: "warning",
+      message,
+      file: location.file,
+      line: location.line,
+      text: location.text.trim(),
+      ...(location.context ? { context: location.context } : {}),
+    });
+  }
+}
+
+/** Source order: files in the order they first appear, lines ascending within a file. */
+function sortDiagnostics(diagnostics: readonly AssemblyDiagnostic[]): AssemblyDiagnostic[] {
+  const fileOrder = new Map<string, number>();
+  for (const d of diagnostics) if (!fileOrder.has(d.file)) fileOrder.set(d.file, fileOrder.size);
+  return diagnostics
+    .map((d, index) => ({ d, index }))
+    .sort((a, b) => fileOrder.get(a.d.file)! - fileOrder.get(b.d.file)! || a.d.line - b.d.line || a.index - b.index)
+    .map(({ d }) => d);
+}
+
+function fatalError(message: string, location: SourceLocation): AssemblyError {
+  const error = new AssemblyError(message, location);
+  error.fatal = true;
+  return error;
+}
+
+function levenshtein(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      current[j] = Math.min(previous[j]! + 1, current[j - 1]! + 1, previous[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    previous = current;
+  }
+  return previous[b.length]!;
+}
+
+/** The defined name nearest to `name` by edit distance (case-insensitive), or undefined when none is close. */
+function nearestName(name: string, candidates: Iterable<string>): string | undefined {
+  const lower = name.toLowerCase();
+  const limit = Math.max(1, Math.floor(name.length / 3));
+  let best: string | undefined;
+  let bestDistance = Infinity;
+  for (const candidate of candidates) {
+    if (candidate === name) continue;
+    const distance = levenshtein(lower, candidate.toLowerCase());
+    if (distance <= limit && (distance < bestDistance || (distance === bestDistance && best !== undefined && candidate < best))) {
+      best = candidate;
+      bestDistance = distance;
+    }
+  }
+  return best;
 }
 
 type Token =
@@ -379,6 +548,78 @@ export function assemblyToPrgDetailed(source: string, options?: AssembleOptions)
   return { prg, symbols: assembler.getSymbols(), entryAddress, warnings: [...labelWarnings, ...assembler.getWarnings()] };
 }
 
+/**
+ * Assembles like {@link assemblyToPrgDetailed}, but never throws an {@link AssemblyError}: it records the error of each
+ * statement, skips that statement and carries on, up to `maxErrors` (default 50). Collection stops early at an error that
+ * makes later lines meaningless: an unclosed `.macro` or `.repeat`, runaway expansion and too deep nesting.
+ *
+ * A statement that fails produces no bytes, so addresses after it are not those of a working program, and a label on a
+ * failed line is still defined. Later diagnostics can therefore be a consequence of an earlier one.
+ *
+ * Besides errors it reports two warnings that the throwing function does not: a zero-page operand assembled as absolute
+ * (the symbol was defined after its first use) and a branch that crosses a page. With no error it also returns a listing
+ * with address, bytes and cycles per line.
+ */
+export function assembleWithDiagnostics(source: string, options?: AssembleWithDiagnosticsOptions): DiagnosticsResult {
+  const sink = new DiagnosticSink(options?.maxErrors ?? DEFAULT_MAX_ERRORS);
+  const normalized = normalizeSource(source);
+  const loadAddress = options?.loadAddress ?? DEFAULT_LOAD_ADDRESS;
+  const rootFile = options?.fileName ?? "(input)";
+  const finish = (result?: { prg: Uint8Array; entryAddress: number; symbols: ReadonlyMap<string, number> }): DiagnosticsResult => {
+    const ok = sink.errorCount === 0 && result !== undefined;
+    return {
+      ok,
+      ...(ok ? { prg: result.prg, entryAddress: result.entryAddress, symbols: result.symbols } : {}),
+      diagnostics: sortDiagnostics(sink.diagnostics),
+      listing: ok ? sink.listing : [],
+      truncated: sink.truncated,
+    };
+  };
+  if (!Number.isInteger(loadAddress) || loadAddress < 0 || loadAddress > MAX_ADDRESS) {
+    sink.diagnostics.push({ severity: "error", message: `loadAddress ${loadAddress} is outside $0000-$FFFF`, file: rootFile, line: 0, text: "" });
+    return { ok: false, diagnostics: sink.diagnostics, listing: [], truncated: false };
+  }
+  try {
+    const parser = new Parser(options?.resolveInclude, sink);
+    const statements = parser.parse(normalized, rootFile);
+    try {
+      for (const warning of checkBareLabels(parser.bareLabels, statements)) {
+        const match = /^(.*?):(\d+): (.*)$/s.exec(warning);
+        sink.warning(match ? match[3]! : warning, { file: match ? match[1]! : rootFile, line: match ? Number(match[2]) : 0, text: "" });
+      }
+    } catch (error) {
+      if (!(error instanceof AssemblyError)) throw error;
+      sink.error(error);
+    }
+    if (statements.length === 0 && sink.errorCount > 0) return finish();
+    const assembler = new Assembler(statements, loadAddress, options?.resolveIncbin, sink);
+    assembler.runPass(0);
+    assembler.resolveDeferredAssignments();
+    assembler.runPass(1);
+    if (sink.errorCount > 0) return finish();
+    const prg = assembler.buildPrg();
+    const loadAddressOfPrg = prg.length >= 2 ? prg[0]! | (prg[1]! << 8) : loadAddress;
+    const stubTarget = prg.length >= 2 ? prgEntryAddress(prg) : loadAddressOfPrg;
+    const entryAddress = stubTarget !== loadAddressOfPrg ? stubTarget : assembler.getFirstInstructionAddress() ?? loadAddressOfPrg;
+    for (const warning of assembler.getWarnings()) {
+      const match = /^(.*?):(\d+): (.*)$/s.exec(warning);
+      sink.warning(match ? match[3]! : warning, { file: match ? match[1]! : rootFile, line: match ? Number(match[2]) : 0, text: "" });
+    }
+    return finish({ prg, entryAddress, symbols: assembler.getSymbols() });
+  } catch (error) {
+    if (error instanceof StopCollecting) return finish();
+    if (error instanceof AssemblyError) {
+      try {
+        sink.error(error);
+      } catch {
+        // Already at the limit: the error is recorded.
+      }
+      return finish();
+    }
+    throw error;
+  }
+}
+
 /** Every symbol name an expression of the program refers to. */
 function referencedSymbols(statements: readonly ParsedLine[]): Set<string> {
   const names = new Set<string>();
@@ -675,6 +916,7 @@ class Parser {
 
   constructor(
     private readonly includeResolver?: (requestedPath: string, fromFile: string) => string | { contents: string; fileName?: string },
+    private readonly sink?: DiagnosticSink,
   ) {}
 
   parse(source: string, fileName: string): ParsedLine[] {
@@ -699,13 +941,13 @@ class Parser {
         if (depth === 0) return index;
       }
     }
-    throw new AssemblyError(`${kind === "macro" ? ".macro" : ".repeat"} has no matching ${closes[0]!.toLowerCase()}`, location);
+    throw fatalError(`${kind === "macro" ? ".macro" : ".repeat"} has no matching ${closes[0]!.toLowerCase()}`, location);
   }
 
   private countExpansion(count: number, location: SourceLocation): void {
     this.expandedLines += count;
     if (this.expandedLines > MAX_EXPANDED_LINES) {
-      throw new AssemblyError(`Macro and repeat expansion exceeds ${MAX_EXPANDED_LINES} lines`, location);
+      throw fatalError(`Macro and repeat expansion exceeds ${MAX_EXPANDED_LINES} lines`, location);
     }
   }
 
@@ -718,7 +960,7 @@ class Parser {
   ): void {
     if (depth > MAX_NESTING_DEPTH) {
       const first = lines[0];
-      throw new AssemblyError(`Macro, repeat and include nesting is deeper than ${MAX_NESTING_DEPTH}`, {
+      throw fatalError(`Macro, repeat and include nesting is deeper than ${MAX_NESTING_DEPTH}`, {
         file: fileName,
         line: first?.line ?? 0,
         text: first?.text ?? "",
@@ -855,11 +1097,16 @@ class Parser {
           statement = this.parseStatement(stream, location, includeStack, statements, depth);
         }
       } catch (error) {
+        if (error instanceof StopCollecting) throw error;
         // Name the source line for syntax errors as well.
-        if (error instanceof AssemblyError) {
-          throw error;
-        }
-        throw new AssemblyError(error instanceof Error ? error.message : String(error), location);
+        const named = error instanceof AssemblyError
+          ? error
+          : new AssemblyError(error instanceof Error ? error.message : String(error), location);
+        if (!this.sink) throw named;
+        // Collecting: record the error, keep the labels of the line so later references still resolve, and go on.
+        this.sink.error(named);
+        statements.push({ labels, statement: undefined, location });
+        continue;
       }
 
       if (statement?.kind === "assignment" && !statement.isLocationCounter && !statement.target.startsWith(".")) {
@@ -1742,6 +1989,8 @@ class Assembler {
   private readonly owner = new Uint32Array(0x10000);
   private blocks: Array<{ start: number; end: number; line: number; file: string }> = [];
   private pc = 0;
+  /** Bytes written so far in the current pass, for the listing. */
+  private emitted = 0;
   private lowestWritten = MAX_ADDRESS;
   private highestWritten = 0;
   private firstInstructionAddress: number | undefined;
@@ -1760,8 +2009,15 @@ class Assembler {
     private readonly lines: ParsedLine[],
     private readonly defaultLoadAddress: number,
     private readonly resolveIncbin?: (requestedPath: string, fromFile: string) => Uint8Array,
+    private readonly sink?: DiagnosticSink,
   ) {
     this.symbolTable.reset();
+  }
+
+  /** Records an error when collecting, otherwise throws it. */
+  private fail(error: AssemblyError): void {
+    if (!this.sink) throw error;
+    this.sink.error(error);
   }
 
   getWarnings(): readonly string[] {
@@ -1787,8 +2043,9 @@ class Assembler {
           try {
             value = this.evaluate(item.statement.expr, 0, item.location);
           } catch (error) {
-            if (error instanceof AssemblyError) throw error;
-            throw new AssemblyError(error instanceof Error ? error.message : String(error), item.location);
+            if (error instanceof StopCollecting) throw error;
+            this.fail(error instanceof AssemblyError ? error : new AssemblyError(error instanceof Error ? error.message : String(error), item.location));
+            continue;
           }
           if (value === undefined) {
             unresolved.push(item);
@@ -1797,13 +2054,22 @@ class Assembler {
           try {
             this.symbolTable.setAssignment(item.statement.target, value, item.location);
           } catch (error) {
-            throw new AssemblyError(error instanceof Error ? error.message : String(error), item.location);
+            if (error instanceof StopCollecting) throw error;
+            this.fail(new AssemblyError(error instanceof Error ? error.message : String(error), item.location));
           }
         }
         if (unresolved.length === pending.length) {
           const first = unresolved[0]!;
           this.pc = first.pc;
           this.symbolTable.setScope(first.scope);
+          if (this.sink) {
+            for (const item of unresolved) {
+              this.pc = item.pc;
+              this.symbolTable.setScope(item.scope);
+              this.fail(this.undefinedError(item.statement.expr, item.location, "Assignment depends on an undefined symbol"));
+            }
+            return;
+          }
           throw this.undefinedError(first.statement.expr, first.location, "Assignment depends on an undefined symbol");
         }
         pending = unresolved;
@@ -1824,6 +2090,7 @@ class Assembler {
       this.firstInstructionAddress = undefined;
     }
     this.reserved = [];
+    this.emitted = 0;
     this.ifStack = [];
     this.written.fill(0);
     this.owner.fill(0);
@@ -1839,21 +2106,69 @@ class Assembler {
       }
     }
 
+    if (pass === 1 && this.sink) {
+      this.sink.listing = [];
+      this.listStub();
+    }
     for (const line of this.lines) {
+      const before = this.pc;
+      const emittedBefore = this.emitted;
       try {
         this.processLine(line, pass);
+        if (pass === 1 && this.sink) this.addListing(line, before, emittedBefore);
       } catch (error) {
-        if (error instanceof AssemblyError) {
-          throw error;
-        }
-        const message = error instanceof Error ? error.message : String(error);
-        throw new AssemblyError(message, line.location);
+        if (error instanceof StopCollecting) throw error;
+        this.fail(error instanceof AssemblyError ? error : new AssemblyError(error instanceof Error ? error.message : String(error), line.location));
       }
     }
     const open = this.ifStack[this.ifStack.length - 1];
     if (open) {
-      throw new AssemblyError(".if has no matching .endif", open.location);
+      this.fail(new AssemblyError(".if has no matching .endif", open.location));
     }
+  }
+
+  /** Listing entry for the BASIC SYS stub, which belongs to no source line. */
+  private listStub(): void {
+    if (this.blocks.length === 0) return;
+    const first = this.lines[0]!.location;
+    const end = this.blocks[0]!.end;
+    const start = this.blocks[0]!.start;
+    this.sink!.listing.push({
+      file: first.file,
+      line: 0,
+      text: "(BASIC SYS stub)",
+      address: start,
+      bytes: Array.from(this.memory.subarray(start, Math.min(end + 1, start + LISTING_MAX_BYTES))),
+      byteCount: end - start + 1,
+    });
+  }
+
+  private addListing(line: ParsedLine, before: number, emittedBefore: number): void {
+    const statement = line.statement;
+    const produced = this.emitted > emittedBefore && statement !== undefined && statement.kind !== "assignment";
+    if (!produced && line.labels.length === 0) return;
+    const count = produced ? this.emitted - emittedBefore : 0;
+    const bytes = count > 0 ? Array.from(this.memory.subarray(before, Math.min(before + count, before + LISTING_MAX_BYTES))) : [];
+    let cycles: number | undefined;
+    let maxCycles: number | undefined;
+    if (produced && statement.kind === "instruction" && bytes.length > 0) {
+      const timing = OPCODE_CYCLES[bytes[0]!];
+      if (timing) {
+        cycles = timing.base;
+        maxCycles = timing.base + (timing.pageCross ? 1 : 0) + (timing.branch ? 2 : 0);
+      }
+    }
+    const location = line.location;
+    this.sink!.listing.push({
+      file: location.file,
+      line: location.line,
+      text: location.text.trim(),
+      ...(location.context ? { context: location.context } : {}),
+      address: before,
+      bytes,
+      byteCount: count,
+      ...(cycles !== undefined ? { cycles, maxCycles: maxCycles! } : {}),
+    });
   }
 
   /** Bitwise operators work on 32-bit values; anything wider would be silently truncated. */
@@ -2264,6 +2579,27 @@ class Assembler {
     }
   }
 
+  /** Warnings for a zero-page operand assembled as absolute and for a branch that crosses a page. */
+  private warnAboutInstruction(mnemonic: string, info: ResolvedInstruction, pc: number, location: SourceLocation): void {
+    const zeroPageMode = ABSOLUTE_TO_ZERO_PAGE_MODE.get(info.mode);
+    if (zeroPageMode !== undefined && info.value !== undefined && info.value <= 0xff && INSTRUCTION_TABLE.get(mnemonic)?.has(zeroPageMode)) {
+      this.sink!.warning(
+        `${mnemonic} operand ${formatHex(info.value)} is in zero page but is assembled as absolute (3 bytes instead of 2, one cycle more); ` +
+          "the label was not defined yet when the instruction was sized, so define it before its first use",
+        location,
+      );
+    }
+    if (info.mode === AddressingMode.Relative && info.value !== undefined) {
+      const next = (pc + 2) & 0xffff;
+      if ((next >> 8) !== ((info.value & 0xffff) >> 8)) {
+        this.sink!.warning(
+          `${mnemonic} to ${formatHex(info.value)} crosses a page: a taken branch costs 4 cycles instead of 3`,
+          location,
+        );
+      }
+    }
+  }
+
   private handleInstruction(statement: InstructionStatement, pass: 0 | 1, location: SourceLocation): void {
     const info = determineInstruction(statement, pass, this.evaluate.bind(this), this.pc, location);
     statement.resolvedMode = info.mode;
@@ -2280,6 +2616,7 @@ class Assembler {
     }
 
     const opcode = lookupOpcode(statement.mnemonic, info.mode, location);
+    if (this.sink) this.warnAboutInstruction(statement.mnemonic, info, this.pc, location);
     this.writeByte(opcode, location);
 
     switch (info.mode) {
@@ -2387,7 +2724,14 @@ class Assembler {
       return match ? [`"${match}"`] : [];
     });
     const hint = hints.length > 0 ? ` (symbols are case-sensitive; did you mean ${hints.join(", ")}?)` : "";
-    return new AssemblyError(`Undefined symbol${names.length > 1 ? "s" : ""} ${quoted}${hint}`, location);
+    const error = new AssemblyError(`Undefined symbol${names.length > 1 ? "s" : ""} ${quoted}${hint}`, location);
+    const globals = [...this.symbolTable.allGlobals().keys()];
+    const suggestions = names.flatMap((name) => {
+      const near = nearestName(name, globals);
+      return near === undefined ? [] : [near];
+    });
+    if (suggestions.length > 0) error.suggestions = suggestions;
+    return error;
   }
 
   private evaluate(expr: Expression, pass: 0 | 1, location: SourceLocation): number | undefined {
@@ -2496,6 +2840,7 @@ class Assembler {
       );
     }
     block.end = this.pc;
+    this.emitted += 1;
     this.owner[this.pc] = this.blocks.length;
     this.memory[this.pc] = masked;
     this.written[this.pc] = 1;
@@ -2803,6 +3148,12 @@ function assertOperandRange(mnemonic: string, mode: AddressingMode, value: numbe
       return;
   }
 }
+
+const ABSOLUTE_TO_ZERO_PAGE_MODE = new Map<AddressingMode, AddressingMode>([
+  [AddressingMode.Absolute, AddressingMode.ZeroPage],
+  [AddressingMode.AbsoluteX, AddressingMode.ZeroPageX],
+  [AddressingMode.AbsoluteY, AddressingMode.ZeroPageY],
+]);
 
 const ZERO_PAGE_TO_ABSOLUTE_MODE = new Map<AddressingMode, AddressingMode>([
   [AddressingMode.ZeroPage, AddressingMode.Absolute],
