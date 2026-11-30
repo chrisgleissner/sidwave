@@ -1,27 +1,85 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// SIDWave 1.6 compile: exact frame-grid tempo (spec §3.5). Owner: WP8.
+// SIDWave 1.6 compile: exact frame-grid tempo (spec "Exact frame-grid tempo").
 
-import type { ParsedSidwave, Sidwave16Feature } from "../sidwave.js";
+import type { ParsedSidwave, Sidwave16Feature, SidwaveTempoGrid } from "../sidwave.js";
 import type { TimelineClock } from "../sidwaveForm.js";
-import { rejectUncompiled } from "./notCompiled.js";
 
 /** The 1.6 constructs that `frameGridClock` compiles. */
 export const CLOCK_FEATURES: readonly Sidwave16Feature[] = ["tempoGrid"];
+
+const EPSILON = 1e-9;
+
+/**
+ * The player call, counted from the start of an entry, at which the position `beat` (beats from the entry start) of a
+ * frame grid sounds. Row k starts at `frames[0] + ... + frames[k-1]` (the list is used cyclically) video frames, each
+ * `speed` player calls. A position inside a row is interpolated linearly within the row and rounded down to a call.
+ */
+export function gridCall(grid: SidwaveTempoGrid, beat: number, speed: number): number {
+  const rows = Math.max(0, beat) / grid.row;
+  const row = Math.floor(rows + EPSILON);
+  const fraction = Math.max(0, rows - row);
+  const count = grid.frames.length;
+  const cycle = grid.frames.reduce((sum, frames) => sum + frames, 0);
+  const within = row % count;
+  let frames = Math.floor(row / count) * cycle;
+  for (let i = 0; i < within; i++) frames += grid.frames[i]!;
+  return frames * speed + Math.floor(fraction * grid.frames[within]! * speed + EPSILON);
+}
+
+/** The grid an entry plays on: its own, or the document's (or song's) grid when the entry sets no tempo of its own. */
+function entryGrid(doc: ParsedSidwave, section: TimelineClock["sections"][number]["section"]): SidwaveTempoGrid | undefined {
+  return section.tempoGrid ?? (section.tempo === undefined ? doc.tempoGrid : undefined);
+}
 
 /**
  * Seam C. Called by `arrangeAll` in sidwaveCompiler.ts where the timeline clock is built, for modern documents only:
  * `frameGridClock(doc, makeTimelineClock(doc, fps), fps)`, with `fps` the player calls per second
  * (`sidwaveFrameRate(mode) * speed`).
  *
- * Contract: returns a clock whose `frameAt` places row k of every entry with a grid (`doc.tempoGrid`,
- * `section.tempoGrid`) at the exact frame of the grid (§3.5). It must return `clock` itself when the document has no
- * grid (rule A).
- *
- * Stub: throws "tempo.frames is not compiled yet" at the first grid.
+ * Returns `clock` itself when no entry plays on a frame grid, so a document without a grid keeps its bytes. Otherwise
+ * every entry starts where the previous one ended. An entry on a grid places its rows with `gridCall`; the program
+ * restarts at the start of every entry, and so at the loop target. An entry with a number tempo or a tempo ramp keeps
+ * the frames of `clock` (including swing), shifted by the difference between its new start and its start in `clock`.
+ * Positions after the last entry (the hold of `end`) continue the last entry's grid or tempo.
  */
-export function frameGridClock(doc: ParsedSidwave, clock: TimelineClock, _fps: number): TimelineClock {
-  rejectUncompiled(doc, CLOCK_FEATURES);
-  return clock;
+export function frameGridClock(doc: ParsedSidwave, clock: TimelineClock, fps: number): TimelineClock {
+  if (!doc.tempoGrid && !doc.timeline.some((section) => section.tempoGrid)) return clock;
+  const grids = clock.sections.map((entry) => entryGrid(doc, entry.section));
+  if (!grids.some(Boolean)) return clock;
+  const speed = doc.speed;
+  const starts: number[] = [];
+  const frameIn = (index: number, beat: number, swing: boolean): number => {
+    const entry = clock.sections[index]!;
+    const grid = grids[index];
+    if (grid) return starts[index]! + gridCall(grid, beat - entry.startBeat, speed);
+    return starts[index]! + clock.frameAt(beat, swing) - clock.frameAt(entry.startBeat);
+  };
+  clock.sections.forEach((entry, index) => {
+    starts.push(index === 0 ? clock.frameAt(entry.startBeat) : frameIn(index - 1, entry.startBeat, false));
+  });
+  const find = (beat: number): number => {
+    let lo = 0;
+    let hi = clock.sections.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (beat < clock.sections[mid]!.endBeat - EPSILON) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  };
+  const frameAt = (beat: number, swing = false): number => frameIn(find(beat), beat, swing);
+  const sections = clock.sections.map((entry, index) => {
+    const startTime = starts[index]! / fps;
+    return { ...entry, startTime, endTime: frameIn(index, entry.endBeat, false) / fps, at: (beat: number) => frameIn(index, beat, false) / fps };
+  });
+  const last = clock.sections[clock.sections.length - 1]!;
+  return {
+    ...clock,
+    sections,
+    frameAt,
+    totalFrames: frameAt(last.endBeat),
+    loopFrame: doc.loopTo === undefined ? undefined : frameAt(clock.sections[doc.loopTo]!.startBeat),
+  };
 }

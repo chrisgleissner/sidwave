@@ -12,6 +12,8 @@ import { addDigiPlayer, digiCyclesPerCall, digiDataAsm, digiPeakCycles, digiPeri
 import { AssemblyError, assemblyToPrgDetailed } from "6502-toolkit/assembler";
 import { isModern, isV13, isV15, patternBeats, sectionBarBeats, type GlobalTable } from "./sidwave.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidwave16/index.js";
+import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables } from "./sidwave16/tables.js";
+import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidwave16/instruments.js";
 import { Cpu6502 } from "./sidwaveEmulator.js";
 import { SIDWAVE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidwaveEffects.js";
 import { SongSelect, hasSongSelect, lintSongs, mergeSampleCommands, psidSpeedBits, songDoc } from "./sidwaveSongs.js";
@@ -351,7 +353,7 @@ function prepareSongs(doc: ParsedSidwave, { loop = true, compress = true, song =
   if (!Number.isInteger(song) || song < 0 || song >= songList.length) {
     throw new SidwaveValidationError("$.song", `song ${song} does not exist; the document has ${songList.length} songs (0-${songList.length - 1})`);
   }
-  const pool = createInstrumentPool();
+  const pool = createInstrumentPool(instrumentLimit(doc));
   const arranged = songList.map((entry, k) => {
     const view = songDoc(doc, k);
     return { entry, view, arrangement: arrangeSidwave(view, pool) };
@@ -1255,7 +1257,11 @@ const MAX_NOTES_PER_VOICE = 20_000;
 
 export type InstrumentPool = ReturnType<typeof createInstrumentPool>;
 
-export function createInstrumentPool() {
+/**
+ * `limit` is the highest instrument index: 63 for documents before SIDWave 1.6, whose INST opcode carries the index in
+ * its low six bits, and 255 in 1.6, where the INSTX opcode selects the indices 64 to 255 (see `instrumentLimit`).
+ */
+export function createInstrumentPool(limit = 63) {
   // Instrument 0 is a neutral placeholder: voices that have not played a note yet use it, so they are not routed to the filter.
   const instruments: Instrument[] = [{ ad: 0, sr: 0, wave: 0, pw: 0, pwStep: 0, pwMin: 0, pwMax: 0, vibUp: [0, 0], vibDown: [0, 0], vibRate: 0, vibDelay: 0, arp: [], arpSpeed: 0, slideSemis: 0, slideSpeed: 0, slideRecip: 0, filter: 0 }];
   const instKeys = new Map<string, number>();
@@ -1267,7 +1273,7 @@ export function createInstrumentPool() {
     let idx = instKeys.get(key);
     if (idx === undefined) {
       idx = instruments.length;
-      if (idx >= 64) throw new SidwaveValidationError("$.voices", "more than 63 distinct voice/pattern/effect combinations; reuse patterns or effects");
+      if (idx > limit) throw new SidwaveValidationError("$.voices", `more than ${limit} distinct voice/pattern/effect combinations; reuse patterns or effects`);
       instruments.push(inst);
       instKeys.set(key, idx);
     }
@@ -1367,9 +1373,9 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
   const first = doc.sids[0]!;
   const extended = isModern(doc) || doc.sids.length > 1 || first.address !== 0xd400 || first.volume !== 15 ||
     first.filter || doc.cpu || doc.voices.some(({ id }) => doc.voiceSlots.get(id) !== id - 1);
-  if (!extended) return arrangeChip(doc, createInstrumentPool());
+  if (!extended) return arrangeChip(doc, createInstrumentPool(instrumentLimit(doc)));
 
-  const pool = sharedPool ?? createInstrumentPool();
+  const pool = sharedPool ?? createInstrumentPool(instrumentLimit(doc));
   const mirrors = resolveCenterMirrors(doc);
   const findings = isModern(doc) ? new SidwaveFindings() : undefined;
   const clockFps = sidwaveFrameRate(doc.song.mode) * doc.speed;
@@ -2142,7 +2148,7 @@ function arrangeChip(
   const sweepFrames = fenv?.speed !== undefined ? Number(fenv.speed) * framesPerBeat : 0;
   const stepFixed = sweep !== 0 && sweepFrames > 0 ? Math.max(1, Math.round((Math.abs(sweep) * 32) / sweepFrames)) : 0;
   const type = String(fenv?.type ?? "lowpass").toLowerCase();
-  const mode = filterUsed ? (type === "bandpass" ? 0x20 : type === "highpass" ? 0x40 : 0x10) : 0;
+  const mode = filterUsed ? (type === "bandpass" ? 0x20 : type === "highpass" ? 0x40 : type === "lowpass+bandpass" ? 0x30 : 0x10) : 0;
   const resonance = fenv?.resonance !== undefined ? Number(fenv.resonance) : 8;
 
   return {
@@ -2439,6 +2445,7 @@ export function mantissaShift(k: number): [number, number] {
 export const OP = {
   NOTE: 0x00, // + note index 0..95 (C0..B7)
   INST: 0x60, // + instrument 0..63
+  INSTX: 0xef, // instrument nn, 64..255 (SIDWave 1.6)
   WAIT: 0xa0, // + frames-1, 1..64 frames
   GATEOFF: 0xe0,
   HARDRESTART: 0xe1,
@@ -2485,7 +2492,7 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       events.push({ frame: gateOff, order: ORDER.gate, bytes: [OP.GATEOFF] });
     }
     if (n.inst !== currentInst || (loopFrame !== undefined && (i === 0 || notes[i - 1]!.start < loopFrame) && n.start >= loopFrame)) {
-      events.push({ frame: n.start, order: ORDER.inst, bytes: [OP.INST + n.inst] });
+      events.push({ frame: n.start, order: ORDER.inst, bytes: n.inst < 64 ? [OP.INST + n.inst] : [OP.INSTX, n.inst] });
       currentInst = n.inst;
     }
     const note = n.midi - 12;
@@ -2727,6 +2734,9 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
     if (used.some((inst) => inst.pulsetable?.steps.some((step) => step.cadence))) regular += 25;
     if (used.some((inst) => inst.pulsetable?.wrap)) regular += 14; // wrap branch of the pulse table tick
     if (used.some((inst) => inst.filtertable?.steps.some((step) => step.cadence))) regular += 25;
+    // SIDWave 1.6 filter-table route and voice3_off: the step load and the $D417/$D418 merge (spec cost table).
+    const filterSteps = filterStepExtensions(used.map((inst) => inst.filtertable));
+    regular += (filterSteps.route ? 32 : 0) + (filterSteps.voice3Off ? 28 : 0);
     if (arr.samples) regular += 16;
     // The legacy player still runs its full register/effects path for all
     // three channels, even when their streams contain only waits.
@@ -2753,6 +2763,9 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
       if (op! >= OP.INST && op! < OP.WAIT) {
         currentInst = op! - OP.INST;
         add(frame, 45);
+      } else if (op === OP.INSTX) {
+        currentInst = args[0]!;
+        add(frame, 110); // command dispatch, operand fetch and store: 59 cycles more than INST, measured
       } else if (op! < OP.INST || op === OP.LEGATO) {
         const inst = arr.instruments[currentInst]!;
         let cycles = op === OP.LEGATO ? 110 : 169;
@@ -3938,7 +3951,9 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const pulseWrap = insts.some((i) => i.pulsetable?.wrap);
   const filterReset = insts.some((i) => i.filtertable?.reset === false);
   const pulseVars = hasPulseTable ? ["ptpos", "ptleft", ...(pulseCadence ? ["ptclock"] : []), ...(pulseReset ? ["ptinst"] : [])] : [];
-  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] )] : [];
+  const filterSteps = filterStepExtensions(insts.map((i) => i.filtertable));
+  const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps)] : [];
+  const hasInstx = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTX));
   const stateBytes = channels * (voiceVars.length + pulseVars.length + filterVars.length) + GLOBAL_VARS.length + Number(hasFilterTable)
     + Number(hasFilterTable && !!arr.chips?.some((chip) => chip.owner !== undefined)) + (arr.chips?.some((chip) => chip.hasOffset) ? 4 : 0);
   const clockIndex = arr.system === "NTSC" ? 1 : 0;
@@ -4254,6 +4269,8 @@ c_ret:
   }
   if (game) playerCode = toGamePlayer(playerCode, arr, loop, !!songs);
   if (arr.effects) playerCode = addEffectEngine(playerCode, arr, !loop);
+  if (hasFilterTable) playerCode = addFilterStepExtensions(playerCode, filterSteps);
+  if (hasInstx) playerCode += INSTX_CODE;
   L.push(playerCode);
   // Constants
   if (!game) {
@@ -4329,6 +4346,7 @@ c_ret:
     commands.push(arr.chips?.some((chip) => chip.hasOffset) ? "c_foff" : "c_loop");
   }
   if (arr.streamCalls) commands.push("c_call", "c_ret");
+  if (hasInstx) addInstxCommand(commands);
   for (const name of commands) L.push(`  .byte <(${name}-1), >(${name}-1)`);
 
   // Instrument tables. A game build with a data origin collects the pure data (tables and streams) in a second block.
@@ -4432,6 +4450,7 @@ c_ret:
     if (prefix === "ft") {
       col("ft_res", steps.map((step) => step.resonance === undefined ? 255 : step.resonance << 4));
       col("ft_type", steps.map((step) => step.type ?? 255));
+      for (const [label, values] of filterStepColumns(steps, filterSteps)) col(label, values);
     }
   }
   col("arptab", arpTable.length ? arpTable.map((v) => v & 0xff) : [0]);
