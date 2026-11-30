@@ -150,3 +150,62 @@ export function opcodeSize(mode: OpcodeAddressingMode): number {
 
 export const OPCODE_INVENTORY: readonly OpcodeInventoryEntry[] = Object.freeze(buildOpcodeInventory());
 export const OPCODES_BY_BYTE: readonly OpcodeInventoryEntry[] = OPCODE_INVENTORY;
+
+/**
+ * Timing of one opcode on an NMOS 6502/6510.
+ *
+ * `base` is the cycle count when no page is crossed and no branch is taken. `pageCross` is true when an index that
+ * carries into the high byte adds one cycle (reads with absolute,X, absolute,Y and (indirect),Y addressing; stores and
+ * read-modify-write instructions always take their longest time and never add one). `branch` is true for the eight
+ * relative branches: a taken branch adds one cycle, and one more when the target is on another page. A JAM opcode is
+ * counted as 2 cycles (opcode fetch plus the first dummy read) before the CPU stops.
+ */
+export interface OpcodeCycleEntry {
+  readonly base: number;
+  readonly pageCross: boolean;
+  readonly branch: boolean;
+}
+
+/** Instruction classes that decide how an operand is accessed. */
+const STORE_MNEMONICS = new Set(["STA", "STX", "STY", "SAX", "AHX", "SHY", "SHX", "TAS"]);
+const RMW_MNEMONICS = new Set(["ASL", "LSR", "ROL", "ROR", "INC", "DEC", "SLO", "SRE", "RLA", "RRA", "DCP", "ISC"]);
+
+/** Access class of an opcode: "store", "rmw" (read-modify-write) or "other" (reads, control flow and implied). */
+export function opcodeAccess(entry: OpcodeInventoryEntry): "store" | "rmw" | "other" {
+  if (STORE_MNEMONICS.has(entry.mnemonic)) return "store";
+  if (RMW_MNEMONICS.has(entry.mnemonic) && entry.mode !== M.Acc) return "rmw";
+  return "other";
+}
+
+function cyclesOf(entry: OpcodeInventoryEntry): OpcodeCycleEntry {
+  const { mnemonic, mode } = entry;
+  const access = opcodeAccess(entry);
+  const none = { pageCross: false, branch: false };
+  switch (mnemonic) {
+    case "JAM": return { base: 2, ...none };
+    case "BRK": return { base: 7, ...none };
+    case "JSR": case "RTS": case "RTI": return { base: 6, ...none };
+    case "JMP": return { base: mode === M.Ind ? 5 : 3, ...none };
+    case "PHA": case "PHP": return { base: 3, ...none };
+    case "PLA": case "PLP": return { base: 4, ...none };
+    default: break;
+  }
+  switch (mode) {
+    case M.Rel: return { base: 2, pageCross: false, branch: true };
+    case M.Imp: case M.Acc: case M.Imm: return { base: 2, ...none };
+    default: break;
+  }
+  if (access === "rmw") {
+    const base = { [M.Zp]: 5, [M.ZpX]: 6, [M.Abs]: 6, [M.AbsX]: 7, [M.AbsY]: 7, [M.IndX]: 8, [M.IndY]: 8 }[mode as string];
+    return { base: base!, ...none };
+  }
+  if (access === "store") {
+    const base = { [M.Zp]: 3, [M.ZpX]: 4, [M.ZpY]: 4, [M.Abs]: 4, [M.AbsX]: 5, [M.AbsY]: 5, [M.IndX]: 6, [M.IndY]: 6 }[mode as string];
+    return { base: base!, ...none };
+  }
+  const base = { [M.Zp]: 3, [M.ZpX]: 4, [M.ZpY]: 4, [M.Abs]: 4, [M.AbsX]: 4, [M.AbsY]: 4, [M.IndX]: 6, [M.IndY]: 5 }[mode as string]!;
+  return { base, pageCross: mode === M.AbsX || mode === M.AbsY || mode === M.IndY, branch: false };
+}
+
+/** Cycle timing of all 256 opcodes, indexed by opcode byte. Shared by the CPU emulator in `cpu6502.ts`. */
+export const OPCODE_CYCLES: readonly OpcodeCycleEntry[] = Object.freeze(OPCODE_INVENTORY.map((entry) => Object.freeze(cyclesOf(entry))));

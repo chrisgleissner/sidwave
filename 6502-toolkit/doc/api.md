@@ -1,11 +1,11 @@
 # API reference
 
-All functions are synchronous and pure: they take values and return values, and they never read files, use the network or keep state between calls. The package has no dependencies.
+All functions are synchronous. Apart from the CPU emulator, they are pure: they take values and return values, and they never read files, use the network or keep state between calls. The `Cpu6502` object keeps the state of one emulated CPU. The package has no dependencies.
 The signatures below are TypeScript. The package ships its own type declarations.
 
-The package root exports everything. The subpaths `6502-toolkit/assembler`, `6502-toolkit/disassembler`, `6502-toolkit/opcodeInventory`, `6502-toolkit/petscii` and `6502-toolkit/ioRange` export one module each.
+The package root exports everything. The subpaths `6502-toolkit/assembler`, `6502-toolkit/disassembler`, `6502-toolkit/opcodeInventory`, `6502-toolkit/cpu6502`, `6502-toolkit/petscii` and `6502-toolkit/ioRange` export one module each.
 
-Contents: [assembler](#assembler), [disassembler](#disassembler), [opcode inventory](#opcode-inventory), [PETSCII](#petscii), [I/O range](#io-range).
+Contents: [assembler](#assembler), [disassembler](#disassembler), [opcode inventory](#opcode-inventory), [CPU emulator](#cpu-emulator), [PETSCII](#petscii), [I/O range](#io-range).
 
 ## Assembler
 
@@ -363,6 +363,109 @@ console.log(opcodeSize(OpcodeAddressingMode.Imp), opcodeSize(OpcodeAddressingMod
 ```output
 1 2 3
 ```
+
+### OPCODE_CYCLES
+
+```ts
+const OPCODE_CYCLES: readonly OpcodeCycleEntry[]
+```
+
+Timing of all 256 opcodes, indexed by opcode byte, for an NMOS 6502/6510. The CPU emulator uses this table.
+
+```js
+import { OPCODE_CYCLES } from "6502-toolkit";
+
+const { base, pageCross } = OPCODE_CYCLES[0xbd]; // LDA absolute,X
+console.log(base, pageCross);
+```
+
+```output
+4 true
+```
+
+### OpcodeCycleEntry
+
+```ts
+interface OpcodeCycleEntry {
+  readonly base: number;
+  readonly pageCross: boolean;
+  readonly branch: boolean;
+}
+```
+
+`base` is the cycle count with no page crossing and no branch taken. `pageCross` is true when an index that carries into the high byte adds one cycle: reads with absolute,X, absolute,Y and (indirect),Y addressing. Stores and read-modify-write instructions always take their longest time. `branch` is true for the eight relative branches: a taken branch adds one cycle, and one more when the target is on another page. A JAM opcode counts as 2 cycles.
+
+### opcodeAccess
+
+```ts
+function opcodeAccess(entry: OpcodeInventoryEntry): "store" | "rmw" | "other"
+```
+
+How an instruction accesses its operand: `"store"` (STA, STX, STY and the undocumented stores), `"rmw"` (read-modify-write in memory, including the undocumented SLO, RLA, SRE, RRA, DCP and ISC), or `"other"`.
+
+## CPU emulator
+
+`6502-toolkit/cpu6502` exports an NMOS 6502/6510 interpreter for headless subroutine tests and cycle measurements. It runs all 256 opcodes, including the undocumented ones, and implements decimal mode (with the NMOS flag behaviour), `BRK`, `RTI` and interrupt entry. XAA, AHX, SHY, SHX and TAS use the commonly observed behaviour; real chips differ. Cycle counts come from [OPCODE_CYCLES](#opcode_cycles). The cycle counts of the examples agree with a VICE 3.10 measurement, which the test suite keeps as a fixture.
+
+### Cpu6502
+
+```ts
+class Cpu6502 {
+  constructor(mem: Uint8Array, hooks?: CpuHooks)
+  a: number; x: number; y: number; sp: number; pc: number
+  c: number; z: number; i: number; d: number; v: number; n: number
+  steps: number; cycles: number
+  jammed: boolean; jamOpcode: number
+  lastStackDepth: number
+  bus: BusCallback | undefined
+  step(): void
+  call(address: number, registers?: { a?: number; x?: number; y?: number }, limit?: number): number
+  irq(): number
+  nmi(): number
+  status(brk?: boolean): number
+  setStatus(p: number): void
+}
+```
+
+`mem` is the 64 KiB memory the CPU reads and writes. Flags are 0 or 1. `step()` executes one instruction and does nothing while `jammed` is true. A JAM opcode sets `jammed` and `jamOpcode` and leaves `pc` on the opcode; set `jammed` to false to continue.
+
+`call(address, registers, limit)` runs the subroutine at `address` until it returns and returns its cycles. It leaves the stack bytes it used in `lastStackDepth`. It throws when the subroutine jams or runs more than `limit` instructions (default 1,000,000).
+
+`irq()` enters the interrupt handler through the vector at `$FFFE` and returns 7, or returns 0 without any effect when the I flag is set. `nmi()` always enters through `$FFFA` and returns 7. Both push the program counter and the status with the B flag clear, and set the I flag. `status(brk)` returns the status byte as PHP pushes it (`brk` defaults to true).
+
+```js
+import { assemblyToPrg, Cpu6502 } from "6502-toolkit";
+
+const prg = assemblyToPrg("* = $c000\n  ldx #$03\nloop:\n  dex\n  bne loop\n  rts\n");
+const mem = new Uint8Array(0x10000);
+mem.set(prg.subarray(2), 0xc000);
+const cpu = new Cpu6502(mem);
+console.log(cpu.call(0xc000), cpu.x);
+```
+
+```output
+22 0
+```
+
+### CpuHooks
+
+```ts
+interface CpuHooks {
+  write?(address: number, value: number): void;
+  read?(address: number): number | undefined;
+  bus?: BusCallback;
+}
+```
+
+`write` is called for every operand write and instruction-stream access, with the byte written. `read` may return a byte to use instead of the memory contents. Stack accesses, zero-page pointer reads and vector reads touch `mem` directly. Dummy reads and writes do not call `read` or `write`.
+
+### BusCallback
+
+```ts
+type BusCallback = (address: number, data: number, isWrite: boolean) => void
+```
+
+Called once per CPU cycle with the address, the byte on the data bus and whether the CPU wrote it. The sequences are those of the NMOS 6502, including the dummy reads of implied and indexed instructions and the dummy write of read-modify-write instructions, so the number of calls for an instruction equals its cycle count (taken branches and page crossings included).
 
 ## PETSCII
 

@@ -1,0 +1,18 @@
+{
+  "viceVersion": "VICE 3.10 (x64sc, PAL, C64 model c64)",
+  "method": "Binary monitor, no KERNAL boot. The program was written to $C000, PC set to $C000 and the machine resumed. Execution checkpoints at start and end each stopped the CPU before the instruction at that address; registers LIN and CYC were read at each stop. delta = ((LIN2 - LIN1) mod 312) * 63 + (CYC2 - CYC1). The program clears DEN in $D011 and waits one full frame first, so no badline or sprite DMA steals cycles, and runs with SEI.",
+  "loadAddress": 49152,
+  "startAddress": 49179,
+  "endAddress": 49196,
+  "first": {
+    "LIN": 96,
+    "CYC": 8
+  },
+  "second": {
+    "LIN": 101,
+    "CYC": 46
+  },
+  "cycleDelta": 353,
+  "source": "* = $C000\n  sei\n  lda #$0b\n  sta $d011\nw1:\n  lda $d012\n  cmp #$60\n  bne w1\nw2:\n  lda $d012\n  cmp #$60\n  beq w2\nw3:\n  lda $d012\n  cmp #$60\n  bne w3\nstart:\n  ldx #$10\nloop:\n  lda $c0f8,x\n  sta $0200,x\n  inc $0300\n  dex\n  bne loop\n  jsr sub\nend:\n  jmp end\nsub:\n  pha\n  pla\n  clc\n  adc #$01\n  rts\n",
+  "prgHex": "00c078a90b8d11d0ad12d0c960d0f9ad12d0c960f0f9ad12d0c960d0f9a210bdf8c09d0002ee0003cad0f4202fc04c2cc0486818690160"
+}

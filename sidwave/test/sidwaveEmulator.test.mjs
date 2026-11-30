@@ -226,13 +226,10 @@ test("registers can be passed to call, and the hooks see reads and writes", () =
   assert.deepEqual(writes, [[0xd400, 1], [0xd401, 2], [0xd402, 3], [0x0400, 0x99]]);
 });
 
-test("illegal opcodes, decimal mode and a call that does not return are reported", () => {
+test("a JAM opcode and a call that does not return are reported", () => {
   const mem = new Uint8Array(65536);
   mem[0x3000] = 0x02;
-  assert.throws(() => new Cpu6502(mem).call(0x3000), /illegal opcode \$2 at \$3000/);
-  const decimal = assemblyToPrg("* = $3000\n sed\n adc #1\n rts");
-  mem.set(decimal.subarray(2), 0x3000);
-  assert.throws(() => new Cpu6502(mem).call(0x3000), /decimal mode is not expected in the player/);
+  assert.throws(() => new Cpu6502(mem).call(0x3000), /CPU jammed by opcode \$02 at \$3000/);
   const spin = assemblyToPrg("* = $3000\nspin: jmp spin");
   mem.set(spin.subarray(2), 0x3000);
   assert.throws(() => new Cpu6502(mem).call(0x3000, {}, 50), /call \$3000 did not return \(pc=\$3000\)/);

@@ -90,11 +90,13 @@ All functions are synchronous. Details and examples: [doc/api.md](doc/api.md).
 | [`formatDisassembly(lines)`](doc/api.md#formatdisassembly) | Render lines as text. |
 | [`isUndocumentedOpcode(opcode)`](doc/api.md#isundocumentedopcode), [`opcodeMetadata(opcode)`](doc/api.md#opcodemetadata) | Look up an opcode byte. |
 | [`OPCODE_INVENTORY`](doc/api.md#opcode_inventory), [`OPCODES_BY_BYTE`](doc/api.md#opcodes_by_byte), [`OpcodeAddressingMode`](doc/api.md#opcodeaddressingmode), [`opcodeSize(mode)`](doc/api.md#opcodesize) | The 256-entry opcode table. |
+| [`OPCODE_CYCLES`](doc/api.md#opcode_cycles), [`OpcodeCycleEntry`](doc/api.md#opcodecycleentry), [`opcodeAccess(entry)`](doc/api.md#opcodeaccess) | Cycle timing of every opcode. |
+| [`Cpu6502`](doc/api.md#cpu6502), [`CpuHooks`](doc/api.md#cpuhooks), [`BusCallback`](doc/api.md#buscallback) | NMOS 6502 emulator: undocumented opcodes, decimal mode, interrupts, per-cycle bus callback. |
 | [`encodeStringWithNames`](doc/api.md#encodestringwithnames), [`parseBraceToken`](doc/api.md#parsebracetoken), [`parseNamedCharToken`](doc/api.md#parsenamedchartoken), [`lookupNamedPetscii`](doc/api.md#lookupnamedpetscii), [`petsciiControlName`](doc/api.md#petsciicontrolname) | PETSCII control-code tokens. |
 | [`asciiToPetscii`](doc/api.md#asciitopetscii), [`petsciiToAscii`](doc/api.md#petsciitoascii), [`petsciiToScreenCode`](doc/api.md#petsciitoscreencode), [`screenCodesToAscii`](doc/api.md#screencodestoascii), [`SCREEN_GRAPHIC_PLACEHOLDER`](doc/api.md#screen_graphic_placeholder) | PETSCII and screen code conversion. |
 | [`IO_RANGE_START`, `IO_RANGE_END`](doc/api.md#io_range_start-and-io_range_end), [`rangeOverlapsIo`](doc/api.md#rangeoverlapsio) | The $D000-$DFFF I/O area. |
 
-The subpaths `6502-toolkit/assembler`, `/disassembler`, `/opcodeInventory`, `/petscii` and `/ioRange` import one module each.
+The subpaths `6502-toolkit/assembler`, `/disassembler`, `/opcodeInventory`, `/cpu6502`, `/petscii` and `/ioRange` import one module each.
 
 ## Syntax at a glance
 
