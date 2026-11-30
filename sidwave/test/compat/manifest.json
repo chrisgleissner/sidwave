@@ -16740,6 +16740,20 @@
       "psid": null,
       "game": null
     },
+    "test/compat/inline/sidwave-1.6/inline-6258cbc755.yaml": {
+      "version": "1.6",
+      "source": "12df55cf4e12ebec3bcd0df9c7c3b9f78e70fbf0cf4382d299990c984277b09f",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "b690cf6c883f995a336dfd29aa1dabda60b5b0355e0e7af9ab9e3999d6034629",
+        "loop": "8a6da287586f275bb3526eb58a11019d286f4fb3b77ba9ac58eea2ca6a2c1a4c"
+      },
+      "psid": [
+        "afaa9a5e07d15faf49c1cc38d6272f4919b9c7e4aa52911d470325fba2ec5c7c"
+      ],
+      "game": "646bcee129c480a8336de5fd67aa729ce278691efe763346b95158de18a34499"
+    },
     "test/compat/spec-blocks/repo-readme-d9ebe6dcdb.yaml": {
       "version": "1.3",
       "source": "d9ebe6dcdbcae3fb04c36f6d869f7706a331fe3d804409fc7aa247a465b01005",
@@ -16842,11 +16856,13 @@
       "kind": "score",
       "parse": "ok",
       "prg": {
-        "once": null,
-        "loop": null
+        "once": "fef359a8c43036492b34946e50fcc86807b62f08263fb2a93e11620417214ccd",
+        "loop": "54f6a9ade3d3bcfff7a34bca2cf61a25b8ca9d0a0de7cbc534a933835a3bc5f8"
       },
-      "psid": null,
-      "game": null
+      "psid": [
+        "56574f76770e66cfec9f16ce952241075491fd2efe9356fc000fc0c8471d59d3"
+      ],
+      "game": "d9c40708d68043f781776d8efa0b0108caadec95a060e5ceea6c86280921498c"
     },
     "test/compat/spec-blocks/sidwave-56922fb647.yaml": {
       "version": "1.1",
@@ -16868,11 +16884,13 @@
       "kind": "score",
       "parse": "ok",
       "prg": {
-        "once": null,
-        "loop": null
+        "once": "ad993a96ee3c26c2c7a28d663d5489530e60b89ea0736b0012f7452bcf16ac5e",
+        "loop": "b201862cd1120f3fd602d358aeab262e247883bca8bb927faa45e256eb6884dd"
       },
-      "psid": null,
-      "game": null
+      "psid": [
+        "663fe443a1aec2de8769b26530b5025919000409306f0c651eaebfacc915d56e"
+      ],
+      "game": "d4c29d6dc0fca0390a54ad152aec1b7a860b677e69eea720ceaf97f751b5b57b"
     },
     "test/compat/spec-blocks/sidwave-6e41d73727.yaml": {
       "version": "1.2",
@@ -16906,11 +16924,13 @@
       "kind": "score",
       "parse": "ok",
       "prg": {
-        "once": null,
-        "loop": null
+        "once": "2d39d52ecca4a59ed15f3778a3b00790c7a34ca0fc85dffca3096e6fb961b88e",
+        "loop": "dce310d61e7567a00b63c8cd667a02d60acd10861d6c4bf48b62985edb1b9fae"
       },
-      "psid": null,
-      "game": null
+      "psid": [
+        "47110681b5a7ed0049d6879d77f224370c08b1a08b5cde86b809cdadbaf75014"
+      ],
+      "game": "1beb2c84821a9cdc9541439652ea2870ca35b7f5b0bb43d3e7e0434047567ee3"
     },
     "test/compat/spec-blocks/sidwave-8d0b60517e.yaml": {
       "version": "1.3",
@@ -17267,6 +17287,62 @@
       },
       "psid": null,
       "game": "4a498f08c1f7d96ea5033cf18c944ea843d0fcb7876d0f1b5e4d077a7cee00d7"
+    },
+    "test/fixtures/sidwave-1.6/filter_routing.yaml": {
+      "version": "1.6",
+      "source": "c4777f1b97111b08282e42fbaf71bf893c1517f520883dab6ff923bead05ad25",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "38c1deb7c6fcf25af7c3f21630f1322d03bf189b27841c2189c57fa8be0069e2",
+        "loop": "96d0de543959024b6437e7679738e4e4d8719d0ec10d0659394d10a1e21da053"
+      },
+      "psid": [
+        "b0d567bfd7a72dd05c9e8f0bfd5d77f09d28c195410a8242687e63a9ea4fdeba"
+      ],
+      "game": "904e40ad77e25c9d2a8883f0ca5f2e02fa2628817cb76e3f3b566e3083c43a99"
+    },
+    "test/fixtures/sidwave-1.6/frame_grid.yaml": {
+      "version": "1.6",
+      "source": "94c6f376a98d9a555f13106a93e0f81c3ae69b4137d4a69d99196304cfdda3d6",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "1565fa4282fc2d0d913173b92e64aa869d15cc8258728623712b6bbda442eddc",
+        "loop": "c02a3f933ded0b4232bfc9ae4c815febc02993c3d62304dfccd956d7aa75f2b9"
+      },
+      "psid": [
+        "212171edf23754e0a0fa772c8ecffa5b398f894a0a8d5ac06f5001c8a477a39c"
+      ],
+      "game": "2c5c7f0f73e430405c95dc0bef1258d655868b6c23264d24a79256ab3c770db0"
+    },
+    "test/fixtures/sidwave-1.6/many_instruments.yaml": {
+      "version": "1.6",
+      "source": "de306e02bae4cfb68dcc0c23ad4152d4ebf3cf05ef121854f4a6c52ca2988b5d",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "67dbf4fa0cfee5c94b8d9c5226dd808cff8373459e58b4f9929f18117f770085",
+        "loop": "803ae5da429f655c6f283486eee1d1edfcad1bf3c26d4c7ab61cea55ef3f5960"
+      },
+      "psid": [
+        "1db10774c970c9466452f830a557c3c7f578b71f177dd470edbe284bd00819f8"
+      ],
+      "game": "8cb8479fbda608571259eb3a49153537f264740031c23d9eb5c18c4f47c18a3e"
+    },
+    "test/fixtures/sidwave-1.6/shared_tables.yaml": {
+      "version": "1.6",
+      "source": "4ed3fc4ba32b9fc4a17ca92ed36d7182a36d567c7b2ba1ffb7cc68c2b2b1cf02",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "52d949b6370dc78eae623c89dd6e8660654f326abdee1101dcddce580dc1d087",
+        "loop": "b7276585b07760ea182c7e051d9ef3e5e04f256aa1f89478a34539ca2f6a4264"
+      },
+      "psid": [
+        "8e6b374ab8587c62cd6d2e6046a670204211c056f6b2c9c9052db6091ecc7fd5"
+      ],
+      "game": "e8f73d4adde1488209d833e5f96eaafdfd4ab096faac43ae9c7f114255e8fb4f"
     },
     "test/fixtures/traces/fur-elise.yaml": {
       "version": "1.3",

@@ -84,6 +84,13 @@ test("every instrument of every corpus score round-trips through the writer, the
     for (const name of Object.keys(doc.instruments)) {
       const program = programFromScore(doc, name);
       const { losses, back, def, doc: written } = roundTrip(program, doc.speed, name);
+      if (doc.version === "1.6") {
+        // programToScore writes 1.5: what only 1.6 can express is a typed version loss, and nothing else is lost.
+        assert.ok(losses.every((loss) => loss.kind === "version" && loss.requires === "1.6"), `${file} ${name}: ${JSON.stringify(losses)}`);
+        if (!losses.length) assert.deepEqual(back, program, `${file} ${name}: ${JSON.stringify(def)}`);
+        count += 1;
+        continue;
+      }
       assert.deepEqual(losses, [], `${file} ${name}: ${JSON.stringify(losses)}`);
       assert.deepEqual(back, program, `${file} ${name}: ${JSON.stringify(def)}`);
       if (VERSIONS.includes(doc.version)) {
@@ -96,6 +103,39 @@ test("every instrument of every corpus score round-trips through the writer, the
   }
   assert.ok(count >= 400, `only ${count} instruments`);
   assert.ok(compiledCompared >= 300, `only ${compiledCompared} compiled instruments compared`);
+});
+
+const programFromScoreOfModel = programFromScore;
+
+test("SIDWave 1.6 tables, references, jumps, routes and voice3_off give the programs of the linearised instruments", () => {
+  const read = (name) => parseSidwave(fs.readFileSync(path.join(ROOT, "test/fixtures/sidwave-1.6", name), "utf8"));
+  // A program model that cannot read 1.6 tables throws; doesNotThrow reports that as a failed assertion.
+  const programFromScore = (doc, name) => {
+    let program;
+    assert.doesNotThrow(() => { program = programFromScoreOfModel(doc, name); });
+    return program;
+  };
+  const shared = read("shared_tables.yaml");
+  const kick = programFromScore(shared, "kick");
+  assert.deepEqual(kick.wave.steps.map((s) => s.pitch), [{ abs: 84 }, { abs: 48 }, { rel: 0 }, { rel: 12 }]);
+  assert.equal(kick.wave.loop, 2);
+  const snare = programFromScore(shared, "snare");
+  assert.deepEqual(snare.wave.steps.map((s) => s.pitch), [{ abs: 48 }, { rel: 0 }, { rel: 12 }]);
+  assert.equal(snare.wave.loop, 1);
+  const lead = programFromScore(shared, "lead");
+  assert.deepEqual(lead.pulse, { steps: [{ add: 20, calls: 8 }, { add: -20, calls: 8 }], loop: 0, reset: true });
+  const pad = programFromScore(read("filter_routing.yaml"), "pad");
+  assert.deepEqual(pad.filter.steps, [
+    { cutoff: 300, resonance: 10, type: 0x30, route: 5, voice3Off: true, calls: 1 },
+    { add: 12, calls: 4 },
+    { add: -12, route: 1, voice3Off: false, calls: 4 },
+  ]);
+  // Written as 1.5, the routing, voice3_off and lowpass+bandpass become typed version losses.
+  const { losses } = programToScore(pad);
+  assert.deepEqual(losses.map((loss) => [loss.kind, loss.field]).sort(), [
+    ["version", "filter.steps[0].route"], ["version", "filter.steps[0].type"], ["version", "filter.steps[0].voice3Off"],
+    ["version", "filter.steps[2].route"], ["version", "filter.steps[2].voice3Off"],
+  ]);
 });
 
 test("every exported instrument carries the program of the compiled variant it describes", () => {

@@ -1,0 +1,13 @@
+sidwave: "1.6"
+title: T
+tempo: 120
+player: { soft_start: false }
+instruments:
+  mute: { waveform: saw, adsr: [0, 0, 15, 0], filtertable: [{ cutoff: 500, voice3_off: true }] }
+  open: { waveform: saw, adsr: [0, 0, 15, 0], filtertable: [{ cutoff: 800 }] }
+  plain: { waveform: pulse, adsr: [0, 0, 15, 0] }
+voices:
+  - { id: 1, instrument: mute, patterns: { a: { length: 1, groove: ["C3", "-", "-", "C3@open"] } } }
+  - { id: 2, instrument: plain, patterns: { b: { length: 1, groove: "E3 E3 E3 E3" } } }
+timeline:
+  - { bars: 1, layers: { v1: a, v2: b } }

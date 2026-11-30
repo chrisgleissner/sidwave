@@ -1,0 +1,10 @@
+sidwave: "1.6"
+title: Frame grid
+# Eighth-note rows alternating 11 and 10 PAL frames: 60 x 50.125 x 0.5 / 10.5 = 143.2 BPM.
+tempo: { frames: [11, 10], row: 0.5 }
+instruments:
+  lead: { waveform: pulse, adsr: [0, 0, 15, 0] }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { length: 0.5, groove: "C4 D4 E4 F4 G4 A4 B4 C5" } } }
+timeline:
+  - { bars: 2, layers: { v1: a*2 } }

@@ -39,6 +39,11 @@
  * `{ kind: "tie", set }` and passes `set` of a legato note through, and the emulator cycle measurement includes 1.6
  * (`isV15`). The 255-instrument limit and `INSTX` (WP8) and the SET opcode (WP9) change the compiler directly.
  *
+ * Seams T and C are implemented. Besides them, the compiler uses `instrumentLimit`, `INSTX_CODE` and `addInstxCommand`
+ * (instruments.ts) for more than 63 instruments, and `filterStepExtensions` and `addFilterStepExtensions` (tables.ts)
+ * for the filter-table `route` and `voice3_off`. `linearizeReference` (tables.ts) linearises one `{ use, step }`, for
+ * the table references of `set`.
+ *
  * Parsed forms (all exported from src/sidwave.ts):
  * - `ParsedSidwave.tables?: SidwaveTables`; instrument table fields may be `SidwaveTableRef`; wavetable and
  *   register-table steps may be `SidwaveTableJump`; filtertable steps may carry `route` (channels) and `voice3Off`;
@@ -53,7 +58,8 @@
  */
 
 export { arrangeTracks, TRACK_FEATURES, type TrackArrangeContext } from "./tracks.js";
-export { linearizeTables, TABLE_FEATURES } from "./tables.js";
+export { linearizeReference, linearizeTables, TABLE_FEATURES } from "./tables.js";
 export { preparePlayerFeatures, PLAYER_FEATURES } from "./player.js";
-export { frameGridClock, CLOCK_FEATURES } from "./clock.js";
+export { frameGridClock, gridCall, CLOCK_FEATURES } from "./clock.js";
+export { instrumentLimit } from "./instruments.js";
 export { rejectUncompiled } from "./notCompiled.js";

@@ -1,0 +1,155 @@
+sidwave: "1.6"
+title: Seventy instruments
+# Each instrument has its own attack/decay byte (1 to 70). Instruments 64 and above are selected with INSTX ($EF nn).
+tempo: { frames: [3], row: 0.25 }
+instruments:
+  lead: { waveform: pulse }
+  i0: { waveform: pulse, adsr: [0, 1, 15, 0] }
+  i1: { waveform: pulse, adsr: [0, 2, 15, 0] }
+  i2: { waveform: pulse, adsr: [0, 3, 15, 0] }
+  i3: { waveform: pulse, adsr: [0, 4, 15, 0] }
+  i4: { waveform: pulse, adsr: [0, 5, 15, 0] }
+  i5: { waveform: pulse, adsr: [0, 6, 15, 0] }
+  i6: { waveform: pulse, adsr: [0, 7, 15, 0] }
+  i7: { waveform: pulse, adsr: [0, 8, 15, 0] }
+  i8: { waveform: pulse, adsr: [0, 9, 15, 0] }
+  i9: { waveform: pulse, adsr: [0, 10, 15, 0] }
+  i10: { waveform: pulse, adsr: [0, 11, 15, 0] }
+  i11: { waveform: pulse, adsr: [0, 12, 15, 0] }
+  i12: { waveform: pulse, adsr: [0, 13, 15, 0] }
+  i13: { waveform: pulse, adsr: [0, 14, 15, 0] }
+  i14: { waveform: pulse, adsr: [0, 15, 15, 0] }
+  i15: { waveform: pulse, adsr: [1, 0, 15, 0] }
+  i16: { waveform: pulse, adsr: [1, 1, 15, 0] }
+  i17: { waveform: pulse, adsr: [1, 2, 15, 0] }
+  i18: { waveform: pulse, adsr: [1, 3, 15, 0] }
+  i19: { waveform: pulse, adsr: [1, 4, 15, 0] }
+  i20: { waveform: pulse, adsr: [1, 5, 15, 0] }
+  i21: { waveform: pulse, adsr: [1, 6, 15, 0] }
+  i22: { waveform: pulse, adsr: [1, 7, 15, 0] }
+  i23: { waveform: pulse, adsr: [1, 8, 15, 0] }
+  i24: { waveform: pulse, adsr: [1, 9, 15, 0] }
+  i25: { waveform: pulse, adsr: [1, 10, 15, 0] }
+  i26: { waveform: pulse, adsr: [1, 11, 15, 0] }
+  i27: { waveform: pulse, adsr: [1, 12, 15, 0] }
+  i28: { waveform: pulse, adsr: [1, 13, 15, 0] }
+  i29: { waveform: pulse, adsr: [1, 14, 15, 0] }
+  i30: { waveform: pulse, adsr: [1, 15, 15, 0] }
+  i31: { waveform: pulse, adsr: [2, 0, 15, 0] }
+  i32: { waveform: pulse, adsr: [2, 1, 15, 0] }
+  i33: { waveform: pulse, adsr: [2, 2, 15, 0] }
+  i34: { waveform: pulse, adsr: [2, 3, 15, 0] }
+  i35: { waveform: pulse, adsr: [2, 4, 15, 0] }
+  i36: { waveform: pulse, adsr: [2, 5, 15, 0] }
+  i37: { waveform: pulse, adsr: [2, 6, 15, 0] }
+  i38: { waveform: pulse, adsr: [2, 7, 15, 0] }
+  i39: { waveform: pulse, adsr: [2, 8, 15, 0] }
+  i40: { waveform: pulse, adsr: [2, 9, 15, 0] }
+  i41: { waveform: pulse, adsr: [2, 10, 15, 0] }
+  i42: { waveform: pulse, adsr: [2, 11, 15, 0] }
+  i43: { waveform: pulse, adsr: [2, 12, 15, 0] }
+  i44: { waveform: pulse, adsr: [2, 13, 15, 0] }
+  i45: { waveform: pulse, adsr: [2, 14, 15, 0] }
+  i46: { waveform: pulse, adsr: [2, 15, 15, 0] }
+  i47: { waveform: pulse, adsr: [3, 0, 15, 0] }
+  i48: { waveform: pulse, adsr: [3, 1, 15, 0] }
+  i49: { waveform: pulse, adsr: [3, 2, 15, 0] }
+  i50: { waveform: pulse, adsr: [3, 3, 15, 0] }
+  i51: { waveform: pulse, adsr: [3, 4, 15, 0] }
+  i52: { waveform: pulse, adsr: [3, 5, 15, 0] }
+  i53: { waveform: pulse, adsr: [3, 6, 15, 0] }
+  i54: { waveform: pulse, adsr: [3, 7, 15, 0] }
+  i55: { waveform: pulse, adsr: [3, 8, 15, 0] }
+  i56: { waveform: pulse, adsr: [3, 9, 15, 0] }
+  i57: { waveform: pulse, adsr: [3, 10, 15, 0] }
+  i58: { waveform: pulse, adsr: [3, 11, 15, 0] }
+  i59: { waveform: pulse, adsr: [3, 12, 15, 0] }
+  i60: { waveform: pulse, adsr: [3, 13, 15, 0] }
+  i61: { waveform: pulse, adsr: [3, 14, 15, 0] }
+  i62: { waveform: pulse, adsr: [3, 15, 15, 0] }
+  i63: { waveform: pulse, adsr: [4, 0, 15, 0] }
+  i64: { waveform: pulse, adsr: [4, 1, 15, 0] }
+  i65: { waveform: pulse, adsr: [4, 2, 15, 0] }
+  i66: { waveform: pulse, adsr: [4, 3, 15, 0] }
+  i67: { waveform: pulse, adsr: [4, 4, 15, 0] }
+  i68: { waveform: pulse, adsr: [4, 5, 15, 0] }
+  i69: { waveform: pulse, adsr: [4, 6, 15, 0] }
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      a:
+        length: 0.25
+        groove:
+          - { note: C4, inst: i0 }
+          - { note: C4, inst: i1 }
+          - { note: C4, inst: i2 }
+          - { note: C4, inst: i3 }
+          - { note: C4, inst: i4 }
+          - { note: C4, inst: i5 }
+          - { note: C4, inst: i6 }
+          - { note: C4, inst: i7 }
+          - { note: C4, inst: i8 }
+          - { note: C4, inst: i9 }
+          - { note: C4, inst: i10 }
+          - { note: C4, inst: i11 }
+          - { note: C4, inst: i12 }
+          - { note: C4, inst: i13 }
+          - { note: C4, inst: i14 }
+          - { note: C4, inst: i15 }
+          - { note: C4, inst: i16 }
+          - { note: C4, inst: i17 }
+          - { note: C4, inst: i18 }
+          - { note: C4, inst: i19 }
+          - { note: C4, inst: i20 }
+          - { note: C4, inst: i21 }
+          - { note: C4, inst: i22 }
+          - { note: C4, inst: i23 }
+          - { note: C4, inst: i24 }
+          - { note: C4, inst: i25 }
+          - { note: C4, inst: i26 }
+          - { note: C4, inst: i27 }
+          - { note: C4, inst: i28 }
+          - { note: C4, inst: i29 }
+          - { note: C4, inst: i30 }
+          - { note: C4, inst: i31 }
+          - { note: C4, inst: i32 }
+          - { note: C4, inst: i33 }
+          - { note: C4, inst: i34 }
+          - { note: C4, inst: i35 }
+          - { note: C4, inst: i36 }
+          - { note: C4, inst: i37 }
+          - { note: C4, inst: i38 }
+          - { note: C4, inst: i39 }
+          - { note: C4, inst: i40 }
+          - { note: C4, inst: i41 }
+          - { note: C4, inst: i42 }
+          - { note: C4, inst: i43 }
+          - { note: C4, inst: i44 }
+          - { note: C4, inst: i45 }
+          - { note: C4, inst: i46 }
+          - { note: C4, inst: i47 }
+          - { note: C4, inst: i48 }
+          - { note: C4, inst: i49 }
+          - { note: C4, inst: i50 }
+          - { note: C4, inst: i51 }
+          - { note: C4, inst: i52 }
+          - { note: C4, inst: i53 }
+          - { note: C4, inst: i54 }
+          - { note: C4, inst: i55 }
+          - { note: C4, inst: i56 }
+          - { note: C4, inst: i57 }
+          - { note: C4, inst: i58 }
+          - { note: C4, inst: i59 }
+          - { note: C4, inst: i60 }
+          - { note: C4, inst: i61 }
+          - { note: C4, inst: i62 }
+          - { note: C4, inst: i63 }
+          - { note: C4, inst: i64 }
+          - { note: C4, inst: i65 }
+          - { note: C4, inst: i66 }
+          - { note: C4, inst: i67 }
+          - { note: C4, inst: i68 }
+          - { note: C4, inst: i69 }
+timeline:
+  - { bars: 5, layers: { v1: a } }

@@ -348,7 +348,7 @@ The compiler arranges the timeline into per-voice note events and encodes them a
 
 - **Hard restart:** two calls before a new attack the player clears the voice's gate bit and writes 0 to its attack/decay and sustain/release registers. Release 0 takes the envelope from any level to zero in 6 ms (Mapping the Commodore 64, `$D406`), well inside the 2 calls at normal speed (40 ms PAL, 33 ms NTSC). Rate 0 also sets the shortest envelope rate period (9 cycles), so at the next gate-on the SID's rate counter is below the new attack period. A rate counter above the new period would count on to 32768 and wrap before the envelope moves, delaying the attack by up to 32768 cycles (33 ms at the PAL clock) (the ADSR delay bug, reSID `envelope.h`, measured by Dag Lem by sampling ENV3 on a MOS SID). A note therefore sounds with the gate on until two calls before the next attack, so every note needs at least 3 calls (one sounding frame plus the hard restart). Entries shorter than 3 calls are rejected, which limits very short entries at fast tempos (for example 1/16 notes are fine at 220 BPM, 1/32 notes are not). This per-entry limit applies to scores before 1.2; see "Articulation and hard restart" for 1.2 and later. A note that is cut to fewer than 3 calls by the end of a section is dropped.
 - **Gate:** a rest releases the gate at its start, so the note decays with its release rate.
-- **Instruments:** each voice/pattern/effect combination becomes an instrument with its own ADSR, waveform, pulse settings, vibrato, arpeggio table, slide and filter routing (up to 63).
+- **Instruments:** each voice/pattern/effect combination becomes an instrument with its own ADSR, waveform, pulse settings, vibrato, arpeggio table, slide and filter routing (up to 63; 255 in SIDWave 1.6, see "More than 63 instruments").
 - **Memory:** the program loads at $0801 and must end below $D000 (about 50 KB). Very long, dense songs are rejected with a validation error rather than truncated. The player uses zero-page bytes $FB/$FC and restores them after every call.
 - **CPU time:** typical songs take 20–65 raster lines per frame (about 1,300–4,100 cycles at 63 cycles per PAL line). The worst case, all three voices starting notes with vibrato, slide, arpeggio, pulse sweep and filter ramp in the same frame, takes about 9,800 cycles (155 raster lines, half a PAL frame), mostly for the arithmetic that scales vibrato and slide to each note's pitch (an 8×8 multiply from a 1 KB table of squares).
 
@@ -952,8 +952,8 @@ share. A `songs` list states the sharing.
 - Song 0 is the default. The document-level view (`ParsedSidwave.timeline`, `speed`, `song.tempo`) describes song 0.
 - Limit: songs times voice channels (3 per SID) is at most 255, because the song tables are indexed with one byte.
   With one SID that allows all 32 songs; with the eight SIDs of `ultisid8` it allows 10.
-- All songs share one instrument table, which is limited to 63 entries (an instrument used at different speeds or
-  detunings counts once for each variant).
+- All songs share one instrument table, which is limited to 63 entries (255 in SIDWave 1.6; an instrument used at
+  different speeds or detunings counts once for each variant).
 - A document with `songs` and a single song compiles to the same bytes as the same song written without `songs`.
 
 **Output.**
@@ -1422,10 +1422,11 @@ Every 1.6 construct is rejected in an older document with an error that names th
 `$.tables: tables requires sidwave: 1.6; the document declares sidwave: 1.5`. Error messages for documents below 1.6
 are otherwise unchanged.
 
-**Status.** The parser and the schema accept and validate every construct below. The compiler does not compile them
-yet: a score that uses one stops with `<path>: <construct> is not compiled yet`, at the first use of the construct.
-The player sections of this chapter describe the intended compilation and will be completed with measured cycle and
-byte costs when the compiler supports each construct.
+**Status.** The parser and the schema accept and validate every construct below. The compiler compiles named tables,
+references and jumps, the filter extensions, the frame-grid tempo and more than 63 instruments; the player sections of
+these constructs give their measured cycle and byte costs. The other constructs (`set`, register-unit modulation,
+`tracks` and `note: hold`) are not compiled yet: a score that uses one stops with
+`<path>: <construct> is not compiled yet`, at the first use of the construct.
 
 The extensions close the gaps that stop SIDWave from representing what GoatTracker 2, SID Factory II, CheeseCutter,
 SID-Wizard, JCH NewPlayer, DMC, NinjaTracker and Hubbard- or Galway-style drivers express. Each construct extends an
@@ -1581,8 +1582,22 @@ with frames or calls`, `use "<x>": no <kind> named "<x>"`, `use "<x>": the refer
 structure and multiplies the steps.
 
 **Player.** None. The compiler linearises every reference into the existing per-instrument table (a prefix and one
-loop, which is always possible because tables have no conditions). The limit of 255 steps per table kind applies
-after linearisation.
+loop, which is always possible because tables have no conditions). From the start step it follows the steps in playing
+order, through every jump and the table's `loop`; the first step that it reaches a second time becomes the loop
+target. A table that ends without a loop also ends in the linearised table (a wavetable holds its last step). The loop
+of a linearised wavetable becomes the instrument's `loop`. A pulse or filter table keeps the `reset` of the table it
+starts in. A jump into a pulse table whose `wrap` differs, or into a pulse or filter table whose `reset` differs, is
+an error, because a linearised table has one `wrap` and one `reset`.
+
+The instruments then hold plain 1.5 tables, so a score compiles to the same player and the same bytes as the score
+with every table written out (test/sidwave16Compile compares the two traces call by call). There is no cycle or byte
+cost beyond the written-out steps; a step that two instruments share is stored once for each of them. The limit of
+255 steps per table kind applies after linearisation.
+
+Errors at compile time: `after linearisation the <kind> tables need <n> steps; the player holds 255` (for one
+linearised table), `the jump into "<x>" joins tables with different wrap; a linearised pulse table has one wrap` and
+`the jump into "<x>" joins tables with different reset; a linearised <kind> has one reset`.
+The existing check `<kind> data exceeds 255 steps` still applies to the sum of the tables of all instruments that play.
 
 ### Filter: low-pass + band-pass, per-step routing and voice-3 mute
 
@@ -1598,7 +1613,8 @@ routing mask; SID-Wizard filter control; Hubbard and Galway voice-3-off effects.
 **Design.** `type: lowpass+bandpass` (`$30`) is accepted wherever a filter type is accepted: filtertable steps,
 `global_fx.filter_env` and `set`. A filtertable step may set `route: [1, 3]`, the local channels of the SID routed
 through the filter (`$D417` low nibble); it carries forward like `resonance`. A filtertable step may set
-`voice3_off: true` or `false` (`$D418` bit 7); it carries forward and defaults to false.
+`voice3_off: true` or `false` (`$D418` bit 7). `voice3_off` is state of the SID, not of the voice: it defaults to
+false and keeps its value until a filtertable step changes it.
 
 ```yaml
 sidwave: "1.6"
@@ -1619,7 +1635,32 @@ Errors: `route lists channel <n>; channels are 1 to 3` and `route lists a channe
 **Rejected alternative.** A separate routing table. The routing changes together with the cutoff and resonance in every
 tracker that has it, so it belongs in the filter-table step.
 
-**Player.** The route and voice-3 writes are added to the filter-table code only when a table uses them.
+**Player.** The route and voice-3 code is added to the filter-table code only when a table uses it.
+
+`route` belongs to the voice. A note start clears it, as it resets the resonance and the type. While a filter table
+runs, the player writes `$D417` from the table route once a step has set one. Otherwise it uses the 1.x routing: the
+voices that run a filter table, or the static route of `filter.owner`.
+
+`voice3_off` belongs to the SID. The player keeps it in bit 7 of the SID's volume byte, which starts at 0. A step with
+`voice3_off` sets or clears the bit. A note start does not change it, and a volume change keeps it. Every `$D418`
+write includes the volume byte: the filter-table path, the static filter path, the write of a SID without a filter
+and the soft-volume ramp. The bit therefore holds through rests, after the table ends, and on voices without a filter
+table. When several voices run tables with `voice3_off` on the same SID, the step that the player runs last in a call
+wins (voices run in order 1, 2, 3).
+
+`lowpass+bandpass` is the type bits `$30`. The player writes it like any other type, at no extra cost.
+
+Costs, measured on the bundled 6502 emulator with three voices that run filter tables of three steps. Each extension
+is assembled only when a step uses it (test/sidwave16Compile).
+
+| Extension | Player code | Data | Worst play call |
+|---|---|---|---|
+| `route` | 20 bytes (26 with `filter.owner`) | 1 byte per filter step and 1 byte per channel | +63 cycles (+31 with `filter.owner`) |
+| `voice3_off` | 26 bytes | 1 byte per filter step | +66 cycles (+22 with `filter.owner`) |
+| both | 46 bytes | 2 bytes per filter step and 1 byte per channel | +134 cycles |
+
+The compiler's cycle estimate charges 32 cycles for `route` and 28 cycles for `voice3_off` per channel whose
+instruments use them.
 
 ### Modulation in register units
 
@@ -1702,7 +1743,12 @@ and `choose a tempo ramp { to } or a frame grid { frames, row }`.
 **Rejected alternative.** A separate `speed_table` field. A frame grid is another way to give the tempo, so it is a form
 of `tempo` and uses its existing places.
 
-**Player.** None; the grid is applied when the streams are compiled.
+**Player.** None. The grid is applied when the streams are compiled, so it costs no player bytes or cycles. Every
+timeline entry starts the program at row 0, and so does the loop target. An entry without a tempo of its own plays on
+the grid of the document or the song. An entry with a number tempo or a ramp keeps the BPM timing and starts where
+the previous entry ends. The hold of `end` continues the grid of the last entry. In the emulator trace of
+`test/fixtures/sidwave-1.6/frame_grid.yaml` (`frames: [11, 10]`, `row: 0.5`, 143.2 BPM) the frequency changes at play
+calls 0, 11, 21, 32, 42 and so on, and the song loops after 168 calls (test/sidwave16Compile).
 
 ### Per-voice order lists
 
@@ -1773,6 +1819,26 @@ timeline:
 ```
 
 **Player.** A frequency-skip flag in the wavetable step, assembled only when used.
+
+### More than 63 instruments
+
+**Reproducer.** A GoatTracker 2 or SID Factory II song with more than 63 instruments, or a score whose voice, pattern
+and effect combinations make more than 63 compiled instruments.
+
+**Why 1.5 cannot express it.** The stream command INST is `$60` plus the instrument index, so a stream can select only
+the indices 0 to 63. Index 0 is the player's neutral placeholder, which leaves 63 instruments.
+
+**Design.** No new syntax. In 1.6 the compiled instrument table holds up to 255 entries. The error for more is
+`more than 255 distinct voice/pattern/effect combinations; reuse patterns or effects`; below 1.6 the limit and the
+error stay at 63.
+
+**Player.** The indices 64 to 255 are selected with the two-byte command INSTX (`$EF nn`). The compiler emits it only
+for those indices and adds its handler only when a stream uses it, so a score with at most 63 instrument entries keeps
+its bytes. The handler takes 9 bytes, and the command table grows to 16 entries (2 bytes for each entry added). Each
+selection of an index from 64 takes 2 stream bytes instead of 1, and the play call that reads it takes 59 cycles more
+than one that reads INST (measured on the bundled 6502 emulator). The emulator trace of
+`test/fixtures/sidwave-1.6/many_instruments.yaml` shows the attack/decay value of each of its 70 instruments at the
+note that selects it (test/sidwave16Compile).
 
 ## Playable examples
 
