@@ -12,8 +12,10 @@ import { importGoatTracker } from "../src/interchange/goattrackerImport.js";
 import { exportGoatTracker } from "../src/interchange/goattrackerExport.js";
 import { runCli } from "../src/cli.js";
 import { VERSIONS, gts } from "./helpers/gtFixtures.mjs";
+import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
 import { haveGt2reloc, haveEngine, differential, differentialExport, GT2RELOC, GT_STARTUP_CALLS, gtStartupCalls } from "./helpers/trackerDifferential.mjs";
 
+const EXAMPLES = toolPath("SIDWAVE_GT_EXAMPLES");
 const pitches = (text) => exportEvents(parseSidwave(text)).voices.map((v) => v.notes.map((n) => n.pitch));
 const expected = [[60, 64, 67, 72], [36, 36, 41, 36], []];
 
@@ -139,7 +141,8 @@ test("sidwave import and export handle GoatTracker files on the command line", a
 
 const have = haveGt2reloc();
 const engineOk = have ? await haveEngine() : false;
-const reason = !have ? `gt2reloc not found at ${GT2RELOC}` : !engineOk ? "libsidplayfp-wasm not available" : undefined;
+const reason = skipUnless("GT2RELOC", have, `gt2reloc not found at ${GT2RELOC}`) || skipUnless([], engineOk, "libsidplayfp-wasm not available");
+const exampleReason = skipUnless("SIDWAVE_GT_EXAMPLES", fs.existsSync(EXAMPLES), `GoatTracker examples not found at ${EXAMPLES}`);
 
 for (const [magic, make] of Object.entries(VERSIONS)) {
   test(`differential: gt2reloc of a ${magic} file against the imported score`, { skip: reason }, async () => {
@@ -171,8 +174,7 @@ test("differential: the exported GTS5 file in gt2reloc against the compiled scor
   assert.ok(diff.agree.pitch[0] >= 0.9 && diff.agree.pitch[1] >= 0.9, JSON.stringify(diff.agree));
 });
 
-const EXAMPLES = path.join(os.homedir(), ".c64bridge/sidwave-standalone/tools/goattracker2-upstream-2.77/examples");
-test("the 14 example songs of GoatTracker 2.77 import when they are available locally", { skip: fs.existsSync(EXAMPLES) ? undefined : "examples not installed" }, () => {
+test("the 14 example songs of GoatTracker 2.77 import when they are available locally", { skip: exampleReason }, () => {
   const files = fs.readdirSync(EXAMPLES).filter((f) => f.endsWith(".sng"));
     for (const file of files) {
     const result = importGoatTracker(fs.readFileSync(path.join(EXAMPLES, file)));
@@ -203,8 +205,16 @@ test("a pattern row with an instrument above 63 is an input error, and mutated s
   assert.ok(typed > 50);
 });
 
-test("differential on example songs of GoatTracker 2.77 (local; per-song figures are printed)", { skip: reason ?? (fs.existsSync(EXAMPLES) ? undefined : "examples not installed") }, async () => {
-  for (const name of ["dojo", "consultant", "sanction", "funktest", "transylvanian"]) {
+/** Gate and note agreement per voice, measured with GoatTracker 2.77 (8 s, fixed startup offset). The test requires each figure minus 0.01. */
+const EXAMPLE_AGREEMENT = {
+  dojo: { gate: [1.0, 0.98, 0.98], note: [1.0, 0.67, 0.67] },
+  consultant: { gate: [1.0, 1.0, 1.0], note: [0.98, 0.99, 0.95] },
+  sanction: { gate: [0.97, 0.97, 0.98], note: [0.97, 0.89, 0.72] },
+  funktest: { gate: [0.99, 0.8, 0.99], note: [0.88, 0.7, 0.34] },
+  transylvanian: { gate: [0.93, 0.93, 0.99], note: [0.5, 0.93, 0.89] },
+};
+test("differential on example songs of GoatTracker 2.77 (per-song figures are printed and asserted)", { skip: reason || exampleReason }, async () => {
+  for (const name of Object.keys(EXAMPLE_AGREEMENT)) {
     const sng = fs.readFileSync(path.join(EXAMPLES, `${name}.sng`));
     const result = importGoatTracker(sng);
     const diff = await differential({ sng, yamlText: result.yaml, seconds: 8 });
@@ -212,6 +222,9 @@ test("differential on example songs of GoatTracker 2.77 (local; per-song figures
     console.log(`# ${name}: best shift ${diff.agree.bestShift}, gate ${f(diff.agree.gate)}, note ${f(diff.agree.pitch)}, A1 bad windows ${(diff.ladder.a1.badWindows / diff.ladder.a1.windows).toFixed(2)}`);
     const expectedShift = -gtStartupCalls(result.report.tempo.initialTicksPerRow);
     assert.ok(Math.abs(diff.agree.bestShift - expectedShift) <= 1, `${name}: best shift ${diff.agree.bestShift}, expected ${expectedShift}`);
-    assert.ok(Math.min(...diff.agree.gate) >= 0.75, `${name}: gate ${f(diff.agree.gate)}`);
+    for (let v = 0; v < 3; v++) {
+      assert.ok(diff.agree.gate[v] >= EXAMPLE_AGREEMENT[name].gate[v] - 0.01, `${name} voice ${v + 1}: gate ${f(diff.agree.gate)}, measured ${f(EXAMPLE_AGREEMENT[name].gate)}`);
+      assert.ok(diff.agree.pitch[v] >= EXAMPLE_AGREEMENT[name].note[v] - 0.01, `${name} voice ${v + 1}: note ${f(diff.agree.pitch)}, measured ${f(EXAMPLE_AGREEMENT[name].note)}`);
+    }
   }
 });

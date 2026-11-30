@@ -10,10 +10,10 @@ import { buildIr, fdiff } from "../../src/reconstruct/index.ts";
 import { parseSidwave } from "../../src/sidwave.ts";
 import { compileSidwaveToPrg, compileSidwaveToSid } from "../../src/sidwaveCompiler.ts";
 import { runCli } from "../../src/cli.ts";
+import { toolPath } from "./differentialTools.mjs";
 
-const home = os.homedir();
-export const GT2RELOC = process.env.GT2RELOC ?? path.join(home, ".c64bridge/sidwave-standalone/tools/goattracker2-upstream-2.77/linux/gt2reloc");
-export const ROMS = process.env.SIDWAVE_ROMS ?? path.join(home, ".c64bridge/sidwave-standalone/open-roms");
+export const GT2RELOC = toolPath("GT2RELOC");
+export const ROMS = process.env.SIDWAVE_ROMS ?? path.join(os.homedir(), ".c64bridge/sidwave-standalone/open-roms");
 export const haveGt2reloc = () => fs.existsSync(GT2RELOC);
 export const haveEngine = async () => { try { await import("libsidplayfp-wasm"); return true; } catch { return false; } };
 
