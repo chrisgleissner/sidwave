@@ -19,6 +19,14 @@ export function assertQuality(rows, floors) {
   }
   console.log(`# quality: ${rows.length} songs, ${gates.length} voices, gate median ${median(gates).toFixed(3)}, note median ${median(notes).toFixed(3)} over ${notes.length} voices`);
   gates.length = 0; notes.length = 0;
+  const lowest = { gateVoice: Infinity, gateSong: Infinity, noteSong: Infinity };
+  for (const r of rows) {
+    lowest.gateVoice = Math.min(lowest.gateVoice, ...r.gate);
+    lowest.gateSong = Math.min(lowest.gateSong, mean(r.gate));
+    const c = r.note.filter((_, i) => r.both[i] >= 50);
+    if (c.length) lowest.noteSong = Math.min(lowest.noteSong, mean(c));
+  }
+  console.log(`# quality minima: voice gate ${lowest.gateVoice.toFixed(3)}, song mean gate ${lowest.gateSong.toFixed(3)}, song mean note ${lowest.noteSong.toFixed(3)} (floors: ${floors.gateVoice}, ${floors.gateSong}, ${floors.noteSong})`);
   for (const r of rows) {
     r.gate.forEach((g) => gates.push(g));
     const comparable = r.note.filter((_, i) => r.both[i] >= 50);

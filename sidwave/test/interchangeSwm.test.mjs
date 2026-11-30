@@ -204,9 +204,9 @@ test("differential against the SID-Wizard player: SID files exported by SID-Make
     const best = { hit, same, n, shift };
     total += best.n; timed += best.hit; pitched += best.same;
     console.log(`${name}: stock note starts ${best.n}, matched on the same call ${best.hit}, same semitone 8 calls after the start ${best.same} (fixed offset ${best.shift} calls)`);
-    // Measured: every note start on the same call (1.00); same semitone 0.97 (echo-test) and 0.82 (bronkosaurus).
-    assert.ok(best.hit / best.n >= 0.99, `${name}: note starts ${best.hit}/${best.n}`);
-    assert.ok(best.same / best.n >= (name === "echo-test" ? 0.96 : 0.81), `${name}: same semitone ${best.same}/${best.n}`);
+    // Measured in CI: every note start on the same call (149/149 and 185/185); same semitone 144/149 = 0.966 (echo-test) and 151/185 = 0.816 (bronkosaurus). Floor: measured - 0.005.
+    assert.ok(best.hit / best.n >= 0.995, `${name}: note starts ${best.hit}/${best.n}`);
+    assert.ok(best.same / best.n >= (name === "echo-test" ? 0.961 : 0.811), `${name}: same semitone ${best.same}/${best.n}`);
   }
   console.log(`DIFF total: ${total} stock note starts, ${timed} matched, ${pitched} same semitone`);
 });

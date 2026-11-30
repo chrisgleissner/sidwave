@@ -120,11 +120,11 @@ test("an unsupported NewPlayer version is detected and gives the typed error fro
 
 const haveTunes = REAL.every((f) => fs.existsSync(f));
 const hvscSkip = skipUnless("SIDWAVE_HVSC_DIR", haveTunes, `HVSC tunes not found under ${HVSC}`) || skipUnless([], haveTunes && await haveEngine(), "libsidplayfp-wasm not available");
-/** Gate and pitch agreement per voice and the best start shift, measured with the tune's own player (10 s). The test requires each figure minus 0.01. */
+/** Gate and pitch agreement per voice and the best start shift, measured in CI with the tune's own player (10 s). The test requires each figure minus 0.005. */
 const JCH_AGREEMENT = {
-  "24th_Amaranth_Grand_Prix_3.sid": { shift: 3, gate: [0.57, 0.96, 1.0], pitch: [0.52, 0.78, 0] },
-  "5KJ5.sid": { shift: 2, gate: [0.97, 0.8, 0.86], pitch: [0.26, 0.82, 0.86] },
-  "24th_Amaranth_GP_2_channels.sid": { shift: 3, gate: [0.69, 0.86, 1.0], pitch: [0.29, 0.28, 0] },
+  "24th_Amaranth_Grand_Prix_3.sid": { shift: 3, gate: [0.574, 0.958, 1.0], pitch: [0.522, 0.784, 0] },
+  "5KJ5.sid": { shift: 2, gate: [0.97, 0.8, 0.861], pitch: [0.261, 0.82, 0.855] },
+  "24th_Amaranth_GP_2_channels.sid": { shift: 3, gate: [0.688, 0.861, 1.0], pitch: [0.29, 0.279, 0] },
 };
 test("differential: the tune's own player against the imported score (HVSC tunes)", { skip: hvscSkip }, async () => {
   for (const file of REAL) {
@@ -136,9 +136,9 @@ test("differential: the tune's own player against the imported score (HVSC tunes
     const want = JCH_AGREEMENT[path.basename(file)];
     assert.ok(Math.abs(a.bestShift - want.shift) <= 1, `${file}: best start shift ${a.bestShift}, measured ${want.shift}`);
     for (let v = 0; v < 3; v++) {
-      assert.ok(a.gate[v] >= want.gate[v] - 0.01, `${file} voice ${v + 1}: gate ${a.gate[v].toFixed(3)}, measured ${want.gate[v]}`);
+      assert.ok(a.gate[v] >= want.gate[v] - 0.005, `${file} voice ${v + 1}: gate ${a.gate[v].toFixed(3)}, measured ${want.gate[v]}`);
       // A voice without comparable calls (both gates on) has pitch agreement 0 by construction; a floor of 0 would check nothing.
-      if (want.pitch[v] > 0) assert.ok(a.pitch[v] >= want.pitch[v] - 0.01, `${file} voice ${v + 1}: pitch ${a.pitch[v].toFixed(3)}, measured ${want.pitch[v]}`);
+      if (want.pitch[v] > 0) assert.ok(a.pitch[v] >= want.pitch[v] - 0.005, `${file} voice ${v + 1}: pitch ${a.pitch[v].toFixed(3)}, measured ${want.pitch[v]}`);
     }
   }
 });

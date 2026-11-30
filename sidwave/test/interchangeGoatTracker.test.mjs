@@ -154,7 +154,9 @@ for (const [magic, make] of Object.entries(VERSIONS)) {
     assert.equal(diff.agree.bestShift, -GT_STARTUP_CALLS, "the startup offset is the best alignment");
     assert.ok(diff.agree.gate[0] >= 0.9 && diff.agree.gate[1] >= 0.9, JSON.stringify(diff.agree));
     assert.ok(diff.agree.pitch[0] >= 0.9 && diff.agree.pitch[1] >= 0.9, JSON.stringify(diff.agree));
-    assert.equal(diff.ladder.levels.A1 === "pass" || diff.ladder.levels.A1 === "fail", true);
+    // A1 needs the pinned ROM images (SIDWAVE_ROMS); without them the level is "not evaluated". It is not a differential
+    // check here: the players run different code, and A1 fails on every file when it is evaluated.
+    assert.ok(["pass", "fail", "not evaluated"].includes(diff.ladder.levels.A1), diff.ladder.levels.A1);
     assert.equal(diff.ladder.a1.status, "approximate");
   });
 }
@@ -205,13 +207,13 @@ test("a pattern row with an instrument above 63 is an input error, and mutated s
   assert.ok(typed > 50);
 });
 
-/** Gate and note agreement per voice, measured with GoatTracker 2.77 (8 s, fixed startup offset). The test requires each figure minus 0.01. */
+/** Gate and note agreement per voice, measured in CI with the pinned GoatTracker 2.77 (8 s, fixed startup offset). The test requires each figure minus 0.005. */
 const EXAMPLE_AGREEMENT = {
-  dojo: { gate: [1.0, 0.98, 0.98], note: [1.0, 0.67, 0.67] },
-  consultant: { gate: [1.0, 1.0, 1.0], note: [0.98, 0.99, 0.95] },
-  sanction: { gate: [0.97, 0.97, 0.98], note: [0.97, 0.89, 0.72] },
-  funktest: { gate: [0.99, 0.8, 0.99], note: [0.88, 0.7, 0.34] },
-  transylvanian: { gate: [0.93, 0.93, 0.99], note: [0.5, 0.93, 0.89] },
+  dojo: { gate: [1.0, 0.979, 0.979], note: [0.997, 0.667, 0.667] },
+  consultant: { gate: [1.0, 1.0, 1.0], note: [0.984, 0.989, 0.952] },
+  sanction: { gate: [0.973, 0.968, 0.984], note: [0.966, 0.892, 0.72] },
+  funktest: { gate: [0.995, 0.797, 0.995], note: [0.884, 0.697, 0.336] },
+  transylvanian: { gate: [0.93, 0.928, 0.995], note: [0.5, 0.926, 0.894] },
 };
 test("differential on example songs of GoatTracker 2.77 (per-song figures are printed and asserted)", { skip: reason || exampleReason }, async () => {
   for (const name of Object.keys(EXAMPLE_AGREEMENT)) {
@@ -223,8 +225,8 @@ test("differential on example songs of GoatTracker 2.77 (per-song figures are pr
     const expectedShift = -gtStartupCalls(result.report.tempo.initialTicksPerRow);
     assert.ok(Math.abs(diff.agree.bestShift - expectedShift) <= 1, `${name}: best shift ${diff.agree.bestShift}, expected ${expectedShift}`);
     for (let v = 0; v < 3; v++) {
-      assert.ok(diff.agree.gate[v] >= EXAMPLE_AGREEMENT[name].gate[v] - 0.01, `${name} voice ${v + 1}: gate ${f(diff.agree.gate)}, measured ${f(EXAMPLE_AGREEMENT[name].gate)}`);
-      assert.ok(diff.agree.pitch[v] >= EXAMPLE_AGREEMENT[name].note[v] - 0.01, `${name} voice ${v + 1}: note ${f(diff.agree.pitch)}, measured ${f(EXAMPLE_AGREEMENT[name].note)}`);
+      assert.ok(diff.agree.gate[v] >= EXAMPLE_AGREEMENT[name].gate[v] - 0.005, `${name} voice ${v + 1}: gate ${f(diff.agree.gate)}, measured ${f(EXAMPLE_AGREEMENT[name].gate)}`);
+      assert.ok(diff.agree.pitch[v] >= EXAMPLE_AGREEMENT[name].note[v] - 0.005, `${name} voice ${v + 1}: note ${f(diff.agree.pitch)}, measured ${f(EXAMPLE_AGREEMENT[name].note)}`);
     }
   }
 });

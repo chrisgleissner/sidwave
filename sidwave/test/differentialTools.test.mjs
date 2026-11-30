@@ -146,7 +146,7 @@ test("the command line reads --dir, --only and --github-env, and rejects other a
     const githubEnv = path.join(dir, "env");
     // The stub serves bytes that do not match the pinned checksum of the real lock, so the run must fail.
     await assert.rejects(main(["--dir", path.join(dir, "c"), "--only", "hvsc-5kj5", "--github-env"], { stdout, githubEnvFile: githubEnv, download: async () => sid }), /checksum mismatch for hvsc-5kj5/);
-    await assert.rejects(main(["--dir", path.join(dir, "c"), "--only", "none", "--github-env"], { stdout, githubEnvFile: undefined, download: async () => sid }), /GITHUB_ENV/);
+    await assert.rejects(main(["--dir", path.join(dir, "c"), "--only", "none", "--github-env"], { stdout, githubEnvFile: null, download: async () => sid }), /GITHUB_ENV/);
     const env = await main(["--dir", path.join(dir, "c"), "--only", "none", "--github-env"], { stdout, githubEnvFile: githubEnv, download: async () => sid });
     assert.equal(env.SIDWAVE_DIFFERENTIAL, "1");
     assert.match(fs.readFileSync(githubEnv, "utf8"), /^SIDWAVE_DIFFERENTIAL=1$/m);
