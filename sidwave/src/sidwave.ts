@@ -48,13 +48,17 @@ export interface SidwavePatternGroove extends SidwavePatternCommon {
 }
 
 export interface SidwaveGrooveNote {
+  /** A note name; in SIDWave 1.6 also the tie token `~` when the entry carries `set`. */
   note: string;
-  /** SIDWave 1.3: per-note vibrato fields merged over the instrument's or pattern's vibrato. */
-  vibrato?: { depth?: number; rate?: number; delay?: number; fade?: number };
+  /** SIDWave 1.3: per-note vibrato fields merged over the instrument's or pattern's vibrato. SIDWave 1.6 adds `depth_reg`. */
+  vibrato?: { depth?: number; depth_reg?: number; rate?: number; delay?: number; fade?: number };
   inst?: string;
   len?: number;
   legato?: boolean;
-  portamento?: number;
+  /** Calls to reach the note (1.x), or SIDWave 1.6 `{ add }`: register units per frame. */
+  portamento?: number | SidwavePortamentoAdd;
+  /** SIDWave 1.6: register and modulator changes at the start of a tie or a legato note. */
+  set?: SidwaveSetFields;
   slide_from?: string;
   bend?: { to: string | number; frames: number };
   gate_off?: number;
@@ -182,7 +186,10 @@ export interface SidwaveTimelineSection {
   bars: number;
   /** SIDWave 1.3: the section's metre. Without it the section uses the song metre. */
   meter?: SidwaveMeter;
+  /** BPM, or a ramp. With a SIDWave 1.6 frame grid this is the BPM that the grid implies (`tempoGrid` is exact). */
   tempo?: number | { to: number };
+  /** SIDWave 1.6: the section's exact frame grid (`tempo: { frames, row }`). */
+  tempoGrid?: SidwaveTempoGrid;
   swing?: number;
   transpose?: number;
   level?: SidwaveRamp;
@@ -289,12 +296,152 @@ export interface ParsedSong {
   loopTo?: number;
   tempo: number;
   speed: number;
-  /** Bars of the timeline (the sum of the entries). */
+  /** Bars of the timeline (the sum of the entries). 0 for a song with `tracks`. */
   length_bars: number;
+  /** SIDWave 1.6: the song's frame grid, its own or the document's when the song sets no tempo. */
+  tempoGrid?: SidwaveTempoGrid;
+  /** SIDWave 1.6: per-voice order lists instead of a timeline; `timeline` is then empty. */
+  tracks?: Record<string, SidwaveTrack>;
 }
 
+// ---------------------------------------------------------------------------
+// SIDWave 1.6 parsed forms. The compile half lives in src/sidwave16/ (see its index.ts for the seams).
+
+/** SIDWave 1.6: an exact frame grid. Row k of an entry starts `frames[0] + ... + frames[k-1]` (cyclic) video frames after the entry start. */
+export interface SidwaveTempoGrid {
+  /** 1 to 16 video-frame counts, each 1 to 255, used in turn (multiplied by `speed` for player calls). */
+  frames: number[];
+  /** Row length in beats (default 0.25). */
+  row: number;
+}
+
+/** SIDWave 1.6: a position in a named table or in an instrument's table of the same kind (`{ use, step }`). */
+export interface SidwaveTableRef {
+  /** A name from `tables.<kind>`, or an instrument whose table of that kind is meant. */
+  use: string;
+  /** Zero-based step index (default 0). */
+  step: number;
+}
+
+/** SIDWave 1.6: a table step that continues at another step and takes no time. Without `use` it stays in the same table. */
+export interface SidwaveTableJump {
+  jump: { use?: string; step: number };
+}
+
+export type SidwaveTableKind = "wavetable" | "pulsetable" | "filtertable";
+
+/** A normalised wavetable step (`frames` and `gate` filled in); SIDWave 1.6 allows `note: "hold"`. */
+export type SidwaveWaveStep = Record<string, any> & { frames: number; gate: boolean };
+
+/** SIDWave 1.6: a named wavetable. */
+export interface SidwaveWaveTable16 {
+  steps: Array<SidwaveWaveStep | SidwaveTableJump>;
+  loop?: number;
+}
+
+/** A pulse or filter table that may contain SIDWave 1.6 jump steps; without jumps it is a `SidwaveRegisterTable`. */
+export type SidwaveRegisterTable16 = Omit<SidwaveRegisterTable, "steps"> & {
+  steps: Array<SidwaveRegisterTable["steps"][number] | SidwaveTableJump>;
+};
+
+/** SIDWave 1.6: the `tables` section. Every kind is present (empty when the document defines none of it). */
+export interface SidwaveTables {
+  wavetable: Record<string, SidwaveWaveTable16>;
+  pulsetable: Record<string, SidwaveRegisterTable16>;
+  filtertable: Record<string, SidwaveRegisterTable16>;
+}
+
+/** SIDWave 1.6 `portamento: { add }`: the frequency moves `add` register units per frame toward the target. */
+export interface SidwavePortamentoAdd { add: number }
+/** SIDWave 1.6 `slide: { add, wrap }`: `add` is added to the frequency register every frame. */
+export interface SidwaveSlideAdd { add: number; wrap: boolean }
+
+/**
+ * SIDWave 1.6: the fields of `set` on a tie or a legato note, validated and normalised. Field names are the YAML names;
+ * values are in the units of the matching instrument, wavetable-step or filtertable-step field.
+ */
+export interface SidwaveSetFields {
+  adsr?: [number, number, number, number];
+  /** A wavetable-step waveform name, including `none` and combinations such as `tri+saw`. */
+  wave?: string;
+  gate?: boolean;
+  ring?: boolean;
+  sync?: boolean;
+  test?: boolean;
+  /** Pulse-width register value, 0 to 4094 (a fraction is converted). */
+  pulse_width?: number;
+  /** A vibrato mapping as returned by `parseVibrato` (`depth` or `depth_reg`, `rate`, `delay`, `fade`), or false to stop it. */
+  vibrato?: Record<string, number> | false;
+  slide?: SidwaveSlideAdd | false;
+  /** Only on a legato note. */
+  portamento?: SidwavePortamentoAdd;
+  wavetable?: SidwaveTableRef;
+  pulsetable?: SidwaveTableRef;
+  filtertable?: SidwaveTableRef;
+  /** Register value 0 to 2047, or a frequency text such as "1.2kHz". */
+  cutoff?: number | string;
+  resonance?: number;
+  /** $D418 filter-type bits (bits 4 to 6), as on a filtertable step. */
+  type?: number;
+  /** Local channels 1 to 3 routed through the filter. */
+  route?: number[];
+  voice3_off?: boolean;
+  volume?: number;
+}
+
+/** SIDWave 1.6: one per-voice order list of `tracks`. */
+export interface SidwaveTrack {
+  /** Layer key: `v1` to `v30`, or a digi voice ID. */
+  voice: string;
+  /** The `play` text as written. */
+  play: string;
+  /** The expanded sequence; `pattern: null` is a silence of one bar. */
+  items: LayerRef[];
+  /** Zero-based index into `items` where the voice continues after its last item. */
+  loopTo: number;
+  /** False when the voice plays once and then stays silent. */
+  loop: boolean;
+  /** The track's BPM; with a frame grid the BPM that the grid implies. */
+  tempo?: number;
+  tempoGrid?: SidwaveTempoGrid;
+}
+
+/** SIDWave 1.6 constructs, as recorded in `ParsedSidwave.features16`. */
+export type Sidwave16Feature =
+  | "tables" | "tableRef" | "jump" | "lowpassBandpass" | "route" | "voice3Off"
+  | "set" | "depthReg" | "portamentoAdd" | "slideAdd" | "noteHold"
+  | "tempoGrid" | "tracks";
+
+/** The name of each 1.6 construct in error messages. */
+export const SIDWAVE16_CONSTRUCTS: Readonly<Record<Sidwave16Feature, string>> = {
+  tables: "tables",
+  tableRef: "a table reference ({ use, step })",
+  jump: "jump",
+  lowpassBandpass: "lowpass+bandpass",
+  route: "route",
+  voice3Off: "voice3_off",
+  set: "set",
+  depthReg: "vibrato.depth_reg",
+  portamentoAdd: "portamento.add",
+  slideAdd: "slide.add",
+  noteHold: "note: hold",
+  tempoGrid: "tempo.frames",
+  tracks: "tracks",
+};
+
 export interface ParsedSidwave {
-  version: "1.0" | "1.1" | "1.2" | "1.3" | "1.4" | "1.5";
+  version: "1.0" | "1.1" | "1.2" | "1.3" | "1.4" | "1.5" | "1.6";
+  /**
+   * SIDWave 1.6: the 1.6 constructs that the document uses, each with the JSON path of its first use. Absent when the
+   * document uses none; such a document compiles exactly as the same text declared as 1.5 (rule A).
+   */
+  features16?: Partial<Record<Sidwave16Feature, string>>;
+  /** SIDWave 1.6: named tables; absent when the document has no `tables`. */
+  tables?: SidwaveTables;
+  /** SIDWave 1.6: the document's frame grid (`tempo: { frames, row }`); `song.tempo` is then the BPM it implies. */
+  tempoGrid?: SidwaveTempoGrid;
+  /** SIDWave 1.6: per-voice order lists, keyed like `layers`. With tracks, `timeline` is empty and `song.length_bars` is 0. */
+  tracks?: Record<string, SidwaveTrack>;
   /** SIDWave 1.5: player options; absent when the document sets none. */
   player?: PlayerOptions;
   /** SIDWave 1.5: the note-to-register table of the document's clock: a shift of every note in cents and exact register values for single notes (MIDI note to register). */
@@ -341,14 +488,24 @@ export interface ParsedSidwave {
   ignoredFields?: string[];
 }
 
-/** SIDWave 1.2, 1.3 and 1.4 share the modern compiler path; a 1.2 document compiles to the same bytes under 1.3 and 1.4. */
+/** SIDWave 1.2 to 1.6 share the modern compiler path; a 1.2 document compiles to the same bytes under 1.3 and 1.4. */
 export function isModern(doc: Pick<ParsedSidwave, "version">): boolean {
-  return doc.version === "1.2" || doc.version === "1.3" || doc.version === "1.4" || doc.version === "1.5";
+  return doc.version === "1.2" || isV13(doc);
 }
 
 /** True for SIDWave 1.3 and later, which accept the 1.3 fields. */
 export function isV13(doc: Pick<ParsedSidwave, "version">): boolean {
-  return doc.version === "1.3" || doc.version === "1.4" || doc.version === "1.5";
+  return doc.version === "1.3" || doc.version === "1.4" || isV15(doc);
+}
+
+/** True for SIDWave 1.5 and later, which the compiler measures on the emulator. */
+export function isV15(doc: Pick<ParsedSidwave, "version">): boolean {
+  return doc.version === "1.5" || isV16(doc);
+}
+
+/** True for SIDWave 1.6, which accepts the 1.6 constructs. */
+export function isV16(doc: Pick<ParsedSidwave, "version">): boolean {
+  return doc.version === "1.6";
 }
 
 /** Raised for SIDWave documents that cannot be played as written. The message names the offending path. */
@@ -373,8 +530,29 @@ export const SIDWAVE_MAX_SPEED_15 = 8;
 let rowMinimum = 1 / 64;
 /** The highest speed of the document being parsed: 4, or 8 in 1.5. Set at the start of every parseSidwave call. */
 let speedMaximum = 4;
+/** SIDWave 1.6 parse state of the document being parsed. Set at the start of every parseSidwave call, after imports are resolved. */
+let v16Doc = false;
+/** "sidwave: 1.5" or "no version", for the messages that reject a 1.6 construct. */
+let declaredText = "no version";
+/** The 1.6 constructs met so far, each with the path of its first use. */
+let features: Partial<Record<Sidwave16Feature, string>> = {};
+/** Video frames per second of the document's mode, for the BPM that a frame grid implies. */
+let gridFps = 50;
+/** Instruments and named tables of the document being parsed, for the checks of `set` table references in patterns. */
+let tableLookup: ((kind: SidwaveTableKind, name: string) => number | undefined) | undefined;
 
-const TOP_LEVEL_KEYS = new Set(["player", "tuning", "global_table", "sidwave", "title", "author", "tempo", "mode", "length_bars", "global_fx", "voices", "timeline", "instruments", "speed", "meter", "sids", "cpu", "samples", "kit", "sections", "loop_to", "accent", "end", "swing", "swing_unit", "songs", "effects"]);
+/** Accepts a SIDWave 1.6 construct at `path` and records its first use; rejects it in an older document. */
+function useV16(feature: Sidwave16Feature, path: string): void {
+  if (!v16Doc) throw new SidwaveValidationError(path, `${SIDWAVE16_CONSTRUCTS[feature]} requires sidwave: 1.6; the document declares ${declaredText}`);
+  features[feature] ??= path;
+}
+
+/** Rejects a key that SIDWave 1.6 reserves; older documents keep their own error for it. */
+function rejectReserved(present: boolean, key: string, path: string): void {
+  if (present && v16Doc) throw new SidwaveValidationError(path, `${key} is reserved for a later SIDWave version`);
+}
+
+const TOP_LEVEL_KEYS = new Set(["tables", "tracks", "player", "tuning", "global_table", "sidwave", "title", "author", "tempo", "mode", "length_bars", "global_fx", "voices", "timeline", "instruments", "speed", "meter", "sids", "cpu", "samples", "kit", "sections", "loop_to", "accent", "end", "swing", "swing_unit", "songs", "effects"]);
 const LEGACY_KEYS = new Set(["song", "voices", "timeline"]);
 const LEGACY_SONG_KEYS = new Set(["title", "author", "tempo", "mode", "length_bars", "global_fx"]);
 const VOICE_KEYS = new Set(["id", "sid", "channel", "name", "waveform", "pulse_width", "adsr", "patterns", "instrument", "echo", "unison", "detune", "level", "role", "center"]);
@@ -391,6 +569,10 @@ const WAVEFORMS = new Set(["pulse", "sawtooth", "saw", "triangle", "tri", "noise
 export function parseSidwave(input: string | object, options: SidwaveReadOptions = {}): ParsedSidwave {
   rowMinimum = 1 / 64;
   speedMaximum = 4;
+  v16Doc = false;
+  declaredText = "no version";
+  features = {};
+  tableLookup = undefined;
   let obj: any;
   if (typeof input === "string") {
     try {
@@ -415,7 +597,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
     throw new SidwaveValidationError("$.library", "this file is a library (it has no voices or timeline); import it from a score with imports instead of compiling it");
   }
   if (obj.imports !== undefined && obj.song === undefined) {
-    if (obj.sidwave !== 1.4 && obj.sidwave !== "1.4" && obj.sidwave !== 1.5 && obj.sidwave !== "1.5") throw new SidwaveValidationError("$.imports", "imports require sidwave: 1.4 or later");
+    if (![1.4, "1.4", 1.5, "1.5", 1.6, "1.6"].includes(obj.sidwave)) throw new SidwaveValidationError("$.imports", "imports require sidwave: 1.4 or later");
     if (!options.imports) throw new SidwaveValidationError("$.imports", "this score imports libraries, which needs a library resolver; the sidwave command provides one, and library users pass imports in the read options");
     const resolved = options.imports(obj as Record<string, unknown>);
     obj = resolved.score;
@@ -430,12 +612,16 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
     checkKeys(obj.song, LEGACY_SONG_KEYS, "$.song");
   } else {
     checkKeys(obj, TOP_LEVEL_KEYS, "$");
-    if (obj.sidwave !== undefined && !["1", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5"].includes(scalarText(obj.sidwave, "$.sidwave"))) {
-      throw new SidwaveValidationError("$.sidwave", `unsupported version ${describeValue(obj.sidwave)}; use 1.0, 1.1, 1.2, 1.3, 1.4 or 1.5`);
+    if (obj.sidwave !== undefined && !["1", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"].includes(scalarText(obj.sidwave, "$.sidwave"))) {
+      throw new SidwaveValidationError("$.sidwave", `unsupported version ${describeValue(obj.sidwave)}; use 1.0, 1.1, 1.2, 1.3, 1.4, 1.5 or 1.6`);
     }
   }
-  // SIDWave 1.3 accepts everything that 1.2 accepts and compiles it to the same bytes. 1.4 does the same for 1.3.
-  const v15 = obj.sidwave === 1.5 || obj.sidwave === "1.5";
+  // SIDWave 1.3 accepts everything that 1.2 accepts and compiles it to the same bytes. 1.4 does the same for 1.3,
+  // and so on up to 1.6.
+  const v16 = obj.sidwave === 1.6 || obj.sidwave === "1.6";
+  v16Doc = v16;
+  declaredText = obj.sidwave === undefined ? "no version" : `sidwave: ${scalarText(obj.sidwave, "$.sidwave")}`;
+  const v15 = obj.sidwave === 1.5 || obj.sidwave === "1.5" || v16;
   rowMinimum = v15 ? 1 / 128 : 1 / 64;
   speedMaximum = v15 ? SIDWAVE_MAX_SPEED_15 : 4;
   const v14 = obj.sidwave === 1.4 || obj.sidwave === "1.4" || v15;
@@ -451,8 +637,12 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
 
   const title = header.title === undefined ? "Untitled" : requireText(header.title, `${headerPath}.title`);
   const author = header.author === undefined ? undefined : requireText(header.author, `${headerPath}.author`);
-  const tempo = parseTempo(header.tempo, `${headerPath}.tempo`);
+  const gridForm = !legacy && isGridForm(header.tempo);
+  const tempoNumber = gridForm ? 0 : parseTempo(header.tempo, `${headerPath}.tempo`);
   const mode = parseMode(header.mode, `${headerPath}.mode`);
+  gridFps = VIDEO_FPS[mode];
+  const tempoGrid = gridForm ? parseTempoGrid(header.tempo as Record<string, unknown>, "$.tempo") : undefined;
+  const tempo = tempoGrid ? gridBpm(tempoGrid) : tempoNumber;
   const global_fx = parseGlobalFx(header.global_fx, `${headerPath}.global_fx`, modern);
   const meterSig = v13 && obj.meter !== undefined ? parseMeter(obj.meter, "$.meter") : undefined;
   if (!v13 && (isPlainObject(obj.meter) || (typeof obj.meter === "string" && obj.meter.includes("/")))) {
@@ -474,7 +664,10 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
   if (obj.voices.filter((v: any) => v?.digi === undefined).length > capacity) {
     throw new SidwaveValidationError("$.voices", `the SID${sids.length > 1 ? " map" : ""} has ${capacity} voices; ${obj.voices.length} were given`);
   }
+  if (obj.tables !== undefined) useV16("tables", "$.tables");
+  const tables = obj.tables === undefined ? undefined : parseTables(obj.tables, modern);
   const instruments = normalizeInstruments(obj.instruments, "$.instruments", modern, v13, v15);
+  if (v16) checkTableReferences(instruments, tables);
   // SIDWave 1.1 (c64bridge 1.3.1) accepted hard_restart in an instrument without using it. Keep accepting
   // it so that such documents still compile, and report it as ignored.
   const ignoredFields = !modern && obj.instruments && typeof obj.instruments === "object"
@@ -531,7 +724,19 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
   const songMetre = meterSig ?? meterOf(meter);
   let songs: ParsedSong[] | undefined;
   let timeline: SidwaveTimelineSection[];
-  if (obj.songs !== undefined) {
+  let tracks: Record<string, SidwaveTrack> | undefined;
+  if (obj.tracks !== undefined) {
+    useV16("tracks", "$.tracks");
+    // Tracks replace the timeline as songs do, so they exclude everything that describes a timeline.
+    for (const key of ["timeline", "sections", "loop_to", "end", "length_bars", "songs"]) {
+      if (obj[key] !== undefined) {
+        throw new SidwaveValidationError(`$.${key}`, key === "songs" ? "tracks and songs exclude each other; give each song its own tracks" : `tracks and ${key} exclude each other`);
+      }
+    }
+    tracks = parseTracks(obj.tracks, "$.tracks", voices, digiVoices, tempoGrid ? { grid: tempoGrid, path: "$.tempo" } : undefined);
+    checkSectionBarLines([], voices, digiVoices, songMetre);
+    timeline = [];
+  } else if (obj.songs !== undefined) {
     for (const key of ["timeline", "loop_to", "end", "length_bars"]) {
       if (header[key] !== undefined) {
         throw new SidwaveValidationError(`${headerPath}.${key}`, key === "timeline"
@@ -542,7 +747,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
     if (isPlainObject(obj.samples) && (obj.samples.voices !== undefined || obj.samples.triggers !== undefined)) {
       throw new SidwaveValidationError("$.samples", "samples.voices and samples.triggers are positioned on one timeline; with songs, play samples from digi voices instead");
     }
-    songs = parseSongs(obj.songs, obj.sections, voices, digiVoices, sids, meter, tempo, obj.speed);
+    songs = parseSongs(obj.songs, obj.sections, voices, digiVoices, sids, meter, tempo, obj.speed, tempoGrid);
     checkSectionBarLines(songs.map((song, k) => ({ timeline: song.timeline, path: `$.songs[${k}].timeline` })), voices, digiVoices, songMetre);
     timeline = songs[0]!.timeline;
   } else {
@@ -556,7 +761,9 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
       ? normalizeForm(obj.timeline, obj.sections, voices, digiVoices, sids, meter, v13)
       : obj.timeline.map((t: unknown, i: number) => normalizeTimelineSection(t, `$.timeline[${i}]`, voices));
     if (v13) checkSectionBarLines([{ timeline, path: "$.timeline" }], voices, digiVoices, songMetre);
+    if (tempoGrid) checkInheritedGrid(timeline, tempoGrid, "$.tempo", voices, digiVoices);
   }
+  if (obj.swing !== undefined && features.tempoGrid !== undefined) throw new SidwaveValidationError("$.swing", "tempo.frames and swing exclude each other");
   if (Number(obj.loop_to !== undefined) + Number(obj.end !== undefined) + Number(obj.length_bars !== undefined) > 1) {
     throw new SidwaveValidationError("$.timeline", "loop_to, end and length_bars are mutually exclusive");
   }
@@ -592,7 +799,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
   const speed = songs ? songs[0]!.speed : obj.speed === undefined ? 1 : requireNumber(obj.speed, "$.speed", { min: 1, max: v15 ? SIDWAVE_MAX_SPEED_15 : 4, integer: true });
   if (obj.cpu !== undefined && obj.cpu !== "turbo") throw new SidwaveValidationError("$.cpu", "expected turbo");
   const declaredVersion = String(obj.sidwave);
-  const version = declaredVersion === "1.1" || declaredVersion === "1.2" || declaredVersion === "1.3" || declaredVersion === "1.4" || declaredVersion === "1.5" ? declaredVersion : "1.0";
+  const version = (["1.1", "1.2", "1.3", "1.4", "1.5", "1.6"] as const).find((v) => v === declaredVersion) ?? "1.0";
   const player = obj.player === undefined ? undefined : parsePlayer(obj.player);
   const tuning = obj.tuning === undefined ? undefined : parseTuning(obj.tuning);
   for (const [chip, sid] of sids.entries()) {
@@ -603,6 +810,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
     sid.filter!.route ??= [slot % 3 + 1];
   }
   const effects = obj.effects === undefined ? undefined : parseEffects(obj.effects);
+  rejectReserved(obj.global_table !== undefined && songs !== undefined, "global_table with songs", "$.global_table");
   const globalTable = obj.global_table === undefined ? undefined : parseGlobalTable(obj.global_table);
   if (globalTable) {
     if (songs) throw new SidwaveValidationError("$.global_table", "global_table cannot be combined with songs");
@@ -613,7 +821,8 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
     if (globalTable.registers.includes(0x18) && player?.softStart !== false) throw new SidwaveValidationError("$.global_table", "a table that sets d418 needs player.soft_start: false, because the volume ramp also writes that register");
   }
   return { version, ...(player ? { player } : {}), ...(tuning ? { tuning } : {}), ...(globalTable ? { globalTable } : {}), song, voices, timeline, instruments, speed, sids, samples, voiceSlots, cpu: obj.cpu,
-    accent, swing, swingUnit, loopTo, end, layout, digiVoices, ...(effects?.length ? { effects } : {}), ...(songs ? { songs, definedSections: isPlainObject(obj.sections) ? Object.keys(obj.sections) : [] } : {}), ...(ignoredFields.length ? { ignoredFields } : {}), ...(libraries ? { libraries } : {}) };
+    accent, swing, swingUnit, loopTo, end, layout, digiVoices, ...(effects?.length ? { effects } : {}), ...(songs ? { songs, definedSections: isPlainObject(obj.sections) ? Object.keys(obj.sections) : [] } : {}), ...(ignoredFields.length ? { ignoredFields } : {}), ...(libraries ? { libraries } : {}),
+    ...(Object.keys(features).length ? { features16: { ...features } } : {}), ...(tables ? { tables } : {}), ...(tempoGrid ? { tempoGrid } : {}), ...(tracks ? { tracks } : {}) };
 
 }
 
@@ -828,11 +1037,12 @@ function normalizeInstruments(raw: unknown, path: string, modern: boolean, v13 =
   const fields = new Set(["waveform", "wave", "adsr", "pulse_width", "hard_restart", "wavetable", "loop", "pulsetable", "filtertable", "vibrato", "slide", "portamento", "legato", "ring", "sync", ...(modern ? ["source_note"] : [])]);
   for (const [name, value] of Object.entries(raw)) {
     if (!isPlainObject(value)) throw new SidwaveValidationError(`${path}.${name}`, "expected an instrument mapping");
+    for (const key of ["detune", "keytrack"]) rejectReserved(value[key] !== undefined, key, `${path}.${name}.${key}`);
     checkKeys(value, fields, `${path}.${name}`);
     const inst = { ...(value as Record<string, any>) };
     if (inst.source_note !== undefined && !validTablePitch(inst.source_note)) throw new SidwaveValidationError(path + "." + name + ".source_note", "expected a note or signed semitone offset");
     if (inst.legato !== undefined && typeof inst.legato !== "boolean") throw new SidwaveValidationError(`${path}.${name}.legato`, "expected a boolean");
-    if (inst.portamento !== undefined) inst.portamento = requireNumber(inst.portamento, `${path}.${name}.portamento`, { min: 0, max: 255, integer: true });
+    if (inst.portamento !== undefined) inst.portamento = parsePortamento(inst.portamento, `${path}.${name}.portamento`);
     const ip = `${path}.${name}`;
     if (inst.adsr !== undefined) inst.adsr = parseAdsr(inst.adsr, ip + ".adsr");
     if (inst.pulse_width !== undefined) inst.pulse_width = parsePulseWidth(inst.pulse_width, ip + ".pulse_width", modern ? "modern" : "legacyInstrument");
@@ -848,38 +1058,15 @@ function normalizeInstruments(raw: unknown, path: string, modern: boolean, v13 =
     }
     validatePatternFx({ ...(inst.vibrato !== undefined ? { vibrato: inst.vibrato } : {}),
       ...(inst.slide !== undefined ? { slide: inst.slide } : {}) }, ip, v13);
-    if (inst.loop !== undefined && inst.wavetable === undefined && !Array.isArray(inst.pulsetable) && !Array.isArray(inst.filtertable)) {
-      throw new SidwaveValidationError(ip + ".loop", "needs a wavetable or a step list");
+    // SIDWave 1.6: a table field may be a reference { use, step } to a named table or to another instrument's table.
+    for (const kind of TABLE_KINDS) if (isTableRef(inst[kind])) inst[kind] = parseTableRef(inst[kind], `${ip}.${kind}`);
+    if (inst.loop !== undefined && (inst.wavetable === undefined || isTableRef(inst.wavetable)) && !Array.isArray(inst.pulsetable) && !Array.isArray(inst.filtertable)) {
+      throw new SidwaveValidationError(ip + ".loop", inst.wavetable === undefined ? "needs a wavetable or a step list" : "does not apply to a table reference ({ use, step })");
     }
-    if (inst.wavetable !== undefined && !Array.isArray(inst.wavetable)) throw new SidwaveValidationError(`${path}.${name}.wavetable`, "expected a list of steps");
-    if (inst.wavetable !== undefined) {
+    if (inst.wavetable !== undefined && !Array.isArray(inst.wavetable) && !isTableRef(inst.wavetable)) throw new SidwaveValidationError(`${path}.${name}.wavetable`, "expected a list of steps");
+    if (Array.isArray(inst.wavetable)) {
       if (!inst.wavetable.length) throw new SidwaveValidationError(`${path}.${name}.wavetable`, "expected at least one step");
-      const waves = new Set(["tri", "saw", "pulse", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse"]);
-      inst.wavetable = inst.wavetable.map((step: any, i: number) => {
-        const sp = `${path}.${name}.wavetable[${i}]`;
-        if (!isPlainObject(step)) throw new SidwaveValidationError(sp, "expected a step mapping");
-        if (step.reg !== undefined && !v15) throw new SidwaveValidationError(sp + ".reg", "requires sidwave: 1.5");
-        checkKeys(step, new Set(["wave", "test", "gate", "ring", "sync", "note", "frames", ...(modern ? ["calls", "slide_to"] : []), ...(v15 ? ["reg"] : [])]), sp);
-        if (step.reg !== undefined) {
-          const text = typeof step.reg === "string" ? step.reg.trim() : step.reg;
-          const reg = typeof text === "string" ? (/^\$[0-9a-fA-F]{1,4}$/.test(text) ? Number.parseInt(text.slice(1), 16) : Number.NaN) : text;
-          if (typeof reg !== "number" || !Number.isInteger(reg) || reg < 0 || reg > 0xffff) throw new SidwaveValidationError(sp + ".reg", "expected a 16-bit frequency register value such as $1CD6");
-          if (step.note !== undefined || step.slide_to !== undefined) throw new SidwaveValidationError(sp, "reg cannot be combined with note or slide_to");
-          step = { ...step, reg };
-        }
-        if (modern && step.wave !== undefined && /noise\+|\+noise/.test(requireText(step.wave, sp + ".wave"))) {
-          throw new SidwaveValidationError(`${sp}.wave`, "noise combined with another waveform can lock the noise register; use noise alone");
-        }
-        if (step.wave === "none" && !v15) throw new SidwaveValidationError(sp + ".wave", "the waveform none requires sidwave: 1.5");
-        if (step.wave !== undefined && step.wave !== "none" && !waves.has(requireText(step.wave, sp + ".wave"))) throw new SidwaveValidationError(`${sp}.wave`, "unknown wavetable waveform");
-        for (const flag of ["test", "gate", "ring", "sync"]) if (step[flag] !== undefined && typeof step[flag] !== "boolean") throw new SidwaveValidationError(`${sp}.${flag}`, "expected a boolean");
-        if (step.frames !== undefined && step.calls !== undefined) throw new SidwaveValidationError(sp, "choose frames or calls");
-        if (step.frames !== undefined) requireNumber(step.frames, `${sp}.frames`, { min: 1, max: 255, integer: true });
-        if (step.calls !== undefined) requireNumber(step.calls, `${sp}.calls`, { min: 1, max: 255, integer: true });
-        if (step.slide_to !== undefined && !validTablePitch(step.slide_to)) throw new SidwaveValidationError(sp + ".slide_to", "expected a note or signed semitone offset");
-        if (step.note !== undefined && !validTablePitch(step.note)) throw new SidwaveValidationError(`${sp}.note`, "expected relative semitones such as +12 or an absolute note such as C5");
-        return { ...step, frames: step.frames ?? 1, gate: step.gate ?? true };
-      });
+      inst.wavetable = normalizeWaveSteps(inst.wavetable, `${path}.${name}.wavetable`, modern, v15);
       if (inst.loop !== undefined) requireNumber(inst.loop, `${path}.${name}.loop`, { min: 0, max: inst.wavetable.length - 1, integer: true });
     }
     if (modern && inst.hard_restart !== undefined) {
@@ -897,8 +1084,8 @@ function normalizeInstruments(raw: unknown, path: string, modern: boolean, v13 =
       }
       inst.hard_restart = { frames, adsr, test: restart.test === true, ...(restart.wave === "none" ? { wave: "none" } : {}) };
     }
-    if (inst.pulsetable !== undefined) inst.pulsetable = normalizeRegisterTable(inst.pulsetable, inst.loop, `${ip}.pulsetable`, "set", modern, v15);
-    if (inst.filtertable !== undefined) inst.filtertable = normalizeRegisterTable(inst.filtertable, inst.loop, `${ip}.filtertable`, "cutoff", modern);
+    if (inst.pulsetable !== undefined && !isTableRef(inst.pulsetable)) inst.pulsetable = normalizeRegisterTable(inst.pulsetable, inst.loop, `${ip}.pulsetable`, "set", modern, v15);
+    if (inst.filtertable !== undefined && !isTableRef(inst.filtertable)) inst.filtertable = normalizeRegisterTable(inst.filtertable, inst.loop, `${ip}.filtertable`, "cutoff", modern);
     result[name] = inst;
   }
   return result;
@@ -917,8 +1104,235 @@ function validTablePitch(value: unknown): boolean {
   return typeof value === "string" && (/^[+-]\d+$/.test(value) || /^[A-Ga-g][#b]?[0-7]$/.test(value));
 }
 
+const WAVETABLE_WAVES = new Set(["tri", "saw", "pulse", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse"]);
+const TABLE_KINDS: readonly SidwaveTableKind[] = ["wavetable", "pulsetable", "filtertable"];
+/** The path of every parsed jump step, for errors found once all tables are known. */
+const jumpPaths = new WeakMap<object, string>();
+
+/** Validates and normalises the steps of an instrument wavetable or a SIDWave 1.6 named wavetable. */
+function normalizeWaveSteps(list: unknown[], base: string, modern: boolean, v15: boolean): Array<SidwaveWaveStep | SidwaveTableJump> {
+  const steps = list.map((raw: unknown, i: number) => {
+    const sp = `${base}[${i}]`;
+    if (!isPlainObject(raw)) throw new SidwaveValidationError(sp, "expected a step mapping");
+    let step: Record<string, any> = raw;
+    if (step.jump !== undefined) return parseJumpStep(step, sp);
+    rejectReserved(step.set !== undefined, "wavetable step set", sp + ".set");
+    if (step.reg !== undefined && !v15) throw new SidwaveValidationError(sp + ".reg", "requires sidwave: 1.5");
+    const hold = step.note === "hold";
+    if (hold) useV16("noteHold", sp + ".note");
+    checkKeys(step, new Set(["wave", "test", "gate", "ring", "sync", "note", "frames", ...(modern ? ["calls", "slide_to"] : []), ...(v15 ? ["reg"] : [])]), sp);
+    if (step.reg !== undefined) {
+      const text = typeof step.reg === "string" ? step.reg.trim() : step.reg;
+      const reg = typeof text === "string" ? (/^\$[0-9a-fA-F]{1,4}$/.test(text) ? Number.parseInt(text.slice(1), 16) : Number.NaN) : text;
+      if (typeof reg !== "number" || !Number.isInteger(reg) || reg < 0 || reg > 0xffff) throw new SidwaveValidationError(sp + ".reg", "expected a 16-bit frequency register value such as $1CD6");
+      if (step.note !== undefined || step.slide_to !== undefined) throw new SidwaveValidationError(sp, "reg cannot be combined with note or slide_to");
+      step = { ...step, reg };
+    }
+    if (hold && step.slide_to !== undefined) throw new SidwaveValidationError(sp, "note: hold cannot be combined with slide_to");
+    if (modern && step.wave !== undefined && /noise\+|\+noise/.test(requireText(step.wave, sp + ".wave"))) {
+      throw new SidwaveValidationError(`${sp}.wave`, "noise combined with another waveform can lock the noise register; use noise alone");
+    }
+    if (step.wave === "none" && !v15) throw new SidwaveValidationError(sp + ".wave", "the waveform none requires sidwave: 1.5");
+    if (step.wave !== undefined && step.wave !== "none" && !WAVETABLE_WAVES.has(requireText(step.wave, sp + ".wave"))) throw new SidwaveValidationError(`${sp}.wave`, "unknown wavetable waveform");
+    for (const flag of ["test", "gate", "ring", "sync"]) if (step[flag] !== undefined && typeof step[flag] !== "boolean") throw new SidwaveValidationError(`${sp}.${flag}`, "expected a boolean");
+    if (step.frames !== undefined && step.calls !== undefined) throw new SidwaveValidationError(sp, "choose frames or calls");
+    if (step.frames !== undefined) requireNumber(step.frames, `${sp}.frames`, { min: 1, max: 255, integer: true });
+    if (step.calls !== undefined) requireNumber(step.calls, `${sp}.calls`, { min: 1, max: 255, integer: true });
+    if (step.slide_to !== undefined && !validTablePitch(step.slide_to)) throw new SidwaveValidationError(sp + ".slide_to", "expected a note or signed semitone offset");
+    if (step.note !== undefined && !hold && !validTablePitch(step.note)) throw new SidwaveValidationError(`${sp}.note`, "expected relative semitones such as +12 or an absolute note such as C5");
+    return { ...step, frames: step.frames ?? 1, gate: step.gate ?? true };
+  });
+  checkLocalJumps(steps, base);
+  return steps;
+}
+
+/** SIDWave 1.6: parses a step `{ jump: n }` or `{ jump: { use, step } }`. */
+function parseJumpStep(step: Record<string, unknown>, sp: string): SidwaveTableJump {
+  useV16("jump", sp + ".jump");
+  checkKeys(step, new Set(["jump"]), sp, "a jump step has no other fields");
+  const target = step.jump;
+  const jump: SidwaveTableJump["jump"] = isPlainObject(target)
+    ? (() => {
+      const value = requireObject(target, sp + ".jump", ["use", "step"]);
+      return { use: requireText(value.use, sp + ".jump.use"), step: value.step === undefined ? 0 : requireNumber(value.step, sp + ".jump.step", { min: 0, max: 254, integer: true }) };
+    })()
+    : { step: requireNumber(target, sp + ".jump", { min: 0, max: 254, integer: true }) };
+  const parsed = { jump };
+  jumpPaths.set(parsed, sp + ".jump");
+  return parsed;
+}
+
+function isJump(step: unknown): step is SidwaveTableJump {
+  return isPlainObject(step) && step.jump !== undefined;
+}
+
+/** A jump within its own table must land on one of its steps. */
+function checkLocalJumps(steps: unknown[], base: string): void {
+  steps.forEach((step, i) => {
+    if (isJump(step) && step.jump.use === undefined && step.jump.step >= steps.length) {
+      throw new SidwaveValidationError(jumpPaths.get(step) ?? `${base}[${i}].jump`, `jump to ${step.jump.step}: the table has ${steps.length} steps`);
+    }
+  });
+}
+
+function isTableRef(raw: unknown): raw is Record<string, unknown> {
+  return isPlainObject(raw) && raw.use !== undefined;
+}
+
+/** SIDWave 1.6: parses an instrument table field `{ use, step }`. */
+function parseTableRef(raw: Record<string, unknown>, path: string): SidwaveTableRef {
+  useV16("tableRef", path);
+  return parseRefFields(raw, path);
+}
+
+function parseRefFields(raw: unknown, path: string): SidwaveTableRef {
+  const value = requireObject(raw, path, ["use", "step"]);
+  return { use: requireText(value.use, path + ".use"), step: value.step === undefined ? 0 : requireNumber(value.step, path + ".step", { min: 0, max: 254, integer: true }) };
+}
+
+/** `portamento: N` (calls), or SIDWave 1.6 `portamento: { add: N }` (register units per frame). */
+function parsePortamento(raw: unknown, path: string): number | SidwavePortamentoAdd {
+  if (!isPlainObject(raw)) return requireNumber(raw, path, { min: 0, max: 255, integer: true });
+  useV16("portamentoAdd", path);
+  return parsePortamentoAdd(raw, path);
+}
+
+function parsePortamentoAdd(raw: unknown, path: string): SidwavePortamentoAdd {
+  const value = requireObject(raw, path, ["add"]);
+  return { add: requireNumber(value.add, path + ".add", { min: 1, max: 65535, integer: true }) };
+}
+
+/** SIDWave 1.6 `slide: { add, wrap }`; `add` is -32768 to 32767 and not 0. */
+function parseSlideAdd(raw: Record<string, unknown>, path: string): SidwaveSlideAdd {
+  if (raw.depth !== undefined || raw.speed !== undefined) throw new SidwaveValidationError(path, "slide.add excludes depth and speed");
+  const value = requireObject(raw, path, ["add", "wrap"]);
+  const add = requireNumber(value.add, path + ".add", { min: -32768, max: 32767, integer: true });
+  if (add === 0) throw new SidwaveValidationError(path + ".add", "must not be 0");
+  if (value.wrap !== undefined && typeof value.wrap !== "boolean") throw new SidwaveValidationError(path + ".wrap", "expected a boolean");
+  return { add, wrap: value.wrap === true };
+}
+
+/** SIDWave 1.6: a filtertable step or `set` route, local channels 1 to 3 without repeats. */
+function parseStepRoute(raw: unknown, path: string): number[] {
+  if (!Array.isArray(raw)) throw new SidwaveValidationError(path, "expected a list of local channels such as [1, 3]");
+  const route = raw.map((n, i) => {
+    const channel = requireNumber(n, `${path}[${i}]`, { integer: true });
+    if (channel < 1 || channel > 3) throw new SidwaveValidationError(path, `route lists channel ${channel}; channels are 1 to 3`);
+    return channel;
+  });
+  if (new Set(route).size !== route.length) throw new SidwaveValidationError(path, "route lists a channel more than once");
+  return route;
+}
+
+/** SIDWave 1.6: parses `tables`, named tables in the shape of the instrument table fields. */
+function parseTables(raw: unknown, modern: boolean): SidwaveTables {
+  const value = requireObject(raw, "$.tables", [...TABLE_KINDS]);
+  const tables: SidwaveTables = { wavetable: Object.create(null), pulsetable: Object.create(null), filtertable: Object.create(null) };
+  for (const kind of TABLE_KINDS) {
+    if (value[kind] === undefined) continue;
+    const kp = `$.tables.${kind}`;
+    if (!isPlainObject(value[kind])) throw new SidwaveValidationError(kp, `expected a mapping from table names to ${kind}s`);
+    for (const [name, entry] of Object.entries(value[kind] as Record<string, unknown>)) {
+      const tp = `${kp}.${name}`;
+      if (!/^[A-Za-z_][\w-]*$/.test(name)) throw new SidwaveValidationError(tp, "a table name starts with a letter or underscore and has letters, digits, underscores or hyphens");
+      if (!isPlainObject(entry)) throw new SidwaveValidationError(tp, "expected a mapping with steps");
+      if (kind === "wavetable") {
+        const table = requireObject(entry, tp, ["steps", "loop"]);
+        if (!Array.isArray(table.steps) || table.steps.length < 1 || table.steps.length > 255) throw new SidwaveValidationError(tp + ".steps", "expected a list of 1..255 steps");
+        const steps = normalizeWaveSteps(table.steps, tp + ".steps", modern, true);
+        const loop = table.loop === undefined ? undefined : requireNumber(table.loop, tp + ".loop", { min: 0, max: steps.length - 1, integer: true });
+        tables.wavetable[name] = { steps, ...(loop === undefined ? {} : { loop }) };
+      } else {
+        tables[kind][name] = normalizeRegisterTable(entry, undefined, tp, kind === "pulsetable" ? "set" : "cutoff", modern, true);
+      }
+    }
+  }
+  return tables;
+}
+
+/** The steps of each table of a kind, by name: the named tables, then the instruments' own tables (list or mapping form). */
+function tableSteps(kind: SidwaveTableKind, instruments: Record<string, Record<string, any>>, tables: SidwaveTables | undefined) {
+  const own = (name: string): unknown[] | undefined => {
+    const table = instruments[name]?.[kind];
+    return Array.isArray(table) ? table : isPlainObject(table) && Array.isArray(table.steps) ? table.steps : undefined;
+  };
+  /** Follows instrument references (`lead: { pulsetable: { use: other } }`) to the table that holds the steps. */
+  const resolve = (name: string, path: string, seen = new Set<string>()): { id: string; steps: unknown[] } | undefined => {
+    if (tables && hasOwn(tables[kind], name)) return { id: `table:${name}`, steps: tables[kind][name]!.steps };
+    if (!hasOwn(instruments, name)) return undefined;
+    const field = instruments[name]![kind];
+    if (isTableRef(field)) {
+      if (seen.has(name)) throw new SidwaveValidationError(path, `use ${JSON.stringify(name)}: the references form a cycle`);
+      seen.add(name);
+      return resolve(String(field.use), path, seen);
+    }
+    const steps = own(name);
+    return steps ? { id: `instrument:${name}`, steps } : undefined;
+  };
+  return { own, resolve };
+}
+
+/**
+ * SIDWave 1.6: checks every `{ use, step }` reference and every jump once all tables are known: the names exist, the
+ * steps are in range, and no chain of jumps returns to itself without a timed step. It also prepares the lookup that
+ * `set` table references in patterns use.
+ */
+function checkTableReferences(instruments: Record<string, Record<string, any>>, tables: SidwaveTables | undefined): void {
+  if (tables) {
+    for (const kind of TABLE_KINDS) for (const name of Object.keys(tables[kind])) {
+      if (hasOwn(instruments, name)) throw new SidwaveValidationError(`$.tables.${kind}.${name}`, `the name ${JSON.stringify(name)} is also an instrument; a table reference must name one or the other`);
+    }
+  }
+  const lookups = new Map<SidwaveTableKind, ReturnType<typeof tableSteps>>();
+  for (const kind of TABLE_KINDS) {
+    const lookup = tableSteps(kind, instruments, tables);
+    lookups.set(kind, lookup);
+    const target = (use: string, path: string) => {
+      const found = lookup.resolve(use, path);
+      if (!found) throw new SidwaveValidationError(path, `use ${JSON.stringify(use)}: no ${kind} named ${JSON.stringify(use)}`);
+      return found;
+    };
+    // Instrument references.
+    for (const [name, inst] of Object.entries(instruments)) {
+      const field = inst[kind];
+      if (!isTableRef(field)) continue;
+      const path = `$.instruments.${name}.${kind}`;
+      const found = target(String(field.use), path + ".use");
+      const step = Number(field.step);
+      if (step >= found.steps.length) throw new SidwaveValidationError(path + ".step", `step ${step} is past the last step (${found.steps.length - 1})`);
+    }
+    // Jumps: targets in range, and no chain of jumps that returns to a jump it has passed.
+    const sources: Array<{ id: string; steps: unknown[] }> = [
+      ...Object.keys(tables?.[kind] ?? {}).map((name) => ({ id: `table:${name}`, steps: tables![kind][name]!.steps })),
+      ...Object.keys(instruments).flatMap((name) => { const steps = lookup.own(name); return steps ? [{ id: `instrument:${name}`, steps }] : []; }),
+    ];
+    for (const source of sources) {
+      source.steps.forEach((step, index) => {
+        if (!isJump(step)) return;
+        const path = jumpPaths.get(step)!;
+        const seen = new Set<string>();
+        let table = source;
+        let at = index;
+        for (let current: unknown = step; isJump(current); current = table.steps[at]) {
+          const key = `${table.id}#${at}`;
+          if (seen.has(key)) throw new SidwaveValidationError(path, "jump cycle without a timed step: a loop must contain at least one step with frames or calls");
+          seen.add(key);
+          const currentPath = jumpPaths.get(current)!;
+          if (current.jump.use !== undefined) {
+            table = target(current.jump.use, currentPath + ".use");
+            if (current.jump.step >= table.steps.length) throw new SidwaveValidationError(currentPath, `jump to ${current.jump.step}: the table has ${table.steps.length} steps`);
+          }
+          at = current.jump.step;
+        }
+      });
+    }
+  }
+  tableLookup = (kind, name) => lookups.get(kind)!.resolve(name, "$")?.steps.length;
+}
+
 export interface SidwaveRegisterTable {
-  steps: Array<{ value: number; add: boolean; frames: number; resonance?: number; type?: number; calls?: number; hz?: string; cadence?: number }>;
+  /** SIDWave 1.6 filtertable steps may add `route` (local channels) and `voice3Off`. */
+  steps: Array<{ value: number; add: boolean; frames: number; resonance?: number; type?: number; calls?: number; hz?: string; cadence?: number; route?: number[]; voice3Off?: boolean }>;
   loop?: number;
   reset?: boolean;
   /** SIDWave 1.5, pulse tables: an `add` wraps modulo 4096 instead of clamping to 1..4094. */
@@ -927,7 +1341,7 @@ export interface SidwaveRegisterTable {
 
 function normalizeRegisterTable(
   raw: unknown, instrumentLoop: unknown, path: string, setKey: "set" | "cutoff", modern = false, v15 = false,
-): SidwaveRegisterTable {
+): SidwaveRegisterTable16 {
   const mapped = isPlainObject(raw);
   if (mapped) checkKeys(raw, new Set(["steps", "loop", ...(modern ? ["reset"] : []), ...(setKey === "set" ? ["wrap"] : [])]), path);
   if (mapped && raw.wrap !== undefined) {
@@ -945,10 +1359,13 @@ function normalizeRegisterTable(
     loopValue, mapped ? `${path}.loop` : path.replace(/[^.]+$/, "loop"), { min: 0, max: list.length - 1, integer: true },
   );
   const filter = setKey === "cutoff";
-  const keys = new Set([setKey, "add", "frames", ...(modern ? ["calls"] : []), ...(filter ? ["resonance", "type"] : [])]);
-  const steps = list.map((step, i) => {
+  const keys = new Set([setKey, "add", "frames", ...(modern ? ["calls"] : []), ...(filter ? ["resonance", "type"] : []), ...(filter && v16Doc ? ["route", "voice3_off"] : [])]);
+  const steps = list.map((step, i): SidwaveRegisterTable16["steps"][number] => {
     const sp = `${stepPath}[${i}]`;
     if (!isPlainObject(step)) throw new SidwaveValidationError(sp, "expected a step mapping");
+    if (step.jump !== undefined) return parseJumpStep(step, sp);
+    if (filter && step.route !== undefined) useV16("route", sp + ".route");
+    if (filter && step.voice3_off !== undefined) useV16("voice3Off", sp + ".voice3_off");
     checkKeys(step, keys, sp);
     const add = step[setKey] === undefined;
     if (add === (step.add === undefined)) throw new SidwaveValidationError(sp, `expected exactly one of ${setKey} or add`);
@@ -975,21 +1392,138 @@ function normalizeRegisterTable(
     }
     const resonance = step.resonance === undefined ? undefined
       : requireNumber(step.resonance, `${sp}.resonance`, { min: 0, max: 15, integer: true });
-    let type: number | undefined;
-    if (step.type !== undefined) {
-      if (typeof step.type !== "string" || !Object.prototype.hasOwnProperty.call(SIDWAVE_FILTER_TABLE_TYPES, step.type)) {
-        throw new SidwaveValidationError(`${sp}.type`, "unknown filter type");
-      }
-      type = SIDWAVE_FILTER_TABLE_TYPES[step.type as keyof typeof SIDWAVE_FILTER_TABLE_TYPES];
-    }
-    return { value, add, frames, resonance, type, ...(calls === undefined ? {} : { calls }), ...(hz ? { hz } : {}) };
+    const type = step.type === undefined ? undefined : parseFilterType(step.type, `${sp}.type`, true);
+    if (step.voice3_off !== undefined && typeof step.voice3_off !== "boolean") throw new SidwaveValidationError(`${sp}.voice3_off`, "expected a boolean");
+    return { value, add, frames, resonance, type, ...(calls === undefined ? {} : { calls }), ...(hz ? { hz } : {}),
+      ...(step.route === undefined ? {} : { route: parseStepRoute(step.route, `${sp}.route`) }),
+      ...(step.voice3_off === undefined ? {} : { voice3Off: step.voice3_off }) };
   });
+  checkLocalJumps(steps, stepPath);
   return { steps, loop, ...(mapped && raw.reset !== undefined ? { reset: raw.reset as boolean } : {}), ...(mapped && raw.wrap === true ? { wrap: true } : {}) };
+}
+
+/**
+ * The $D418 bits of a filtertable-step or `set` filter type. SIDWave 1.6 adds `lowpass+bandpass` ($30); a filtertable
+ * step records it as a 1.6 feature, `set` does not (the `set` feature covers it).
+ */
+function parseFilterType(raw: unknown, path: string, record: boolean): number {
+  if (raw === "lowpass+bandpass") {
+    if (record) useV16("lowpassBandpass", path);
+    return 0x30;
+  }
+  if (typeof raw !== "string" || !Object.prototype.hasOwnProperty.call(SIDWAVE_FILTER_TABLE_TYPES, raw)) {
+    throw new SidwaveValidationError(path, "unknown filter type");
+  }
+  return SIDWAVE_FILTER_TABLE_TYPES[raw as keyof typeof SIDWAVE_FILTER_TABLE_TYPES];
 }
 
 function parseTempo(value: unknown, path: string): number {
   if (value === undefined) return 100;
   return requireNumber(value, path, { min: SIDWAVE_TEMPO_RANGE.min, max: SIDWAVE_TEMPO_RANGE.max });
+}
+
+/** Video frames per second; the same clock and line counts as `sidwaveFrameRate` in the compiler. */
+const VIDEO_FPS: Record<SystemMode, number> = { PAL: 985_248 / (312 * 63), NTSC: 1_022_727 / (263 * 65) };
+
+/** SIDWave 1.6: the BPM that a frame grid implies, `60 × fps × row / mean(frames)`, with fps the video frame rate of `mode`. */
+export function sidwaveGridBpm(grid: SidwaveTempoGrid, mode: SystemMode): number {
+  return 60 * VIDEO_FPS[mode] * grid.row * grid.frames.length / grid.frames.reduce((sum, n) => sum + n, 0);
+}
+
+function gridBpm(grid: SidwaveTempoGrid): number {
+  return 60 * gridFps * grid.row * grid.frames.length / grid.frames.reduce((sum, n) => sum + n, 0);
+}
+
+/** A tempo mapping in the 1.6 frame-grid form (it has `frames` or `row`). */
+function isGridForm(raw: unknown): raw is Record<string, unknown> {
+  return isPlainObject(raw) && (raw.frames !== undefined || raw.row !== undefined);
+}
+
+/** SIDWave 1.6: parses `tempo: { frames: [...], row }`. */
+function parseTempoGrid(raw: Record<string, unknown>, path: string): SidwaveTempoGrid {
+  useV16("tempoGrid", raw.frames !== undefined ? path + ".frames" : path);
+  if (raw.to !== undefined) throw new SidwaveValidationError(path, "choose a tempo ramp { to } or a frame grid { frames, row }");
+  const value = requireObject(raw, path, ["frames", "row"]);
+  if (!Array.isArray(value.frames) || value.frames.length < 1 || value.frames.length > 16) {
+    throw new SidwaveValidationError(path + ".frames", "expected a list of 1 to 16 frame counts");
+  }
+  const frames = value.frames.map((n: unknown, i: number) => requireNumber(n, `${path}.frames[${i}]`, { min: 1, max: 255, integer: true }));
+  const row = value.row === undefined ? 0.25 : requireNumber(value.row, path + ".row", { min: rowMinimum, max: 64 });
+  return { frames, row };
+}
+
+/** `tempo.row` must divide the length of every pattern that the entry plays. */
+function checkRowDivides(grid: SidwaveTempoGrid, gridPath: string, patterns: Iterable<SidwavePattern>): void {
+  for (const pattern of patterns) {
+    const length = pattern.length ?? 1;
+    const rows = length / grid.row;
+    if (Math.abs(rows - Math.round(rows)) > 1e-9) {
+      throw new SidwaveValidationError(gridPath + ".row", `tempo.row ${grid.row} does not divide the pattern length ${length} of ${patternPaths.get(pattern) ?? "a pattern"}`);
+    }
+  }
+}
+
+/** The patterns that the layers of a section play. */
+function sectionPatterns(layers: Record<string, string>, voices: SidwaveVoice[], digis: NonNullable<ParsedSidwave["digiVoices"]>, path: string): SidwavePattern[] {
+  const out: SidwavePattern[] = [];
+  for (const [key, ref] of Object.entries(layers)) {
+    const patterns = (voices.find((v) => `v${v.id}` === key) ?? digis.find((d) => d.id === key))?.patterns ?? {};
+    for (const item of parseLayerSequence(ref, Object.keys(patterns), `${path}.layers.${key}`).items) if (item.pattern) out.push(patterns[item.pattern]!);
+  }
+  return out;
+}
+
+/** The entries without a tempo of their own play on the document's or the song's frame grid: check them against it. */
+function checkInheritedGrid(timeline: SidwaveTimelineSection[], grid: SidwaveTempoGrid, gridPath: string, voices: SidwaveVoice[],
+  digis: NonNullable<ParsedSidwave["digiVoices"]>): void {
+  for (const section of new Set(timeline)) {
+    if (section.tempo !== undefined) continue;
+    if (section.swing !== undefined) throw new SidwaveValidationError(gridPath, `tempo.frames and swing exclude each other; section ${JSON.stringify(section.section || "(inline)")} sets swing`);
+    checkRowDivides(grid, gridPath, sectionPatterns(section.layers, voices, digis, gridPath));
+  }
+}
+
+const TRACK_KEYS = ["play", "loop_to", "loop", "tempo"];
+
+/** SIDWave 1.6: parses `tracks`, one order list per voice key. */
+function parseTracks(raw: unknown, base: string, voices: SidwaveVoice[], digis: NonNullable<ParsedSidwave["digiVoices"]>,
+  inherited: { grid: SidwaveTempoGrid; path: string } | undefined): Record<string, SidwaveTrack> {
+  if (!isPlainObject(raw) || !Object.keys(raw).length) throw new SidwaveValidationError(base, "expected a mapping from voice keys (v1, v2, ...) to { play, loop_to, loop, tempo }");
+  const tracks: Record<string, SidwaveTrack> = Object.create(null);
+  for (const [rawKey, value] of Object.entries(raw)) {
+    const path = `${base}.${rawKey}`;
+    const id = LAYER_KEY.exec(rawKey)?.[1];
+    const key = id ? `v${id}` : rawKey;
+    const owner = id ? voices.find((v) => v.id === Number(id)) : digis.find((d) => d.id === rawKey);
+    if (!owner) throw new SidwaveValidationError(path, id ? `no voice ${id} is declared` : "unknown layer");
+    if (hasOwn(tracks, key)) throw new SidwaveValidationError(path, "voice assigned twice");
+    const track = requireObject(value, path, TRACK_KEYS);
+    if (track.play === undefined) throw new SidwaveValidationError(path + ".play", "missing play (a sequence of patterns such as \"intro a*3 b\")");
+    const play = scalarText(track.play, path + ".play").trim();
+    const patterns = owner.patterns ?? {};
+    const { items } = parseLayerSequence(play, Object.keys(patterns), path + ".play");
+    if (items.some((item) => item.fade)) throw new SidwaveValidationError(path + ".play", "a fade is not available in tracks; use note levels or set.volume");
+    if (track.loop !== undefined && typeof track.loop !== "boolean") throw new SidwaveValidationError(path + ".loop", "expected true or false");
+    const loop = track.loop !== false;
+    let loopTo = 0;
+    if (track.loop_to !== undefined) {
+      if (!loop) throw new SidwaveValidationError(path + ".loop_to", "a track with loop: false does not loop");
+      if (typeof track.loop_to === "string" && !/^\s*\d+\s*$/.test(track.loop_to)) {
+        loopTo = items.findIndex((item) => item.pattern === track.loop_to);
+        if (loopTo < 0) throw new SidwaveValidationError(path + ".loop_to", `no item of play is the pattern ${describeValue(track.loop_to)}`);
+      } else {
+        const n = requireNumber(track.loop_to, path + ".loop_to", { integer: true });
+        if (n < 1 || n > items.length) throw new SidwaveValidationError(path + ".loop_to", `item ${n} of ${items.length}`);
+        loopTo = n - 1;
+      }
+    }
+    const ownGrid = isGridForm(track.tempo) ? parseTempoGrid(track.tempo, path + ".tempo") : undefined;
+    const tempo = ownGrid ? gridBpm(ownGrid) : track.tempo === undefined ? undefined : parseTempo(track.tempo, path + ".tempo");
+    const grid = ownGrid ?? (track.tempo === undefined ? inherited?.grid : undefined);
+    if (grid) checkRowDivides(grid, ownGrid ? path + ".tempo" : inherited!.path, items.flatMap((item) => item.pattern ? [patterns[item.pattern]!] : []));
+    tracks[key] = { voice: key, play, items, loopTo, loop, ...(tempo === undefined ? {} : { tempo }), ...(grid ? { tempoGrid: grid } : {}) };
+  }
+  return tracks;
 }
 
 function parseMode(value: unknown, path: string): SystemMode {
@@ -1172,19 +1706,30 @@ function validatePattern(raw: unknown, path: string, modern: boolean, meter: num
         if (modern && entry.chord !== undefined) {
           checkKeys(entry, new Set(["chord", "arp", "speed", "inst", "len", "legato", "level", "accented", "glide"]), np);
           parseChordArp({ chord: entry.chord, arp: entry.arp, speed: entry.speed }, np);
+        } else if (v16Doc && typeof entry.note === "string" && isTieToken(entry.note.trim())) {
+          // SIDWave 1.6: a tie in object form carries `set` and nothing else.
+          if (entry.set === undefined) throw new SidwaveValidationError(np, "a tie in object form carries set; write \"~\" for a plain tie");
+          useV16("set", np);
+          checkKeys(entry, new Set(["note", "set"]), np, "a tie with set has no other fields; its length is the pattern length");
+          return { note: "~", set: parseSet(entry.set, np, false) };
         } else {
+          if (entry.set !== undefined) useV16("set", np);
           if (entry.vibrato !== undefined && !v13) throw new SidwaveValidationError(np + ".vibrato", "requires sidwave: 1.3");
-          checkKeys(entry, new Set(["note", "inst", "len", "legato", "portamento", "slide_from", ...(modern ? ["bend", "gate_off", "level", "accented", "glide", "kitNote"] : []), ...(v13 ? ["vibrato"] : [])]), np);
+          checkKeys(entry, new Set(["note", "inst", "len", "legato", "portamento", "slide_from", ...(modern ? ["bend", "gate_off", "level", "accented", "glide", "kitNote"] : []), ...(v13 ? ["vibrato"] : []), ...(v16Doc ? ["set"] : [])]), np);
           requireNote(entry.note, `${np}.note`);
           // A per-note vibrato merges over the instrument's or pattern's; the compiler checks the result.
           if (entry.vibrato !== undefined) entry.vibrato = parseVibrato(entry.vibrato, np + ".vibrato", true, false);
+          if (entry.set !== undefined) {
+            if (entry.legato !== true) throw new SidwaveValidationError(np, "set is allowed on a tie (\"~\") or a legato note; a new note takes these values from its instrument");
+            entry.set = parseSet(entry.set, np, true);
+          }
         }
         if (entry.inst !== undefined && typeof entry.inst !== "string") throw new SidwaveValidationError(`${path}.groove[${i}].inst`, "expected an instrument name");
         if (entry.level !== undefined) entry.level = parseLevel(entry.level, np + ".level");
         if (entry.len !== undefined) rowNeedsV15(entry.len, `${path}.groove[${i}].len`);
         if (entry.len !== undefined) entry.len = requireNumber(entry.len, `${path}.groove[${i}].len`, { min: rowMinimum, max: 64 });
         if (entry.legato !== undefined && typeof entry.legato !== "boolean") throw new SidwaveValidationError(`${path}.groove[${i}].legato`, "expected a boolean");
-        if (entry.portamento !== undefined) entry.portamento = requireNumber(entry.portamento, `${path}.groove[${i}].portamento`, { min: 0, max: 255, integer: true });
+        if (entry.portamento !== undefined) entry.portamento = parsePortamento(entry.portamento, `${path}.groove[${i}].portamento`);
         if (entry.slide_from !== undefined) requireNote(entry.slide_from, `${path}.groove[${i}].slide_from`);
         if (entry.bend !== undefined) {
           if (entry.slide_from !== undefined || entry.portamento !== undefined) {
@@ -1208,6 +1753,7 @@ function validatePattern(raw: unknown, path: string, modern: boolean, meter: num
       else if (!isRestToken(tok) && !isTieToken(tok)) requireNote(note, `${path}.groove[${i}]`);
       return n;
     });
+    if (v16Doc) checkSetAfterRest(p.groove, path);
     return p as SidwavePatternGroove;
   }
   if (p.motif !== undefined) {
@@ -1225,9 +1771,14 @@ function validatePattern(raw: unknown, path: string, modern: boolean, meter: num
  */
 export function parseVibrato(raw: unknown, path: string, v13: boolean, complete = true): Record<string, number> {
   if (isPlainObject(raw) && raw.fade !== undefined && !v13) throw new SidwaveValidationError(path + ".fade", "requires sidwave: 1.3");
-  const v = requireObject(raw, path, ["depth", "rate", "delay", ...(v13 ? ["fade"] : [])]);
+  // SIDWave 1.6: depth_reg, the depth in frequency-register units, replaces depth.
+  if (isPlainObject(raw) && raw.depth_reg !== undefined) useV16("depthReg", path + ".depth_reg");
+  const v = requireObject(raw, path, ["depth", "rate", "delay", ...(v13 ? ["fade"] : []), ...(v16Doc ? ["depth_reg"] : [])]);
   const out: Record<string, number> = {};
-  if (complete || v.depth !== undefined) out.depth = requireNumber(v.depth, `${path}.depth`, { min: 0.03, max: 6 });
+  if (v.depth_reg !== undefined) {
+    if (v.depth !== undefined) throw new SidwaveValidationError(path, "depth and depth_reg exclude each other");
+    out.depth_reg = requireNumber(v.depth_reg, `${path}.depth_reg`, { min: 1, max: 4095, integer: true });
+  } else if (complete || v.depth !== undefined) out.depth = requireNumber(v.depth, `${path}.depth`, { min: 0.03, max: 6 });
   // At about 50 player calls per second, faster rates sample too few points per cycle (25 Hz lands on zero crossings).
   if (complete || v.rate !== undefined) out.rate = requireNumber(v.rate, `${path}.rate`, { min: 0.2, max: 12 });
   if (v.delay !== undefined) out.delay = requireNumber(v.delay, `${path}.delay`, { min: 0, max: 255, integer: true });
@@ -1245,13 +1796,92 @@ function validatePatternFx(raw: unknown, path: string, v13 = false): void {
     requireNumber(v.depth, `${path}.pwm_sweep.depth`, { min: 0, max: 2047, exclusiveMin: true });
     requireNumber(v.speed, `${path}.pwm_sweep.speed`, { min: 0, max: 25, exclusiveMin: true });
   }
-  if (fx.slide !== undefined) {
+  if (isPlainObject(fx.slide) && (fx.slide.add !== undefined || (v16Doc && fx.slide.wrap !== undefined))) {
+    useV16("slideAdd", `${path}.slide`);
+    parseSlideAdd(fx.slide, `${path}.slide`);
+  } else if (fx.slide !== undefined) {
     const v = requireObject(fx.slide, `${path}.slide`, ["depth", "speed"]);
     const d = requireNumber(v.depth, `${path}.slide.depth`, { min: -24, max: 24, integer: true });
     if (d === 0) throw new SidwaveValidationError(`${path}.slide.depth`, "must not be 0");
     requireNumber(v.speed, `${path}.slide.speed`, { min: 1, max: 255, integer: true });
   }
   if (fx.filter_mod !== undefined) parseFilterMod(fx.filter_mod, `${path}.filter_mod`);
+}
+
+const SET_FIELDS = ["adsr", "wave", "gate", "ring", "sync", "test", "pulse_width", "vibrato", "slide", "portamento", "wavetable", "pulsetable", "filtertable", "cutoff", "resonance", "type", "route", "voice3_off", "volume"];
+
+/**
+ * SIDWave 1.6: parses the `set` mapping of a groove entry at `np`. `legato` is true for a legato note (a pitch change),
+ * the only entry on which `set.portamento` is allowed.
+ */
+function parseSet(raw: unknown, np: string, legato: boolean): SidwaveSetFields {
+  if (!isPlainObject(raw) || !Object.keys(raw).length) throw new SidwaveValidationError(np, "set needs at least one field");
+  for (const key of Object.keys(raw)) {
+    if (!SET_FIELDS.includes(key)) throw new SidwaveValidationError(np, `set.${key}: unknown field; allowed: ${SET_FIELDS.join(", ")}`);
+  }
+  const sp = np + ".set";
+  const out: SidwaveSetFields = {};
+  if (raw.adsr !== undefined) out.adsr = parseAdsr(raw.adsr, sp + ".adsr");
+  if (raw.wave !== undefined) {
+    const wave = requireText(raw.wave, sp + ".wave");
+    if (/noise\+|\+noise/.test(wave)) throw new SidwaveValidationError(sp + ".wave", "noise combined with another waveform can lock the noise register; use noise alone");
+    if (wave !== "none" && !WAVETABLE_WAVES.has(wave)) throw new SidwaveValidationError(sp + ".wave", "unknown wavetable waveform");
+    out.wave = wave;
+  }
+  for (const flag of ["gate", "ring", "sync", "test", "voice3_off"] as const) {
+    if (raw[flag] === undefined) continue;
+    if (typeof raw[flag] !== "boolean") throw new SidwaveValidationError(`${sp}.${flag}`, "expected a boolean");
+    out[flag] = raw[flag] as boolean;
+  }
+  if (raw.pulse_width !== undefined) {
+    const width = requireNumber(raw.pulse_width, sp + ".pulse_width", { min: 0, max: 4094 });
+    if (width > 1 && !Number.isInteger(width)) throw new SidwaveValidationError(sp + ".pulse_width", "expected fraction 0 < x <= 1 or integer 0..4094");
+    out.pulse_width = width === 0 ? 0 : width <= 1 ? fractionToPulseWidth(width) : width;
+  }
+  if (raw.vibrato !== undefined) out.vibrato = raw.vibrato === false ? false : parseVibrato(raw.vibrato, sp + ".vibrato", true, true);
+  if (raw.slide !== undefined) {
+    if (raw.slide === false) out.slide = false;
+    else {
+      if (!isPlainObject(raw.slide) || raw.slide.add === undefined) throw new SidwaveValidationError(sp + ".slide", "expected { add, wrap } or false");
+      out.slide = parseSlideAdd(raw.slide, sp + ".slide");
+    }
+  }
+  if (raw.portamento !== undefined) {
+    if (!legato) throw new SidwaveValidationError(np, "set.portamento needs a pitch change; use it on a legato note");
+    out.portamento = parsePortamentoAdd(raw.portamento, sp + ".portamento");
+  }
+  for (const kind of TABLE_KINDS) {
+    if (raw[kind] === undefined) continue;
+    const ref = parseRefFields(raw[kind], `${sp}.${kind}`);
+    const steps = tableLookup?.(kind, ref.use);
+    if (steps === undefined) throw new SidwaveValidationError(np, `set.${kind}.use: no instrument or table named ${JSON.stringify(ref.use)} has a ${kind}`);
+    if (ref.step >= steps) throw new SidwaveValidationError(np, `set.${kind}.step: ${ref.step} is past the last step (${steps - 1})`);
+    out[kind] = ref;
+  }
+  if (raw.cutoff !== undefined) out.cutoff = parseCutoff(raw.cutoff, sp + ".cutoff", true);
+  if (raw.resonance !== undefined) out.resonance = requireNumber(raw.resonance, sp + ".resonance", { min: 0, max: 15, integer: true });
+  if (raw.type !== undefined) out.type = parseFilterType(raw.type, sp + ".type", false);
+  if (raw.route !== undefined) out.route = parseStepRoute(raw.route, sp + ".route");
+  if (raw.volume !== undefined) out.volume = requireNumber(raw.volume, sp + ".volume", { min: 0, max: 15, integer: true });
+  return out;
+}
+
+/**
+ * SIDWave 1.6: a tie after a rest is a rest, so `set` on it has no note to change. This checks the case inside one
+ * pattern; a tie with `set` at the start of a pattern depends on what plays before it and is checked by the compiler.
+ */
+function checkSetAfterRest(groove: unknown[], path: string): void {
+  let sounding: boolean | undefined;
+  groove.forEach((entry, i) => {
+    if (isPlainObject(entry)) {
+      if (entry.chord !== undefined || !isTieToken(String(entry.note))) sounding = true;
+      else if (entry.set !== undefined && sounding === false) throw new SidwaveValidationError(`${path}.groove[${i}]`, "set on a tie after a rest: there is no sounding note");
+    } else {
+      const token = String(entry).trim();
+      if (isRestToken(token)) sounding = false;
+      else if (!isTieToken(token)) sounding = true;
+    }
+  });
 }
 
 export interface FilterModSpec { sweep: number; amount: number; unit: "steps" | "beats" | "bars" | "frames" }
@@ -1304,7 +1934,8 @@ function parseFilterEnv(raw: unknown, path: string, modern = false): Record<stri
   if (v.sweep !== undefined) requireNumber(v.sweep, `${path}.sweep`, { min: -2047, max: 2047 });
   if (v.speed !== undefined) requireNumber(v.speed, `${path}.speed`, { min: 0, max: 1024, exclusiveMin: true });
   if (v.resonance !== undefined) requireNumber(v.resonance, `${path}.resonance`, { min: 0, max: 15, integer: true });
-  if (v.type !== undefined && !["lowpass", "bandpass", "highpass"].includes(requireText(v.type, path + ".type").toLowerCase())) {
+  if (typeof v.type === "string" && v.type.toLowerCase() === "lowpass+bandpass") useV16("lowpassBandpass", path + ".type");
+  else if (v.type !== undefined && !["lowpass", "bandpass", "highpass"].includes(requireText(v.type, path + ".type").toLowerCase())) {
     throw new SidwaveValidationError(`${path}.type`, "expected lowpass, bandpass or highpass");
   }
   if (v.voices !== undefined) {
@@ -1619,6 +2250,7 @@ export interface GlobalTable {
  * that the registers hold at the end of the table.
  */
 function parseGlobalTable(raw: unknown): GlobalTable {
+  rejectReserved(isPlainObject(raw) && raw.sid !== undefined, "global_table.sid", "$.global_table.sid");
   const value = requireObject(raw, "$.global_table", ["steps", "loop"]);
   if (!Array.isArray(value.steps) || !value.steps.length || value.steps.length > GLOBAL_TABLE_MAX_STEPS) throw new SidwaveValidationError("$.global_table.steps", `expected a list of 1 to ${GLOBAL_TABLE_MAX_STEPS} steps`);
   const names = ["d415", "d416", "d417", "d418"] as const;
@@ -1772,7 +2404,7 @@ const SONG_KEYS = new Set(["name", "timeline", "loop", "tempo", "speed"]);
  * and may set its own tempo, speed and loop behaviour; tempo and speed default to the document values.
  */
 function parseSongs(raw: unknown, definitions: unknown, voices: SidwaveVoice[], digis: NonNullable<ParsedSidwave["digiVoices"]>,
-  sids: SidMapEntry[], meter: number, defaultTempo: number, defaultSpeed: unknown): ParsedSong[] {
+  sids: SidMapEntry[], meter: number, defaultTempo: number, defaultSpeed: unknown, defaultGrid?: SidwaveTempoGrid): ParsedSong[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     throw new SidwaveValidationError("$.songs", `expected a list of 1 to ${SIDWAVE_MAX_SONGS} songs`);
   }
@@ -1788,11 +2420,30 @@ function parseSongs(raw: unknown, definitions: unknown, voices: SidwaveVoice[], 
   return raw.map((entry: unknown, k: number) => {
     const path = `$.songs[${k}]`;
     if (!isPlainObject(entry)) throw new SidwaveValidationError(path, "expected a song mapping with name and timeline");
-    checkKeys(entry, SONG_KEYS, path);
+    if (entry.tracks !== undefined) useV16("tracks", path + ".tracks");
+    checkKeys(entry, v16Doc ? new Set([...SONG_KEYS, "tracks"]) : SONG_KEYS, path);
     const name = requireText(entry.name, path + ".name");
-    if (name.length > 32) throw new SidwaveValidationError(path + ".name", "expected at most 32 characters");
+    if (name.length > 32) throw new SidwaveValidationError(path + ".name", `expected at most 32 characters`);
     if (names.has(name)) throw new SidwaveValidationError(path + ".name", `song name ${JSON.stringify(name)} is used more than once`);
     names.add(name);
+    // Tempo and speed are read after the timeline, as before 1.6, so that the first error of a document stays the same.
+    const timing = () => {
+      const ownGrid = isGridForm(entry.tempo) ? parseTempoGrid(entry.tempo, path + ".tempo") : undefined;
+      const tempoGrid = ownGrid ?? (entry.tempo === undefined ? defaultGrid : undefined);
+      return {
+        tempo: ownGrid ? gridBpm(ownGrid) : entry.tempo === undefined ? defaultTempo : parseTempo(entry.tempo, path + ".tempo"),
+        speed: entry.speed === undefined ? docSpeed : requireNumber(entry.speed, path + ".speed", { min: 1, max: speedMaximum, integer: true }),
+        ...(tempoGrid ? { tempoGrid, gridPath: ownGrid ? path + ".tempo" : "$.tempo" } : {}),
+      };
+    };
+    if (entry.tracks !== undefined) {
+      // SIDWave 1.6: a song with tracks has per-voice order lists instead of a timeline.
+      if (entry.timeline !== undefined) throw new SidwaveValidationError(path + ".timeline", "tracks and timeline exclude each other");
+      if (entry.loop !== undefined && typeof entry.loop !== "boolean") throw new SidwaveValidationError(path + ".loop", "a song with tracks loops each voice at its loop_to; use true or false");
+      const { tempo, speed, tempoGrid, gridPath } = timing();
+      const tracks = parseTracks(entry.tracks, path + ".tracks", voices, digis, tempoGrid ? { grid: tempoGrid, path: gridPath! } : undefined);
+      return { name, timeline: [], loop: entry.loop !== false, tempo, speed, length_bars: 0, tracks, ...(tempoGrid ? { tempoGrid } : {}) };
+    }
     if (!Array.isArray(entry.timeline) || entry.timeline.length === 0) {
       throw new SidwaveValidationError(path + ".timeline", "missing timeline (expected a list of sections)");
     }
@@ -1814,9 +2465,9 @@ function parseSongs(raw: unknown, definitions: unknown, voices: SidwaveVoice[], 
         throw new SidwaveValidationError(path + ".loop", "expected true, false, the name of a section of the timeline or a 1-based timeline position");
       } else loopTo = requireNumber(entry.loop, path + ".loop", { min: 1, max: timeline.length, integer: true }) - 1;
     }
-    const tempo = entry.tempo === undefined ? defaultTempo : parseTempo(entry.tempo, path + ".tempo");
-    const speed = entry.speed === undefined ? docSpeed : requireNumber(entry.speed, path + ".speed", { min: 1, max: speedMaximum, integer: true });
-    return { name, timeline, loop, ...(loopTo === undefined ? {} : { loopTo }), tempo, speed, length_bars };
+    const { tempo, speed, tempoGrid, gridPath } = timing();
+    if (tempoGrid) checkInheritedGrid(timeline, tempoGrid, gridPath!, voices, digis);
+    return { name, timeline, loop, ...(loopTo === undefined ? {} : { loopTo }), tempo, speed, length_bars, ...(tempoGrid ? { tempoGrid } : {}) };
   });
 }
 
@@ -1908,13 +2559,16 @@ function formSection(t: Record<string, any>, path: string, voices: SidwaveVoice[
   const filter = t.filter === undefined ? undefined : isPlainObject(t.filter) && ids.some((id) => hasOwn(t.filter, id))
     ? Object.fromEntries(Object.entries(requireObject(t.filter, path + ".filter", ids)).map(([id, value]) => [id, filterMove(value, path + ".filter." + id)]))
     : Object.fromEntries(ids.map((id) => [id, filterMove(t.filter, path + ".filter")]));
-  const tempo = t.tempo === undefined ? undefined : isPlainObject(t.tempo)
+  const tempoGrid = isGridForm(t.tempo) ? parseTempoGrid(t.tempo, path + ".tempo") : undefined;
+  const tempo = t.tempo === undefined ? undefined : tempoGrid ? gridBpm(tempoGrid) : isPlainObject(t.tempo)
     ? { to: parseTempo(requireObject(t.tempo, path + ".tempo", ["to"]).to, path + ".tempo.to") }
     : parseTempo(t.tempo, path + ".tempo");
   const swing = t.swing === undefined ? undefined : requireNumber(t.swing, path + ".swing", { min: 0.5, max: 0.75 });
+  if (tempoGrid && swing !== undefined) throw new SidwaveValidationError(path + ".swing", "tempo.frames and swing exclude each other");
+  if (tempoGrid) checkRowDivides(tempoGrid, path + ".tempo", sectionPatterns(layers, voices, digis, path));
   const transpose = t.transpose === undefined ? undefined : numberAt(-96, 96)(t.transpose, path + ".transpose");
   return { section: t.section === undefined ? "" : requireText(t.section, path + ".section"), bars, tempo, swing, transpose, layers, level, levels, volume, filter,
-    ...(sectionMeter ? { meter: sectionMeter } : {}) };
+    ...(sectionMeter ? { meter: sectionMeter } : {}), ...(tempoGrid ? { tempoGrid } : {}) };
 }
 
 function parseCutoff(raw: unknown, path: string, modern: boolean): number | string {

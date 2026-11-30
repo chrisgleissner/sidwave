@@ -10,7 +10,8 @@ import { digiTriggers, makeTimelineClock, rampValue, timelinePatternPasses, type
 import type { SampleStats } from "./sidwavePcm.js";
 import { addDigiPlayer, digiCyclesPerCall, digiDataAsm, digiPeakCycles, digiPeriod, validateDigiRate } from "./sidwaveDigi.js";
 import { AssemblyError, assemblyToPrgDetailed } from "6502-toolkit/assembler";
-import { isModern, isV13, patternBeats, sectionBarBeats, type GlobalTable } from "./sidwave.js";
+import { isModern, isV13, isV15, patternBeats, sectionBarBeats, type GlobalTable } from "./sidwave.js";
+import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidwave16/index.js";
 import { Cpu6502 } from "./sidwaveEmulator.js";
 import { SIDWAVE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidwaveEffects.js";
 import { SongSelect, hasSongSelect, lintSongs, mergeSampleCommands, psidSpeedBits, songDoc } from "./sidwaveSongs.js";
@@ -536,7 +537,7 @@ function measuredCalls(arrangement: Arrangement, loop: boolean): { calls: number
  * 1.5, several songs, effects, samples, and songs longer than MEASURED_MAX_CALLS.
  */
 function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, turboOnly }: PreparedPlayer, limit: number): number | undefined {
-  if (doc.version !== "1.5" || arrangement.songs || arrangement.effects || arrangement.samples) return undefined;
+  if (!isV15(doc) || arrangement.songs || arrangement.effects || arrangement.samples) return undefined;
   const { calls, aligned } = measuredCalls(arrangement, loop);
   if (calls > MEASURED_MAX_CALLS) return undefined;
   const extra = aligned ? 0 : GLOBAL_TABLE_VARIATION_CYCLES;
@@ -1346,6 +1347,11 @@ export function arrangeSidwave(doc: ParsedSidwave, pool?: InstrumentPool): Arran
 
 function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrangement, chip: number) => void,
   sharedPool?: InstrumentPool): Arrangement {
+  // SIDWave 1.6 seams (src/sidwave16/index.ts); each returns its input when the document does not use its constructs.
+  const tracked = arrangeTracks(doc, { endTail, onPart, pool: sharedPool });
+  if (tracked) return tracked;
+  doc = linearizeTables(doc);
+  doc = preparePlayerFeatures(doc);
   const first = doc.sids[0]!;
   const extended = isModern(doc) || doc.sids.length > 1 || first.address !== 0xd400 || first.volume !== 15 ||
     first.filter || doc.cpu || doc.voices.some(({ id }) => doc.voiceSlots.get(id) !== id - 1);
@@ -1354,7 +1360,8 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
   const pool = sharedPool ?? createInstrumentPool();
   const mirrors = resolveCenterMirrors(doc);
   const findings = isModern(doc) ? new SidwaveFindings() : undefined;
-  const clock = isModern(doc) ? makeTimelineClock(doc, sidwaveFrameRate(doc.song.mode) * doc.speed) : undefined;
+  const clockFps = sidwaveFrameRate(doc.song.mode) * doc.speed;
+  const clock = isModern(doc) ? frameGridClock(doc, makeTimelineClock(doc, clockFps), clockFps) : undefined;
   const parts = doc.sids.map((sid, chip) => {
     const idByChannel = new Map<number, number>();
     const voices = doc.voices.flatMap((voice) => {
@@ -2142,12 +2149,12 @@ function arrangeChip(
 
 type PatternEntry =
   | { kind: "rest" }
-  | { kind: "tie" }
+  | { kind: "tie"; set?: SidwaveGrooveNote["set"] }
   | ({
     kind: "note"; notes: number[]; instrument?: string; len?: number; legato?: boolean; portamento?: number;
     level?: number; accented?: boolean; glide?: boolean; kitNote?: boolean;
     chord?: ReturnType<typeof parseChordArp>; bend?: SidwaveGrooveNote["bend"]; slideFrom?: number; gateOff?: number;
-    vibrato?: SidwaveGrooveNote["vibrato"];
+    vibrato?: SidwaveGrooveNote["vibrato"]; set?: SidwaveGrooveNote["set"];
   } & ({ arp: false; arpSpeed: 0 } | { arp: true; arpSpeed: number }));
 
 function patternEntries(pattern: SidwavePattern, path: string, modern: boolean): PatternEntry[] {
@@ -2165,11 +2172,15 @@ function patternEntries(pattern: SidwavePattern, path: string, modern: boolean):
           return { kind: "note", notes: [chord.base], arp: false, arpSpeed: 0, chord, instrument: raw.inst, len: raw.len,
             legato: raw.legato, level: raw.level, accented: raw.accented, glide: raw.glide };
         }
-        const { note, inst: instrument, len, legato, portamento, slide_from } = raw;
+        // SIDWave 1.6: a tie in object form carries `set`.
+        if (isTieToken(raw.note)) return { kind: "tie", set: raw.set };
+        const { note, inst: instrument, len, legato, slide_from } = raw;
+        // A 1.6 `portamento: { add }` stops at the player seam (src/sidwave16/player.ts) before notes are arranged.
+        const portamento = raw.portamento as number | undefined;
         return { kind: "note", notes: [noteNameToMidi(note)!], arp: false, arpSpeed: 0, instrument, len, legato, portamento,
           level: raw.level, accented: raw.accented, glide: raw.glide, kitNote: raw.kitNote,
           bend: raw.bend, slideFrom: modern && slide_from ? noteNameToMidi(slide_from) : undefined, gateOff: raw.gate_off,
-          ...(raw.vibrato ? { vibrato: raw.vibrato } : {}),
+          ...(raw.vibrato ? { vibrato: raw.vibrato } : {}), ...(raw.set ? { set: raw.set } : {}),
         };
       }
       const tok = String(raw).trim();
