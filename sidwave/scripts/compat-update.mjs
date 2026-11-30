@@ -3,7 +3,7 @@
 //   node --import tsx/esm scripts/compat-update.mjs [--allow-version 1.6] [--check]
 //
 // 1. Inline documents of the test files and standalone YAML blocks of the documentation that are not in the corpus are
-//    written as files (test/fixtures/sidwave-<version>/inline-*.yaml and test/compat/spec-blocks/). Existing files are
+//    written as files (test/compat/inline/sidwave-<version>/inline-*.yaml and test/compat/spec-blocks/). Existing files are
 //    never changed or removed.
 // 2. A file that the manifest does not list yet is added to it, whatever its version. An entry that is listed is
 //    rewritten only when --allow-version is given and both the old and the new entry have that version or a later one,

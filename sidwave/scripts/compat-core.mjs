@@ -32,7 +32,7 @@ export const MANIFEST_FORMAT = 1;
 /** The highest version whose entries are frozen. The release process raises it (see the README of the repository). */
 export const FROZEN_THROUGH_FILE = "test/compat/frozen-through.txt";
 /** Directories (relative to the package) whose YAML files are scanned for scores. Subdirectories are included. */
-export const CORPUS_ROOTS = ["data/sound/examples", "examples/game", "test/fixtures", "test/projects", "test/compat/spec-blocks", "test/compat/generated"];
+export const CORPUS_ROOTS = ["data/sound/examples", "examples/game", "test/fixtures", "test/projects", "test/compat/inline", "test/compat/spec-blocks", "test/compat/generated"];
 /** The fixed game layout of the manifest. The first layout that the score fits is used. */
 export const GAME_LAYOUTS = [
   { origin: 0x3001, dataOrigin: 0x9001, zeroPage: 0x40 },
@@ -176,9 +176,12 @@ export function corpusIds(root = PACKAGE_ROOT) {
   return new Set(discoverCorpus(root).map((rel) => documentId(fs.readFileSync(path.join(root, rel), "utf8"))));
 }
 
-/** The file a new frozen document is written to: test/fixtures/sidwave-<version>/inline-<id>.yaml. */
+/**
+ * The file a new frozen document is written to: test/compat/inline/sidwave-<version>/inline-<id>.yaml. The directory is not
+ * below test/fixtures, because other tests read every file there.
+ */
 export function inlineFileName(text) {
-  return `test/fixtures/sidwave-${declaredVersion(text).version}/inline-${documentId(text).slice(0, 10)}.yaml`;
+  return `test/compat/inline/sidwave-${declaredVersion(text).version}/inline-${documentId(text).slice(0, 10)}.yaml`;
 }
 
 /** Whether the text is a SIDWave score (not a library) that the parser accepts. */
