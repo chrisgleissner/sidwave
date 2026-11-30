@@ -73,7 +73,8 @@ function resolveName(doc: ParsedSidwave, kind: SidwaveTableKind, name: string, p
  * Follows a table from `start` through its jumps and its loop and returns the steps in playing order: every step once,
  * and the loop target at the first step that is reached a second time. Tables have no conditions, so the path from a
  * start position is fixed and a prefix with one loop always describes it. The flags `reset` and `wrap` come from the
- * table at `start`; a jump into a table whose `wrap` differs is an error, because the linearised table has one `wrap`.
+ * table at `start`; a jump into a table whose `wrap` or `reset` differs is an error, because the linearised table has
+ * one of each.
  */
 function linearize(doc: ParsedSidwave, kind: SidwaveTableKind, start: Source, step: number, path: string): LinearTable {
   const steps: Step[] = [];
@@ -103,6 +104,9 @@ function linearize(doc: ParsedSidwave, kind: SidwaveTableKind, start: Source, st
         const target = resolveName(doc, kind, current.jump.use, path);
         if (kind === "pulsetable" && !!target.wrap !== !!start.wrap) {
           throw new SidwaveValidationError(path, `the jump into ${JSON.stringify(current.jump.use)} joins tables with different wrap; a linearised pulse table has one wrap`);
+        }
+        if (kind !== "wavetable" && (target.reset !== false) !== (start.reset !== false)) {
+          throw new SidwaveValidationError(path, `the jump into ${JSON.stringify(current.jump.use)} joins tables with different reset; a linearised ${kind} has one reset`);
         }
         table = target;
       }
@@ -175,9 +179,12 @@ export function filterStepExtensions(tables: ReadonlyArray<SidwaveRegisterTable 
   return { route: steps.some((step) => step.route !== undefined), voice3Off: steps.some((step) => step.voice3Off !== undefined) };
 }
 
-/** The per-voice state bytes the filter-table extensions add (`v_ftroute`, `v_ftv3`). */
+/**
+ * The per-voice state bytes the filter-table extensions add: `v_ftroute`. `voice3_off` needs none, because it is kept
+ * in bit 7 of the chip's volume byte `g_vol`.
+ */
 export function filterStepVariables(used: { route: boolean; voice3Off: boolean }): string[] {
-  return [...(used.route ? ["ftroute"] : []), ...(used.voice3Off ? ["ftv3"] : [])];
+  return used.route ? ["ftroute"] : [];
 }
 
 /**
@@ -201,14 +208,18 @@ function patch(code: string, find: string, replace: string): string {
  * Adds `route` and `voice3_off` to the filter-table player code. Applied to the finished player text, so it patches
  * both the shared filter globals and the `filter.owner` variant. Without either extension the code is returned as is.
  *
- * - A note start resets the route to "none" ($FF) and voice 3 to on, like the resonance and type defaults.
- * - A step with a value stores it; a step without one keeps the previous value (it carries forward).
- * - `$D417` takes the table route when one is set, otherwise the 1.x routing (the voices that run a filter table,
- *   or the static route of `filter.owner`). `$D418` bit 7 is ORed in where the table writes the type and volume.
+ * - `route` is per voice. A note start resets it to "none" ($FF), like the resonance and type defaults; a step with a
+ *   route stores it and a step without one keeps it. `$D417` takes the table route when one is set, otherwise the 1.x
+ *   routing (the voices that run a filter table, or the static route of `filter.owner`).
+ * - `voice3_off` is chip-global state in bit 7 of `g_vol`, default 0. A step with `voice3_off` sets or clears the bit;
+ *   nothing else changes it (a note start does not, and the volume command keeps it). Every `$D418` write of the
+ *   player already includes `g_vol` (the filter-table globals, the static filter path, the unfiltered volume write and
+ *   the soft-volume mixer, which keeps the high nibble), so the bit holds until a step changes it, also through rests
+ *   and on voices without a table. With several voices that run such tables, the step that runs last wins.
  */
 export function addFilterStepExtensions(code: string, used: { route: boolean; voice3Off: boolean }): string {
   if (!used.route && !used.voice3Off) return code;
-  code = patch(code, "  lda #$10\n  sta v_fttype,x\n", `  lda #$10\n  sta v_fttype,x\n${used.route ? "  lda #$FF\n  sta v_ftroute,x\n" : ""}${used.voice3Off ? "  lda #0\n  sta v_ftv3,x\n" : ""}`);
+  if (used.route) code = patch(code, "  lda #$10\n  sta v_fttype,x\n", "  lda #$10\n  sta v_fttype,x\n  lda #$FF\n  sta v_ftroute,x\n");
   code = patch(code, "ft_keep_type:\n", `ft_keep_type:\n${used.route ? `  lda ft_route,y
   cmp #$FF
   beq ft_keep_route
@@ -217,7 +228,10 @@ ft_keep_route:
 ` : ""}${used.voice3Off ? `  lda ft_v3,y
   cmp #$FF
   beq ft_keep_v3
-  sta v_ftv3,x
+  eor g_vol
+  and #$80
+  eor g_vol
+  sta g_vol
 ft_keep_v3:
 ` : ""}`);
   if (used.route) {
@@ -239,6 +253,7 @@ ft_route_table:
 `);
     }
   }
-  if (used.voice3Off) code = patch(code, "  lda v_fttype,x\n  ora g_vol\n", "  lda v_fttype,x\n  ora v_ftv3,x\n  ora g_vol\n");
+  // The volume command replaces the volume and keeps bit 7: (new ^ g_vol) & $7F ^ g_vol.
+  if (used.voice3Off) code = patch(code, "c_vol:\n  jsr fetch\n  sta g_vol\n", "c_vol:\n  jsr fetch\n  eor g_vol\n  and #$7F\n  eor g_vol\n  sta g_vol\n");
   return code;
 }

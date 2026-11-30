@@ -1586,7 +1586,8 @@ loop, which is always possible because tables have no conditions). From the star
 order, through every jump and the table's `loop`; the first step that it reaches a second time becomes the loop
 target. A table that ends without a loop also ends in the linearised table (a wavetable holds its last step). The loop
 of a linearised wavetable becomes the instrument's `loop`. A pulse or filter table keeps the `reset` of the table it
-starts in. A jump into a pulse table whose `wrap` differs is an error, because a linearised table has one `wrap`.
+starts in. A jump into a pulse table whose `wrap` differs, or into a pulse or filter table whose `reset` differs, is
+an error, because a linearised table has one `wrap` and one `reset`.
 
 The instruments then hold plain 1.5 tables, so a score compiles to the same player and the same bytes as the score
 with every table written out (test/sidwave16Compile compares the two traces call by call). There is no cycle or byte
@@ -1594,7 +1595,8 @@ cost beyond the written-out steps; a step that two instruments share is stored o
 255 steps per table kind applies after linearisation.
 
 Errors at compile time: `after linearisation the <kind> tables need <n> steps; the player holds 255` (for one
-linearised table) and `the jump into "<x>" joins tables with different wrap; a linearised pulse table has one wrap`.
+linearised table), `the jump into "<x>" joins tables with different wrap; a linearised pulse table has one wrap` and
+`the jump into "<x>" joins tables with different reset; a linearised <kind> has one reset`.
 The existing check `<kind> data exceeds 255 steps` still applies to the sum of the tables of all instruments that play.
 
 ### Filter: low-pass + band-pass, per-step routing and voice-3 mute
@@ -1611,7 +1613,8 @@ routing mask; SID-Wizard filter control; Hubbard and Galway voice-3-off effects.
 **Design.** `type: lowpass+bandpass` (`$30`) is accepted wherever a filter type is accepted: filtertable steps,
 `global_fx.filter_env` and `set`. A filtertable step may set `route: [1, 3]`, the local channels of the SID routed
 through the filter (`$D417` low nibble); it carries forward like `resonance`. A filtertable step may set
-`voice3_off: true` or `false` (`$D418` bit 7); it carries forward and defaults to false.
+`voice3_off: true` or `false` (`$D418` bit 7). `voice3_off` is state of the SID, not of the voice: it defaults to
+false and keeps its value until a filtertable step changes it.
 
 ```yaml
 sidwave: "1.6"
@@ -1632,13 +1635,18 @@ Errors: `route lists channel <n>; channels are 1 to 3` and `route lists a channe
 **Rejected alternative.** A separate routing table. The routing changes together with the cutoff and resonance in every
 tracker that has it, so it belongs in the filter-table step.
 
-**Player.** The route and voice-3 writes are added to the filter-table code only when a table uses them. A note start
-clears both (no table route, voice 3 on), as it resets the resonance and the type. While a filter table runs, the
-player writes `$D417` from the table route once a step has set one, and otherwise from the 1.x routing (the voices
-that run a filter table, or the static route of `filter.owner`). It ORs bit 7 into the `$D418` value that it writes
-with the type and the volume. When no filter table runs, `$D418` is written without bit 7, as in 1.5. So
-`voice3_off` holds while the filter table of its note runs; with `filter.owner` it also holds while the owner is
-silent, because the owner's filter values are kept.
+**Player.** The route and voice-3 code is added to the filter-table code only when a table uses it.
+
+`route` belongs to the voice. A note start clears it, as it resets the resonance and the type. While a filter table
+runs, the player writes `$D417` from the table route once a step has set one. Otherwise it uses the 1.x routing: the
+voices that run a filter table, or the static route of `filter.owner`.
+
+`voice3_off` belongs to the SID. The player keeps it in bit 7 of the SID's volume byte, which starts at 0. A step with
+`voice3_off` sets or clears the bit. A note start does not change it, and a volume change keeps it. Every `$D418`
+write includes the volume byte: the filter-table path, the static filter path, the write of a SID without a filter
+and the soft-volume ramp. The bit therefore holds through rests, after the table ends, and on voices without a filter
+table. When several voices run tables with `voice3_off` on the same SID, the step that the player runs last in a call
+wins (voices run in order 1, 2, 3).
 
 `lowpass+bandpass` is the type bits `$30`. The player writes it like any other type, at no extra cost.
 
@@ -1648,8 +1656,8 @@ is assembled only when a step uses it (test/sidwave16Compile).
 | Extension | Player code | Data | Worst play call |
 |---|---|---|---|
 | `route` | 20 bytes (26 with `filter.owner`) | 1 byte per filter step and 1 byte per channel | +63 cycles (+31 with `filter.owner`) |
-| `voice3_off` | 18 bytes | 1 byte per filter step and 1 byte per channel | +64 cycles (+24 with `filter.owner`) |
-| both | 38 bytes | 2 bytes per filter step and 2 bytes per channel | +133 cycles |
+| `voice3_off` | 26 bytes | 1 byte per filter step | +66 cycles (+22 with `filter.owner`) |
+| both | 46 bytes | 2 bytes per filter step and 1 byte per channel | +134 cycles |
 
 The compiler's cycle estimate charges 32 cycles for `route` and 28 cycles for `voice3_off` per channel whose
 instruments use them.

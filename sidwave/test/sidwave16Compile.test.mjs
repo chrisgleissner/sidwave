@@ -234,6 +234,15 @@ test("a wrapping pulse table and a jump into a table that does not wrap are an e
   assert.equal(linearOf(tableScore(tables(true, true), "{ waveform: pulse, pulsetable: { use: a } }"), "pulsetable").wrap, true);
 });
 
+test("a jump between filter or pulse tables with different reset is an error; equal reset carries over", () => {
+  const tables = (kind, first, resetA, resetB) => `  ${kind}:\n    a: { reset: ${resetA}, steps: [{ ${first} }, { jump: { use: b } }] }\n    b: { reset: ${resetB}, loop: 0, steps: [{ add: 5, frames: 2 }] }\n`;
+  for (const [kind, first] of [["filtertable", "cutoff: 300"], ["pulsetable", "set: 100"]]) {
+    assert.throws(() => compileSidwaveToPrg(parseSidwave(tableScore(tables(kind, first, false, true), `{ waveform: pulse, ${kind}: { use: a } }`))),
+      (error) => error.path === `$.instruments.lead.${kind}` && error.message.endsWith(`joins tables with different reset; a linearised ${kind} has one reset`), kind);
+    assert.equal(linearOf(tableScore(tables(kind, first, false, false), `{ waveform: pulse, ${kind}: { use: a } }`), kind).reset, false);
+  }
+});
+
 test("a chain of jumps without a timed step stops linearisation also for a document that bypassed the parser", () => {
   const doc = { version: "1.6", features16: { jump: "$.instruments.lead.wavetable[0].jump" }, instruments: { lead: { wavetable: [{ jump: { step: 1 } }, { jump: { step: 0 } }] } } };
   assert.throws(() => linearizeTables(doc), (error) => error.path === "$.instruments.lead.wavetable" && /jump cycle without a timed step/.test(error.message));
@@ -279,6 +288,35 @@ test("voice3_off sets $D418 bit 7 and keeps the volume; a later step clears it",
   // Both extensions together, with the filter type.
   const both = lastWrites(await calls(parseSidwave(filterScore("[{ cutoff: 500, type: highpass, voice3_off: true, route: [1, 2, 3], frames: 40 }]"))), 0x18);
   assert.equal(both[10], 0xcf);
+});
+
+test("voice3_off is chip state: it survives the end of the table, rests, new notes and voices without a table", async () => {
+  // Voice 1 sets voice3_off on its first note only; then it rests, and plays a note whose table has no voice3_off.
+  // Voice 2 plays notes without a filter table throughout.
+  const text = `sidwave: "1.6"
+title: T
+tempo: 120
+player: { soft_start: false }
+instruments:
+  mute: { waveform: saw, adsr: [0, 0, 15, 0], filtertable: [{ cutoff: 500, voice3_off: true }] }
+  open: { waveform: saw, adsr: [0, 0, 15, 0], filtertable: [{ cutoff: 800 }] }
+  plain: { waveform: pulse, adsr: [0, 0, 15, 0] }
+voices:
+  - { id: 1, instrument: mute, patterns: { a: { length: 1, groove: ["C3", "-", "-", "C3@open"] } } }
+  - { id: 2, instrument: plain, patterns: { b: { length: 1, groove: "E3 E3 E3 E3" } } }
+timeline:
+  - { bars: 1, layers: { v1: a, v2: b } }
+`;
+  const doc = parseSidwave(text);
+  const writes = lastWrites(await calls(doc, 2), 0x18);
+  const beat = Math.round(60 / 120 * 985_248 / 19_656);
+  // During the first note, during the rest (no table runs: the static filter path writes $D418), and during the
+  // second note, whose table does not touch voice3_off.
+  for (const call of [5, beat + 5, 2 * beat + 5, 3 * beat + 5]) assert.equal(writes[call] & 0x80, 0x80, `call ${call}: ${writes[call]}`);
+  assert.equal(writes[3 * beat + 5] & 0x0f, 15);
+  // A score without voice3_off never sets the bit.
+  const plain = lastWrites(await calls(parseSidwave(text.replace(", voice3_off: true", ""))), 0x18).filter((v) => v !== undefined);
+  assert.ok(plain.length > 10 && plain.every((v) => (v & 0x80) === 0));
 });
 
 test("the filter-table extensions are assembled only when a step uses them", () => {
