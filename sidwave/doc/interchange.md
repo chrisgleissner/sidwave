@@ -458,6 +458,7 @@ sidwave info unknown.bin                   # detect and describe any supported f
 | `wav` | no | yes (mix, mono 48 kHz) | `.wav` | `RIFF` and `WAVE` |
 | `mod` | yes | no | `.mod` | signature at offset 1080; a 15-sample module needs the extension `.mod` |
 | `jch` | yes | no | none | load address `$0F00` and a version mark at `$0FEE` (only `20.G` is read) |
+| `mus` | yes | no | `.mus` `.str` | three voice streams that each end with the halt command `01 4F` |
 | `prg` | no | yes | `.prg` | extension only |
 | `events` | no | yes (lossy JSON view) | `.json` | JSON key `schema: sidwave.events/1` |
 
@@ -753,6 +754,19 @@ and `siddump` source is read by reconstruct with a 4 s horizon. The tables are p
 | mod | sf2 | 0.55 | 0.55 | 0.90 | 1.00 | drum identity is lost (no drum channel: hits become pitched notes); notes and ends move to the row grid; three voices; no drums, filter tables or glides |
 <!-- quality:mod:end -->
 
+<!-- quality:mus:start -->
+| Source | Target | Note F1, at most 3 voices | Note F1, more than 3 voices | Duration overlap | Voice agreement | Reason |
+|---|---|---|---|---|---|---|
+| mus | sidwave | 1.00 | 1.00 | 1.00 | 1.00 | exact round trip |
+| mus | midi | 1.00 | 0.70 | 0.85 | 1.00 | a six-voice song keeps three voices; notes move to the 0.25 beat grid |
+| mus | musicxml | 1.00 | 0.70 | 0.85 | 1.00 | a six-voice song keeps three voices; notes move to the 0.25 beat grid |
+| mus | goattracker | 1.00 | 0.70 | 0.90 | 1.00 | a six-voice song keeps three voices; notes and ends move to the row grid |
+| mus | furnace | 1.00 | 0.70 | 0.90 | 1.00 | a six-voice song keeps three voices; notes and ends move to the row grid |
+| mus | sidwizard | 1.00 | 0.70 | 0.90 | 1.00 | a six-voice song keeps three voices; notes and ends move to the row grid |
+| mus | cheesecutter | 1.00 | 0.50 | 0.90 | 1.00 | a six-voice song keeps three voices; no drums, filter tables or glides |
+| mus | sf2 | 1.00 | 0.70 | 0.90 | 1.00 | a six-voice song keeps three voices; notes and ends move to the row grid |
+<!-- quality:mus:end -->
+
 <!-- quality:jch:start -->
 | Source | Target | Note F1, at most 3 voices | Note F1, more than 3 voices | Duration overlap | Voice agreement | Reason |
 |---|---|---|---|---|---|---|
@@ -924,3 +938,28 @@ Not imported, counted in `commands` and `losses`: instrument alternate wave poin
 
 Verification (`test/interchangeJch.test.mjs`): the committed image is hand-built (`test/helpers/jchKit.mjs`) without the player code, which is third-party, so it parses and imports but does not play. The differential test runs the tune's own player (libsidplayfp, SIDLite) on local HVSC tunes of versions 20.G0, 20.G2 and 20.G4 (not committed; skipped without HVSC and the engine; none of the held-out reconstruct tunes) against the compiled import and compares gate and note per player call after a search for the best start shift (2 or 3 calls). Measured, gate agreement / pitch agreement of voices 1/2/3: `24th_Amaranth_Grand_Prix_3` (20.G4) 0.57/0.96/1.00 and 0.52/0.78/-; `5KJ5` (20.G0) 0.97/0.80/0.86 and 0.26/0.82/0.86; `24th_Amaranth_GP_2_channels` (20.G2) 0.69/0.86/1.00 and 0.29/0.28/-. Rhythm agrees well and pitch less, because of unmapped commands, the dwell and the units of the pitch commands. The A1 level fails on all of them (status approximate). Across all 254 JCH NewPlayer tunes of the HVSC catalogue with load address `$0F00` and `20.G` mark, every one imports without error (the same score is compiled), median 53 ms and 95th percentile 214 ms of CPU, maximum 569 ms. The step from `20.G` to later versions was not attempted: their table bases differ and the layout was not verified.
 
+
+## Compute! Sidplayer (`.mus`, `.str`)
+
+`sidwave convert song.mus song.yaml` reads songs of the Compute! Sidplayer (Compute!'s Music System for the C64, 1986; about 16,600 MUS and 4,400 STR files in the Compute!'s Gazette Sidplayer Collection, CGSC). The layout is taken from the published format descriptions (the CGSC format notes and the header checks of the libsidplayfp loader). No player code is read or reproduced. The format is read only and is detected by content: the load address, three voice lengths, and three voice streams that each end with the halt word `01 4F`.
+
+A file holds three voice streams of two-byte words, followed by up to five PETSCII text lines (title, credits). A word is a note (duration, dot, triplet, tie, pitch with octave and accidental, or a rest) or a command. A stereo song is two files, the MUS file for the first SID and the STR file for the second. SIDWave reads both bodies from one file when the STR file follows the MUS file (`cat song.mus song.str > both.mus`; libsidplayfp accepts the same layout). In the API, `importMus(bytes, { stereo: strBytes })` combines the two files. A stereo song becomes 6 voices on 2 SIDs (`$D400`, `$D420`). A STR file read alone is a three-voice song.
+
+Time. The tempo command gives the number of jiffies (1/60 s) of a whole note, so a quarter note lasts value/4 jiffies and the tempo is 14400/value quarter notes per minute. A dot multiplies the length by 1.5, two dots by 1.75, a triplet by 2/3. A utility duration is the length in jiffies set by the UTL command (UTV for the voice variant). Each voice keeps its own position in time. The notes of all voices are placed on one grid from the tempo changes of the first voice that has any; the other voices keep their absolute times. The grid is the coarsest of 1/2, 1/4, 1/8, 1/12, 1/16, 1/24, 1/32 and 1/48 beat that holds every note start and end exactly and whose cell lasts at least one video frame. If none does, the best of 1/8, 1/12, 1/16 and 1/24 is used and the moved notes are counted (`mus.timing.quantised`). The bar is 4/4. A tempo above the SIDWave range of 220 beats per minute makes one SIDWave beat several quarter notes long.
+
+Commands that are imported:
+
+| Sidplayer | SIDWave |
+|---|---|
+| ATK, DCY, SUS, RLS, WAV, P-W, RNG, SNC | instrument: `adsr`, `waveform` (including combined waveforms), `pulse_width`, ring and sync as a wavetable step; one instrument per distinct combination, at most 63 |
+| VOL, BMP | note `level`; the volume is shared by the voices, so the commands of all voices are merged by time |
+| TEM, UTL, UTV, tie, dot, triplet | note lengths and the section tempo; a tied note of another pitch is a `legato` note |
+| TPS | transposition of the following notes |
+| DEF, CAL, END, HED, TAL | phrases (a defined phrase also plays where it is defined) and repeats are expanded; HED n plays the section n times |
+| VDP, VRT | per-note `vibrato`, approximately (depth in semitones = VDP / 20, rate = 60 / VRT Hz) |
+| POR | per-note `portamento` from the previous adjacent note, approximately (register units per frame) |
+| FLT, F-M, RES, F-C | a one-step `filtertable` per note on voices routed through the filter, approximately |
+
+Commands that are read and counted but not imported (loss `mus.command.dropped`): pulse width and filter sweeps (P-S, F-S, AUT), pulse vibrato (PVD, PVR), detune (DTN), hold and release point (HLD, PNT), relative transpose (RTP), the software LFO (LFO, RUP, RDN, SRC, DST, SCA, MAX), the jiffy length (JIF), external filter input (F-X), voice 3 off (3-O) and portamento with vibrato (P&V). The markers MEA, FLG and AUX have no effect on the sound (info loss `mus.markers.ignored`). A call of an undefined phrase and a repeat tail without a head are ignored and counted (`mus.structure.ignored`). The unit of the vibrato and portamento values and the default tempo (144, 100 beats per minute) and envelope (attack 0, decay 0, sustain 15, release 0, triangle) of a voice that sets none are assumptions, because the published descriptions do not give them.
+
+Verification (`test/interchangeMus.test.mjs`). The fixtures in `test/fixtures/mus/` are hand-built by `test/fixtures/mus/build.mjs` from the command words of the format description. Together they use every command class: durations, dots, triplets, accidentals, octaves, utility lengths, envelope, waveforms, pulse width, ring, sync, volume, phrases, nested repeats, tempo change, vibrato, portamento, ties, transposition, the filter, every unimported command, and a stereo file. The note list of each fixture was computed by hand in the test file; the notes of the compiled import reach an F1 of 1.00 against it for the three checked fixtures (onset within 75 ms, equal pitch), and the importer's own note reader equals it exactly. The matrix (`test/convertMatrix.test.mjs`) converts `durations`, `phrases` and `stereo` to every writable format. With `SIDWAVE_CGSC_DIR` set to a directory of CGSC files, the same test file imports 200 random MUS files (with their STR files) and fails on any error that is not typed; it is skipped without the directory, which was not available when this was written. The two-body detection and the text block are checked by the fuzz test with 1500 mutated files.
