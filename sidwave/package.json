@@ -1,6 +1,6 @@
 {
   "name": "sidwave",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "SIDWave music format for the SID chip: parser, compiler to C64 PRG and PSID, linter, generator and offline analysis",
   "type": "module",
   "main": "./dist/index.js",
