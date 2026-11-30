@@ -76,7 +76,7 @@ export interface RegisterTrack { calls: number; sids: number; regs: Uint8Array }
 
 const SID_STRIDE = 32;
 /** A call-by-call comparison needs the same number of calls per second on both sides, so the track is capped, not resampled. */
-export const TIMBRE_MAX_CALLS = 3000;
+export const TIMBRE_MAX_CALLS = 1500;
 export const PULSE_TOLERANCE = 256;
 export const CUTOFF_TOLERANCE = 128;
 

@@ -131,7 +131,7 @@ test("the timbre agreement of the timbre-tables fixture reaches the floors of ea
   assert.equal(checked, READABLE_TARGETS.length, "every readable target is measured on the timbre-tables fixture");
 });
 
-test("removing the pulse table, the filter table or the vibrato from the exported score lowers the matching agreement below its floor", () => {
+test("removing the pulse table, the filter table or the waveform from the exported score lowers the matching agreement below its floor", () => {
   const yaml = inputs().find((i) => i.id === TIMBRE_FIXTURE).bytes.toString("utf8");
   const without = (pattern) => { const text = yaml.replace(pattern, ""); assert.notEqual(text, yaml, `${pattern} is not in the fixture`); return parseSidwave(text); };
   const reference = parseSidwave(yaml);
