@@ -259,7 +259,7 @@ export type ImportHandler = (bytes: Buffer, args: InterchangeArgs) => ImportResu
 const importers = new Map<string, ImportHandler>();
 export function registerImporter(format: string, handler: ImportHandler): void { importers.set(format, handler); }
 /** Importer flags registered by other modules (valued, bare). */
-export const IMPORT_VALUED = ["-o", "--output", "--format", "--grid", "--voices", "--title", "--mode", "--song", "--subtune", "--allow-dir", "--sids", "--transpose"];
+export const IMPORT_VALUED = ["-o", "--output", "--format", "--grid", "--voices", "--title", "--mode", "--song", "--subtune", "--allow-dir", "--sids", "--transpose", "--speed", "--hard-restart-adsr"];
 export const IMPORT_BARE = ["--no-drums", "--no-bend", "--no-validate", "--json", "--force", "--quality"];
 
 importers.set("musicxml", (bytes, a) => {
@@ -284,8 +284,12 @@ importers.set("goattracker", (bytes, a) => {
   const song = numberFlag(a, "--song");
   const mode = a.flags.get("--mode") as string | undefined;
   if (mode !== undefined && mode !== "PAL" && mode !== "NTSC") throw new UsageError("--mode must be PAL or NTSC");
+  const speed = numberFlag(a, "--speed");
+  const hr = a.flags.get("--hard-restart-adsr");
+  if (hr !== undefined && (typeof hr !== "string" || !/^\$?[0-9a-f]{1,4}$/i.test(hr))) throw new UsageError("--hard-restart-adsr needs a hex value such as 0F00 (GoatTracker -A)");
   try {
     return importGoatTracker(bytes, {
+      ...(speed === undefined ? {} : { speed }), ...(typeof hr === "string" ? { hardRestartAdsr: parseInt(hr.replace("$", ""), 16) } : {}),
       ...(song === undefined ? {} : { song }), ...(typeof a.flags.get("--title") === "string" ? { title: a.flags.get("--title") as string } : {}),
       ...(mode ? { mode } : {}), validate: !a.flags.has("--no-validate"),
     });
@@ -443,6 +447,7 @@ export const INTERCHANGE_HELP = `  Examples (the format is detected from the fil
   sidwave reconstruct <trace> [--from vice-dump|siddump] [--clock PAL|NTSC] [--seconds <s>] [--title <text>] [-o <score.yaml>] [--json]
   sidwave import <file> [--format midi|musicxml|goattracker|furnace|cheesecutter|sf2|mod|jch|swm|swi] [-o <out.yaml>] [--grid <beats>] [--voices 1-3 per SID] [--song <n>] [--subtune <n>] [--sids 1-10] [--transpose <n>] [--quality]
                         [--no-drums] [--no-bend] [--title <text>] [--mode PAL|NTSC] [--no-validate] [--force] [--json]
+  GoatTracker: sidwave import song.sng --speed 2 --hard-restart-adsr 0000   (the -S multiplier and -A ADSR the song is played with; the file stores neither)
   CheeseCutter: sidwave import song.ct                                  (found by the CC2 magic or the .ct extension; --song <n> picks a subtune)
                 sidwave export score.yaml --driver song.ct -o out.ct    (--driver: any .ct file or the CheeseCutter player binary; SIDWave does not ship the player)
   SID Factory II: sidwave import song.sf2                               (driver 11.xx; found by the 0x1337 id or the .sf2 extension; --song <n> picks a song)

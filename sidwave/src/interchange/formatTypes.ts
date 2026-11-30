@@ -17,6 +17,10 @@ export interface ReadContext {
   sids?: number;
   mode?: "PAL" | "NTSC";
   title?: string;
+  /** Player calls per video frame of a tracker file whose format does not store it (GoatTracker `-S`). */
+  speed?: number;
+  /** GoatTracker: the hard-restart ADSR the file is played with (`-A`, default 0x0F00). */
+  hardRestartAdsr?: number;
   /** Compile an import to prove that SIDWave accepts it. Default true. */
   validate?: boolean;
   /** Horizon of a reconstruct in seconds. */
