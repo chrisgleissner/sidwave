@@ -42,6 +42,7 @@ const FIXTURES = {
   furnace: [...["fuer-elise", "chiptune-drive"].map((n) => [n, () => generated(`${n}.fur`)]), ["hand-authored", () => Buffer.from(fur228())]],
   sidwizard: [["fuer-elise", () => generated("fuer-elise.swm")], ["hand-built", () => read("test/fixtures/sidwizard/hand-built.swm")]],
   jch: [["hand-built", () => read("test/fixtures/jch/hand-built.prg")]],
+  mus: ["durations", "phrases", "stereo"].map((n) => [n, () => read(`test/fixtures/mus/${n}.mus`)]),
   mod: [["four-channel", () => read("test/fixtures/mod/four-channel.mod")], ["effects", () => read("test/fixtures/mod/effects.mod")]],
   cheesecutter: [["small-song", () => Buffer.from(ctFile(smallSong()))]],
   sf2: [["small-song", () => Buffer.from(smallSf2())]],
@@ -49,7 +50,7 @@ const FIXTURES = {
   "vice-dump": [["fur-elise", () => read("test/fixtures/traces/fur-elise.vice-dump.txt")]],
   siddump: [["fur-elise", () => read("test/fixtures/traces/fur-elise.siddump.txt")]],
 };
-const EXTENSION = { sidwave: ".yaml", midi: ".mid", musicxml: ".musicxml", abc: ".abc", goattracker: ".sng", furnace: ".fur", sidwizard: ".swm", mod: ".mod", jch: ".bin", cheesecutter: ".ct", sf2: ".sf2", sid: ".sid", "vice-dump": ".dump", siddump: ".siddump" };
+const EXTENSION = { sidwave: ".yaml", midi: ".mid", musicxml: ".musicxml", abc: ".abc", goattracker: ".sng", furnace: ".fur", sidwizard: ".swm", mod: ".mod", jch: ".bin", mus: ".mus", cheesecutter: ".ct", sf2: ".sf2", sid: ".sid", "vice-dump": ".dump", siddump: ".siddump" };
 
 export const FORMATS = listFormats();
 /** Formats with a reader. Their fixtures are the inputs of the matrix. */

@@ -1,0 +1,569 @@
+{
+ "mus:durations -> sidwave": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 638
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 403
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 638,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   }
+  ]
+ },
+ "mus:durations -> sid": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 1,
+    "message": "TEMPO-GRID: A sixteenth lasts 7.52 calls; use tempo 107.41 or 93.98 for an exact grid (at song tempo)"
+   }
+  ]
+ },
+ "mus:durations -> midi": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.588,
+    "compared": 651
+   },
+   "pulse": {
+    "agreement": 0.969,
+    "compared": 651
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 651,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend is not written (use --bend); glides, slides and vibrato are lost."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+   }
+  ]
+ },
+ "mus:durations -> musicxml": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.588,
+    "compared": 651
+   },
+   "pulse": {
+    "agreement": 0.969,
+    "compared": 651
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 651,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend, glides, slides and vibrato are not written."
+   },
+   {
+    "stage": "write",
+    "code": "notation.durations",
+    "severity": "info",
+    "count": 1,
+    "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   },
+   {
+    "stage": "write",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "A note that crosses a bar line is written as tied notes."
+   }
+  ]
+ },
+ "mus:durations -> goattracker": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.963,
+    "compared": 640
+   },
+   "pulse": {
+    "agreement": 0.99,
+    "compared": 405
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 640,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Pulse width modulation, ring and sync partners, hard restart settings, level and chip volume changes are not exported; every instrument uses GoatTracker's default hard restart of 2 calls."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "mus:durations -> furnace": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.963,
+    "compared": 640
+   },
+   "pulse": {
+    "agreement": 0.99,
+    "compared": 405
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 640,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Filter, pulse width modulation, vibrato, slides, level and chip volume changes, wavetable steps (arpeggio is kept as a macro) and the hard restart settings are not exported."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "mus:durations -> wav": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 2,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "audio.rendered",
+    "severity": "lost",
+    "count": 1,
+    "message": "The score is rendered to 1 s of audio; no notes, instruments or tempo remain in the file."
+   }
+  ]
+ },
+ "mus:durations -> prg": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 2,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 1,
+    "message": "TEMPO-GRID: A sixteenth lasts 7.52 calls; use tempo 107.41 or 93.98 for an exact grid (at song tempo)"
+   }
+  ]
+ },
+ "mus:durations -> events": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   }
+  ]
+ },
+ "mus:durations -> basic": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 2,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "basic.filter.sampled",
+    "severity": "approx",
+    "count": 13,
+    "message": "13 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+   },
+   {
+    "stage": "write",
+    "code": "basic.timing.jiffy",
+    "severity": "approx",
+    "count": 23,
+    "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 4 ms mean, 8 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 18 gate-offs shortly before the next note of a voice are written together with that note."
+   }
+  ]
+ },
+ "mus:durations -> cheesecutter": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.963,
+    "compared": 640
+   },
+   "pulse": {
+    "agreement": 0.99,
+    "compared": 405
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 640,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Pulse width modulation, hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "mus:durations -> sf2": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.963,
+    "compared": 640
+   },
+   "pulse": {
+    "agreement": 0.99,
+    "compared": 405
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 640,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 2,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Pulse width modulation, hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "mus:durations -> sidwizard": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.963,
+    "compared": 640
+   },
+   "pulse": {
+    "agreement": 0.99,
+    "compared": 405
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 640,
+   "notes": {
+    "matched": 24,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   },
+   {
+    "stage": "write",
+    "code": "rows.one-call",
+    "severity": "info",
+    "count": 1,
+    "message": "Rows are one player call long (note starts and ends fall on odd calls): the module is correct but large and uses the fastest tempo."
+   }
+  ]
+ },
+ "mus:durations -> vice-dump": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "mus.timing.quantised",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 note starts or ends are moved to the grid of 0.0625 beats (largest move 13 ms)."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 2,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "trace.cycles",
+    "severity": "info",
+    "count": 1,
+    "message": "Cycle numbers are those of SIDWave's engine; a real VICE run of the same SID file starts with its own power-on delay."
+   }
+  ]
+ }
+}
