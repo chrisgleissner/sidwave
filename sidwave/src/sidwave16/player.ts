@@ -1,29 +1,676 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// SIDWave 1.6 compile: `set`, register-unit modulation and `note: hold` (spec §3.1, §3.4, §3.7). Owner: WP9.
+// SIDWave 1.6 player: `set` on a tie (the SET opcode), register-unit modulation and the wavetable step `note: hold`
+// (spec "Mid-note changes", "Modulation in register units" and "Wavetable step note: hold").
 
-import type { ParsedSidwave, Sidwave16Feature } from "../sidwave.js";
-import { rejectUncompiled } from "./notCompiled.js";
+import { SidwaveValidationError, type ParsedSidwave, type Sidwave16Feature, type SidwaveRegisterTable, type SidwaveSetFields, type SidwaveTableKind, type SidwaveTableRef } from "../sidwave.js";
+import type { ArrangedNote, Instrument } from "../sidwaveCompiler.js";
+import type { LinearTable } from "./tables.js";
 
 /** The 1.6 constructs that the player code compiles. */
 export const PLAYER_FEATURES: readonly Sidwave16Feature[] = ["set", "depthReg", "portamentoAdd", "slideAdd", "noteHold"];
 
 /**
- * Seam P. Called by `arrangeAll` in sidwaveCompiler.ts right after seam T, once per arrangement pass.
- *
- * Contract: returns the document the arrangement uses. It is the place for the compile-time checks that need the
- * whole document (the `depth_reg` quarter period, `set` on a tie at the start of a pattern, `set.volume` on a digi SID)
- * and any normalisation; the SET opcode, the event bytes and the player code are added in the compiler where WP9's
- * plan places them. It must return `doc` itself when the document uses none of PLAYER_FEATURES (rule A).
- *
- * Per-note vibrato: `mergeNoteVibrato` in sidwaveCompiler.ts merges a note's vibrato over the instrument's or
- * pattern's. A depth field of the note replaces the other depth field of the base (`depth_reg` removes `depth`, `depth`
- * removes `depth_reg`), so the merged vibrato has exactly one depth field.
- *
- * Stub: throws "<construct> is not compiled yet" at the first use of any PLAYER_FEATURES construct.
+ * Seam P. Called by `arrangeAll` in sidwaveCompiler.ts right after seam T, once per arrangement pass. The constructs of
+ * PLAYER_FEATURES are compiled where the notes are arranged (`applySet`, `vibratoFields`, the portamento of
+ * `buildVoiceEvents`) and in the player text (`addPlayerFeatureCode`), so the document is returned unchanged (rule A).
  */
 export function preparePlayerFeatures(doc: ParsedSidwave): ParsedSidwave {
-  rejectUncompiled(doc, PLAYER_FEATURES);
   return doc;
+}
+
+// ---------------------------------------------------------------------------
+// The SET opcode
+
+/** Stream opcode of `set`: `$EE mask [fields]`. */
+export const SET_OPCODE = 0xee;
+/** The SET handler's position in the player's command table (`cmd_tab`, indexed by opcode - $E0). */
+export const SET_COMMAND_INDEX = SET_OPCODE - 0xe0;
+
+/**
+ * The bits of the SET mask byte, in the order in which the player handles them. The field bytes follow the mask in the
+ * same order. Fields that need no operand restart player state that the new instrument (bit `inst`) describes.
+ */
+export const SET_BIT = {
+  /** 1 byte: the instrument index that holds the replaced vibrato, slide or tables. */
+  inst: 0x01,
+  /** 2 bytes: attack/decay, sustain/release. */
+  adsr: 0x02,
+  /** 2 bytes: AND mask and OR value for the control register (waveform, gate, ring, sync, test). */
+  ctrl: 0x04,
+  /** 2 bytes: pulse width low and high byte. */
+  pw: 0x08,
+  /** No bytes: restart the vibrato of the new instrument (delay, phase and amplitudes). */
+  vibrato: 0x10,
+  /** No bytes: start the new instrument's wavetable at its first step. */
+  wavetable: 0x20,
+  /** No bytes: start the new instrument's pulse table at its first step. */
+  pulsetable: 0x40,
+  /** 1 byte filter mask (SET_FILTER_BIT), then its fields. */
+  filter: 0x80,
+} as const;
+
+/** The bits of the filter mask byte that follows a SET mask with SET_BIT.filter. */
+export const SET_FILTER_BIT = {
+  /** 2 bytes: the voice's filter-table cutoff, 0-2047, low and high byte. */
+  cutoff: 0x01,
+  /** 1 byte: resonance << 4. */
+  resonance: 0x02,
+  /** 1 byte: $D418 type bits. */
+  type: 0x04,
+  /** No bytes: start the new instrument's filter table at its first step. */
+  filtertable: 0x08,
+} as const;
+
+/** What `applySet` needs from the arrangement: the instrument pool and the compiler's instrument field builders. */
+export interface SetContext {
+  instruments: Instrument[];
+  instIndex(inst: Instrument): number;
+  /** The instrument vibrato fields of a vibrato mapping (see `vibratoFields`). */
+  vibrato(vibrato: Record<string, number>, path: string): Partial<Instrument>;
+  /** The linearised table that a reference plays. */
+  linear(kind: SidwaveTableKind, ref: SidwaveTableRef, path: string): LinearTable;
+  /** A linearised wavetable scaled to player calls, as an instrument holds it. */
+  wavetable(table: LinearTable): { steps?: Array<Record<string, any>>; loop?: number };
+  /** A pulse or filter table scaled to player calls, as an instrument holds it. */
+  registerTable(table: SidwaveRegisterTable): SidwaveRegisterTable;
+  /** The control-register waveform bits of a wavetable waveform name. */
+  wave(name: string): number;
+}
+
+/** The stream events of the `set` of one groove entry, and the instrument index that is in effect after it. */
+export interface SetEvent {
+  frame: number;
+  bytes: number[];
+  /** The instrument that the SET selects (SET_BIT.inst), so the next note knows whether it must select its own. */
+  inst?: number;
+}
+
+/** The instrument a note plays after its last `set`. */
+export function effectiveInstrument(note: ArrangedNote): number {
+  for (let i = (note.sets?.length ?? 0) - 1; i >= 0; i -= 1) if (note.sets![i]!.inst !== undefined) return note.sets![i]!.inst!;
+  return note.inst;
+}
+
+/** Every instrument a note plays: its own and the ones its `set` entries select. */
+export function noteInstruments(note: ArrangedNote): number[] {
+  return [note.inst, ...(note.sets ?? []).flatMap((event) => event.inst === undefined ? [] : [event.inst])];
+}
+
+const SET_SETVOL = 0xe3;
+
+/**
+ * Compiles the `set` of a tie or a legato note at `frame` into stream events and appends them to `note.sets`.
+ *
+ * Fields that the player keeps per instrument (vibrato, slide, tables, and filter values when no filter table runs)
+ * become a variant of the instrument in effect, which the SET selects; adsr, waveform flags, pulse width and the cutoff,
+ * resonance and type of a running filter table are written directly; volume is the existing SETVOL opcode.
+ */
+export function applySet(note: ArrangedNote, frame: number, fields: SidwaveSetFields, ctx: SetContext, path: string): void {
+  const currentIndex = effectiveInstrument(note);
+  const current = ctx.instruments[currentIndex]!;
+  const variant: Instrument = { ...current };
+  let mask = 0;
+  let filterMask = 0;
+  const operands: Record<string, number[]> = {};
+  if (fields.vibrato !== undefined) {
+    for (const key of ["vibUp", "vibDown", "vibRate", "vibDelay", "vibFade", "vibRegDepth", "vibRegQuarter", "vibRegStep"] as const) delete variant[key];
+    if (fields.vibrato === false) Object.assign(variant, { vibUp: [0, 0], vibDown: [0, 0], vibRate: 0, vibDelay: 0 });
+    // The parser has checked that the mapping has a depth field and a rate.
+    else Object.assign(variant, ctx.vibrato(fields.vibrato, path + ".set.vibrato"));
+    mask |= SET_BIT.vibrato;
+  }
+  if (fields.slide !== undefined) {
+    delete variant.slideWrap;
+    variant.slideAdd = fields.slide === false ? 0 : fields.slide.add;
+    if (fields.slide !== false && fields.slide.wrap) variant.slideWrap = true;
+  }
+  if (fields.wavetable) {
+    const table = ctx.wavetable(ctx.linear("wavetable", fields.wavetable, path + ".set.wavetable"));
+    variant.wavetable = table.steps;
+    variant.waveloop = table.loop;
+    mask |= SET_BIT.wavetable;
+  }
+  if (fields.pulsetable) {
+    variant.pulsetable = ctx.registerTable(ctx.linear("pulsetable", fields.pulsetable, path + ".set.pulsetable") as SidwaveRegisterTable);
+    mask |= SET_BIT.pulsetable;
+  }
+  if (fields.filtertable) {
+    variant.filtertable = ctx.registerTable(ctx.linear("filtertable", fields.filtertable, path + ".set.filtertable") as SidwaveRegisterTable);
+    filterMask |= SET_FILTER_BIT.filtertable;
+  }
+  const filterValues = fields.cutoff !== undefined || fields.resonance !== undefined || fields.type !== undefined;
+  const filterStep = fields.route !== undefined || fields.voice3_off !== undefined;
+  if (filterValues || filterStep) {
+    // A one-step table that holds the values; its cutoff is resolved like a filtertable step's.
+    const step = {
+      value: typeof fields.cutoff === "number" ? fields.cutoff : 0, add: fields.cutoff === undefined, frames: 1,
+      ...(typeof fields.cutoff === "string" ? { hz: fields.cutoff } : {}),
+      ...(fields.resonance === undefined ? {} : { resonance: fields.resonance }),
+      ...(fields.type === undefined ? {} : { type: fields.type }),
+      ...(fields.route === undefined ? {} : { route: fields.route }),
+      ...(fields.voice3_off === undefined ? {} : { voice3Off: fields.voice3_off }),
+    } as SidwaveRegisterTable["steps"][number];
+    const held = ctx.registerTable({ steps: [step] } as SidwaveRegisterTable);
+    if (fields.filtertable && filterStep) {
+      throw new SidwaveValidationError(path + ".set", "set.route and set.voice3_off cannot be combined with set.filtertable; put them on the table's step");
+    }
+    if (variant.filtertable && !filterStep) {
+      // A filter table runs: write its state; the table continues from the new values.
+      if (fields.cutoff !== undefined) {
+        filterMask |= SET_FILTER_BIT.cutoff;
+        operands.cutoff = [held.steps[0]!.value & 255, held.steps[0]!.value >> 8];
+      }
+      if (fields.resonance !== undefined) {
+        filterMask |= SET_FILTER_BIT.resonance;
+        operands.resonance = [fields.resonance << 4];
+      }
+      if (fields.type !== undefined) {
+        filterMask |= SET_FILTER_BIT.type;
+        operands.type = [fields.type];
+      }
+    } else {
+      // No filter table runs (or the step needs route or voice3_off): the voice plays the one-step table, which holds.
+      variant.filtertable = held;
+      filterMask |= SET_FILTER_BIT.filtertable;
+    }
+  }
+  if (filterMask) mask |= SET_BIT.filter;
+  const index = ctx.instIndex(variant);
+  if (index !== currentIndex) mask |= SET_BIT.inst;
+  if (fields.adsr) {
+    const [a, d, s, r] = fields.adsr;
+    mask |= SET_BIT.adsr;
+    operands.adsr = [(a << 4) | d, (s << 4) | r];
+  }
+  const keep = { and: 0xff, or: 0 };
+  const flag = (bit: number, on: boolean | undefined) => {
+    if (on === undefined) return;
+    keep.and &= ~bit & 0xff;
+    if (on) keep.or |= bit;
+  };
+  if (fields.wave !== undefined) {
+    keep.and &= 0x0f;
+    keep.or |= ctx.wave(fields.wave);
+  }
+  flag(0x01, fields.gate);
+  flag(0x02, fields.sync);
+  flag(0x04, fields.ring);
+  flag(0x08, fields.test);
+  if (keep.and !== 0xff) {
+    mask |= SET_BIT.ctrl;
+    operands.ctrl = [keep.and, keep.or];
+  }
+  if (fields.pulse_width !== undefined) {
+    mask |= SET_BIT.pw;
+    operands.pw = [fields.pulse_width & 255, fields.pulse_width >> 8];
+  }
+  const sets = (note.sets ??= []);
+  if (mask) {
+    const bytes = [SET_OPCODE, mask];
+    if (mask & SET_BIT.inst) bytes.push(index);
+    bytes.push(...(operands.adsr ?? []), ...(operands.ctrl ?? []), ...(operands.pw ?? []));
+    if (mask & SET_BIT.filter) bytes.push(filterMask, ...(operands.cutoff ?? []), ...(operands.resonance ?? []), ...(operands.type ?? []));
+    sets.push({ frame, bytes, ...(mask & SET_BIT.inst ? { inst: index } : {}) });
+  }
+  if (fields.volume !== undefined) sets.push({ frame, bytes: [SET_SETVOL, fields.volume] });
+}
+
+/** Play-call cycles of one SET, measured on the bundled emulator (worst case per field, see the spec cost table). */
+export function setCycles(bytes: readonly number[]): number {
+  const mask = bytes[1] ?? 0;
+  // Dispatch, mask fetch, mask shifts, the return to v_read and the read of the following wait command.
+  let cycles = 200;
+  if (mask & SET_BIT.inst) cycles += 30;
+  if (mask & SET_BIT.adsr) cycles += 70;
+  // The operands, and with a wavetable the override that the table step applies on every later call.
+  if (mask & SET_BIT.ctrl) cycles += 160;
+  if (mask & SET_BIT.pw) cycles += 80;
+  // Two 16x8 multiplications for the amplitudes of a semitone vibrato (a depth_reg vibrato needs about 250).
+  if (mask & SET_BIT.vibrato) cycles += 1200;
+  if (mask & SET_BIT.wavetable) cycles += 60;
+  // The table start and its first step on the same call.
+  if (mask & SET_BIT.pulsetable) cycles += 130;
+  // The filter mask, the field writes, a filter-table start and its first step.
+  if (mask & SET_BIT.filter) cycles += 280;
+  return cycles;
+}
+
+// ---------------------------------------------------------------------------
+// Instrument fields
+
+/**
+ * The register-unit vibrato of `depth_reg: N`. The triangle runs in quarters of `q = round(callsPerSecond / (4 rate))`
+ * calls; the offset moves by N / q per call in 16.8 fixed point (rounded to the nearest unit) and is set to exactly
+ * plus or minus N at the end of each quarter, so the peaks are exact also when N / q is not a whole number.
+ */
+export function registerVibrato(depth: number, rate: number, callsPerSecond: number, path: string): Pick<Instrument, "vibRegDepth" | "vibRegQuarter" | "vibRegStep"> {
+  const quarter = Math.round(callsPerSecond / (4 * rate));
+  // The rate range of 0.2-12 Hz gives at least one call per quarter; the player counts a half period in one byte.
+  if (quarter > 127) {
+    throw new SidwaveValidationError(path, `depth_reg at rate ${rate} Hz needs a quarter period of ${quarter} calls; the player supports at most 127`);
+  }
+  return { vibRegDepth: depth, vibRegQuarter: quarter, vibRegStep: Math.round((depth * 256) / quarter) };
+}
+
+// ---------------------------------------------------------------------------
+// Player code
+
+/** Which pieces of 1.6 player code an arrangement needs. */
+export interface PlayerFeatureUse {
+  regVibrato: boolean;
+  slideAdd: boolean;
+  hold: boolean;
+  /** Union of the SET masks of all streams (0 without SET). */
+  setMask: number;
+  setFilterMask: number;
+  /** A SET changes the control register and an instrument has a wavetable, which rewrites it every call. */
+  ctrlOverride: boolean;
+}
+
+export function playerFeatureUse(instruments: Instrument[], streams: ReadonlyArray<{ events: ReadonlyArray<{ bytes: readonly number[] }> }>, hasWavetable: boolean): PlayerFeatureUse {
+  let setMask = 0;
+  let setFilterMask = 0;
+  for (const { events } of streams) {
+    for (const { bytes } of events) {
+      if (bytes[0] !== SET_OPCODE) continue;
+      setMask |= bytes[1]!;
+      if (bytes[1]! & SET_BIT.filter) setFilterMask |= bytes[2 + (bytes[1]! & SET_BIT.inst ? 1 : 0) + (bytes[1]! & SET_BIT.adsr ? 2 : 0) + (bytes[1]! & SET_BIT.ctrl ? 2 : 0) + (bytes[1]! & SET_BIT.pw ? 2 : 0)]!;
+    }
+  }
+  return {
+    regVibrato: instruments.some((inst) => inst.vibRegQuarter),
+    slideAdd: instruments.some((inst) => inst.slideAdd !== undefined),
+    hold: instruments.some((inst) => inst.wavetable?.some((step) => step.note === "hold")),
+    setMask, setFilterMask,
+    ctrlOverride: hasWavetable && !!(setMask & SET_BIT.ctrl),
+  };
+}
+
+/** The per-voice state bytes of the 1.6 player code. */
+export function playerFeatureVariables(use: PlayerFeatureUse): string[] {
+  return [
+    ...(use.regVibrato ? ["vro0", "vro1", "vro2", "vrdir", "vrcnt"] : []),
+    ...(use.slideAdd ? ["fso0", "fso1", "fso2"] : []),
+    ...(use.hold ? ["lflo", "lfhi"] : []),
+    ...(use.ctrlOverride ? ["cand", "cor"] : []),
+  ];
+}
+
+/** The instrument columns of the 1.6 player code. */
+export function playerFeatureColumns(use: PlayerFeatureUse, insts: Instrument[]): Array<[string, number[]]> {
+  const columns: Array<[string, number[]]> = [];
+  if (use.regVibrato) {
+    const step = insts.map((i) => i.vibRegStep ?? 0);
+    const depth = insts.map((i) => i.vibRegDepth ?? 0);
+    columns.push(["i_vrq", insts.map((i) => i.vibRegQuarter ?? 0)], ["i_vrs0", step.map((v) => v & 255)],
+      ["i_vrs1", step.map((v) => (v >> 8) & 255)], ["i_vrs2", step.map((v) => v >> 16)],
+      ["i_vrnlo", depth.map((v) => v & 255)], ["i_vrnhi", depth.map((v) => v >> 8)]);
+  }
+  if (use.slideAdd) {
+    const add = insts.map((i) => (i.slideAdd ?? 0) & 0xffff);
+    columns.push(["i_fsalo", add.map((v) => v & 255)], ["i_fsahi", add.map((v) => v >> 8)], ["i_fswr", insts.map((i) => Number(!!i.slideWrap))]);
+  }
+  return columns;
+}
+
+function patch(code: string, find: string, replace: string): string {
+  if (!code.includes(find)) throw new Error(`SIDWAVE player code changed: the 1.6 patch point ${JSON.stringify(find.split("\n")[0])} was not found`);
+  return code.replace(find, replace);
+}
+
+/** Note start: clears the register-unit vibrato, the free slide and the control override of the voice. */
+function noteStartCode(use: PlayerFeatureUse): string {
+  return `
+n16_start:
+${use.regVibrato ? "  jsr rv_start\n" : ""}${use.slideAdd ? `  lda #0
+  sta v_fso0,x
+  sta v_fso1,x
+  sta v_fso2,x
+` : ""}${use.ctrlOverride ? `  lda #$FF
+  sta v_cand,x
+  lda #0
+  sta v_cor,x
+` : ""}  rts
+`;
+}
+
+const REGISTER_VIBRATO_START = `
+rv_start:
+  ldy v_inst,x
+  lda #$80
+  sta v_vro0,x
+  lda #0
+  sta v_vro1,x
+  sta v_vro2,x
+  sta v_vrdir,x
+  lda i_vrq,y
+  sta v_vrcnt,x
+  lda i_vibdel,y
+  sta v_vibdel,x
+  rts
+`;
+
+/** Output: adds the integer part of the offset to the frequency with clamping, after the delay. */
+const REGISTER_VIBRATO_OUTPUT = `vr_vib:
+  ldy v_inst,x
+  lda i_vrq,y
+  beq vr_rv_skip
+  lda v_vibdel,x
+  bne vr_rv_out
+  clc
+  lda f_lo
+  adc v_vro1,x
+  sta f_lo
+  lda f_hi
+  adc v_vro2,x
+  sta f_hi
+  lda v_vro2,x
+  bmi vr_rv_neg
+  bcc vr_rv_out
+  lda #$FF
+  sta f_lo
+  sta f_hi
+  bne vr_rv_out
+vr_rv_neg:
+  bcs vr_rv_out
+  lda #0
+  sta f_lo
+  sta f_hi
+vr_rv_out:
+  jmp vr_write
+vr_rv_skip:
+`;
+
+/** Advance: counts the delay, moves the offset by the step and snaps it to plus or minus N at the end of a quarter. */
+const REGISTER_VIBRATO_ADVANCE = `va_vib:
+  lda i_vrq,y
+  bne va_rv_on
+  jmp va_rv_none
+va_rv_on:
+  lda v_vibdel,x
+  beq va_rv_run
+  dec v_vibdel,x
+  jmp va_pw
+va_rv_run:
+  lda v_vrdir,x
+  bne va_rv_down
+  clc
+  lda v_vro0,x
+  adc i_vrs0,y
+  sta v_vro0,x
+  lda v_vro1,x
+  adc i_vrs1,y
+  sta v_vro1,x
+  lda v_vro2,x
+  adc i_vrs2,y
+  sta v_vro2,x
+  jmp va_rv_count
+va_rv_down:
+  sec
+  lda v_vro0,x
+  sbc i_vrs0,y
+  sta v_vro0,x
+  lda v_vro1,x
+  sbc i_vrs1,y
+  sta v_vro1,x
+  lda v_vro2,x
+  sbc i_vrs2,y
+  sta v_vro2,x
+va_rv_count:
+  dec v_vrcnt,x
+  bne va_rv_done
+  lda #$80
+  sta v_vro0,x
+  lda v_vrdir,x
+  bne va_rv_low
+  lda i_vrnlo,y
+  sta v_vro1,x
+  lda i_vrnhi,y
+  sta v_vro2,x
+  jmp va_rv_turn
+va_rv_low:
+  sec
+  lda #0
+  sbc i_vrnlo,y
+  sta v_vro1,x
+  lda #0
+  sbc i_vrnhi,y
+  sta v_vro2,x
+va_rv_turn:
+  lda v_vrdir,x
+  eor #1
+  sta v_vrdir,x
+  lda i_vrq,y
+  asl
+  sta v_vrcnt,x
+va_rv_done:
+  jmp va_pw
+va_rv_none:
+`;
+
+/**
+ * The free slide: the 24-bit offset is added to the frequency; without wrap the sum clamps to 0-65535 and the offset
+ * stops growing while it clamps. Then the slide's add moves the offset for the next call.
+ */
+const FREE_SLIDE = `  ldy v_inst,x
+  lda v_fso0,x
+  ora v_fso1,x
+  ora v_fso2,x
+  beq vr_fs_add
+  clc
+  lda f_lo
+  adc v_fso0,x
+  sta f_lo
+  lda f_hi
+  adc v_fso1,x
+  sta f_hi
+  lda v_fso2,x
+  adc #0
+  beq vr_fs_add
+  lda i_fswr,y
+  bne vr_fs_add
+  lda v_fso2,x
+  bmi vr_fs_low
+  lda #$FF
+  sta f_lo
+  sta f_hi
+  bne vr_fs_done
+vr_fs_low:
+  lda #0
+  sta f_lo
+  sta f_hi
+  beq vr_fs_done
+vr_fs_add:
+  lda i_fsahi,y
+  asl
+  lda #0
+  adc #$FF
+  eor #$FF
+  sta tmp
+  clc
+  lda v_fso0,x
+  adc i_fsalo,y
+  sta v_fso0,x
+  lda v_fso1,x
+  adc i_fsahi,y
+  sta v_fso1,x
+  lda v_fso2,x
+  adc tmp
+  sta v_fso2,x
+vr_fs_done:
+`;
+
+/** The SET handler for the fields that `use.setMask` contains. */
+function setCode(use: PlayerFeatureUse, has: { vibrato: boolean; fade: boolean }): string {
+  const order = [SET_BIT.inst, SET_BIT.adsr, SET_BIT.ctrl, SET_BIT.pw, SET_BIT.vibrato, SET_BIT.wavetable, SET_BIT.pulsetable, SET_BIT.filter];
+  const last = order.filter((bit) => use.setMask & bit).pop()!;
+  const field: Record<number, string> = {
+    [SET_BIT.inst]: "  jsr fetch\n  sta v_inst,x\n",
+    [SET_BIT.adsr]: "  jsr fetch\n  sta v_ad,x\n  jsr fetch\n  sta v_sr,x\n",
+    [SET_BIT.ctrl]: `  jsr fetch
+  sta t_lo
+  jsr fetch
+  sta t_hi
+  lda v_ctrl,x
+  and t_lo
+  ora t_hi
+  sta v_ctrl,x
+${use.ctrlOverride ? `  lda v_cand,x
+  and t_lo
+  sta v_cand,x
+  lda v_cor,x
+  and t_lo
+  ora t_hi
+  sta v_cor,x
+` : ""}`,
+    [SET_BIT.pw]: "  jsr fetch\n  sta v_pwlo,x\n  jsr fetch\n  sta v_pwhi,x\n",
+    [SET_BIT.vibrato]: "  jsr set_vib\n",
+    [SET_BIT.wavetable]: `  lda #0
+  sta v_wtpos,x
+  ldy v_inst,x
+  lda i_wtst,y
+  tay
+  lda wt_frames,y
+  sta v_wtleft,x
+${use.ctrlOverride ? "  jsr ov_step\n" : ""}`,
+    [SET_BIT.pulsetable]: "  lda #$FF\n  sta v_ptpos,x\n  lda #1\n  sta v_ptleft,x\n",
+    [SET_BIT.filter]: "  jsr set_filter\n",
+  };
+  let code = "\nc_set:\n  jsr fetch\n  sta set_mask\n";
+  for (const bit of order) {
+    if (bit > last) break;
+    code += `  lsr set_mask\n`;
+    if (use.setMask & bit) code += `  bcc set_n${bit}\n${field[bit]}set_n${bit}:\n`;
+  }
+  code += "  jmp v_read\nset_mask: .byte 0\n";
+  if (use.setMask & SET_BIT.vibrato) {
+    code += `set_vib:
+  ldy v_inst,x
+  lda i_vibdel,y
+  sta v_vibdel,x
+  lda #0
+  sta v_vibph,x
+  sta v_vuplo,x
+  sta v_vuphi,x
+  sta v_vdnlo,x
+  sta v_vdnhi,x
+${has.fade ? `  sta v_vfl,x
+  sta v_vfh,x
+  lda i_vfslo,y
+  ora i_vfshi,y
+  sta v_vfon,x
+` : ""}${use.regVibrato ? "  jsr rv_start\n  ldy v_inst,x\n" : ""}${has.vibrato ? `  lda i_vupm,y
+  beq set_vib_done
+  ldy v_note,x
+  lda ftlo,y
+  sta m_lo
+  lda fthi,y
+  sta m_hi
+  ldy v_inst,x
+  lda i_vupm,y
+  sta m_fac
+  jsr mul
+  lda i_vupsh,y
+  jsr shr_p
+  lda p1
+  sta v_vuplo,x
+  lda p2
+  sta v_vuphi,x
+  lda i_vdnm,y
+  sta m_fac
+  jsr mul
+  lda i_vdnsh,y
+  jsr shr_p
+  lda p1
+  sta v_vdnlo,x
+  lda p2
+  sta v_vdnhi,x
+set_vib_done:
+` : ""}  rts
+`;
+  }
+  if (use.setMask & SET_BIT.filter) {
+    const f = use.setFilterMask;
+    code += `set_filter:
+  jsr fetch
+  sta set_mask
+  lsr set_mask
+${f & SET_FILTER_BIT.cutoff ? "  bcc set_f1\n  jsr fetch\n  sta v_cutlo,x\n  jsr fetch\n  sta v_cuthi,x\nset_f1:\n" : ""}  lsr set_mask
+${f & SET_FILTER_BIT.resonance ? "  bcc set_f2\n  jsr fetch\n  sta v_ftres,x\nset_f2:\n" : ""}  lsr set_mask
+${f & SET_FILTER_BIT.type ? "  bcc set_f4\n  jsr fetch\n  sta v_fttype,x\nset_f4:\n" : ""}  lsr set_mask
+${f & SET_FILTER_BIT.filtertable ? `  bcc set_f8
+  lda vbit,x
+  and g_ftactive
+  bne set_ft_running
+  jmp ft_start
+set_ft_running:
+  lda #$FF
+  sta v_ftpos,x
+  lda #1
+  sta v_ftleft,x
+set_f8:
+` : ""}  rts
+`;
+  }
+  return code;
+}
+
+/**
+ * Adds the 1.6 player code that the arrangement uses to the player text. Runs after `omitUnusedVoiceEffects` and the
+ * vibrato fade, before the SID multiplexer. Without any 1.6 player construct the text is returned unchanged.
+ */
+export function addPlayerFeatureCode(code: string, use: PlayerFeatureUse, has: { vibrato: boolean; fade: boolean }): string {
+  const hook = use.regVibrato || use.slideAdd || use.ctrlOverride;
+  if (hook) {
+    code = patch(code, "note_on:\n  sta v_note,x\n", "note_on:\n  sta v_note,x\n  jsr n16_start\n") + noteStartCode(use);
+  }
+  if (use.regVibrato) {
+    code = patch(code, "vr_vib:\n", REGISTER_VIBRATO_OUTPUT);
+    code = patch(code, "va_vib:\n", REGISTER_VIBRATO_ADVANCE) + REGISTER_VIBRATO_START;
+  }
+  if (use.hold) {
+    code = patch(code, "  lda wt_mode,y\n  beq vr_plain_note\n", `  lda wt_mode,y
+  beq vr_plain_note
+  cmp #4
+  bne vr_not_hold
+  lda v_lflo,x
+  sta f_lo
+  lda v_lfhi,x
+  sta f_hi
+  jmp vr_held
+vr_not_hold:
+`);
+  }
+  if (use.slideAdd || use.hold) {
+    code = patch(code, "vr_write:\n", `vr_write:\n${use.slideAdd ? FREE_SLIDE : ""}${use.hold ? `vr_held:
+  lda f_lo
+  sta v_lflo,x
+  lda f_hi
+  sta v_lfhi,x
+` : ""}`);
+  }
+  if (use.ctrlOverride) {
+    code = patch(code, "  lda wt_ctrl,y\n  pha\n", "  lda wt_ctrl,y\n  and v_cand,x\n  ora v_cor,x\n  pha\n");
+    code = patch(code, "va_wt_load:\n", "va_wt_load:\n  jsr ov_step\n") + `
+; a new wavetable step ends the waveform part of a SET override; its gate part lasts for the note
+ov_step:
+  lda v_cand,x
+  ora #$FE
+  sta v_cand,x
+  lda v_cor,x
+  and #1
+  sta v_cor,x
+  rts
+`;
+  }
+  if (use.setMask) code += setCode(use, has);
+  return code;
+}
+
+/** Adds `c_set` at SET_COMMAND_INDEX of the command list, filling the opcodes between with `c_loop` (never emitted). */
+export function addSetCommand(commands: string[]): void {
+  while (commands.length < SET_COMMAND_INDEX) commands.push("c_loop");
+  commands.push("c_set");
 }
