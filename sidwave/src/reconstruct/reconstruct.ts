@@ -11,7 +11,7 @@ import { compileSidwaveBytes } from "../sidwaveOps.js";
 import { psidClock, type SidEngine } from "../engine/libsidplayfp.js";
 import { fdiff, REGISTER_CLASSES, type FDiffResult, type RegisterClass } from "./fdiff.js";
 import { buildIr, type FrameIr, type IrClock } from "./ir.js";
-import { CALL_RATE_TOLERANCE, callGrid, leadingCalls, onCallGrid, recoverScore, withGlobalTable, type LanguageExtension, type RecoveredScore, type RecoverOptions, type UnsupportedFeature } from "./recover.js";
+import { CALL_RATE_TOLERANCE, leadingCalls, recoverScore, withGlobalTable, type LanguageExtension, type RecoveredScore, type RecoverOptions, type UnsupportedFeature } from "./recover.js";
 
 /** What a user needs to know about a recovered score that does not fit one call period at 1 MHz. */
 export const TURBO_MESSAGE = "does not run at 1 MHz; the saved file needs `cpu: turbo` and Ultimate Turbo Registers";
@@ -118,12 +118,8 @@ export interface ReconstructReport {
    * score) or a language limit it did not respect. `field` is the path of the offending field when the message names one.
    */
   internalError?: { field?: string; message: string };
-  /**
-   * How far the recompiled score was verified: the whole horizon, or only the first `probeSeconds` because the probe already
-   * differed. `writeLessCalls` is the number of player calls of the tune that wrote nothing and were added to the tune's
-   * calls before the comparison (expectedOnCallGrid).
-   */
-  verification?: { mode: "full" | "probe"; seconds: number; writeLessCalls: number };
+  /** How far the recompiled score was verified: the whole horizon, or only the first `probeSeconds` because the probe already differed. */
+  verification?: { mode: "full" | "probe"; seconds: number };
   compile?: {
     ok: boolean;
     error?: string;
@@ -232,20 +228,6 @@ export function vbiPlayPeriod(file: SidFile, song: number, ir: FrameIr): number 
   return ir.frameCycles;
 }
 
-/**
- * The tune's IR that the recompiled score is compared with. The IR has one call per group of writes, so a player call
- * that wrote nothing is missing from it, while the recompiled score's player writes in that call. When the recovery found
- * such calls on a grid of the tune's own play period (callGrid, not retimed), they are added as calls that hold the
- * registers of the call before, so that call i of both traces is the same player call. A retimed grid moves calls to the
- * score's speed, which is a loss of the recovery; the tune is then compared as it was traced.
- */
-export function expectedOnCallGrid(original: FrameIr, recovered: RecoveredScore): FrameIr {
-  const summary = recovered.callGrid;
-  if (summary.retimed || summary.filledRows === 0) return original;
-  const grid = callGrid(original, recovered.firstCall, summary.periodSource === "header" ? summary.playPeriodCycles : undefined);
-  return onCallGrid(original, recovered.firstCall, grid);
-}
-
 export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructOptions): Promise<ReconstructResult> {
   const file: SidFile = parseSidFile(sidBytes);
   const song = options.song ?? file.startSong;
@@ -291,8 +273,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       const trace = await options.engine.trace({ sid: bytes, seconds: trim ? horizonSeconds + 1 : horizonSeconds, clock });
       const recompiled = irOfTrace(trace);
       const first = leadingCalls(recompiled);
-      const expected = expectedOnCallGrid(original, recovered);
-      const exp = trim ? trimIr(expected, recovered.firstCall, horizonSeconds) : expected;
+      const exp = trim ? trimIr(original, recovered.firstCall, horizonSeconds) : original;
       const obs = trim ? trimIr(recompiled, first, horizonSeconds) : recompiled;
       const fd = bestFdiff(exp, obs, recovered.firstCall);
       const state = fd.equal && fd.standardAlignment ? fd : bestFdiff(stateOnlyIr(exp), stateOnlyIr(obs), recovered.firstCall);
@@ -359,10 +340,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       else verifiedSeconds = PROBE_SECONDS;
     }
     const tc3 = performance.now();
-    report.verification = {
-      mode: verifiedSeconds === seconds ? "full" : "probe", seconds: verifiedSeconds,
-      writeLessCalls: expectedOnCallGrid(original, recovered).calls.length - original.calls.length,
-    };
+    report.verification = { mode: verifiedSeconds === seconds ? "full" : "probe", seconds: verifiedSeconds };
     report.fdiff = result.fd;
     report.fdiffState = result.state;
     report.compile = {

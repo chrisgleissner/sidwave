@@ -4,7 +4,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { blockEntries, callGrid, onCallGrid, recoverScore } from "../src/reconstruct/recover.ts";
-import { expectedOnCallGrid, vbiPlayPeriod } from "../src/reconstruct/reconstruct.ts";
+import { vbiPlayPeriod } from "../src/reconstruct/reconstruct.ts";
 import { buildIr } from "../src/reconstruct/ir.ts";
 import { parseSidwave } from "../src/sidwave.ts";
 import { compileSidwaveBytes } from "../src/sidwaveOps.ts";
@@ -210,16 +210,3 @@ test("the start-up steps use the call grid: a write-less player call before the 
   assert.equal(recovered.rows, 31);
 });
 
-test("the tune is compared on the recovery's call grid only when the grid adds write-less calls of the tune's own play period", () => {
-  const frames = Array.from({ length: 60 }, (_, k) => 5 * (k >> 1) + (k & 1));
-  const sparse = trace(frames.map((f) => 5000 + f * FRAME), { gate: (k) => (k & 1 ? 0 : 1), note: (k) => (k >> 1) % 3 });
-  const onFrames = expectedOnCallGrid(sparse, recoverScore(sparse, { playPeriodCycles: FRAME }));
-  assert.equal(onFrames.calls.length, frames.at(-1) + 1);
-  assert.equal(onFrames.calls[2].writes, 0);
-  // A retimed grid is a loss of the recovery: the tune is compared as it was traced.
-  const timer = trace(Array.from({ length: 40 }, (_, k) => 5000 + k * 1.3 * FRAME), { note: (k) => k >> 2 });
-  assert.equal(expectedOnCallGrid(timer, recoverScore(timer, {})), timer);
-  // A tune with a call in every frame is compared as it was traced.
-  const regular = trace(Array.from({ length: 40 }, (_, k) => 5000 + k * FRAME));
-  assert.equal(expectedOnCallGrid(regular, recoverScore(regular, {})), regular);
-});
