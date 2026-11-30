@@ -328,13 +328,14 @@ export function importMusicXml(bytes: Uint8Array, options: MusicXmlImportOptions
   // Patterns that repeat unchanged share one pattern definition, and consecutive identical sections become one longer section.
   let repeats: MusicXmlImportReport["repeats"];
   if (skipped.repeats) {
+    const written = reference.measures.length;
     const result = playOrder(reference.measures.map((m) => m.marks), maxBars);
     if ("reason" in result) {
-      repeats = { expanded: false, measures: reference.measures.length, played: reference.measures.length, reason: result.reason };
+      repeats = { expanded: false, measures: written, played: written, reason: result.reason };
       losses.push(`Repeat signs and endings are not expanded (${result.reason}); the measures play once as written.`);
     } else {
       const played = unfold(parts, reference, result.order);
-      repeats = { expanded: true, measures: reference.measures.length, played };
+      repeats = { expanded: true, measures: written, played };
       skipped.repeats = false;
     }
   }

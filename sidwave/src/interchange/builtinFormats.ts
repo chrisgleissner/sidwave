@@ -145,12 +145,12 @@ export const MUSICXML: FormatDefinition = {
   magic: (bytes) => {
     const text = head(bytes, 4096);
     if (/<score-(partwise|timewise)\b/.test(text)) return 1;
-    // A compressed .mxl is a zip archive; it is recognised but cannot be read yet.
+    // A compressed .mxl is a zip archive; the extension .mxl raises the confidence further.
     return startsWith(bytes, "PK\x03\x04") ? 0.3 : 0;
   },
-  detection: "the root element score-partwise or score-timewise (a zip archive is recognised as compressed MusicXML)",
+  detection: "the root element score-partwise or score-timewise (a zip archive is read as compressed MusicXML, .mxl)",
   caps: { kind: "notation", tempo: "map", instruments: "program", expression: "none", loop: false, metadata: true },
-  lossSummary: "write: instruments become GM programs, no articulations or note types; read: uncompressed files only, dynamics, slurs, ornaments and repeats are not imported",
+  lossSummary: "write: instruments become GM programs, no articulations or note types; read: .musicxml and .mxl, repeats and endings are expanded; dynamics, slurs and ornaments are not imported",
   read: (bytes, ctx) => fromImport(rangeToUsage(() => importMusicXml(bytes, { ...importOptions(ctx), ...(ctx.grid === undefined ? {} : { grid: ctx.grid }), ...(ctx.voices === undefined ? {} : { voices: ctx.voices }), ...(ctx.sids === undefined ? {} : { sids: ctx.sids }) }))),
   write: ({ doc, plan }) => {
     const result = rangeToUsage(() => exportMusicXml(doc, plan.exportOptions));

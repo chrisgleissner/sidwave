@@ -383,7 +383,6 @@ export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): 
     const hint = slots.some((slot) => slot.p.drum && slot.group === "all") && benefitsFromTwoVoices(drumCells) ? `; with a spare voice${sidCount === 1 ? " (--sids 2)" : ""} hats and cymbals play on a second drum voice` : "";
     losses.push(`Drum voice: ${drumTotals.simultaneous} hits dropped because a hit of higher priority sounds in the same cell (kick, snare, clap, tom, crash, open hat, hat)${hint}.`);
   }
-  if (slots.some((slot) => slot.p.drum)) losses.push("Drum velocity is not imported: a level scales the sustain of a note and the library drums have sustain 0, so it would not change their loudness.");
 
   // Quantisation and tempo summaries.
   const changes = tempos.length;

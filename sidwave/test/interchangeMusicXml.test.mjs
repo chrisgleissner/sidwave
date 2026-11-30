@@ -147,7 +147,8 @@ test("transposing parts are imported at sounding pitch and repeats are reported"
   const r = importMusicXml(Buffer.from(xml));
   assert.equal(parseSidwave(r.yaml).voices.length, 1);
   assert.equal(exportEvents(parseSidwave(r.yaml)).voices[0].notes[0].pitch, 60);
-  assert.ok(r.report.losses.some((l) => l.includes("Repeat")));
+  // A forward repeat sign without a backward one plays the measures once; nothing is lost.
+  assert.deepEqual(r.report.repeats, { expanded: true, measures: 1, played: 1 });
 });
 
 test("MusicXML import rejects unsupported and malicious input", () => {
