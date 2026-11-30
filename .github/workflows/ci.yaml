@@ -103,6 +103,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -114,13 +116,13 @@ jobs:
           sdl-config --version
       - run: npm ci
       - run: npm run build
-      # The cache holds the downloaded archives, the unpacked trees and the built gt2reloc. The key contains the hash of
-      # the lock file, so a changed pin fetches again. Every archive is verified against its pinned SHA-256 on each run,
-      # whether it comes from the cache or from the network.
+      # The cache holds only the downloaded archives. Every archive is verified against its pinned SHA-256 on each run,
+      # whether it comes from the cache or from the network, and is unpacked and built fresh, so nothing unverified from
+      # the cache is executed. The key contains the hashes of the lock file and of the fetch script.
       - uses: actions/cache@v4
         with:
-          path: ~/.cache/sidwave-differential
-          key: differential-${{ runner.os }}-${{ hashFiles('sidwave/test/fixtures/differential.lock.json') }}
+          path: ~/.cache/sidwave-differential/downloads
+          key: differential-${{ runner.os }}-${{ hashFiles('sidwave/test/fixtures/differential.lock.json', 'sidwave/scripts/fetch-differential-tools.mjs') }}
       - name: Fetch and verify the pinned tools and example songs, and build gt2reloc
         run: node sidwave/scripts/fetch-differential-tools.mjs --github-env
       - name: Run the differential tests (skipping one is an error)

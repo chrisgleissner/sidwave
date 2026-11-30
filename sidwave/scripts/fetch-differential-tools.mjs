@@ -39,10 +39,25 @@ export function verifyChecksum(id, entry, bytes) {
   }
 }
 
-export async function httpDownload(url) {
-  const response = await fetch(url, { redirect: "follow", headers: { "user-agent": "sidwave-differential-fetch" } });
-  if (!response.ok) throw new DifferentialToolError(`download of ${url} failed: HTTP ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
+/**
+ * Downloads a URL. Each attempt times out after `timeoutMs`; a failed attempt (network error, timeout, HTTP 5xx or 429)
+ * is retried with a doubling backoff. Other HTTP errors fail at once. `sleep` is replaced in tests.
+ */
+export async function httpDownload(url, { attempts = 3, timeoutMs = 120_000, backoffMs = 2000, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
+  let last;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (attempt > 1) await sleep(backoffMs * 2 ** (attempt - 2));
+    try {
+      const response = await fetch(url, { redirect: "follow", headers: { "user-agent": "sidwave-differential-fetch" }, signal: AbortSignal.timeout(timeoutMs) });
+      if (response.ok) return Buffer.from(await response.arrayBuffer());
+      last = new DifferentialToolError(`download of ${url} failed: HTTP ${response.status}`);
+      if (response.status < 500 && response.status !== 429) throw last;
+    } catch (error) {
+      if (error === last) throw error;
+      last = new DifferentialToolError(`download of ${url} failed: ${error.name === "TimeoutError" ? `no complete response within ${timeoutMs} ms` : error.message}`);
+    }
+  }
+  throw new DifferentialToolError(`${last.message} (after ${attempts} attempts)`);
 }
 
 /** Returns the verified bytes of an entry, from the cache when present, else from `download` (stored only after the check). */
@@ -59,8 +74,14 @@ export async function fetchVerified(id, entry, cacheDir, download = httpDownload
   return { file, bytes, cached: false };
 }
 
+/**
+ * The environment of every child process: only PATH and HOME, plus the variables the caller names. The downloaded
+ * sources are third-party code, so the build must not see the credentials and tokens of the CI runner (GITHUB_*, RUNNER_*).
+ */
+export const minimalEnv = (extra = {}, env = process.env) => ({ PATH: env.PATH ?? "/usr/bin:/bin", HOME: env.HOME ?? os.homedir(), ...extra });
+
 const run = (cmd, args, options = {}) => {
-  try { return execFileSync(cmd, args, { stdio: ["ignore", "pipe", "pipe"], ...options }); } catch (error) {
+  try { return execFileSync(cmd, args, { stdio: ["ignore", "pipe", "pipe"], env: minimalEnv(), ...options }); } catch (error) {
     throw new DifferentialToolError(`${cmd} ${args.join(" ")} failed: ${error.code === "ENOENT" ? `${cmd} is not installed` : String(error.stderr ?? error.message).slice(-2000)}`);
   }
 };
@@ -77,7 +98,7 @@ function extract(entry, archive, target) {
 function buildGt2reloc(root) {
   const src = path.join(root, "src");
   run("find", [src, "-name", "*.o", "-delete"]);
-  run("make", ["-j", String(Math.max(1, Math.min(4, os.availableParallelism()))), "../linux/gt2reloc"], { cwd: src, env: { ...process.env, CFLAGS: "-U_FORTIFY_SOURCE -fno-stack-protector -w" } });
+  run("make", ["-j", String(Math.max(1, Math.min(4, os.availableParallelism()))), "../linux/gt2reloc"], { cwd: src, env: minimalEnv({ CFLAGS: "-U_FORTIFY_SOURCE -fno-stack-protector -w" }) });
   const binary = path.join(root, "linux", "gt2reloc");
   if (!fs.existsSync(binary)) throw new DifferentialToolError(`gt2reloc was not built at ${binary}`);
   return binary;
@@ -102,12 +123,9 @@ export async function fetchAll({ lock = loadLock(), cacheDir, only, download = h
       continue;
     }
     const root = path.join(cacheDir, "tools", `${id}-${entry.sha256.slice(0, 12)}`);
-    const marker = path.join(root, ".sidwave-ready");
-    if (!fs.existsSync(marker)) {
-      extract(entry, file, root);
-      if (entry.build === "gt2reloc") buildGt2reloc(root);
-      fs.writeFileSync(marker, `${entry.sha256}\n`);
-    }
+    // Unpacked and built on every run from the verified archive; only downloads are ever reused.
+    extract(entry, file, root);
+    if (entry.build === "gt2reloc") buildGt2reloc(root);
     if (id === "goattracker") { env.GT2RELOC = path.join(root, "linux", "gt2reloc"); env.SIDWAVE_GT_EXAMPLES = path.join(root, "examples"); }
     else if (id === "sidfactory2") env.SIDWAVE_SF2_DIR = root;
     else if (id === "cheesecutter") env.SIDWAVE_CHEESECUTTER_DIR = root;

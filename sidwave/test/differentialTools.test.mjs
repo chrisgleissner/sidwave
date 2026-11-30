@@ -6,7 +6,7 @@ import path from "node:path";
 import http from "node:http";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { DifferentialToolError, fetchAll, httpDownload, fetchVerified, loadLock, main, parseArgs, sha256Of, verifyChecksum } from "../scripts/fetch-differential-tools.mjs";
+import { DifferentialToolError, fetchAll, httpDownload, minimalEnv, fetchVerified, loadLock, main, parseArgs, sha256Of, verifyChecksum } from "../scripts/fetch-differential-tools.mjs";
 import { isRequired, skipUnless, toolPath, FALLBACK } from "./helpers/differentialTools.mjs";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-fetch-"));
@@ -164,14 +164,56 @@ test("httpDownload returns the body and reports an HTTP error status", async () 
   } finally { server.close(); }
 });
 
+test("httpDownload retries server errors with backoff, times out a stalled response, and does not retry a 404", async () => {
+  let hits = 0, mode = "flaky";
+  const server = http.createServer((req, res) => {
+    hits++;
+    if (mode === "flaky") { if (hits < 3) { res.statusCode = 503; res.end("busy"); } else res.end("body"); }
+    else if (mode === "down") { res.statusCode = 500; res.end("x"); }
+    else if (mode === "gone") { res.statusCode = 404; res.end("x"); }
+    // mode "stall": never answers
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}/f`;
+  const waits = [];
+  const sleep = async (ms) => { waits.push(ms); };
+  try {
+    assert.equal((await httpDownload(url, { sleep, backoffMs: 10 })).toString(), "body");
+    assert.equal(hits, 3);
+    assert.deepEqual(waits, [10, 20]);
+    mode = "down"; hits = 0;
+    await assert.rejects(httpDownload(url, { sleep, backoffMs: 10 }), /HTTP 500.*after 3 attempts/);
+    assert.equal(hits, 3);
+    mode = "gone"; hits = 0;
+    await assert.rejects(httpDownload(url, { sleep }), /HTTP 404/);
+    assert.equal(hits, 1);
+    mode = "stall"; hits = 0;
+    await assert.rejects(httpDownload(url, { sleep, attempts: 2, timeoutMs: 100 }), /no complete response within 100 ms.*after 2 attempts/);
+    assert.equal(hits, 2);
+    await assert.rejects(httpDownload("http://127.0.0.1:1/x", { sleep, attempts: 2 }), /download of http:\/\/127\.0\.0\.1:1\/x failed.*after 2 attempts/);
+  } finally { server.closeAllConnections?.(); server.close(); }
+});
+
+test("child processes get only PATH, HOME and the named variables", () => {
+  assert.deepEqual(minimalEnv({ CFLAGS: "-O1" }, { PATH: "/p", HOME: "/h", GITHUB_TOKEN: "secret", RUNNER_TEMP: "/t" }), { PATH: "/p", HOME: "/h", CFLAGS: "-O1" });
+  assert.ok(minimalEnv({}, {}).PATH);
+});
+
 test("gt2reloc is built from the archive's makefile after stale object files are removed, and a missing binary is an error", async () => {
   const dir = tmp();
   try {
     const make = (name, recipe) => tarGz(dir, name, { "src/stale.o": "old", "src/makefile": `../linux/gt2reloc:\n\t@test ! -e stale.o\n\t@mkdir -p ../linux\n\t${recipe}\n`, "linux/README": "x" });
-    const built = make("gt-ok", "@echo \"$$CFLAGS\" > ../linux/gt2reloc");
+    const built = make("gt-ok", "@echo \"$$CFLAGS\" > ../linux/gt2reloc; echo \"token=$$GITHUB_TOKEN runner=$$RUNNER_TEMP\" >> ../linux/gt2reloc");
     const lock = { schema: 1, entries: { goattracker: entry(built, { archive: "tar.gz", build: "gt2reloc" }) } };
-    const env = await fetchAll({ lock, cacheDir: path.join(dir, "ok"), download: async () => built });
-    assert.match(fs.readFileSync(env.GT2RELOC, "utf8"), /-fno-stack-protector/);
+    const saved = [process.env.GITHUB_TOKEN, process.env.RUNNER_TEMP];
+    process.env.GITHUB_TOKEN = "secret"; process.env.RUNNER_TEMP = "/runner";
+    let env;
+    try { env = await fetchAll({ lock, cacheDir: path.join(dir, "ok"), download: async () => built }); } finally {
+      for (const [name, value] of [["GITHUB_TOKEN", saved[0]], ["RUNNER_TEMP", saved[1]]]) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
+    }
+    const output = fs.readFileSync(env.GT2RELOC, "utf8");
+    assert.match(output, /-fno-stack-protector/);
+    assert.match(output, /token= runner=\n/, "the build does not see GITHUB_* or RUNNER_* variables");
     const broken = make("gt-bad", "@true");
     const lockBroken = { schema: 1, entries: { goattracker: entry(broken, { archive: "tar.gz", build: "gt2reloc" }) } };
     await assert.rejects(fetchAll({ lock: lockBroken, cacheDir: path.join(dir, "bad"), download: async () => broken }), /gt2reloc was not built/);

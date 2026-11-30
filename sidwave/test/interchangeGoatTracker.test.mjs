@@ -218,7 +218,7 @@ test("differential on example songs of GoatTracker 2.77 (per-song figures are pr
     const sng = fs.readFileSync(path.join(EXAMPLES, `${name}.sng`));
     const result = importGoatTracker(sng);
     const diff = await differential({ sng, yamlText: result.yaml, seconds: 8 });
-    const f = (list) => list.map((x) => x.toFixed(2)).join("/");
+    const f = (list) => list.map((x) => x.toFixed(3)).join("/");
     console.log(`# ${name}: best shift ${diff.agree.bestShift}, gate ${f(diff.agree.gate)}, note ${f(diff.agree.pitch)}, A1 bad windows ${(diff.ladder.a1.badWindows / diff.ladder.a1.windows).toFixed(2)}`);
     const expectedShift = -gtStartupCalls(result.report.tempo.initialTicksPerRow);
     assert.ok(Math.abs(diff.agree.bestShift - expectedShift) <= 1, `${name}: best shift ${diff.agree.bestShift}, expected ${expectedShift}`);

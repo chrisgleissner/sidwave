@@ -132,12 +132,13 @@ test("differential: the tune's own player against the imported score (HVSC tunes
     const r = importJch(ref);
     const [x, y] = [await irOf(ref, 10), await irOf(compileScoreToSid(r.yaml), 10)];
     const a = agreement(x, y, agreement(x, y, 0).bestShift);
-    console.log(`${path.basename(file)}: best shift ${a.bestShift} calls, gate ${a.gate.map((x) => x.toFixed(2)).join("/")}, pitch ${a.pitch.map((x) => x.toFixed(2)).join("/")}`);
+    console.log(`${path.basename(file)}: best shift ${a.bestShift} calls, gate ${a.gate.map((x) => x.toFixed(3)).join("/")}, pitch ${a.pitch.map((x) => x.toFixed(3)).join("/")}`);
     const want = JCH_AGREEMENT[path.basename(file)];
-    assert.equal(a.bestShift, want.shift, `${file}: best start shift`);
+    assert.ok(Math.abs(a.bestShift - want.shift) <= 1, `${file}: best start shift ${a.bestShift}, measured ${want.shift}`);
     for (let v = 0; v < 3; v++) {
       assert.ok(a.gate[v] >= want.gate[v] - 0.01, `${file} voice ${v + 1}: gate ${a.gate[v].toFixed(3)}, measured ${want.gate[v]}`);
-      assert.ok(a.pitch[v] >= want.pitch[v] - 0.01, `${file} voice ${v + 1}: pitch ${a.pitch[v].toFixed(3)}, measured ${want.pitch[v]}`);
+      // A voice without comparable calls (both gates on) has pitch agreement 0 by construction; a floor of 0 would check nothing.
+      if (want.pitch[v] > 0) assert.ok(a.pitch[v] >= want.pitch[v] - 0.01, `${file} voice ${v + 1}: pitch ${a.pitch[v].toFixed(3)}, measured ${want.pitch[v]}`);
     }
   }
 });

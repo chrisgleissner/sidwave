@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Third-party tools and example songs that the differential tests fetch at test time. Nothing listed here is committed. Every archive is verified by SHA-256 before it is extracted. scripts/fetch-differential-tools.mjs reads this file.",
+  "note": "Third-party tools and example songs that the differential tests fetch at test time. Nothing listed here is committed. Every archive is verified by SHA-256 before it is extracted, and the CI cache holds only verified downloads. To re-pin an entry whose bytes changed upstream (codeload re-compresses archives rarely; HVSC replaces tunes): download the URL again, check that the content is still the intended release or commit (for example by diffing the extracted tree against the previous pin), run sha256sum on the file, and replace sha256 and version here. Never change a hash without that check. Procedure and the environment variables are described in README.md of the repository, section Differential tests. scripts/fetch-differential-tools.mjs reads this file.",
   "entries": {
     "goattracker": {
       "name": "GoatTracker",
@@ -30,11 +30,11 @@
     },
     "cheesecutter": {
       "name": "CheeseCutter",
-      "version": "2.10",
-      "url": "https://codeload.github.com/theyamo/CheeseCutter/tar.gz/refs/tags/v2.10",
-      "source": "https://github.com/theyamo/CheeseCutter, source archive of tag v2.10",
+      "version": "2.10 (tag v2.10, commit 85323d872116ee45fdc5eaab63f945914ea4ad5e)",
+      "url": "https://codeload.github.com/theyamo/CheeseCutter/tar.gz/85323d872116ee45fdc5eaab63f945914ea4ad5e",
+      "source": "https://github.com/theyamo/CheeseCutter, source archive of the commit that tag v2.10 points to",
       "license": "GPL-2.0 (LICENSE.md in the archive)",
-      "sha256": "20feb57bb4a272bbddcb5c284aacf44dd1e77cec47db5aac72ad1c6d183ffaaf",
+      "sha256": "efded851e764b664d156c1d548addaaf62d4ebeafc825b2111cb41292a11ae25",
       "archive": "tar.gz",
       "provides": [
         "SIDWAVE_CHEESECUTTER_DIR"
@@ -42,11 +42,11 @@
     },
     "sid-wizard": {
       "name": "SID-Wizard",
-      "version": "1.97 (tag v1.9.7)",
-      "url": "https://codeload.github.com/anarkiwi/sid-wizard/tar.gz/refs/tags/v1.9.7",
-      "source": "https://github.com/anarkiwi/sid-wizard, source archive of tag v1.9.7, which carries SID-Wizard 1.97 of Hermit Software; the project site on SourceForge offers only release 1.7 (2014), which lacks the examples and tools the tests use",
+      "version": "1.97 (tag v1.9.7, commit a6174849360e51e8f7008acda78fcdd86942f84d)",
+      "url": "https://codeload.github.com/anarkiwi/sid-wizard/tar.gz/a6174849360e51e8f7008acda78fcdd86942f84d",
+      "source": "https://github.com/anarkiwi/sid-wizard, source archive of the commit that tag v1.9.7 points to, which carries SID-Wizard 1.97 of Hermit Software; the project site on SourceForge offers only release 1.7 (2014), which lacks the examples and tools the tests use",
       "license": "WTF (declared in the README of SID-Wizard: 'WTF-licensed')",
-      "sha256": "5aeac7d7c9f7fa0aafd54106968c4945f8e82c570d19d2a9ff6847a2b8a91ddb",
+      "sha256": "e3d3b147c5506bd837b790279261cc494814eb12cd6cb600ed01c0483f2892f3",
       "archive": "tar.gz",
       "provides": [
         "SIDWAVE_SIDWIZARD_DIR"
