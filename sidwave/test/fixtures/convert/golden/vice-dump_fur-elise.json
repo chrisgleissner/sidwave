@@ -298,7 +298,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Filter, pulse width modulation, vibrato, slides, level and chip volume changes, wavetable steps (arpeggio is kept as a macro) and the hard restart settings are not exported."
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
    },
    {
     "stage": "write",
@@ -484,7 +484,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
    },
    {
     "stage": "write",
@@ -552,7 +552,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
    },
    {
     "stage": "write",

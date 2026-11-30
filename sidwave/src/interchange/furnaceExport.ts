@@ -25,7 +25,8 @@ export interface FurnaceExportResult {
   warnings: string[];
 }
 
-const PATTERN_ROWS = 64;
+/** Pattern lengths tried, longest first; a pattern is a multiple of a bar (16 rows) so that the last pattern adds at most one bar of padding. */
+const PATTERN_LENGTHS = [64, 32, 16];
 const BITS: Record<string, number> = { triangle: 1, tri: 1, saw: 2, pulse: 4, noise: 8 };
 /** Furnace macro numbers on the C64 chip. */
 const MACRO = { arpeggio: 1, duty: 2, wave: 3, cutoff: 8 } as const;
@@ -52,8 +53,8 @@ function macroOf(code: number, perCallValues: number[], loopCall: number | undef
   const ticks = Math.max(1, Math.round(perCallValues.length * ticksPerCall));
   const speed = Math.max(1, Math.ceil(ticks / 255));
   const length = Math.ceil(ticks / speed);
-  const values = Array.from({ length }, (_, i) => perCallValues[Math.min(perCallValues.length - 1, Math.floor((i * speed) / ticksPerCall))]!);
-  const loop = loopCall === undefined ? undefined : Math.min(length - 1, Math.floor((loopCall * ticksPerCall) / speed));
+  const values = Array.from({ length }, (_, i) => perCallValues[Math.min(perCallValues.length - 1, Math.floor((i * speed) / ticksPerCall + 1e-3))]!);
+  const loop = loopCall === undefined ? undefined : Math.min(length - 1, Math.round((loopCall * ticksPerCall) / speed));
   return { code, values, ...(loop === undefined ? {} : { loop }), speed, bytes };
 }
 
@@ -96,6 +97,8 @@ export function exportFurnace(doc: ParsedSidwave, options: EventExportOptions = 
   if (best > 1) warnings.push(`No row length from 1 to 12 ticks fits every note start and end; ${ticks} ticks per row leaves an error of up to ${best} ticks.`);
   const ticksPerCall = tickRate / score.callRate;
   const rows = Math.max(1, Math.ceil(frameOf(score.durationSeconds) / ticks));
+  // The longest pattern length that divides the row count, else the shortest that keeps the order list within its 256 entries.
+  const PATTERN_ROWS = PATTERN_LENGTHS.find((n) => rows % n === 0) ?? PATTERN_LENGTHS.slice().reverse().find((n) => rows <= 256 * n) ?? 64;
   if (rows > 256 * PATTERN_ROWS) throw new InterchangeLimitError(`the score has ${rows} rows; a Furnace order list holds at most ${256 * PATTERN_ROWS}`);
 
   const exported = new Map(score.instruments.map((i): [number, InstrumentProgram & { name?: string }] => [i.index, { ...programOf(i), ...(i.name === undefined ? {} : { name: i.name }) }]));

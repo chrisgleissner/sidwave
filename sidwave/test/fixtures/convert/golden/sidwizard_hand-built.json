@@ -226,7 +226,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Filter, pulse width modulation, vibrato, slides, level and chip volume changes, wavetable steps (arpeggio is kept as a macro) and the hard restart settings are not exported."
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
    },
    {
     "stage": "write",
@@ -321,9 +321,9 @@
    {
     "stage": "write",
     "code": "pulse.modulation",
-    "severity": "approx",
-    "count": 2,
-    "message": "Pulse width modulation is described per instrument but not exported as events. | Pulse tables are not exported; an instrument keeps its fixed pulse width."
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
    },
    {
     "stage": "write",
@@ -337,7 +337,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
    },
    {
     "stage": "write",
@@ -382,9 +382,9 @@
    {
     "stage": "write",
     "code": "pulse.modulation",
-    "severity": "approx",
-    "count": 2,
-    "message": "Pulse width modulation is described per instrument but not exported as events. | Pulse tables are not exported; an instrument keeps its fixed pulse width."
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
    },
    {
     "stage": "write",
@@ -398,7 +398,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
    },
    {
     "stage": "write",
@@ -432,21 +432,6 @@
     "outputUnmatched": 0
    }
   },
-  "losses": [
-   {
-    "stage": "write",
-    "code": "wavetable.dropped",
-    "severity": "lost",
-    "count": 2,
-    "message": "Instrument i1: wavetable is not exported. | Instrument i2: wavetable is not exported."
-   },
-   {
-    "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "approx",
-    "count": 1,
-    "message": "Instrument i2: pulse table (the first pulse width is written) is not exported."
-   }
-  ]
+  "losses": []
  }
 }

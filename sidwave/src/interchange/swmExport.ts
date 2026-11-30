@@ -238,26 +238,23 @@ export function exportSwm(doc: ParsedSidwave, options: SwmExportOptions = {}): S
     startCall: calls(t.time), bpm: t.bpm, callsPerRow: Math.round((60 / t.bpm) * ev.callRate / 4),
   }));
   let grid: Grid | undefined;
-    const segs = segmentsOf();
-    const tooShort = segs.some((x) => x.callsPerRow < 3 * speed || x.callsPerRow > 127);
-    const error = Math.max(...segs.map((x) => Math.abs((4 * x.callsPerRow) / ((60 / x.bpm) * ev.callRate) - 1)));
-    // Note times must lie within one call of the grid of the first segment (later segments start at a beat).
-    const first = segs[0]!.callsPerRow;
-    const fits = segs.length > 1 || times0.every((t) => Math.abs(t - first * Math.round(t / first)) <= 1);
-    if (!tooShort && fits && error <= 0.0035) {
+  const segs = segmentsOf();
+  const tooShort = segs.some((x) => x.callsPerRow < 3 * speed || x.callsPerRow > 127);
+  const error = Math.max(...segs.map((x) => Math.abs((4 * x.callsPerRow) / ((60 / x.bpm) * ev.callRate) - 1)));
+  if (!tooShort && error <= 0.0035) {
       const segments: Grid["segments"] = [];
       let row = 0;
       segs.forEach((x, i) => {
         if (i > 0) { const p = segments[i - 1]!; row = p.startRow + Math.round((x.startCall - p.startCall) / p.callsPerRow); }
         segments.push({ startCall: x.startCall, startRow: row, callsPerRow: x.callsPerRow });
       });
-      const rowOf = (call: number): number => {
-        let seg = segments[0]!;
-        for (const x of segments) if (x.startCall <= call) seg = x;
-        return seg.startRow + Math.round((call - seg.startCall) / seg.callsPerRow);
-      };
-      grid = { speed, segments, rowOf, rows: Math.max(1, rowOf(total0)), tempoKept: true };
-  } else {
+      const segmentOf = (call: number): Grid["segments"][number] => { let seg = segments[0]!; for (const x of segments) if (x.startCall <= call) seg = x; return seg; };
+      const rowOf = (call: number): number => { const seg = segmentOf(call); return seg.startRow + Math.round((call - seg.startCall) / seg.callsPerRow); };
+      // The tempo is kept only when every note start and end lies within one call of a row line.
+      const fits = times0.every((t) => { const seg = segmentOf(t); return Math.abs(t - (seg.startCall + (rowOf(t) - seg.startRow) * seg.callsPerRow)) <= 1; });
+      if (fits) grid = { speed, segments, rowOf, rows: Math.max(1, rowOf(total0)), tempoKept: true };
+  }
+  if (!grid) {
     // A repeating list of row lengths (a tempo program) with the exact mean, as for the other trackers; the importer reads the mean.
     const beatCalls = (60 / (ev.tempoMap[0]?.bpm ?? 120)) * ev.callRate;
     const planned = ev.tempoMap.length === 1 ? planRowGrid(ev, times0, { minRow: 3 * speed, maxRow: 127, maxChain: 60, frameRate: ev.callRate }) : undefined;

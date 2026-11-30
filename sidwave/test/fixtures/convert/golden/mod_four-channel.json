@@ -295,8 +295,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.817,
-    "compared": 3439
+    "agreement": 0.82,
+    "compared": 3431
    },
    "pulse": {
     "agreement": 1,
@@ -306,7 +306,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 3439,
+   "calls": 3431,
    "notes": {
     "matched": 96,
     "referenceUnmatched": 64,
@@ -344,10 +344,17 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 3,
+    "message": "2 wavetable step(s) switch the gate off, which a waveform macro cannot do; the gate follows the note. | 1 wavetable step(s) use a register pitch, a hold or a glide that the arpeggio macro cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Filter, pulse width modulation, vibrato, slides, level and chip volume changes, wavetable steps (arpeggio is kept as a macro) and the hard restart settings are not exported."
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
    },
    {
     "stage": "write",
@@ -355,6 +362,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 1,
+    "message": "The module runs at 50 ticks per second (the frame rate is 50.125) so that a row of 6 ticks has the length of a sixteenth note at the score's tempo; macro values are one per tick."
    }
   ]
  },
@@ -579,10 +593,17 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
    },
    {
     "stage": "write",
@@ -654,10 +675,17 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
    },
    {
     "stage": "write",
@@ -726,6 +754,13 @@
     "severity": "info",
     "count": 1,
     "message": "Rows are one player call long (note starts and ends fall on odd calls): the module is correct but large and uses the fastest tempo."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "approx",
+    "count": 1,
+    "message": "The tempo of the score does not fit a row of a whole number of player calls with every note start on a row line, so the module's rows follow the note times and its tempo differs from the score's."
    },
    {
     "stage": "write",

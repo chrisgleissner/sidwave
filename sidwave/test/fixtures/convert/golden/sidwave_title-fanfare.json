@@ -283,8 +283,8 @@
     "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
-    "count": 1,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported."
+    "count": 3,
+    "message": "Filter settings, cutoff sweeps and resonance are not exported. | Filter routing of instruments without a filter table is not exported."
    },
    {
     "stage": "write",
@@ -295,10 +295,24 @@
    },
    {
     "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 122,
+    "message": "61 vibrato(s) start after a delay in the score; the vibrato effect starts with the note. | Vibrato fade is not kept; the vibrato effect (04xy) has the speed and depth rounded to 15 steps each."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 4,
+    "message": "1 wavetable step(s) switch the gate off, which a waveform macro cannot do; the gate follows the note. | 3 wavetable step(s) use a register pitch, a hold or a glide that the arpeggio macro cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Filter, pulse width modulation, vibrato, slides, level and chip volume changes, wavetable steps (arpeggio is kept as a macro) and the hard restart settings are not exported."
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
    },
    {
     "stage": "write",
@@ -415,7 +429,7 @@
     "compared": 562
    },
    "cutoff": {
-    "agreement": 0,
+    "agreement": 0.621,
     "compared": 1584
    },
    "calls": 2256,
@@ -445,8 +459,8 @@
     "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
-    "count": 2,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported. | Filter settings and filter tables are not exported."
+    "count": 3,
+    "message": "Filter settings, cutoff sweeps and resonance are not exported. | Filter routing of instruments without a filter table is not exported."
    },
    {
     "stage": "write",
@@ -464,17 +478,24 @@
    },
    {
     "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 122,
+    "message": "61 vibrato(s) start after a delay in the score; the command table has no delay, so they start with the note. | Vibrato fade is not kept; a vibrato is one command per note with the depth and rate rounded to the steps of the command table."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "approx",
     "count": 1,
-    "message": "Vibrato is not exported."
+    "message": "1 pulse or filter step(s) are rounded: an add per call is a whole number up to 255 (pulse) or an even number up to 254 (filter), a cadence is averaged, and a filter step of one call sets its cutoff."
    },
    {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
    },
    {
     "stage": "write",
@@ -498,7 +519,7 @@
     "compared": 562
    },
    "cutoff": {
-    "agreement": 0,
+    "agreement": 0.653,
     "compared": 1584
    },
    "calls": 2256,
@@ -527,8 +548,8 @@
     "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
-    "count": 2,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported. | Filter settings and filter tables are not exported."
+    "count": 3,
+    "message": "Filter settings, cutoff sweeps and resonance are not exported. | Filter routing of instruments without a filter table is not exported."
    },
    {
     "stage": "write",
@@ -546,10 +567,17 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 3,
+    "message": "3 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
    },
    {
     "stage": "write",
@@ -573,8 +601,8 @@
     "compared": 562
    },
    "cutoff": {
-    "agreement": 0,
-    "compared": 1604
+    "agreement": 0.623,
+    "compared": 1614
    },
    "calls": 2296,
    "notes": {
@@ -608,6 +636,13 @@
    },
    {
     "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "approx",
+    "count": 1,
+    "message": "The tempo of the score does not fit a row of a whole number of player calls with every note start on a row line, so the module's rows follow the note times and its tempo differs from the score's."
+   },
+   {
+    "stage": "write",
     "code": "vibrato.dropped",
     "severity": "lost",
     "count": 4,
@@ -617,8 +652,8 @@
     "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
-    "count": 5,
-    "message": "Instrument trumpet: filter is not exported. | Instrument trumpet_ring: filter is not exported. | Instrument trumpet2: filter is not exported. | Instrument trumpet2_ring: filter is not exported. | The SID filter settings of the score are not exported."
+    "count": 3,
+    "message": "Instrument trumpet2: filter is not exported. | Instrument trumpet2_ring: filter is not exported. | The SID filter settings of the score are not exported."
    },
    {
     "stage": "write",

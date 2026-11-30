@@ -196,11 +196,11 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.88,
+    "agreement": 0.952,
     "compared": 166
    },
    "pulse": {
-    "agreement": 0.886,
+    "agreement": 0.955,
     "compared": 88
    },
    "cutoff": {
@@ -234,7 +234,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Filter, pulse width modulation, vibrato, slides, level and chip volume changes, wavetable steps (arpeggio is kept as a macro) and the hard restart settings are not exported."
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
    },
    {
     "stage": "write",
@@ -242,6 +242,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 1,
+    "message": "The module runs at 50.125 ticks per second (the frame rate is 50.125) so that a row of 6 ticks has the length of a sixteenth note at the score's tempo; macro values are one per tick."
    }
   ]
  },
@@ -314,18 +321,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.976,
-    "compared": 170
+    "agreement": 1,
+    "compared": 166
    },
    "pulse": {
     "agreement": 1,
-    "compared": 90
+    "compared": 88
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 170,
+   "calls": 166,
    "notes": {
     "matched": 8,
     "referenceUnmatched": 0,
@@ -336,9 +343,9 @@
    {
     "stage": "write",
     "code": "pulse.modulation",
-    "severity": "approx",
-    "count": 2,
-    "message": "Pulse width modulation is described per instrument but not exported as events. | Pulse tables are not exported; an instrument keeps its fixed pulse width."
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
    },
    {
     "stage": "write",
@@ -352,7 +359,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
    },
    {
     "stage": "write",
@@ -368,18 +375,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.976,
-    "compared": 170
+    "agreement": 1,
+    "compared": 166
    },
    "pulse": {
     "agreement": 1,
-    "compared": 90
+    "compared": 88
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 170,
+   "calls": 166,
    "notes": {
     "matched": 8,
     "referenceUnmatched": 0,
@@ -397,9 +404,9 @@
    {
     "stage": "write",
     "code": "pulse.modulation",
-    "severity": "approx",
-    "count": 2,
-    "message": "Pulse width modulation is described per instrument but not exported as events. | Pulse tables are not exported; an instrument keeps its fixed pulse width."
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
    },
    {
     "stage": "write",
@@ -413,7 +420,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
    },
    {
     "stage": "write",
@@ -429,18 +436,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.224,
-    "compared": 742
+    "agreement": 0.464,
+    "compared": 358
    },
    "pulse": {
-    "agreement": 0.239,
-    "compared": 376
+    "agreement": 0.489,
+    "compared": 184
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 742,
+   "calls": 358,
    "notes": {
     "matched": 8,
     "referenceUnmatched": 0,
@@ -448,13 +455,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "write",
-    "code": "pulse.modulation",
-    "severity": "approx",
-    "count": 1,
-    "message": "Instrument i02_bass: pulse table (the first pulse width is written) is not exported."
-   },
    {
     "stage": "write",
     "code": "expression.dropped",

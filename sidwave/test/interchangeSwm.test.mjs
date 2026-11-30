@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
 import { execFileSync } from "node:child_process";
-import { parseSwm, parseSwi, writeSwm, writeSwi, encodePatternRows, SwmError, SWM_MAX_BYTES } from "../src/interchange/swm.js";
+import { instrumentTables, parseSwm, parseSwi, writeSwm, writeSwi, encodePatternRows, SwmError, SWM_MAX_BYTES } from "../src/interchange/swm.js";
 import { importSwm, importSwi } from "../src/interchange/swmImport.js";
 import { exportSwm, exportSwi } from "../src/interchange/swmExport.js";
 import { exportEvents } from "../src/interchange/events.js";
@@ -246,7 +246,8 @@ test("export: a score with drums, a fourth voice and instrument tables reports w
   assert.match(text, /Drum voices/);
   assert.match(text, /vibrato/);
   assert.doesNotMatch(text, /wavetable/, "the bass wavetable is written");
-  assert.ok(parseSwm(r.bytes).instruments.some((i) => i.data[16] !== undefined && i.data.length > 24), "an instrument holds a wave table of two steps");
+  const bass = parseSwm(r.bytes).instruments.find((i) => i.name === "BASS");
+  assert.deepEqual(instrumentTables(bass.data).wf.map((row) => row.b), [0, 12], "the two steps of the bass wavetable");
   assert.deepEqual(r.report.tracks.length, 2);
   assert.ok(parseSwm(r.bytes).instruments.length >= 2);
   const swi = exportSwi(doc, "lead");
