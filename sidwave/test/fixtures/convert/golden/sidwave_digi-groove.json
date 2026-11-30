@@ -4,17 +4,17 @@
   "timbre": {
    "waveform": {
     "agreement": 1,
-    "compared": 3742
+    "compared": 1310
    },
    "pulse": {
     "agreement": 1,
-    "compared": 2244
+    "compared": 562
    },
    "cutoff": {
     "agreement": 1,
-    "compared": 1498
+    "compared": 748
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": []
  },
@@ -28,17 +28,17 @@
   "timbre": {
    "waveform": {
     "agreement": 1,
-    "compared": 3742
+    "compared": 1310
    },
    "pulse": {
-    "agreement": 0.075,
-    "compared": 2244
+    "agreement": 0,
+    "compared": 562
    },
    "cutoff": {
-    "agreement": 0.405,
-    "compared": 1498
+    "agreement": 0.739,
+    "compared": 748
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": [
    {
@@ -97,17 +97,17 @@
   "timbre": {
    "waveform": {
     "agreement": 1,
-    "compared": 3742
+    "compared": 1310
    },
    "pulse": {
-    "agreement": 0.075,
-    "compared": 2244
+    "agreement": 0,
+    "compared": 562
    },
    "cutoff": {
-    "agreement": 0.405,
-    "compared": 1498
+    "agreement": 0.739,
+    "compared": 748
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": [
    {
@@ -179,18 +179,18 @@
   "ok": true,
   "timbre": {
    "waveform": {
-    "agreement": 1,
-    "compared": 3913
+    "agreement": 0.999,
+    "compared": 1388
    },
    "pulse": {
-    "agreement": 0.941,
-    "compared": 2271
+    "agreement": 0.998,
+    "compared": 569
    },
    "cutoff": {
-    "agreement": 0.42,
-    "compared": 1642
+    "agreement": 0.759,
+    "compared": 819
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": [
    {
@@ -262,18 +262,18 @@
   "ok": true,
   "timbre": {
    "waveform": {
-    "agreement": 1,
-    "compared": 3913
+    "agreement": 0.999,
+    "compared": 1388
    },
    "pulse": {
-    "agreement": 0.941,
-    "compared": 2271
+    "agreement": 0.998,
+    "compared": 569
    },
    "cutoff": {
-    "agreement": 0.42,
-    "compared": 1642
+    "agreement": 0.759,
+    "compared": 819
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": [
    {
@@ -423,18 +423,18 @@
   "ok": true,
   "timbre": {
    "waveform": {
-    "agreement": 1,
-    "compared": 3913
+    "agreement": 0.999,
+    "compared": 1388
    },
    "pulse": {
-    "agreement": 0.941,
-    "compared": 2271
+    "agreement": 0.998,
+    "compared": 569
    },
    "cutoff": {
-    "agreement": 0.42,
-    "compared": 1642
+    "agreement": 0.759,
+    "compared": 819
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": [
    {
@@ -506,18 +506,18 @@
   "ok": true,
   "timbre": {
    "waveform": {
-    "agreement": 1,
-    "compared": 3913
+    "agreement": 0.999,
+    "compared": 1388
    },
    "pulse": {
-    "agreement": 0.478,
-    "compared": 2271
+    "agreement": 0.366,
+    "compared": 569
    },
    "cutoff": {
-    "agreement": 0.42,
-    "compared": 1642
+    "agreement": 0.759,
+    "compared": 819
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": [
    {

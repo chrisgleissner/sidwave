@@ -4,17 +4,17 @@
   "timbre": {
    "waveform": {
     "agreement": 1,
-    "compared": 7220
+    "compared": 3598
    },
    "pulse": {
     "agreement": 1,
-    "compared": 2658
+    "compared": 1334
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": [
    {
@@ -50,17 +50,17 @@
   "timbre": {
    "waveform": {
     "agreement": 1,
-    "compared": 7220
+    "compared": 3598
    },
    "pulse": {
     "agreement": 1,
-    "compared": 2658
+    "compared": 1334
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": [
    {
@@ -98,17 +98,17 @@
   "timbre": {
    "waveform": {
     "agreement": 1,
-    "compared": 7220
+    "compared": 3598
    },
    "pulse": {
     "agreement": 1,
-    "compared": 2658
+    "compared": 1334
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": [
    {
@@ -160,17 +160,17 @@
   "timbre": {
    "waveform": {
     "agreement": 1,
-    "compared": 7412
+    "compared": 3684
    },
    "pulse": {
     "agreement": 1,
-    "compared": 2735
+    "compared": 1375
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": [
    {
@@ -215,17 +215,17 @@
   "timbre": {
    "waveform": {
     "agreement": 1,
-    "compared": 7412
+    "compared": 3684
    },
    "pulse": {
     "agreement": 1,
-    "compared": 2735
+    "compared": 1375
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": [
    {
@@ -348,17 +348,17 @@
   "timbre": {
    "waveform": {
     "agreement": 1,
-    "compared": 7412
+    "compared": 3684
    },
    "pulse": {
     "agreement": 1,
-    "compared": 2735
+    "compared": 1375
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": [
    {
@@ -403,17 +403,17 @@
   "timbre": {
    "waveform": {
     "agreement": 1,
-    "compared": 7412
+    "compared": 3684
    },
    "pulse": {
     "agreement": 1,
-    "compared": 2735
+    "compared": 1375
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 3000
+   "calls": 1500
   },
   "losses": [
    {

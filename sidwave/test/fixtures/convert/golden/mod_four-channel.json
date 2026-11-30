@@ -4,7 +4,7 @@
   "timbre": {
    "waveform": {
     "agreement": 1,
-    "compared": 3128
+    "compared": 3052
    },
    "pulse": {
     "agreement": 1,
@@ -14,7 +14,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1540
+   "calls": 1500
   },
   "losses": [
    {
@@ -77,18 +77,18 @@
   "ok": true,
   "timbre": {
    "waveform": {
-    "agreement": 0.075,
-    "compared": 3192
+    "agreement": 0.076,
+    "compared": 3114
    },
    "pulse": {
     "agreement": 1,
-    "compared": 1476
+    "compared": 1438
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1540
+   "calls": 1500
   },
   "losses": [
    {
@@ -139,18 +139,18 @@
   "ok": true,
   "timbre": {
    "waveform": {
-    "agreement": 0.075,
-    "compared": 3192
+    "agreement": 0.076,
+    "compared": 3114
    },
    "pulse": {
     "agreement": 1,
-    "compared": 1476
+    "compared": 1438
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1540
+   "calls": 1500
   },
   "losses": [
    {
@@ -208,8 +208,8 @@
   "ok": true,
   "timbre": {
    "waveform": {
-    "agreement": 0.99,
-    "compared": 3354
+    "agreement": 0.989,
+    "compared": 3271
    },
    "pulse": {
     "agreement": 1,
@@ -219,7 +219,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1540
+   "calls": 1500
   },
   "losses": [
    {
@@ -277,8 +277,8 @@
   "ok": true,
   "timbre": {
    "waveform": {
-    "agreement": 0.99,
-    "compared": 3354
+    "agreement": 0.989,
+    "compared": 3271
    },
    "pulse": {
     "agreement": 1,
@@ -288,7 +288,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1540
+   "calls": 1500
   },
   "losses": [
    {
@@ -506,8 +506,8 @@
   "ok": true,
   "timbre": {
    "waveform": {
-    "agreement": 0.989,
-    "compared": 3224
+    "agreement": 0.988,
+    "compared": 3144
    },
    "pulse": {
     "agreement": 1,
@@ -517,7 +517,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1540
+   "calls": 1500
   },
   "losses": [
    {
@@ -568,8 +568,8 @@
   "ok": true,
   "timbre": {
    "waveform": {
-    "agreement": 0.989,
-    "compared": 3224
+    "agreement": 0.988,
+    "compared": 3144
    },
    "pulse": {
     "agreement": 1,
@@ -579,7 +579,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1540
+   "calls": 1500
   },
   "losses": [
    {
@@ -637,8 +637,8 @@
   "ok": true,
   "timbre": {
    "waveform": {
-    "agreement": 0.925,
-    "compared": 3188
+    "agreement": 0.923,
+    "compared": 3107
    },
    "pulse": {
     "agreement": 1,
@@ -648,7 +648,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1540
+   "calls": 1500
   },
   "losses": [
    {

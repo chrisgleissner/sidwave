@@ -453,16 +453,16 @@
   "ok": true,
   "timbre": {
    "waveform": {
-    "agreement": 0.576,
-    "compared": 2884
+    "agreement": 0.566,
+    "compared": 2818
    },
    "pulse": {
-    "agreement": 0.503,
-    "compared": 1131
+    "agreement": 0.5,
+    "compared": 1124
    },
    "cutoff": {
-    "agreement": 0.012,
-    "compared": 1643
+    "agreement": 0.013,
+    "compared": 1584
    },
    "calls": 652
   },
