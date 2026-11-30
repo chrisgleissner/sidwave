@@ -188,7 +188,7 @@ test("player.idle_writes is documented in the schema, the spec chapter and the c
 test("the YAML example of the 1.5 chapter of the specification parses with the tuning it shows", async () => {
   const { readFileSync } = await import("node:fs");
   const spec = readFileSync(new URL("../data/sound/sidwave.md", import.meta.url), "utf8");
-  const chapter = spec.slice(spec.indexOf("## SIDWave 1.5"), spec.indexOf("## Playable examples"));
+  const chapter = spec.slice(spec.indexOf("## SIDWave 1.5"), spec.indexOf("## SIDWave 1.6"));
   const blocks = [...chapter.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
   assert.equal(blocks.length, 2);
   const [tuning, global] = blocks.map((block) => parseSidwave(score("1.5", block.replace(/^sidwave: .*\n/, ""))));
