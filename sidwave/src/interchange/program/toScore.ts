@@ -66,7 +66,11 @@ class Writer {
   v16(field: string, what: string, fallback: string): void {
     // TODO(WP13): emit the 1.6 form (depth_reg, portamento/slide { add }, route, voice3_off, lowpass+bandpass,
     // note: hold, jump, tables/use) when this.maxVersion is 1.6, and raise this.version to 1.6.
-    this.losses.push({ kind: "version", field, requires: "1.6", message: `${what} requires sidwave: 1.6; ${fallback}` });
+    if (this.maxVersion === "1.6") {
+      this.losses.push({ kind: "not-implemented", field, requires: "1.6", message: `${what} needs sidwave: 1.6, which programToScore does not write yet; ${fallback}` });
+    } else {
+      this.losses.push({ kind: "version", field, requires: "1.6", message: `${what} requires sidwave: 1.6; ${fallback}` });
+    }
   }
 
   /** A duration as `{ frames }` when speed divides it into at most 255 frames, else `{ calls }` up to 255; undefined when neither fits. */
@@ -90,9 +94,15 @@ const clamp = (value: number, min: number, max: number): number => Math.min(max,
  * written as `frames` when the score's speed divides them, else as `calls`. Pulse and filter tables are written in the
  * mapping form. A table with jump steps is linearised into steps and one `loop`, which plays the same.
  *
- * Every program read by `programFromScore` from a SIDWave 1.2-1.5 score is written without losses, and reading the
- * output back gives a program equal to the input, provided the score speed is the same and no step lasts more than
- * 255 calls that the speed does not divide into at most 255 frames (such a step is split into equal steps).
+ * The hard restart is left out when it is the default of a 1.2 instrument at `speed`. `filterRoute` and `pwmSweep`
+ * belong to the score's voice and pattern settings, so they are reported as losses when set.
+ *
+ * Every program read by name with `programFromScore` from a 1.0-1.5 score is written without losses, and compiling the
+ * output gives a program equal to the input, provided the score speed is the same and no step lasts more than 255
+ * calls that the speed does not divide into at most 255 frames (such a step is split into equal steps).
+ *
+ * SIDWave 1.6 forms are not written yet: with `maxVersion` 1.5 or lower they give `version` losses, with 1.6 a
+ * `not-implemented` loss, and in both cases the closest 1.5 form. WP13 fills these hooks (`Writer.v16`).
  */
 export function programToScore(program: InstrumentProgram, options: ProgramToScoreOptions = {}): ProgramScore {
   const speed = options.speed ?? 1;
@@ -102,12 +112,16 @@ export function programToScore(program: InstrumentProgram, options: ProgramToSco
 
   def.waveform = instrumentWaveform(program.waveform, w);
   def.adsr = program.adsr.map((value, i) => nibble(value, `adsr[${i}]`, w));
-  if (program.pulseWidth !== undefined) def.pulse_width = pulseValue(program.pulseWidth, "pulseWidth", w, false);
+  def.pulse_width = pulseValue(program.pulseWidth, "pulseWidth", w, false);
   if (program.ring) def.ring = true;
   if (program.sync) def.sync = true;
   if (program.legato) def.legato = true;
   if (program.sourceNote) def.source_note = pitchText(program.sourceNote, "sourceNote", w);
-  if (program.hardRestart !== undefined) def.hard_restart = hardRestart(program.hardRestart, w);
+  if (!isDefaultRestart(program.hardRestart, speed)) def.hard_restart = hardRestart(program.hardRestart, w);
+  if (program.pwmSweep) w.lose("value", "pwmSweep", "a pulse sweep is a pattern effect (fx.pwm_sweep), not an instrument field; it is left out");
+  if (program.filterRoute.filtered || program.filterRoute.mask !== undefined) {
+    w.lose("value", "filterRoute", "static filter routing is set by the score (global_fx.filter_env, filter_mod, sids[].filter), not by an instrument; it is left out");
+  }
   writeVibrato(program, def, w);
   writeSlide(program, def, w);
   writePortamento(program, def, w);
@@ -181,7 +195,12 @@ function pitchText(pitch: { rel: number } | { abs: number }, field: string, w: W
   return midiToNoteName(midi);
 }
 
-function hardRestart(restart: NonNullable<InstrumentProgram["hardRestart"]>, w: Writer): Record<string, unknown> {
+/** True for the restart a SIDWave 1.2+ instrument without `hard_restart` gets at `speed`: 2 frames, ADSR 0, no TEST. */
+function isDefaultRestart(restart: InstrumentProgram["hardRestart"], speed: number): boolean {
+  return restart !== "none" && restart.calls === 2 * speed && restart.adsr.every((value) => value === 0) && !restart.test && restart.wave === undefined;
+}
+
+function hardRestart(restart: InstrumentProgram["hardRestart"], w: Writer): Record<string, unknown> {
   if (restart === "none" || restart.calls === 0) return { frames: 0 };
   let frames = restart.calls / w.speed;
   if (!Number.isInteger(frames) || frames > 255) {

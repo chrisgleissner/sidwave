@@ -4,5 +4,8 @@
 // The shared instrument-program model of the converters: types, reading from a score, writing to a score.
 
 export * from "./model.js";
-export { programFromScore, programFromCompiled, type ProgramSource } from "./fromScore.js";
+export {
+  compileInstrument, programFromArrangement, programFromCompiled, programFromScore,
+  type CompiledContext, type ProgramFromScoreOptions,
+} from "./fromScore.js";
 export { programToScore, type ProgramToScoreOptions, type ProgramScore } from "./toScore.js";

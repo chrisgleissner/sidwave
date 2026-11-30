@@ -51,15 +51,22 @@ export type WavePitch =
   /** Keeps the frequency register from before the step (SIDWave 1.6 `note: hold`). */
   | "hold";
 
-/** One wavetable step. Absent optional fields leave the corresponding state as the previous step or the instrument set it. */
+/**
+ * One wavetable step. Nothing carries over from the previous step: the player builds every step's control register
+ * and pitch from that step and the instrument alone.
+ */
 export interface WaveStep {
-  /** Waveform of the step, or `none`; absent: the instrument's waveform. */
+  /** Waveform of the step, or `none`; absent: the instrument's waveform, on every step that leaves it out. */
   waveform?: WaveformName;
+  /** Gate bit of the step. */
   gate: boolean;
+  /** Absent: the instrument's ring flag. */
   ring?: boolean;
+  /** Absent: the instrument's sync flag. */
   sync?: boolean;
+  /** Absent: false. */
   test?: boolean;
-  /** Absent: the played note. */
+  /** Absent: the played note (it sounds as `{ rel: 0 }`; the two are kept apart because SIDWave writes them differently). */
   pitch?: WavePitch;
   /**
    * Pitch glide target (SIDWave `slide_to`): the frequency moves linearly from the step's pitch to this pitch over the
@@ -107,10 +114,26 @@ export interface FilterStep {
 
 /** Vibrato of an instrument. */
 export type ProgramVibrato =
-  /** SIDWave vibrato: the pitch swings ±`depth` semitones `rateHz` times per second. */
-  | { kind: "semitone"; depth: number; rateHz: number; delayCalls: number; fadeCalls?: number }
+  /**
+   * SIDWave vibrato: the pitch swings ±`depth` semitones `rateHz` times per second, starting `delayCalls` after the
+   * attack and growing to full depth over `fadeCalls`. `depth` and `rateHz` are the written values when the program
+   * comes from a definition that compiles to the same player values, else they are read back from `exact`.
+   */
+  | { kind: "semitone"; depth: number; rateHz: number; delayCalls: number; fadeCalls?: number; exact?: VibratoPlayerValues }
   /** SIDWave 1.6 `depth_reg`: ±`depth` frequency register units, with a quarter period of `quarterCalls` calls. */
   | { kind: "register"; depth: number; quarterCalls: number; delayCalls: number };
+
+/** The vibrato values the SIDWave player uses, so an exporter need not quantise the depth and rate again. */
+export interface VibratoPlayerValues {
+  /** Amplitude above the note as `[mantissa, shift]`: frequency x mantissa >> (8 + shift). */
+  up: [number, number];
+  /** Amplitude below the note as `[mantissa, shift]`. */
+  down: [number, number];
+  /** Phase increment of the triangle per call; 256 is one cycle. */
+  rate: number;
+  /** Fade: 16-bit increment of the fade level per call (ceil(65536 / fade calls)); absent without a fade. */
+  fade?: number;
+}
 
 /** Pitch slide of an instrument. */
 export type ProgramSlide =
@@ -137,22 +160,34 @@ export interface ProgramHardRestart {
 }
 
 /**
- * One instrument as a tracker sees it. All times are in player calls at the score's speed (a call is one frame
- * divided by `speed`).
+ * One instrument as it plays: the compiled instrument a note uses, in tracker terms. All times are in player calls at
+ * the score's speed (a call is one frame divided by `speed`).
  *
- * Absent optional fields mean the SIDWave default: no table, no vibrato, no slide, no portamento, the player's default
- * hard restart (2 frames, ADSR 0, no TEST), and a pulse width of `$800`.
+ * Absent optional fields mean: no table, no vibrato, no slide, no portamento, no pulse sweep.
  */
 export interface InstrumentProgram {
   /** Score name of the instrument; `lib:` prefix for the built-in library. */
   name?: string;
   adsr: Adsr;
-  /** `none` disables the hard restart (SIDWave `hard_restart: { frames: 0 }`). */
-  hardRestart?: ProgramHardRestart | "none";
+  /**
+   * The gate-off before each attack that does not continue a legato note. Always explicit: without a written
+   * `hard_restart` the player restarts for 2 frames (2 x speed calls from SIDWave 1.2 on, 2 calls before) with ADSR 0
+   * and no TEST. `none`: the note only closes its gate (SIDWave `hard_restart: { frames: 0 }`). A legato instrument
+   * keeps its hard restart; the player skips it only between two notes that continue legato.
+   */
+  hardRestart: ProgramHardRestart | "none";
   /** Waveform of the instrument; wavetable steps may override it. Never `none`. */
   waveform: WaveformName;
-  /** Pulse width register value 0..4095. */
-  pulseWidth?: number;
+  /** Pulse width register value 0..4095 that the attack loads. */
+  pulseWidth: number;
+  /** A pattern `pwm_sweep`: the pulse width moves `step` register units per call between `min` and `max` and back. */
+  pwmSweep?: { step: number; min: number; max: number };
+  /**
+   * Static filter routing of the voice that plays the instrument: `filtered` is the routing bit the attack sets (from
+   * `global_fx.filter_env`, `filter_mod` or `sids[].filter.owner`); `mask` is the chip's static `$D417` low nibble when
+   * the score names a filter owner. A filter table routes its voice while it runs, independent of `filtered`.
+   */
+  filterRoute: { filtered: boolean; mask?: number };
   wave?: TableProgram<WaveStep>;
   pulse?: TableProgram<PulseStep>;
   filter?: TableProgram<FilterStep>;
@@ -192,6 +227,11 @@ export interface NoteChange {
 export type ProgramLossKind =
   /** The part needs a SIDWave version above `maxVersion`; the output holds the closest older form or leaves it out. */
   | "version"
+  /**
+   * The part needs SIDWave 1.6 and `maxVersion` allows it, but programToScore does not write 1.6 forms yet (WP13 adds
+   * them); the output holds the closest 1.5 form or leaves it out.
+   */
+  | "not-implemented"
   /** No SIDWave version expresses the value; the output holds the closest value or leaves it out. */
   | "value"
   /** The duration in calls has no exact `frames` or `calls` form at the target speed. */
@@ -202,7 +242,7 @@ export interface ProgramLoss {
   kind: ProgramLossKind;
   /** Path of the affected part of the program, such as `wave.steps[2].pitch` or `vibrato`. */
   field: string;
-  /** For kind `version`: the version that would express the part exactly. */
+  /** For kinds `version` and `not-implemented`: the version that would express the part exactly. */
   requires?: ProgramVersion;
   message: string;
 }

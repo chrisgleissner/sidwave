@@ -6,7 +6,7 @@
 import { noteNameToMidi, type ParsedSidwave } from "../sidwave.js";
 import { songDoc } from "../sidwaveSongs.js";
 import { arrangeSidwave, type ArrangedNote, type Arrangement, type Instrument } from "../sidwaveCompiler.js";
-import { programFromCompiled, programFromScore } from "./program/fromScore.js";
+import { programFromArrangement } from "./program/fromScore.js";
 import type { InstrumentProgram } from "./program/model.js";
 
 export const EVENT_SCHEMA = "sidwave.events/1";
@@ -37,10 +37,9 @@ export interface ExportedInstrument {
   /** Index of the step the program loops back to; the program stays on its last step when absent. */
   waveLoop?: number;
   /**
-   * The complete instrument program: tables, vibrato, slide, portamento and hard restart in player calls. Read from
-   * the score's instrument definition, with what the note inherits from its voice and pattern taken from the compiled
-   * instrument; an instrument without a definition (the voice's own sound, a `lib:` instrument) is read from the
-   * compiled instrument. See `program/model.ts`.
+   * The complete program of this compiled instrument (`index`), as it plays: tables, vibrato, slide, portamento, hard
+   * restart and routing in player calls. The written definition supplies only names, step boundaries and written
+   * units; see `program/model.ts`. Absent only when the program could not be read; the export then reports a loss.
    */
   program?: InstrumentProgram;
 }
@@ -411,7 +410,12 @@ function buildEvents(doc: ParsedSidwave, options: EventExportOptions): ExportedS
     const inst = arr.instruments[index]!;
     const name = instrumentNames.get(index);
     const out = describeInstrument(inst, index, fps, name, doc.speed);
-    out.program = name ? programFromScore(doc, name, { compiled: inst, sid: instrumentSids.get(index) }) : programFromCompiled(inst, fps);
+    try {
+      out.program = programFromArrangement(view, arr, index, { name, sid: instrumentSids.get(index) });
+    } catch (error) {
+      // The program is additive: a failure must not stop the export, which worked before the program existed.
+      losses.push(`The instrument program of instrument ${index} could not be read: ${error instanceof Error ? error.message : String(error)}`);
+    }
     return out;
   });
 
