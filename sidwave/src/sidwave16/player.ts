@@ -502,6 +502,36 @@ vr_fs_add:
 vr_fs_done:
 `;
 
+/** SET vibrato: the amplitudes of a semitone vibrato from the current note, as at a note start. */
+const SEMITONE_VIBRATO_RESTART = `  lda i_vupm,y
+  beq set_vib_done
+  ldy v_note,x
+  lda ftlo,y
+  sta m_lo
+  lda fthi,y
+  sta m_hi
+  ldy v_inst,x
+  lda i_vupm,y
+  sta m_fac
+  jsr mul
+  lda i_vupsh,y
+  jsr shr_p
+  lda p1
+  sta v_vuplo,x
+  lda p2
+  sta v_vuphi,x
+  lda i_vdnm,y
+  sta m_fac
+  jsr mul
+  lda i_vdnsh,y
+  jsr shr_p
+  lda p1
+  sta v_vdnlo,x
+  lda p2
+  sta v_vdnhi,x
+set_vib_done:
+`;
+
 /** The SET handler for the fields that `use.setMask` contains. */
 function setCode(use: PlayerFeatureUse, has: { vibrato: boolean; fade: boolean }): string {
   const order = [SET_BIT.inst, SET_BIT.adsr, SET_BIT.ctrl, SET_BIT.pw, SET_BIT.vibrato, SET_BIT.wavetable, SET_BIT.pulsetable, SET_BIT.filter];
@@ -561,34 +591,7 @@ ${has.fade ? `  sta v_vfl,x
   lda i_vfslo,y
   ora i_vfshi,y
   sta v_vfon,x
-` : ""}${use.regVibrato ? "  jsr rv_start\n  ldy v_inst,x\n" : ""}${has.vibrato ? `  lda i_vupm,y
-  beq set_vib_done
-  ldy v_note,x
-  lda ftlo,y
-  sta m_lo
-  lda fthi,y
-  sta m_hi
-  ldy v_inst,x
-  lda i_vupm,y
-  sta m_fac
-  jsr mul
-  lda i_vupsh,y
-  jsr shr_p
-  lda p1
-  sta v_vuplo,x
-  lda p2
-  sta v_vuphi,x
-  lda i_vdnm,y
-  sta m_fac
-  jsr mul
-  lda i_vdnsh,y
-  jsr shr_p
-  lda p1
-  sta v_vdnlo,x
-  lda p2
-  sta v_vdnhi,x
-set_vib_done:
-` : ""}  rts
+` : ""}${use.regVibrato ? "  jsr rv_start\n  ldy v_inst,x\n" : ""}${has.vibrato ? SEMITONE_VIBRATO_RESTART : ""}  rts
 `;
   }
   if (use.setMask & SET_BIT.filter) {
