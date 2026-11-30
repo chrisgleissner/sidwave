@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "label": "S5d part 4",
+  "label": "WP6 call grid",
   "note": "Development tunes only. No SID data, no scores. Held-out tunes are not run.",
   "manifestSha256": "a555e5955e28c138177036629f2a56739d4ac8121e19a6e9bbbb1567e879f491",
   "versions": {
-    "code": "48625f3b0de50149",
+    "code": "b4e5422f322b57f8",
     "engine": "1.1.1",
-    "distFiles": 136
+    "distFiles": 162
   },
   "settings": {
     "maxHorizon": 180,
@@ -15,7 +15,7 @@
     "scriptVersion": 4
   },
   "source": {
-    "commit": "f8771b50d3068b58cbf89b202595c807f89e28a9",
+    "commit": "aaa7bd9e9a35403ea0547536df29d47b9e621aa7",
     "dirty": false
   },
   "cacheKeyInputs": {
@@ -26,7 +26,7 @@
       "verify": "staged",
       "scriptVersion": 4
     },
-    "codeSha256Prefix": "48625f3b0de50149",
+    "codeSha256Prefix": "b4e5422f322b57f8",
     "engine": "1.1.1",
     "key": "sha256(sid sha256, subtune, horizon, settings, versions)"
   },
@@ -47,17 +47,18 @@
     "rootCauseCounts": {
       "timing/call rate": 11,
       "pitch": 8,
-      "gate/hard restart": 4,
-      "filter": 1
+      "gate/hard restart": 3,
+      "filter": 1,
+      "waveform": 1
     },
-    "differingCalls": 75699,
-    "scoreBytes": 2663994,
+    "differingCalls": 79220,
+    "scoreBytes": 2442809,
     "musicMinutes": 52.3,
     "probeOnly": 24,
     "fullVerifyCpuSecondsPerMusicMinute": null,
     "callZeroFirstDifferences": 6,
-    "reconstructCpuSecondsPerMusicMinute": 5.66,
-    "recoverMsPerMusicMinute": 1548.8
+    "reconstructCpuSecondsPerMusicMinute": 2.78,
+    "recoverMsPerMusicMinute": 7970.7
   },
   "tunes": [
     {
@@ -190,30 +191,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 1,
         "rows": 6958,
+        "callGrid": {
+          "speed": 1,
+          "callsPerFrame": 0.9999982083706866,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 35.2,
         "noteCount": 1483,
         "phantomNotes": 0,
         "instrumentCount": 17,
-        "patternCount": 129,
+        "patternCount": 45,
         "structure": {
-          "blockBars": 1,
-          "bytes": 71674,
+          "blockBars": 2,
+          "bytes": 31287,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 70373
+              "bytes": 31842
             },
             {
               "blockBars": 2,
-              "bytes": 74438
+              "bytes": 30803
             },
             {
               "blockBars": 4,
-              "bytes": 83982
+              "bytes": 43771
             },
             {
               "blockBars": 8,
-              "bytes": 84875
+              "bytes": 63816
             }
           ]
         },
@@ -293,22 +302,22 @@
           "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
         }
       ],
-      "scoreBytes": 90478,
-      "scoreSha256": "bfba19d506b1b2b025887641d168c3d02476ab5be7a6d7daeb15523720853704",
+      "scoreBytes": 50091,
+      "scoreSha256": "c1e81c311d5bec7fbabcdd56921322743f21a660a3ad124ed81797ba4d9776a8",
       "compiledBytes": 12108,
       "timing": {
-        "wallSeconds": 12.01,
-        "cpuSeconds": 10.23,
+        "wallSeconds": 38.4,
+        "cpuSeconds": 3.7,
         "phasesMs": {
-          "trace": 7743,
-          "ir": 600,
-          "recover": 1272,
-          "compile": 534,
-          "retrace": 1632,
+          "trace": 17,
+          "ir": 260,
+          "recover": 12626,
+          "compile": 1630,
+          "retrace": 13972,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 4.41,
-        "recoverMsPerMusicMinute": 548.9
+        "reconstructCpuPerMusicMinute": 1.6,
+        "recoverMsPerMusicMinute": 5449.9
       },
       "a1": {
         "level": "fail",
@@ -316,9 +325,9 @@
         "windows": 13030,
         "badWindows": 2471,
         "lagMs": 12,
-        "wallSeconds": 123.6
+        "wallSeconds": 649.2
       },
-      "finishedAt": "2026-11-27T16:29:10.589Z"
+      "finishedAt": "2026-11-30T07:52:31.226Z"
     },
     {
       "path": "MUSICIANS/M/Mythus/Odd_Jam.sid",
@@ -450,30 +459,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 1,
         "rows": 7664,
+        "callGrid": {
+          "speed": 1,
+          "callsPerFrame": 0.9999998273846934,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 0.45,
         "noteCount": 2540,
         "phantomNotes": 0,
         "instrumentCount": 63,
-        "patternCount": 219,
+        "patternCount": 119,
         "structure": {
           "blockBars": 1,
-          "bytes": 156407,
+          "bytes": 78942,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 153587
+              "bytes": 80124
             },
             {
               "blockBars": 2,
-              "bytes": 162969
+              "bytes": 88215
             },
             {
               "blockBars": 4,
-              "bytes": 192213
+              "bytes": 124387
             },
             {
               "blockBars": 8,
-              "bytes": 191350
+              "bytes": 185668
             }
           ]
         },
@@ -521,22 +538,22 @@
           "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
         }
       ],
-      "scoreBytes": 230158,
-      "scoreSha256": "073b2b4192cf356e6acdcd0aaff566ff7a0a0cf2a4fd9ab9a3624dc4b3efb321",
+      "scoreBytes": 152693,
+      "scoreSha256": "7c52f4ac6e33139f22a34ed42bd59c95025bcd71d0c533811f9bbc24515495a3",
       "compiledBytes": 29120,
       "timing": {
-        "wallSeconds": 12.48,
-        "cpuSeconds": 12.16,
+        "wallSeconds": 67.03,
+        "cpuSeconds": 5.54,
         "phasesMs": {
-          "trace": 7443,
-          "ir": 400,
-          "recover": 2042,
-          "compile": 853,
-          "retrace": 1210,
+          "trace": 21,
+          "ir": 3916,
+          "recover": 32439,
+          "compile": 8595,
+          "retrace": 18657,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 4.76,
-        "recoverMsPerMusicMinute": 799.7
+        "reconstructCpuPerMusicMinute": 2.17,
+        "recoverMsPerMusicMinute": 12703
       },
       "a1": {
         "level": "fail",
@@ -544,9 +561,9 @@
         "windows": 14363,
         "badWindows": 10756,
         "lagMs": 0,
-        "wallSeconds": 141.5
+        "wallSeconds": 687.7
       },
-      "finishedAt": "2026-11-27T16:29:10.812Z"
+      "finishedAt": "2026-11-30T07:52:29.219Z"
     },
     {
       "path": "MUSICIANS/D/Dr_Piotr/Defibrylacja.sid",
@@ -678,30 +695,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 1,
         "rows": 36041,
+        "callGrid": {
+          "speed": 4,
+          "callsPerFrame": 3.9999953021095878,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 35.2,
         "noteCount": 1468,
         "phantomNotes": 0,
         "instrumentCount": 54,
-        "patternCount": 150,
+        "patternCount": 127,
         "structure": {
           "blockBars": 1,
-          "bytes": 78907,
+          "bytes": 68929,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 79102
+              "bytes": 70151
             },
             {
               "blockBars": 2,
-              "bytes": 87325
+              "bytes": 78389
             },
             {
               "blockBars": 4,
-              "bytes": 93986
+              "bytes": 90178
             },
             {
               "blockBars": 8,
-              "bytes": 107952
+              "bytes": 99372
             }
           ]
         },
@@ -1221,22 +1246,22 @@
           "reason": "481 steps exceed 255"
         }
       ],
-      "scoreBytes": 109014,
-      "scoreSha256": "755c8619ac63cbd5e813c9d47bd2596a0c4c25295810f0c84701fa7e3892fc52",
+      "scoreBytes": 99036,
+      "scoreSha256": "31d78ad2932765e71824c404b0e2e72b84ee0e3bdff73887c86289948e919465",
       "compiledBytes": 17619,
       "timing": {
-        "wallSeconds": 26.63,
-        "cpuSeconds": 17.44,
+        "wallSeconds": 122.14,
+        "cpuSeconds": 10.11,
         "phasesMs": {
-          "trace": 14587,
-          "ir": 977,
-          "recover": 4618,
-          "compile": 3095,
-          "retrace": 2645,
+          "trace": 741,
+          "ir": 14039,
+          "recover": 42516,
+          "compile": 27538,
+          "retrace": 26800,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 5.81,
-        "recoverMsPerMusicMinute": 1539.2
+        "reconstructCpuPerMusicMinute": 3.37,
+        "recoverMsPerMusicMinute": 14171.9
       },
       "a1": {
         "level": "fail",
@@ -1244,9 +1269,9 @@
         "windows": 16874,
         "badWindows": 11209,
         "lagMs": 0,
-        "wallSeconds": 192.6
+        "wallSeconds": 874.6
       },
-      "finishedAt": "2026-11-27T16:31:26.564Z"
+      "finishedAt": "2026-11-30T07:52:34.861Z"
     },
     {
       "path": "MUSICIANS/W/Wijnhoven_Joachim/Bomb_Jack_Title_Deluxe_2SID.sid",
@@ -1378,30 +1403,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 1,
         "rows": 2493,
+        "callGrid": {
+          "speed": 1,
+          "callsPerFrame": 1.0000158425621701,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 0.45,
         "noteCount": 1722,
         "phantomNotes": 0,
         "instrumentCount": 63,
-        "patternCount": 169,
+        "patternCount": 127,
         "structure": {
           "blockBars": 1,
-          "bytes": 85414,
+          "bytes": 69333,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 85603
+              "bytes": 70793
             },
             {
               "blockBars": 2,
-              "bytes": 90054
+              "bytes": 80088
             },
             {
               "blockBars": 4,
-              "bytes": 98150
+              "bytes": 99635
             },
             {
               "blockBars": 8,
-              "bytes": 114093
+              "bytes": 114704
             }
           ]
         },
@@ -1491,22 +1524,22 @@
           "reason": "the filter state of a routed note cannot be written as a filter table"
         }
       ],
-      "scoreBytes": 85414,
-      "scoreSha256": "40d106c54e0e6a493b4a37d235886afe7c13155dc9b76a4f9e8ce7a22b5fcfbf",
+      "scoreBytes": 69333,
+      "scoreSha256": "bb1de8ccea198871f5884ea4c1149836043061e2c6871303e26eb48ca351ae85",
       "compiledBytes": 13474,
       "timing": {
-        "wallSeconds": 10.19,
-        "cpuSeconds": 5.73,
+        "wallSeconds": 58.24,
+        "cpuSeconds": 3.33,
         "phasesMs": {
-          "trace": 5340,
-          "ir": 471,
-          "recover": 2388,
-          "compile": 461,
-          "retrace": 1530,
+          "trace": 308,
+          "ir": 3100,
+          "recover": 30084,
+          "compile": 8301,
+          "retrace": 16442,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 6.91,
-        "recoverMsPerMusicMinute": 2877.9
+        "reconstructCpuPerMusicMinute": 4.02,
+        "recoverMsPerMusicMinute": 36248.5
       },
       "a1": {
         "level": "fail",
@@ -1514,9 +1547,9 @@
         "windows": 4667,
         "badWindows": 1556,
         "lagMs": 0,
-        "wallSeconds": 94.2
+        "wallSeconds": 368
       },
-      "finishedAt": "2026-11-27T16:31:45.084Z"
+      "finishedAt": "2026-11-30T07:52:30.806Z"
     },
     {
       "path": "MUSICIANS/N/Nordischsound/Ninjas_Delight.sid",
@@ -1648,30 +1681,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 1,
         "rows": 22238,
+        "callGrid": {
+          "speed": 3,
+          "callsPerFrame": 3.0000000411814063,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 0.45,
         "noteCount": 2549,
         "phantomNotes": 1,
         "instrumentCount": 63,
-        "patternCount": 156,
+        "patternCount": 93,
         "structure": {
           "blockBars": 1,
-          "bytes": 78083,
+          "bytes": 60815,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 78527
+              "bytes": 62947
             },
             {
               "blockBars": 2,
-              "bytes": 84260
+              "bytes": 70211
             },
             {
               "blockBars": 4,
-              "bytes": 112243
+              "bytes": 80586
             },
             {
               "blockBars": 8,
-              "bytes": 124279
+              "bytes": 121868
             }
           ]
         },
@@ -2449,22 +2490,22 @@
           "reason": "4 restart calls are not a multiple of speed 3"
         }
       ],
-      "scoreBytes": 143157,
-      "scoreSha256": "566b5d08c18e89c220e6edd4196a823cce7aefd3203a17871e9cd58183e291a0",
+      "scoreBytes": 125889,
+      "scoreSha256": "9a056ef1482d0b9a3448b92284cdcf3c15b00fff11b606ebff2871af3a5c06bc",
       "compiledBytes": 24737,
       "timing": {
-        "wallSeconds": 18.08,
-        "cpuSeconds": 12.28,
+        "wallSeconds": 61.47,
+        "cpuSeconds": 5.63,
         "phasesMs": {
-          "trace": 12142,
-          "ir": 680,
-          "recover": 1513,
-          "compile": 919,
-          "retrace": 2211,
+          "trace": 243,
+          "ir": 10727,
+          "recover": 12810,
+          "compile": 8757,
+          "retrace": 15708,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 4.98,
-        "recoverMsPerMusicMinute": 612.8
+        "reconstructCpuPerMusicMinute": 2.28,
+        "recoverMsPerMusicMinute": 5188.6
       },
       "a1": {
         "level": "fail",
@@ -2472,9 +2513,9 @@
         "windows": 13886,
         "badWindows": 7120,
         "lagMs": -6,
-        "wallSeconds": 171.3
+        "wallSeconds": 724.3
       },
-      "finishedAt": "2026-11-27T16:33:29.765Z"
+      "finishedAt": "2026-11-30T07:59:41.009Z"
     },
     {
       "path": "MUSICIANS/B/Beggerow_Alan/Meet_Me_in_St_Louis.sid",
@@ -2507,7 +2548,7 @@
         "irregularShare": 0.9835796387520526
       },
       "fdiff": {
-        "differingCalls": 94,
+        "differingCalls": 234,
         "callsWithDifference": 65,
         "comparedCalls": 66,
         "expectedCalls": 67,
@@ -2524,24 +2565,24 @@
         },
         "classes": {
           "pitch": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 64,
+            "matchShare": 0.030303
           },
           "gate": {
-            "differingCalls": 27,
-            "matchShare": 0.590909
+            "differingCalls": 48,
+            "matchShare": 0.272727
           },
           "waveform": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 19,
+            "matchShare": 0.712121
           },
           "pulse": {
-            "differingCalls": 1,
-            "matchShare": 0.984848
+            "differingCalls": 19,
+            "matchShare": 0.712121
           },
           "adsr": {
-            "differingCalls": 1,
-            "matchShare": 0.984848
+            "differingCalls": 19,
+            "matchShare": 0.712121
           },
           "filter": {
             "differingCalls": 0,
@@ -2558,35 +2599,36 @@
         }
       },
       "fdiffState": {
-        "differingCalls": 67,
+        "differingCalls": 227,
         "first": {
-          "class": "timing",
+          "class": "gate",
           "call": 1,
           "timeSeconds": 0.2946103896738817,
-          "expected": 301306,
-          "observed": 16835,
-          "detail": "call spacing in cycles"
+          "voice": 2,
+          "register": 11,
+          "expected": 0,
+          "observed": 1
         },
         "classes": {
           "pitch": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 64,
+            "matchShare": 0.030303
           },
           "gate": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 41,
+            "matchShare": 0.378788
           },
           "waveform": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 19,
+            "matchShare": 0.712121
           },
           "pulse": {
-            "differingCalls": 1,
-            "matchShare": 0.984848
+            "differingCalls": 19,
+            "matchShare": 0.712121
           },
           "adsr": {
-            "differingCalls": 1,
-            "matchShare": 0.984848
+            "differingCalls": 19,
+            "matchShare": 0.712121
           },
           "filter": {
             "differingCalls": 0,
@@ -2606,35 +2648,39 @@
         "speed": 1,
         "tempo": 199.42029833284585,
         "firstCall": 0,
-        "rows": 1218,
+        "rows": 8134,
+        "callGrid": {
+          "speed": 1,
+          "callsPerFrame": 0.1825824614032454,
+          "retimed": true,
+          "maxOffsetCycles": 8543,
+          "droppedCalls": 0,
+          "filledRows": 6916
+        },
         "tuningCents": -0.15,
         "noteCount": 1248,
         "phantomNotes": 0,
-        "instrumentCount": 7,
-        "patternCount": 51,
+        "instrumentCount": 9,
+        "patternCount": 45,
         "structure": {
-          "blockBars": 1,
-          "bytes": 74234,
+          "blockBars": 8,
+          "bytes": 115362,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 71194
+              "bytes": 129601
             },
             {
               "blockBars": 2,
-              "bytes": 75681
+              "bytes": 120570
             },
             {
               "blockBars": 4,
-              "bytes": 81153
+              "bytes": 114919
             },
             {
               "blockBars": 8,
-              "bytes": 87438
-            },
-            {
-              "blockBars": 16,
-              "bytes": 87243
+              "bytes": 112081
             }
           ]
         },
@@ -2649,44 +2695,40 @@
       "unsupported": [
         {
           "kind": "call_rate",
-          "detail": "calls per frame is 0.276, not an integer multiple of the frame rate"
+          "detail": "the player is called 0.183 times per frame, not a whole multiple of the frame rate; the score uses speed 1, each call starts at the nearest of its player calls (largest offset 8543 cycles), per-call tables run 447.7 percent faster"
         },
         {
           "kind": "call_timing",
           "detail": "call spacing is irregular"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "6 notes are shorter than their hard restart plus one call group; the restart was shortened"
         }
       ],
       "languageExtensions": [],
-      "scoreBytes": 74234,
-      "scoreSha256": "a8f910d9b54382189fbd5bc99d0fb664e1b2e949d40518592712de13df85777f",
-      "compiledBytes": 6102,
+      "scoreBytes": 115362,
+      "scoreSha256": "c76b08ea7c117743d25e7bf0793d0dddbd339adf5d633d1da57c5a9936bc86b6",
+      "compiledBytes": 8251,
       "timing": {
-        "wallSeconds": 13.41,
-        "cpuSeconds": 8.41,
+        "wallSeconds": 39.4,
+        "cpuSeconds": 2.91,
         "phasesMs": {
-          "trace": 10314,
-          "ir": 55,
-          "recover": 1283,
-          "compile": 289,
-          "retrace": 1470,
+          "trace": 518,
+          "ir": 62,
+          "recover": 21980,
+          "compile": 5414,
+          "retrace": 11422,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 3.71,
-        "recoverMsPerMusicMinute": 566.3
+        "reconstructCpuPerMusicMinute": 1.28,
+        "recoverMsPerMusicMinute": 9697.7
       },
       "a1": {
         "level": "fail",
         "status": "approximate",
         "windows": 12747,
-        "badWindows": 11749,
+        "badWindows": 1100,
         "lagMs": 0,
-        "wallSeconds": 197.8
+        "wallSeconds": 757
       },
-      "finishedAt": "2026-11-27T16:35:06.239Z"
+      "finishedAt": "2026-11-30T08:04:07.333Z"
     },
     {
       "path": "MUSICIANS/H/Hubbard_Rob/Skate_or_Die_intro.sid",
@@ -2818,30 +2860,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 0,
         "rows": 9009,
+        "callGrid": {
+          "speed": 1,
+          "callsPerFrame": 0.9999968429103403,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": -0.1,
         "noteCount": 3156,
         "phantomNotes": 0,
         "instrumentCount": 56,
-        "patternCount": 164,
+        "patternCount": 78,
         "structure": {
           "blockBars": 1,
-          "bytes": 81792,
+          "bytes": 51789,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 79210
+              "bytes": 52137
             },
             {
               "blockBars": 2,
-              "bytes": 89001
+              "bytes": 64707
             },
             {
               "blockBars": 4,
-              "bytes": 104852
+              "bytes": 87506
             },
             {
               "blockBars": 8,
-              "bytes": 116858
+              "bytes": 113220
             }
           ]
         },
@@ -2899,22 +2949,22 @@
           "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
         }
       ],
-      "scoreBytes": 81894,
-      "scoreSha256": "789c1ffb3f4c88458918d76d5058018dacdf0ca869230f04d9de795086448ba5",
+      "scoreBytes": 51891,
+      "scoreSha256": "ae56d3a888ef0e5d6de062a148608a8dac19d74116f96b0de9e5059f3d44860e",
       "compiledBytes": 10875,
       "timing": {
-        "wallSeconds": 32.87,
-        "cpuSeconds": 14.78,
+        "wallSeconds": 31.87,
+        "cpuSeconds": 5.11,
         "phasesMs": {
-          "trace": 23305,
-          "ir": 2143,
-          "recover": 2792,
-          "compile": 1198,
-          "retrace": 3067,
+          "trace": 640,
+          "ir": 12333,
+          "recover": 6796,
+          "compile": 3694,
+          "retrace": 4997,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 4.93,
-        "recoverMsPerMusicMinute": 930.8
+        "reconstructCpuPerMusicMinute": 1.7,
+        "recoverMsPerMusicMinute": 2265.3
       },
       "a1": {
         "level": "fail",
@@ -2922,9 +2972,9 @@
         "windows": 16874,
         "badWindows": 15678,
         "lagMs": 16,
-        "wallSeconds": 255.8
+        "wallSeconds": 1143.2
       },
-      "finishedAt": "2026-11-27T16:36:39.769Z"
+      "finishedAt": "2026-11-30T08:05:09.464Z"
     },
     {
       "path": "MUSICIANS/T/Toggle/Cheers_and_Tributes.sid",
@@ -3056,30 +3106,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 1,
         "rows": 18018,
+        "callGrid": {
+          "speed": 2,
+          "callsPerFrame": 2.000211948657231,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": -0.05,
         "noteCount": 2161,
         "phantomNotes": 0,
         "instrumentCount": 63,
-        "patternCount": 191,
+        "patternCount": 152,
         "structure": {
           "blockBars": 1,
-          "bytes": 94561,
+          "bytes": 62696,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 94746
+              "bytes": 64144
             },
             {
               "blockBars": 2,
-              "bytes": 140914
+              "bytes": 67827
             },
             {
               "blockBars": 4,
-              "bytes": 140543
+              "bytes": 87550
             },
             {
               "blockBars": 8,
-              "bytes": 149119
+              "bytes": 126922
             }
           ]
         },
@@ -3239,28 +3297,28 @@
           "reason": "752 steps exceed 255"
         }
       ],
-      "scoreBytes": 156619,
-      "scoreSha256": "57d78068afe6941dc66777d0a75bd767eafb4a25937ccbf66391b08991cced36",
+      "scoreBytes": 124754,
+      "scoreSha256": "71754a8383256c053f05f86837969870db4e049c1f4f76c824c068c9a0881976",
       "compiledBytes": 24034,
       "timing": {
-        "wallSeconds": 26.6,
-        "cpuSeconds": 14.27,
+        "wallSeconds": 62.42,
+        "cpuSeconds": 5.87,
         "phasesMs": {
-          "trace": 17005,
-          "ir": 964,
-          "recover": 3249,
-          "compile": 1981,
-          "retrace": 2644,
+          "trace": 4794,
+          "ir": 10580,
+          "recover": 20244,
+          "compile": 5306,
+          "retrace": 16774,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 4.76,
-        "recoverMsPerMusicMinute": 1083.1
+        "reconstructCpuPerMusicMinute": 1.96,
+        "recoverMsPerMusicMinute": 6747.9
       },
       "a1": {
         "status": "error",
         "error": "Invalid SID write at record 1"
       },
-      "finishedAt": "2026-11-27T16:38:38.852Z"
+      "finishedAt": "2026-11-30T08:09:18.078Z"
     },
     {
       "path": "MUSICIANS/Z/Zonzo/Xcellent_part_3.sid",
@@ -3293,11 +3351,11 @@
         "irregularShare": 0.002996005326231691
       },
       "fdiff": {
-        "differingCalls": 62,
-        "callsWithDifference": 15,
-        "comparedCalls": 23,
+        "differingCalls": 2197,
+        "callsWithDifference": 494,
+        "comparedCalls": 502,
         "expectedCalls": 504,
-        "observedCalls": 24,
+        "observedCalls": 503,
         "standardAlignment": true,
         "first": {
           "class": "pitch",
@@ -3310,41 +3368,41 @@
         },
         "classes": {
           "pitch": {
-            "differingCalls": 12,
-            "matchShare": 0.478261
+            "differingCalls": 471,
+            "matchShare": 0.061753
           },
           "gate": {
-            "differingCalls": 5,
-            "matchShare": 0.782609
+            "differingCalls": 431,
+            "matchShare": 0.141434
           },
           "waveform": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 400,
+            "matchShare": 0.203187
           },
           "pulse": {
-            "differingCalls": 15,
-            "matchShare": 0.347826
+            "differingCalls": 494,
+            "matchShare": 0.015936
           },
           "adsr": {
+            "differingCalls": 400,
+            "matchShare": 0.203187
+          },
+          "filter": {
             "differingCalls": 0,
             "matchShare": 1
           },
-          "filter": {
-            "differingCalls": 15,
-            "matchShare": 0.347826
-          },
           "volume": {
-            "differingCalls": 14,
-            "matchShare": 0.391304
+            "differingCalls": 0,
+            "matchShare": 1
           },
           "timing": {
             "differingCalls": 1,
-            "matchShare": 0.956522
+            "matchShare": 0.998008
           }
         }
       },
       "fdiffState": {
-        "differingCalls": 57,
+        "differingCalls": 2166,
         "first": {
           "class": "pitch",
           "call": 8,
@@ -3356,36 +3414,36 @@
         },
         "classes": {
           "pitch": {
-            "differingCalls": 12,
-            "matchShare": 0.478261
+            "differingCalls": 471,
+            "matchShare": 0.061753
           },
           "gate": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 400,
+            "matchShare": 0.203187
           },
           "waveform": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 400,
+            "matchShare": 0.203187
           },
           "pulse": {
-            "differingCalls": 15,
-            "matchShare": 0.347826
+            "differingCalls": 494,
+            "matchShare": 0.015936
           },
           "adsr": {
+            "differingCalls": 400,
+            "matchShare": 0.203187
+          },
+          "filter": {
             "differingCalls": 0,
             "matchShare": 1
           },
-          "filter": {
-            "differingCalls": 15,
-            "matchShare": 0.347826
-          },
           "volume": {
-            "differingCalls": 14,
-            "matchShare": 0.391304
+            "differingCalls": 0,
+            "matchShare": 1
           },
           "timing": {
             "differingCalls": 1,
-            "matchShare": 0.956522
+            "matchShare": 0.998008
           }
         }
       },
@@ -3394,6 +3452,14 @@
         "tempo": 187.96703296703296,
         "firstCall": 2,
         "rows": 9003,
+        "callGrid": {
+          "speed": 1,
+          "callsPerFrame": 1.0000013563684482,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 0.1,
         "noteCount": 672,
         "phantomNotes": 1,
@@ -3410,7 +3476,7 @@
           "histogramModeCents": 0
         },
         "languageVersion": "1.5",
-        "softStartOff": false
+        "softStartOff": true
       },
       "unsupported": [
         {
@@ -3462,12 +3528,12 @@
           "detail": "instrument i25: the frequency registers of 1 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
-          "kind": "filtertable",
-          "detail": "the filter state of a routed note cannot be written as a filter table"
-        },
-        {
           "kind": "wavetable",
           "detail": "294 steps exceed 255"
+        },
+        {
+          "kind": "global_table",
+          "detail": "the filter and volume registers change more often than 2048 table steps can hold; the table ends early"
         }
       ],
       "languageExtensions": [
@@ -3484,44 +3550,38 @@
           "reason": "constant frequency registers that are not equal-temperament pitches under any single tuning"
         },
         {
-          "id": "table-filtertable",
-          "construct": "filtertable that the language cannot express",
-          "occurrences": 1,
-          "reason": "the filter state of a routed note cannot be written as a filter table"
-        },
-        {
           "id": "table-wavetable",
           "construct": "wavetable that the language cannot express",
           "occurrences": 1,
           "reason": "294 steps exceed 255"
         }
       ],
-      "scoreBytes": 28996,
-      "scoreSha256": "75248d9ef48b4b2ae27c26da76f2dfd4bccde309a79712e035f3fc52c9d586fa",
-      "compiledBytes": 2898,
+      "scoreBytes": 118304,
+      "scoreSha256": "dfaeaa72ceadbabc9d3c1f067bb82d7229b068d6828f058a3e88a1de5372a4c2",
+      "compiledBytes": 15208,
       "timing": {
-        "wallSeconds": 28.92,
-        "cpuSeconds": 12.17,
+        "wallSeconds": 60.61,
+        "cpuSeconds": 4.1,
         "phasesMs": {
-          "trace": 23152,
-          "ir": 831,
-          "recover": 1389,
-          "compile": 740,
-          "retrace": 1975,
+          "trace": 414,
+          "ir": 6921,
+          "recover": 20737,
+          "compile": 11227,
+          "retrace": 15248,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 4.06,
-        "recoverMsPerMusicMinute": 463
+        "reconstructCpuPerMusicMinute": 1.37,
+        "recoverMsPerMusicMinute": 6912.2
       },
       "a1": {
         "level": "fail",
         "status": "approximate",
         "windows": 16874,
-        "badWindows": 16757,
-        "lagMs": 2,
-        "wallSeconds": 190.9
+        "badWindows": 16673,
+        "lagMs": -16,
+        "wallSeconds": 888.6
       },
-      "finishedAt": "2026-11-27T16:39:27.095Z"
+      "finishedAt": "2026-11-30T08:11:15.573Z"
     },
     {
       "path": "MUSICIANS/S/SIDwave/Electro_Mechanica.sid",
@@ -3656,30 +3716,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 0,
         "rows": 54059,
+        "callGrid": {
+          "speed": 6,
+          "callsPerFrame": 6.0000012196914305,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 0,
         "noteCount": 3189,
         "phantomNotes": 0,
         "instrumentCount": 30,
-        "patternCount": 264,
+        "patternCount": 152,
         "structure": {
           "blockBars": 1,
-          "bytes": 108275,
+          "bytes": 72911,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 104262
+              "bytes": 71436
             },
             {
               "blockBars": 2,
-              "bytes": 114592
+              "bytes": 83401
             },
             {
               "blockBars": 4,
-              "bytes": 125225
+              "bytes": 99807
             },
             {
               "blockBars": 8,
-              "bytes": 126883
+              "bytes": 123608
             }
           ]
         },
@@ -3769,28 +3837,28 @@
           "reason": "299 steps exceed 255"
         }
       ],
-      "scoreBytes": 118335,
-      "scoreSha256": "53adfc63e1dbae82febbbb8f8603f6c26bc01c7fea2d0f6af0a2fa494b0ec9f0",
+      "scoreBytes": 82971,
+      "scoreSha256": "572f3f8e37ea987ad5c206ad116dc7b0492c6b0232111699d75e37b969623f57",
       "compiledBytes": 15822,
       "timing": {
-        "wallSeconds": 23.66,
-        "cpuSeconds": 16.94,
+        "wallSeconds": 81.23,
+        "cpuSeconds": 7.46,
         "phasesMs": {
-          "trace": 13404,
-          "ir": 1432,
-          "recover": 1601,
-          "compile": 2849,
-          "retrace": 3553,
+          "trace": 1280,
+          "ir": 5499,
+          "recover": 29075,
+          "compile": 18758,
+          "retrace": 23966,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 5.65,
-        "recoverMsPerMusicMinute": 533.8
+        "reconstructCpuPerMusicMinute": 2.49,
+        "recoverMsPerMusicMinute": 9691.7
       },
       "a1": {
         "status": "not evaluated",
         "reason": "turbo fallback: the score does not run at 1 MHz"
       },
-      "finishedAt": "2026-11-27T16:41:28.826Z"
+      "finishedAt": "2026-11-30T08:12:55.779Z"
     },
     {
       "path": "MUSICIANS/L/Linus/Your_Time_Is_Running_Thin.sid",
@@ -3927,30 +3995,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 2,
         "rows": 24532,
+        "callGrid": {
+          "speed": 8,
+          "callsPerFrame": 8.000000265460304,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 0.45,
         "noteCount": 1418,
         "phantomNotes": 1,
         "instrumentCount": 32,
-        "patternCount": 86,
+        "patternCount": 65,
         "structure": {
           "blockBars": 1,
-          "bytes": 135743,
+          "bytes": 102288,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 133377
+              "bytes": 101299
             },
             {
               "blockBars": 2,
-              "bytes": 149757
+              "bytes": 131570
             },
             {
               "blockBars": 4,
-              "bytes": 172131
+              "bytes": 166342
             },
             {
               "blockBars": 8,
-              "bytes": 205360
+              "bytes": 204706
             }
           ]
         },
@@ -4522,28 +4598,28 @@
           "reason": "the language has no construct for an arbitrary cutoff, resonance, routing, mode or volume sequence"
         }
       ],
-      "scoreBytes": 135852,
-      "scoreSha256": "e3bee6bcc77de65d10f51ff0e1956a554f1591323857e4de09f7293daabd8628",
+      "scoreBytes": 102397,
+      "scoreSha256": "76b0f8c24ddb3994d1ed2520a3b01c26a2683b2a16ed5e5aa9de014f9e60502b",
       "compiledBytes": 10846,
       "timing": {
-        "wallSeconds": 22.08,
-        "cpuSeconds": 9.36,
+        "wallSeconds": 75.98,
+        "cpuSeconds": 4.55,
         "phasesMs": {
-          "trace": 10949,
-          "ir": 2278,
-          "recover": 4162,
-          "compile": 2925,
-          "retrace": 1762,
+          "trace": 1550,
+          "ir": 29443,
+          "recover": 17110,
+          "compile": 13508,
+          "retrace": 14365,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 9.17,
-        "recoverMsPerMusicMinute": 4074.3
+        "reconstructCpuPerMusicMinute": 4.45,
+        "recoverMsPerMusicMinute": 16750.3
       },
       "a1": {
         "status": "not evaluated",
         "reason": "turbo fallback: the score does not run at 1 MHz"
       },
-      "finishedAt": "2026-11-27T16:41:53.217Z"
+      "finishedAt": "2026-11-30T08:14:18.758Z"
     },
     {
       "path": "MUSICIANS/H/Hancock_John/Die_Hard_2_Die_Harder.sid",
@@ -4576,41 +4652,41 @@
         "irregularShare": 0.9985185185185185
       },
       "fdiff": {
-        "differingCalls": 410,
+        "differingCalls": 568,
         "callsWithDifference": 164,
         "comparedCalls": 164,
         "expectedCalls": 165,
         "observedCalls": 503,
-        "standardAlignment": true,
+        "standardAlignment": false,
         "first": {
           "class": "gate",
           "call": 0,
           "timeSeconds": 0,
           "voice": 1,
           "register": 4,
-          "observed": 1,
-          "detail": "in-call control write 1: 0 expected, 1 observed"
+          "expected": 1,
+          "observed": 0
         },
         "classes": {
           "pitch": {
-            "differingCalls": 108,
-            "matchShare": 0.341463
+            "differingCalls": 161,
+            "matchShare": 0.018293
           },
           "gate": {
-            "differingCalls": 140,
-            "matchShare": 0.146341
+            "differingCalls": 151,
+            "matchShare": 0.079268
           },
           "waveform": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 1,
+            "matchShare": 0.993902
           },
           "pulse": {
             "differingCalls": 0,
             "matchShare": 1
           },
           "adsr": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 92,
+            "matchShare": 0.439024
           },
           "filter": {
             "differingCalls": 0,
@@ -4621,13 +4697,13 @@
             "matchShare": 1
           },
           "timing": {
-            "differingCalls": 162,
-            "matchShare": 0.012195
+            "differingCalls": 163,
+            "matchShare": 0.006098
           }
         }
       },
       "fdiffState": {
-        "differingCalls": 270,
+        "differingCalls": 507,
         "first": {
           "class": "pitch",
           "call": 1,
@@ -4639,12 +4715,12 @@
         },
         "classes": {
           "pitch": {
-            "differingCalls": 108,
-            "matchShare": 0.341463
+            "differingCalls": 161,
+            "matchShare": 0.018293
           },
           "gate": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 90,
+            "matchShare": 0.45122
           },
           "waveform": {
             "differingCalls": 0,
@@ -4655,8 +4731,8 @@
             "matchShare": 1
           },
           "adsr": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 94,
+            "matchShare": 0.426829
           },
           "filter": {
             "differingCalls": 0,
@@ -4676,39 +4752,39 @@
         "speed": 1,
         "tempo": 187.96703296703296,
         "firstCall": 1,
-        "rows": 675,
+        "rows": 1992,
+        "callGrid": {
+          "speed": 1,
+          "callsPerFrame": 0.49372023397034526,
+          "retimed": true,
+          "maxOffsetCycles": 218,
+          "droppedCalls": 0,
+          "filledRows": 1317
+        },
         "tuningCents": -0.75,
         "noteCount": 566,
         "phantomNotes": 0,
         "instrumentCount": 5,
-        "patternCount": 31,
+        "patternCount": 12,
         "structure": {
-          "blockBars": 1,
-          "bytes": 21985,
+          "blockBars": 8,
+          "bytes": 33618,
           "alternatives": [
             {
-              "blockBars": "flat",
-              "bytes": 30181
-            },
-            {
               "blockBars": 1,
-              "bytes": 20860
+              "bytes": 34771
             },
             {
               "blockBars": 2,
-              "bytes": 21370
+              "bytes": 33720
             },
             {
               "blockBars": 4,
-              "bytes": 25513
+              "bytes": 32568
             },
             {
               "blockBars": 8,
-              "bytes": 30337
-            },
-            {
-              "blockBars": 16,
-              "bytes": 30181
+              "bytes": 32393
             }
           ]
         },
@@ -4723,7 +4799,7 @@
       "unsupported": [
         {
           "kind": "call_rate",
-          "detail": "calls per frame is 0.500, not an integer multiple of the frame rate"
+          "detail": "the player is called 0.494 times per frame, not a whole multiple of the frame rate; the score uses speed 1, each call starts at the nearest of its player calls (largest offset 218 cycles), per-call tables run 102.5 percent faster"
         },
         {
           "kind": "call_timing",
@@ -4754,32 +4830,32 @@
           "reason": "constant frequency registers that are not equal-temperament pitches under any single tuning"
         }
       ],
-      "scoreBytes": 22083,
-      "scoreSha256": "bae0e6509f182c7b5ebe89d2a490ee12522f70af35d641370625327776716ee5",
-      "compiledBytes": 4321,
+      "scoreBytes": 33716,
+      "scoreSha256": "6c465b90e70ea8706b640528d670d4099cd239ea1de68a1038bb108fd6e4fdcc",
+      "compiledBytes": 4254,
       "timing": {
-        "wallSeconds": 6.42,
-        "cpuSeconds": 4.03,
+        "wallSeconds": 28.24,
+        "cpuSeconds": 2.65,
         "phasesMs": {
-          "trace": 3546,
-          "ir": 34,
-          "recover": 997,
-          "compile": 234,
-          "retrace": 1552,
+          "trace": 16,
+          "ir": 236,
+          "recover": 12245,
+          "compile": 5390,
+          "retrace": 6456,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 6.04,
-        "recoverMsPerMusicMinute": 1495.2
+        "reconstructCpuPerMusicMinute": 3.97,
+        "recoverMsPerMusicMinute": 18367.7
       },
       "a1": {
         "level": "fail",
         "status": "approximate",
         "windows": 3749,
-        "badWindows": 2969,
-        "lagMs": 22,
-        "wallSeconds": 37.3
+        "badWindows": 2590,
+        "lagMs": 20,
+        "wallSeconds": 247.5
       },
-      "finishedAt": "2026-11-27T16:42:16.137Z"
+      "finishedAt": "2026-11-30T08:15:45.950Z"
     },
     {
       "path": "MUSICIANS/D/Dgazz/Icy_Slide.sid",
@@ -4911,30 +4987,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 1,
         "rows": 45047,
+        "callGrid": {
+          "speed": 5,
+          "callsPerFrame": 5.00025339986911,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 35.25,
         "noteCount": 4994,
         "phantomNotes": 0,
         "instrumentCount": 63,
-        "patternCount": 231,
+        "patternCount": 138,
         "structure": {
           "blockBars": 1,
-          "bytes": 214217,
+          "bytes": 132451,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 206078
+              "bytes": 128338
             },
             {
               "blockBars": 2,
-              "bytes": 233989
+              "bytes": 170124
             },
             {
               "blockBars": 4,
-              "bytes": 254371
+              "bytes": 227076
             },
             {
               "blockBars": 8,
-              "bytes": 278497
+              "bytes": 275359
             }
           ]
         },
@@ -5050,22 +5134,22 @@
           "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
         }
       ],
-      "scoreBytes": 263939,
-      "scoreSha256": "b4405ec226744a5a187425978cf8ed35893f2c19c1b108e6cc0c914922e37a35",
+      "scoreBytes": 182173,
+      "scoreSha256": "d677e7aa523c470a671feaec65a1a5633802cabf3c03a6a45ab8c73b9748642f",
       "compiledBytes": 27738,
       "timing": {
-        "wallSeconds": 31.11,
-        "cpuSeconds": 22.45,
+        "wallSeconds": 160.1,
+        "cpuSeconds": 14.85,
         "phasesMs": {
-          "trace": 14281,
-          "ir": 1487,
-          "recover": 6928,
-          "compile": 5242,
-          "retrace": 2182,
+          "trace": 1292,
+          "ir": 6442,
+          "recover": 74929,
+          "compile": 50191,
+          "retrace": 21397,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 7.48,
-        "recoverMsPerMusicMinute": 2309.2
+        "reconstructCpuPerMusicMinute": 4.95,
+        "recoverMsPerMusicMinute": 24976.2
       },
       "a1": {
         "level": "fail",
@@ -5073,9 +5157,9 @@
         "windows": 16874,
         "badWindows": 13412,
         "lagMs": 0,
-        "wallSeconds": 175.3
+        "wallSeconds": 15067.9
       },
-      "finishedAt": "2026-11-27T16:43:00.458Z"
+      "finishedAt": "2026-11-30T08:17:31.451Z"
     },
     {
       "path": "MUSICIANS/P/PCH/Music_Dream.sid",
@@ -5209,30 +5293,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 0,
         "rows": 25779,
+        "callGrid": {
+          "speed": 5,
+          "callsPerFrame": 5.000275310404142,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 47.75,
         "noteCount": 2571,
         "phantomNotes": 0,
         "instrumentCount": 62,
-        "patternCount": 119,
+        "patternCount": 121,
         "structure": {
           "blockBars": 2,
-          "bytes": 175691,
+          "bytes": 172661,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 172572
+              "bytes": 171358
             },
             {
               "blockBars": 2,
-              "bytes": 171224
+              "bytes": 168288
             },
             {
               "blockBars": 4,
-              "bytes": 177564
+              "bytes": 175433
             },
             {
               "blockBars": 8,
-              "bytes": 183433
+              "bytes": 182195
             }
           ]
         },
@@ -5702,22 +5794,22 @@
           "reason": "1 restart calls are not a multiple of speed 5"
         }
       ],
-      "scoreBytes": 186826,
-      "scoreSha256": "0669a33c56e3f325c482d1af64ed7337c98902f9446c73538f1b38d6d41751e3",
+      "scoreBytes": 183796,
+      "scoreSha256": "9b8218944a8bcca3dd5400c13badccef1c96fb4b634355ba2320862ef446578a",
       "compiledBytes": 20351,
       "timing": {
-        "wallSeconds": 18.6,
-        "cpuSeconds": 13.19,
+        "wallSeconds": 70.59,
+        "cpuSeconds": 8.89,
         "phasesMs": {
-          "trace": 9391,
-          "ir": 992,
-          "recover": 3413,
-          "compile": 2286,
-          "retrace": 1952,
+          "trace": 335,
+          "ir": 6063,
+          "recover": 15087,
+          "compile": 31400,
+          "retrace": 15818,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 7.68,
-        "recoverMsPerMusicMinute": 1988.1
+        "reconstructCpuPerMusicMinute": 5.18,
+        "recoverMsPerMusicMinute": 8788.4
       },
       "a1": {
         "level": "fail",
@@ -5725,9 +5817,9 @@
         "windows": 9655,
         "badWindows": 2944,
         "lagMs": 4,
-        "wallSeconds": 114.5
+        "wallSeconds": 356.1
       },
-      "finishedAt": "2026-11-27T16:43:07.367Z"
+      "finishedAt": "2026-11-30T08:20:23.041Z"
     },
     {
       "path": "DEMOS/UNKNOWN/Music_Shop/At_the_Hop.sid",
@@ -5760,7 +5852,7 @@
         "irregularShare": 0.20418239907057797
       },
       "fdiff": {
-        "differingCalls": 241,
+        "differingCalls": 315,
         "callsWithDifference": 80,
         "comparedCalls": 80,
         "expectedCalls": 86,
@@ -5778,8 +5870,8 @@
         },
         "classes": {
           "pitch": {
-            "differingCalls": 2,
-            "matchShare": 0.975
+            "differingCalls": 76,
+            "matchShare": 0.05
           },
           "gate": {
             "differingCalls": 80,
@@ -5812,7 +5904,7 @@
         }
       },
       "fdiffState": {
-        "differingCalls": 161,
+        "differingCalls": 267,
         "first": {
           "class": "pulse",
           "call": 0,
@@ -5824,12 +5916,12 @@
         },
         "classes": {
           "pitch": {
-            "differingCalls": 2,
-            "matchShare": 0.975
+            "differingCalls": 76,
+            "matchShare": 0.05
           },
           "gate": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 32,
+            "matchShare": 0.6
           },
           "waveform": {
             "differingCalls": 0,
@@ -5861,31 +5953,39 @@
         "speed": 5,
         "tempo": 199.42029833284585,
         "firstCall": 6,
-        "rows": 6881,
+        "rows": 14294,
+        "callGrid": {
+          "speed": 5,
+          "callsPerFrame": 4.769812903229371,
+          "retimed": true,
+          "maxOffsetCycles": 1709,
+          "droppedCalls": 0,
+          "filledRows": 7413
+        },
         "tuningCents": -0.25,
         "noteCount": 42,
         "phantomNotes": 0,
-        "instrumentCount": 19,
-        "patternCount": 18,
+        "instrumentCount": 17,
+        "patternCount": 61,
         "structure": {
           "blockBars": 1,
-          "bytes": 29843,
+          "bytes": 99194,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 29758
+              "bytes": 99232
             },
             {
               "blockBars": 2,
-              "bytes": 45638
+              "bytes": 124266
             },
             {
               "blockBars": 4,
-              "bytes": 64890
+              "bytes": 151676
             },
             {
               "blockBars": 8,
-              "bytes": 81812
+              "bytes": 230017
             }
           ]
         },
@@ -5900,7 +6000,7 @@
       "unsupported": [
         {
           "kind": "call_rate",
-          "detail": "calls per frame is 4.770, not an integer multiple of the frame rate"
+          "detail": "the player is called 4.770 times per frame, not a whole multiple of the frame rate; the score uses speed 5, each call starts at the nearest of its player calls (largest offset 1709 cycles), per-call tables run 4.8 percent faster"
         },
         {
           "kind": "long_note",
@@ -5908,7 +6008,7 @@
         },
         {
           "kind": "instrument_budget",
-          "detail": "14 notes use instruments whose tables or vibrato were dropped to stay within 63 instrument shapes and 255 table steps per kind"
+          "detail": "18 notes use instruments whose tables or vibrato were dropped to stay within 63 instrument shapes and 255 table steps per kind"
         },
         {
           "kind": "pitch",
@@ -5920,85 +6020,97 @@
         },
         {
           "kind": "pitch",
-          "detail": "instrument i4: the frequency registers of 2 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i4: the frequency registers of 1 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "pitch",
-          "detail": "instrument i5: the frequency registers of 2 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i5: the frequency registers of 1 notes are not equal-temperament pitches and no vibrato reproduces them"
+        },
+        {
+          "kind": "pitch",
+          "detail": "instrument i17: the frequency registers of 1 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "wavetable",
-          "detail": "269 steps exceed 255"
+          "detail": "288 steps exceed 255"
         },
         {
           "kind": "wavetable",
-          "detail": "485 steps exceed 255"
+          "detail": "504 steps exceed 255"
         },
         {
           "kind": "wavetable",
-          "detail": "485 steps exceed 255"
+          "detail": "504 steps exceed 255"
         },
         {
           "kind": "wavetable",
-          "detail": "1061 steps exceed 255"
+          "detail": "504 steps exceed 255"
         },
         {
-          "kind": "hard_restart",
-          "detail": "3 restart calls are not a multiple of speed 5"
+          "kind": "wavetable",
+          "detail": "1261 steps exceed 255"
+        },
+        {
+          "kind": "wavetable",
+          "detail": "288 steps exceed 255"
+        },
+        {
+          "kind": "wavetable",
+          "detail": "504 steps exceed 255"
+        },
+        {
+          "kind": "wavetable",
+          "detail": "504 steps exceed 255"
+        },
+        {
+          "kind": "wavetable",
+          "detail": "504 steps exceed 255"
+        },
+        {
+          "kind": "wavetable",
+          "detail": "1080 steps exceed 255"
         }
       ],
       "languageExtensions": [
         {
           "id": "exact-frequency",
           "construct": "a note given as an exact frequency register value (or a per-note cents offset)",
-          "occurrences": 3,
+          "occurrences": 5,
           "reason": "constant frequency registers that are not equal-temperament pitches under any single tuning"
-        },
-        {
-          "id": "pitch-table",
-          "construct": "per-call frequency register values (pitch table, portamento or a vibrato shape the language lacks)",
-          "occurrences": 1,
-          "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
         },
         {
           "id": "table-wavetable",
           "construct": "wavetable that the language cannot express",
-          "occurrences": 4,
-          "reason": "269 steps exceed 255"
-        },
-        {
-          "id": "table-hard_restart",
-          "construct": "hard_restart that the language cannot express",
-          "occurrences": 1,
-          "reason": "3 restart calls are not a multiple of speed 5"
+          "occurrences": 10,
+          "reason": "288 steps exceed 255"
         }
       ],
-      "scoreBytes": 30471,
-      "scoreSha256": "6ce11ef88d673b149057d99f3b98fdebd3d6651bb55f35e370f705287141581d",
-      "compiledBytes": 5192,
+      "scoreBytes": 100284,
+      "scoreSha256": "acb42224338145e923705a05b3015532e0db12be65f2ef292d92db519379e40c",
+      "compiledBytes": 5476,
       "timing": {
-        "wallSeconds": 14.5,
-        "cpuSeconds": 6.22,
+        "wallSeconds": 41.91,
+        "cpuSeconds": 5.61,
         "phasesMs": {
-          "trace": 8542,
-          "ir": 184,
-          "recover": 1439,
-          "compile": 1120,
-          "retrace": 3132,
+          "trace": 102,
+          "ir": 353,
+          "recover": 17524,
+          "compile": 11432,
+          "retrace": 7926,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 7.62,
-        "recoverMsPerMusicMinute": 1761.8
+        "reconstructCpuPerMusicMinute": 6.87,
+        "recoverMsPerMusicMinute": 21457.4
       },
       "a1": {
         "level": "fail",
         "status": "approximate",
         "windows": 4592,
-        "badWindows": 4533,
-        "lagMs": 10,
-        "wallSeconds": 48.4
+        "badWindows": 4546,
+        "lagMs": 24,
+        "wallSeconds": 158.5
       },
-      "finishedAt": "2026-11-27T16:45:20.803Z"
+      "finishedAt": "2026-11-30T08:24:46.685Z"
     },
     {
       "path": "MUSICIANS/B/Bakewell_Dwayne/Experiment_2.sid",
@@ -6130,30 +6242,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 3,
         "rows": 45045,
+        "callGrid": {
+          "speed": 5,
+          "callsPerFrame": 5.000253117433539,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": -45.5,
         "noteCount": 4068,
         "phantomNotes": 0,
         "instrumentCount": 63,
-        "patternCount": 242,
+        "patternCount": 102,
         "structure": {
           "blockBars": 1,
-          "bytes": 181484,
+          "bytes": 71268,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 175524
+              "bytes": 71248
             },
             {
               "blockBars": 2,
-              "bytes": 219821
+              "bytes": 91372
             },
             {
               "blockBars": 4,
-              "bytes": 234855
+              "bytes": 119689
             },
             {
               "blockBars": 8,
-              "bytes": 252726
+              "bytes": 185586
             }
           ]
         },
@@ -6245,22 +6365,22 @@
           "reason": "constant frequency registers that are not equal-temperament pitches under any single tuning"
         }
       ],
-      "scoreBytes": 231877,
-      "scoreSha256": "057a56267d3e57dbc1e306d0e3af101919f298d636e4f8612649b6a254b174eb",
+      "scoreBytes": 121661,
+      "scoreSha256": "debbe5d9d3501677f81629a24a0b044d4649ab12534bb104a97c90db8e1285f6",
       "compiledBytes": 25792,
       "timing": {
-        "wallSeconds": 20.08,
-        "cpuSeconds": 16.93,
+        "wallSeconds": 19.91,
+        "cpuSeconds": 6.71,
         "phasesMs": {
-          "trace": 12213,
-          "ir": 1277,
-          "recover": 2674,
-          "compile": 1241,
-          "retrace": 2172,
+          "trace": 125,
+          "ir": 7894,
+          "recover": 6045,
+          "compile": 1798,
+          "retrace": 3514,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 5.64,
-        "recoverMsPerMusicMinute": 891.3
+        "reconstructCpuPerMusicMinute": 2.24,
+        "recoverMsPerMusicMinute": 2014.8
       },
       "a1": {
         "level": "fail",
@@ -6268,9 +6388,9 @@
         "windows": 16874,
         "badWindows": 10776,
         "lagMs": -4,
-        "wallSeconds": 166.9
+        "wallSeconds": 14740.2
       },
-      "finishedAt": "2026-11-27T16:46:24.312Z"
+      "finishedAt": "2026-11-30T08:27:09.018Z"
     },
     {
       "path": "DEMOS/A-F/City_of_New_Orleans.sid",
@@ -6285,8 +6405,8 @@
       "model": "6581",
       "sidCount": 1,
       "speed": "CIA",
-      "rootCause": "gate/hard restart",
-      "why": "first difference in gate",
+      "rootCause": "waveform",
+      "why": "first difference in waveform",
       "strictExact": false,
       "registerStateExact": false,
       "verification": {
@@ -6303,50 +6423,49 @@
         "irregularShare": 0.20404067433770404
       },
       "fdiff": {
-        "differingCalls": 3209,
+        "differingCalls": 4258,
         "callsWithDifference": 645,
         "comparedCalls": 645,
         "expectedCalls": 646,
         "observedCalls": 2994,
         "standardAlignment": true,
         "first": {
-          "class": "gate",
+          "class": "waveform",
           "call": 0,
           "timeSeconds": 0,
           "voice": 1,
           "register": 4,
-          "expected": 0,
-          "observed": 1,
-          "detail": "in-call control write 1: 2 expected, 1 observed"
+          "expected": 64,
+          "observed": 128
         },
         "classes": {
           "pitch": {
-            "differingCalls": 641,
-            "matchShare": 0.006202
+            "differingCalls": 644,
+            "matchShare": 0.00155
           },
           "gate": {
-            "differingCalls": 639,
-            "matchShare": 0.009302
+            "differingCalls": 390,
+            "matchShare": 0.395349
           },
           "waveform": {
-            "differingCalls": 47,
-            "matchShare": 0.927132
+            "differingCalls": 645,
+            "matchShare": 0
           },
           "pulse": {
             "differingCalls": 645,
             "matchShare": 0
           },
           "adsr": {
-            "differingCalls": 593,
-            "matchShare": 0.08062
+            "differingCalls": 591,
+            "matchShare": 0.083721
           },
           "filter": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 598,
+            "matchShare": 0.072868
           },
           "volume": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 101,
+            "matchShare": 0.843411
           },
           "timing": {
             "differingCalls": 644,
@@ -6355,44 +6474,44 @@
         }
       },
       "fdiffState": {
-        "differingCalls": 2698,
+        "differingCalls": 4202,
         "first": {
-          "class": "pulse",
+          "class": "waveform",
           "call": 0,
           "timeSeconds": 0,
           "voice": 1,
-          "register": 2,
-          "expected": 255,
-          "observed": 0
+          "register": 4,
+          "expected": 64,
+          "observed": 128
         },
         "classes": {
           "pitch": {
-            "differingCalls": 641,
-            "matchShare": 0.006202
+            "differingCalls": 644,
+            "matchShare": 0.00155
           },
           "gate": {
-            "differingCalls": 128,
-            "matchShare": 0.80155
+            "differingCalls": 334,
+            "matchShare": 0.482171
           },
           "waveform": {
-            "differingCalls": 47,
-            "matchShare": 0.927132
+            "differingCalls": 645,
+            "matchShare": 0
           },
           "pulse": {
             "differingCalls": 645,
             "matchShare": 0
           },
           "adsr": {
-            "differingCalls": 593,
-            "matchShare": 0.08062
+            "differingCalls": 591,
+            "matchShare": 0.083721
           },
           "filter": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 598,
+            "matchShare": 0.072868
           },
           "volume": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 101,
+            "matchShare": 0.843411
           },
           "timing": {
             "differingCalls": 644,
@@ -6404,31 +6523,39 @@
         "speed": 5,
         "tempo": 199.42029833284585,
         "firstCall": 1,
-        "rows": 14948,
+        "rows": 47104,
+        "callGrid": {
+          "speed": 5,
+          "callsPerFrame": 4.769808875804198,
+          "retimed": true,
+          "maxOffsetCycles": 1709,
+          "droppedCalls": 0,
+          "filledRows": 32156
+        },
         "tuningCents": -0.2,
-        "noteCount": 142,
+        "noteCount": 175,
         "phantomNotes": 0,
-        "instrumentCount": 46,
-        "patternCount": 38,
+        "instrumentCount": 45,
+        "patternCount": 162,
         "structure": {
           "blockBars": 1,
-          "bytes": 55236,
+          "bytes": 140730,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 55723
+              "bytes": 141381
             },
             {
               "blockBars": 2,
-              "bytes": 77873
+              "bytes": 162665
             },
             {
               "blockBars": 4,
-              "bytes": 113310
+              "bytes": 170500
             },
             {
               "blockBars": 8,
-              "bytes": 127768
+              "bytes": 240783
             }
           ]
         },
@@ -6438,28 +6565,20 @@
           "histogramModeCents": 0
         },
         "languageVersion": "1.5",
-        "softStartOff": true
+        "softStartOff": false
       },
       "unsupported": [
         {
           "kind": "call_rate",
-          "detail": "calls per frame is 4.770, not an integer multiple of the frame rate"
-        },
-        {
-          "kind": "short_note",
-          "detail": "33 notes last less than one frame (5 calls) and were dropped"
+          "detail": "the player is called 4.770 times per frame, not a whole multiple of the frame rate; the score uses speed 5, each call starts at the nearest of its player calls (largest offset 1709 cycles), per-call tables run 4.8 percent faster"
         },
         {
           "kind": "long_note",
-          "detail": "2 notes last more than 32 beats and were cut"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "6 notes are shorter than their hard restart plus one call group; the restart was shortened"
+          "detail": "5 notes last more than 32 beats and were cut"
         },
         {
           "kind": "instrument_budget",
-          "detail": "21 notes use instruments whose tables or vibrato were dropped to stay within 63 instrument shapes and 255 table steps per kind"
+          "detail": "68 notes use instruments whose tables or vibrato were dropped to stay within 63 instrument shapes and 255 table steps per kind"
         },
         {
           "kind": "pitch",
@@ -6471,137 +6590,213 @@
         },
         {
           "kind": "pitch",
-          "detail": "instrument i8: the frequency registers of 1 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i5: the frequency registers of 1 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "pitch",
-          "detail": "instrument i15: the frequency registers of 2 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i30: the frequency registers of 1 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "pitch",
-          "detail": "instrument i19: the frequency registers of 1 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i38: the frequency registers of 1 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "pitch",
-          "detail": "instrument i21: the frequency registers of 2 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i40: the frequency registers of 2 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
-          "kind": "pitch",
-          "detail": "instrument i25: the frequency registers of 2 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
-          "kind": "pitch",
-          "detail": "instrument i26: the frequency registers of 2 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
-          "kind": "pitch",
-          "detail": "instrument i29: the frequency registers of 2 notes are not equal-temperament pitches and no vibrato reproduces them"
-        },
-        {
-          "kind": "pitch",
-          "detail": "instrument i31: the frequency registers of 2 notes are not equal-temperament pitches and no vibrato reproduces them"
-        },
-        {
-          "kind": "pitch",
-          "detail": "instrument i35: the frequency registers of 2 notes are not equal-temperament pitches and no vibrato reproduces them"
-        },
-        {
-          "kind": "pitch",
-          "detail": "instrument i37: the frequency registers of 2 notes are not equal-temperament pitches and no vibrato reproduces them"
-        },
-        {
-          "kind": "pitch",
-          "detail": "instrument i39: the frequency registers of 2 notes are not equal-temperament pitches and no vibrato reproduces them"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "3 restart calls are not a multiple of speed 5"
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
           "kind": "wavetable",
-          "detail": "1811 steps exceed 255"
+          "detail": "672 steps exceed 255"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
           "kind": "wavetable",
-          "detail": "1009 steps exceed 255"
+          "detail": "2165 steps exceed 255"
         },
         {
-          "kind": "hard_restart",
-          "detail": "2 restart calls are not a multiple of speed 5"
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "wavetable",
+          "detail": "1011 steps exceed 255"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
           "kind": "wavetable",
           "detail": "1296 steps exceed 255"
         },
         {
-          "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
-          "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
           "kind": "wavetable",
-          "detail": "1811 steps exceed 255"
+          "detail": "436 steps exceed 255"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "wavetable",
+          "detail": "2165 steps exceed 255"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "wavetable",
+          "detail": "1011 steps exceed 255"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "wavetable",
+          "detail": "1296 steps exceed 255"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "wavetable",
+          "detail": "384 steps exceed 255"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
           "kind": "wavetable",
           "detail": "673 steps exceed 255"
+        },
+        {
+          "kind": "global_state",
+          "detail": "filter, resonance, routing, mode or volume registers change during the tune; global filter and volume sequences are not recovered"
         }
       ],
       "languageExtensions": [
         {
           "id": "exact-frequency",
           "construct": "a note given as an exact frequency register value (or a per-note cents offset)",
-          "occurrences": 9,
+          "occurrences": 6,
           "reason": "constant frequency registers that are not equal-temperament pitches under any single tuning"
         },
         {
-          "id": "pitch-table",
-          "construct": "per-call frequency register values (pitch table, portamento or a vibrato shape the language lacks)",
-          "occurrences": 4,
-          "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
-        },
-        {
-          "id": "table-hard_restart",
-          "construct": "hard_restart that the language cannot express",
-          "occurrences": 4,
-          "reason": "3 restart calls are not a multiple of speed 5"
+          "id": "table-filtertable",
+          "construct": "filtertable that the language cannot express",
+          "occurrences": 24,
+          "reason": "the filter state of a routed note cannot be written as a filter table"
         },
         {
           "id": "table-wavetable",
           "construct": "wavetable that the language cannot express",
-          "occurrences": 5,
-          "reason": "1811 steps exceed 255"
+          "occurrences": 10,
+          "reason": "672 steps exceed 255"
+        },
+        {
+          "id": "global-register-sequence",
+          "construct": "per-call global filter and volume register sequence",
+          "occurrences": 1,
+          "reason": "the language has no construct for an arbitrary cutoff, resonance, routing, mode or volume sequence"
         }
       ],
-      "scoreBytes": 58079,
-      "scoreSha256": "51a3e4a32d0b19d12412e3891de4cc8f1ac74b31bd2b16fbd43dd8182e17590a",
-      "compiledBytes": 7235,
+      "scoreBytes": 140730,
+      "scoreSha256": "6745c0e5b8856603f9d17ad2911f12b54e52d35cf960835c5c23156b2ccd290f",
+      "compiledBytes": 8122,
       "timing": {
-        "wallSeconds": 15.55,
-        "cpuSeconds": 12.94,
+        "wallSeconds": 20.25,
+        "cpuSeconds": 9.93,
         "phasesMs": {
-          "trace": 9589,
-          "ir": 262,
-          "recover": 2036,
-          "compile": 1373,
-          "retrace": 2096,
+          "trace": 12,
+          "ir": 456,
+          "recover": 5701,
+          "compile": 8473,
+          "retrace": 4786,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 4.88,
-        "recoverMsPerMusicMinute": 768.3
+        "reconstructCpuPerMusicMinute": 3.75,
+        "recoverMsPerMusicMinute": 2151.4
       },
       "a1": {
         "level": "fail",
         "status": "approximate",
         "windows": 14905,
-        "badWindows": 14751,
-        "lagMs": 12,
-        "wallSeconds": 157.8
+        "badWindows": 14501,
+        "lagMs": -20,
+        "wallSeconds": 14728.1
       },
-      "finishedAt": "2026-11-27T16:46:27.240Z"
+      "finishedAt": "2026-11-30T08:27:30.228Z"
     },
     {
       "path": "MUSICIANS/S/Sad/Pahos.sid",
@@ -6735,30 +6930,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 0,
         "rows": 28032,
+        "callGrid": {
+          "speed": 5,
+          "callsPerFrame": 5.000255749552788,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 35.2,
         "noteCount": 1160,
         "phantomNotes": 0,
         "instrumentCount": 23,
-        "patternCount": 114,
+        "patternCount": 140,
         "structure": {
           "blockBars": 1,
-          "bytes": 97229,
+          "bytes": 79780,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 96851
+              "bytes": 80713
             },
             {
               "blockBars": 2,
-              "bytes": 154593
+              "bytes": 104518
             },
             {
               "blockBars": 4,
-              "bytes": 181764
+              "bytes": 128294
             },
             {
               "blockBars": 8,
-              "bytes": 221387
+              "bytes": 192946
             }
           ]
         },
@@ -6930,22 +7133,22 @@
           "reason": "1 restart calls are not a multiple of speed 5"
         }
       ],
-      "scoreBytes": 133347,
-      "scoreSha256": "cbf34c95aef88e4361b2a1d730612a35dacfa53eacf5d174d818963a37592068",
+      "scoreBytes": 115898,
+      "scoreSha256": "2b38b4a3fe31749654e2f26df28a3dd59dde1b52435307a00188b96364ae9ba8",
       "compiledBytes": 15261,
       "timing": {
-        "wallSeconds": 21.95,
-        "cpuSeconds": 15.19,
+        "wallSeconds": 30.65,
+        "cpuSeconds": 9.92,
         "phasesMs": {
-          "trace": 9481,
-          "ir": 973,
-          "recover": 3816,
-          "compile": 4343,
-          "retrace": 2593,
+          "trace": 242,
+          "ir": 1519,
+          "recover": 17013,
+          "compile": 7432,
+          "retrace": 3643,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 8.14,
-        "recoverMsPerMusicMinute": 2044.1
+        "reconstructCpuPerMusicMinute": 5.31,
+        "recoverMsPerMusicMinute": 9114.4
       },
       "a1": {
         "level": "fail",
@@ -6953,9 +7156,9 @@
         "windows": 10499,
         "badWindows": 2209,
         "lagMs": 4,
-        "wallSeconds": 128.7
+        "wallSeconds": 139.1
       },
-      "finishedAt": "2026-11-27T16:49:20.866Z"
+      "finishedAt": "2026-11-30T08:28:07.777Z"
     },
     {
       "path": "MUSICIANS/Z/Zirias/EX_Beach.sid",
@@ -7089,30 +7292,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 2,
         "rows": 3328,
+        "callGrid": {
+          "speed": 1,
+          "callsPerFrame": 1.0000000152915696,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 42.8,
         "noteCount": 167,
         "phantomNotes": 0,
         "instrumentCount": 28,
-        "patternCount": 70,
+        "patternCount": 86,
         "structure": {
           "blockBars": 1,
-          "bytes": 33764,
+          "bytes": 33748,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 35245
+              "bytes": 35196
             },
             {
               "blockBars": 2,
-              "bytes": 38253
+              "bytes": 36192
             },
             {
               "blockBars": 4,
-              "bytes": 42499
+              "bytes": 37222
             },
             {
               "blockBars": 8,
-              "bytes": 43431
+              "bytes": 44444
             }
           ]
         },
@@ -7202,22 +7413,22 @@
           "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
         }
       ],
-      "scoreBytes": 35351,
-      "scoreSha256": "08a2bb92b0535e391e92ce2da3afe6d77c630d5ce7c4952bdfc9d6d49b00fd98",
+      "scoreBytes": 35335,
+      "scoreSha256": "0f0042781cf4904846afa37e6ed6bc97210af7a973f212c88dedb6ec12928dd9",
       "compiledBytes": 7575,
       "timing": {
-        "wallSeconds": 9.34,
-        "cpuSeconds": 6.05,
+        "wallSeconds": 4.4,
+        "cpuSeconds": 2.87,
         "phasesMs": {
-          "trace": 4821,
-          "ir": 225,
-          "recover": 1107,
-          "compile": 1189,
-          "retrace": 1737,
+          "trace": 16,
+          "ir": 241,
+          "recover": 1216,
+          "compile": 387,
+          "retrace": 2264,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 5.45,
-        "recoverMsPerMusicMinute": 997.7
+        "reconstructCpuPerMusicMinute": 2.59,
+        "recoverMsPerMusicMinute": 1096.1
       },
       "a1": {
         "level": "fail",
@@ -7225,9 +7436,9 @@
         "windows": 6238,
         "badWindows": 1295,
         "lagMs": -20,
-        "wallSeconds": 57.1
+        "wallSeconds": 80.9
       },
-      "finishedAt": "2026-11-27T16:49:31.657Z"
+      "finishedAt": "2026-11-30T12:31:19.872Z"
     },
     {
       "path": "MUSICIANS/A/Avory_Sarah_Jane/Soul_Force.sid",
@@ -7361,30 +7572,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 3,
         "rows": 3343,
+        "callGrid": {
+          "speed": 1,
+          "callsPerFrame": 1.0000000304458723,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 0.35,
         "noteCount": 754,
         "phantomNotes": 0,
         "instrumentCount": 51,
-        "patternCount": 94,
+        "patternCount": 93,
         "structure": {
           "blockBars": 1,
-          "bytes": 63342,
+          "bytes": 58727,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 64978
+              "bytes": 61872
             },
             {
               "blockBars": 2,
-              "bytes": 74407
+              "bytes": 65605
             },
             {
               "blockBars": 4,
-              "bytes": 76074
+              "bytes": 75890
             },
             {
               "blockBars": 8,
-              "bytes": 76093
+              "bytes": 77244
             }
           ]
         },
@@ -7508,22 +7727,22 @@
           "reason": "constant frequency registers that are not equal-temperament pitches under any single tuning"
         }
       ],
-      "scoreBytes": 63342,
-      "scoreSha256": "a2cb7ea43e4cc9022740fccdb102ebaf7ac64d9aae34bcd8f1a5fa32f4402ade",
+      "scoreBytes": 58727,
+      "scoreSha256": "5d8fa45cb634bb2550ae9541b6a4e38b2d3afbcd66d1a4548c5d8a7379b4e6d0",
       "compiledBytes": 9755,
       "timing": {
-        "wallSeconds": 25.52,
-        "cpuSeconds": 7.11,
+        "wallSeconds": 6.5,
+        "cpuSeconds": 3.67,
         "phasesMs": {
-          "trace": 12725,
-          "ir": 446,
-          "recover": 11187,
-          "compile": 326,
-          "retrace": 840,
+          "trace": 13,
+          "ir": 285,
+          "recover": 3280,
+          "compile": 850,
+          "retrace": 2063,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 6.36,
-        "recoverMsPerMusicMinute": 10013.1
+        "reconstructCpuPerMusicMinute": 3.29,
+        "recoverMsPerMusicMinute": 2935.7
       },
       "a1": {
         "level": "fail",
@@ -7531,9 +7750,9 @@
         "windows": 6283,
         "badWindows": 3495,
         "lagMs": 0,
-        "wallSeconds": 62.2
+        "wallSeconds": 73.5
       },
-      "finishedAt": "2026-11-27T16:50:39.109Z"
+      "finishedAt": "2026-11-30T12:32:45.512Z"
     },
     {
       "path": "MUSICIANS/C/Chiummo_Gaetano/A_Walk_in_the_Countryside_3SID.sid",
@@ -7667,30 +7886,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 1,
         "rows": 9011,
+        "callGrid": {
+          "speed": 1,
+          "callsPerFrame": 1.000002365893091,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 0.45,
         "noteCount": 4452,
         "phantomNotes": 0,
         "instrumentCount": 34,
-        "patternCount": 519,
+        "patternCount": 312,
         "structure": {
-          "blockBars": 1,
-          "bytes": 107392,
+          "blockBars": 2,
+          "bytes": 100307,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 112521
+              "bytes": 104275
             },
             {
               "blockBars": 2,
-              "bytes": 130763
+              "bytes": 104045
             },
             {
               "blockBars": 4,
-              "bytes": 133525
+              "bytes": 106770
             },
             {
               "blockBars": 8,
-              "bytes": 138751
+              "bytes": 120893
             }
           ]
         },
@@ -7812,22 +8039,22 @@
           "reason": "the filter state of a routed note cannot be written as a filter table"
         }
       ],
-      "scoreBytes": 107392,
-      "scoreSha256": "963b4ca01ecadd33072006f8a4ce4498a137b48cedfb16cc9fe7d72fe0b55ba1",
+      "scoreBytes": 100307,
+      "scoreSha256": "b6d3359c91896de4dfe22e9a031a9c5f3ad7d4312e221b0b8beb1ca9c73f62f1",
       "compiledBytes": 29465,
       "timing": {
-        "wallSeconds": 23.16,
-        "cpuSeconds": 17.92,
+        "wallSeconds": 10.56,
+        "cpuSeconds": 6.96,
         "phasesMs": {
-          "trace": 14577,
-          "ir": 718,
-          "recover": 6024,
-          "compile": 460,
-          "retrace": 1376,
+          "trace": 108,
+          "ir": 636,
+          "recover": 7878,
+          "compile": 632,
+          "retrace": 1285,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 5.97,
-        "recoverMsPerMusicMinute": 2007.9
+        "reconstructCpuPerMusicMinute": 2.32,
+        "recoverMsPerMusicMinute": 2626
       },
       "a1": {
         "level": "fail",
@@ -7835,9 +8062,9 @@
         "windows": 16874,
         "badWindows": 13388,
         "lagMs": -24,
-        "wallSeconds": 550.9
+        "wallSeconds": 321.2
       },
-      "finishedAt": "2026-11-27T16:51:52.044Z"
+      "finishedAt": "2026-11-30T12:32:45.765Z"
     },
     {
       "path": "MUSICIANS/P/PRI/Hit_n_Run.sid",
@@ -7870,40 +8097,40 @@
         "irregularShare": 0.523061359972181
       },
       "fdiff": {
-        "differingCalls": 8543,
-        "callsWithDifference": 2003,
-        "comparedCalls": 2004,
+        "differingCalls": 8508,
+        "callsWithDifference": 2001,
+        "comparedCalls": 2002,
         "expectedCalls": 2005,
-        "observedCalls": 2506,
+        "observedCalls": 2003,
         "standardAlignment": true,
         "first": {
           "class": "timing",
           "call": 1,
           "timeSeconds": 0.01647909967845659,
           "expected": 16236,
-          "observed": 15767,
+          "observed": 19701,
           "detail": "call spacing in cycles"
         },
         "classes": {
           "pitch": {
-            "differingCalls": 1998,
-            "matchShare": 0.002994
+            "differingCalls": 1996,
+            "matchShare": 0.002997
           },
           "gate": {
-            "differingCalls": 1624,
-            "matchShare": 0.189621
+            "differingCalls": 1622,
+            "matchShare": 0.18981
           },
           "waveform": {
-            "differingCalls": 1988,
-            "matchShare": 0.007984
+            "differingCalls": 1986,
+            "matchShare": 0.007992
           },
           "pulse": {
-            "differingCalls": 586,
-            "matchShare": 0.707585
+            "differingCalls": 560,
+            "matchShare": 0.72028
           },
           "adsr": {
-            "differingCalls": 344,
-            "matchShare": 0.828343
+            "differingCalls": 343,
+            "matchShare": 0.828671
           },
           "filter": {
             "differingCalls": 0,
@@ -7914,41 +8141,41 @@
             "matchShare": 1
           },
           "timing": {
-            "differingCalls": 2003,
-            "matchShare": 0.000499
+            "differingCalls": 2001,
+            "matchShare": 0.0005
           }
         }
       },
       "fdiffState": {
-        "differingCalls": 8543,
+        "differingCalls": 8508,
         "first": {
           "class": "timing",
           "call": 1,
           "timeSeconds": 0.01647909967845659,
           "expected": 16236,
-          "observed": 15767,
+          "observed": 19701,
           "detail": "call spacing in cycles"
         },
         "classes": {
           "pitch": {
-            "differingCalls": 1998,
-            "matchShare": 0.002994
+            "differingCalls": 1996,
+            "matchShare": 0.002997
           },
           "gate": {
-            "differingCalls": 1624,
-            "matchShare": 0.189621
+            "differingCalls": 1622,
+            "matchShare": 0.18981
           },
           "waveform": {
-            "differingCalls": 1988,
-            "matchShare": 0.007984
+            "differingCalls": 1986,
+            "matchShare": 0.007992
           },
           "pulse": {
-            "differingCalls": 586,
-            "matchShare": 0.707585
+            "differingCalls": 560,
+            "matchShare": 0.72028
           },
           "adsr": {
-            "differingCalls": 344,
-            "matchShare": 0.828343
+            "differingCalls": 343,
+            "matchShare": 0.828671
           },
           "filter": {
             "differingCalls": 0,
@@ -7959,40 +8186,48 @@
             "matchShare": 1
           },
           "timing": {
-            "differingCalls": 2003,
-            "matchShare": 0.000499
+            "differingCalls": 2001,
+            "matchShare": 0.0005
           }
         }
       },
       "recovery": {
-        "speed": 5,
+        "speed": 4,
         "tempo": 187.96703296703296,
         "firstCall": 1,
         "rows": 31628,
+        "callGrid": {
+          "speed": 4,
+          "callsPerFrame": 4.000066558356197,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": -47.5,
         "noteCount": 1894,
         "phantomNotes": 1,
-        "instrumentCount": 49,
-        "patternCount": 192,
+        "instrumentCount": 48,
+        "patternCount": 241,
         "structure": {
           "blockBars": 1,
-          "bytes": 108233,
+          "bytes": 103096,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 108043
+              "bytes": 103899
             },
             {
               "blockBars": 2,
-              "bytes": 125176
+              "bytes": 118890
             },
             {
               "blockBars": 4,
-              "bytes": 134223
+              "bytes": 136992
             },
             {
               "blockBars": 8,
-              "bytes": 141922
+              "bytes": 143350
             }
           ]
         },
@@ -8006,10 +8241,6 @@
       },
       "unsupported": [
         {
-          "kind": "call_rate",
-          "detail": "calls per frame is 4.839, not an integer multiple of the frame rate"
-        },
-        {
           "kind": "call_timing",
           "detail": "call spacing is irregular"
         },
@@ -8018,12 +8249,8 @@
           "detail": "2 notes last more than 32 beats and were cut"
         },
         {
-          "kind": "hard_restart",
-          "detail": "72 notes are shorter than their hard restart plus one call group; the restart was shortened"
-        },
-        {
           "kind": "instrument_budget",
-          "detail": "1304 notes use instruments whose tables or vibrato were dropped to stay within 63 instrument shapes and 255 table steps per kind"
+          "detail": "1290 notes use instruments whose tables or vibrato were dropped to stay within 63 instrument shapes and 255 table steps per kind"
         },
         {
           "kind": "pitch",
@@ -8047,43 +8274,43 @@
         },
         {
           "kind": "pitch",
-          "detail": "instrument i20: the frequency registers of 23 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i18: the frequency registers of 23 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "pitch",
-          "detail": "instrument i23: the frequency registers of 33 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i21: the frequency registers of 33 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "pitch",
-          "detail": "instrument i24: the frequency registers of 36 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i22: the frequency registers of 36 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "pitch",
-          "detail": "instrument i26: the frequency registers of 30 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i24: the frequency registers of 30 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "pitch",
-          "detail": "instrument i27: the frequency registers of 23 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i25: the frequency registers of 23 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "pitch",
-          "detail": "instrument i32: the frequency registers of 109 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i30: the frequency registers of 109 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "pitch",
-          "detail": "instrument i33: the frequency registers of 22 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i32: the frequency registers of 36 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "pitch",
-          "detail": "instrument i35: the frequency registers of 26 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i34: the frequency registers of 26 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "pitch",
-          "detail": "instrument i39: the frequency registers of 29 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i38: the frequency registers of 29 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "pitch",
-          "detail": "instrument i41: the frequency registers of 24 notes are not equal-temperament pitches and no vibrato reproduces them"
+          "detail": "instrument i40: the frequency registers of 24 notes are not equal-temperament pitches and no vibrato reproduces them"
         },
         {
           "kind": "wavetable",
@@ -8091,7 +8318,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8099,71 +8326,67 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
-          "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
-        },
-        {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8171,7 +8394,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8179,11 +8402,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8191,11 +8414,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8203,11 +8426,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8215,7 +8438,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8223,7 +8446,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8231,11 +8454,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8243,11 +8466,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8255,7 +8478,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8263,11 +8486,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8275,7 +8498,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8283,7 +8506,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8291,7 +8514,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8299,7 +8522,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8307,7 +8530,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8315,11 +8538,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8327,7 +8550,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8335,11 +8558,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8347,27 +8570,27 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8375,35 +8598,31 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
         },
         {
           "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8411,39 +8630,39 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
-          "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
-        },
-        {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
-          "kind": "filtertable",
-          "detail": "the filter state of a routed note cannot be written as a filter table"
+          "kind": "hard_restart",
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
+        },
+        {
+          "kind": "filtertable",
+          "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8451,11 +8670,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8463,11 +8682,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8475,7 +8694,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8483,19 +8702,19 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8503,43 +8722,39 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
-          "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
-        },
-        {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8547,7 +8762,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8555,19 +8770,23 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
+        },
+        {
+          "kind": "hard_restart",
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8575,7 +8794,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8583,7 +8802,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8591,11 +8810,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8603,7 +8822,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8611,7 +8830,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8619,11 +8838,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8631,7 +8850,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8639,7 +8858,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8647,7 +8866,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8655,11 +8874,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8667,7 +8886,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8675,7 +8894,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8683,7 +8902,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8691,11 +8910,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8703,7 +8922,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8711,15 +8930,15 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8727,7 +8946,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8735,7 +8954,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8743,11 +8962,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8755,7 +8974,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8763,11 +8982,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8775,7 +8994,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8783,7 +9002,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8791,11 +9010,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8803,7 +9022,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8811,7 +9030,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8819,7 +9038,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8827,19 +9046,19 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8847,11 +9066,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8859,11 +9078,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8871,7 +9090,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8879,11 +9098,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8891,7 +9110,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8899,11 +9118,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8911,11 +9130,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8923,11 +9142,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8935,55 +9154,39 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
         },
         {
           "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
         },
         {
           "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8991,7 +9194,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -8999,7 +9202,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9007,35 +9210,27 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
-          "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
-        },
-        {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
-          "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
-        },
-        {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9043,7 +9238,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9051,7 +9246,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9059,11 +9254,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9071,39 +9266,35 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9111,35 +9302,31 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
         },
         {
           "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9147,19 +9334,19 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9167,11 +9354,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9179,7 +9366,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9187,11 +9374,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9199,11 +9386,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9211,7 +9398,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9219,7 +9406,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9227,11 +9414,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9239,7 +9426,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9247,15 +9434,15 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9263,11 +9450,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9275,23 +9462,19 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
         },
         {
           "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9299,7 +9482,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9307,7 +9490,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9315,7 +9498,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9323,7 +9506,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9331,7 +9514,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9339,7 +9522,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9347,39 +9530,31 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
         },
         {
           "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9387,15 +9562,15 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9403,11 +9578,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9415,7 +9590,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "wavetable",
@@ -9427,7 +9602,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9435,7 +9610,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9443,7 +9618,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9451,7 +9626,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9459,7 +9634,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9467,7 +9642,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9475,7 +9650,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9483,7 +9658,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9491,7 +9666,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9499,7 +9674,7 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
@@ -9507,15 +9682,11 @@
         },
         {
           "kind": "hard_restart",
-          "detail": "1 restart calls are not a multiple of speed 5"
+          "detail": "1 restart calls are not a multiple of speed 4"
         },
         {
           "kind": "filtertable",
           "detail": "the filter state of a routed note cannot be written as a filter table"
-        },
-        {
-          "kind": "hard_restart",
-          "detail": "4 restart calls are not a multiple of speed 5"
         },
         {
           "kind": "global_state",
@@ -9527,7 +9698,7 @@
         },
         {
           "kind": "instrument_budget",
-          "detail": "115 further notes use instruments whose tables or vibrato were dropped because the compiler's instrument-variant or table-step limit was exceeded"
+          "detail": "129 further notes use instruments whose tables or vibrato were dropped because the compiler's instrument-variant or table-step limit was exceeded"
         }
       ],
       "languageExtensions": [
@@ -9552,8 +9723,8 @@
         {
           "id": "table-hard_restart",
           "construct": "hard_restart that the language cannot express",
-          "occurrences": 233,
-          "reason": "1 restart calls are not a multiple of speed 5"
+          "occurrences": 219,
+          "reason": "1 restart calls are not a multiple of speed 4"
         },
         {
           "id": "table-filtertable",
@@ -9568,32 +9739,32 @@
           "reason": "the language has no construct for an arbitrary cutoff, resonance, routing, mode or volume sequence"
         }
       ],
-      "scoreBytes": 108233,
-      "scoreSha256": "739a1adb87831d5b87b104b3c23f00befe0ca47442ea2c1fc701f2ffe42774f0",
-      "compiledBytes": 13299,
+      "scoreBytes": 103096,
+      "scoreSha256": "3414b92d67e22669696573f5b840b75bc6a9cc2a8be71a56a369da1f08c02c52",
+      "compiledBytes": 13319,
       "timing": {
-        "wallSeconds": 22.7,
-        "cpuSeconds": 18,
+        "wallSeconds": 8.52,
+        "cpuSeconds": 5.77,
         "phasesMs": {
-          "trace": 11790,
-          "ir": 977,
-          "recover": 7519,
-          "compile": 1332,
-          "retrace": 1079,
+          "trace": 134,
+          "ir": 716,
+          "recover": 5650,
+          "compile": 529,
+          "retrace": 1494,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 6.83,
-        "recoverMsPerMusicMinute": 2855.4
+        "reconstructCpuPerMusicMinute": 2.19,
+        "recoverMsPerMusicMinute": 2145.4
       },
       "a1": {
         "level": "fail",
         "status": "approximate",
         "windows": 14811,
-        "badWindows": 14545,
-        "lagMs": -4,
-        "wallSeconds": 143.8
+        "badWindows": 14331,
+        "lagMs": -24,
+        "wallSeconds": 132.5
       },
-      "finishedAt": "2026-11-27T16:52:07.155Z"
+      "finishedAt": "2026-11-30T12:33:09.499Z"
     },
     {
       "path": "MUSICIANS/A/Avory_Sarah_Jane/Soul_Force.sid",
@@ -9727,30 +9898,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 3,
         "rows": 4442,
+        "callGrid": {
+          "speed": 1,
+          "callsPerFrame": 1.0000000114557648,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 0.85,
         "noteCount": 645,
         "phantomNotes": 0,
         "instrumentCount": 48,
-        "patternCount": 96,
+        "patternCount": 130,
         "structure": {
           "blockBars": 1,
-          "bytes": 47928,
+          "bytes": 53483,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 50294
+              "bytes": 56784
             },
             {
               "blockBars": 2,
-              "bytes": 56143
+              "bytes": 59614
             },
             {
               "blockBars": 4,
-              "bytes": 60612
+              "bytes": 63466
             },
             {
               "blockBars": 8,
-              "bytes": 64979
+              "bytes": 65071
             }
           ]
         },
@@ -9890,22 +10069,22 @@
           "reason": "constant frequency registers that are not equal-temperament pitches under any single tuning"
         }
       ],
-      "scoreBytes": 47928,
-      "scoreSha256": "e5fa1dca27979fc06695e25d45557af5dfd2bfe1e02be02e8bb0f3229341f232",
+      "scoreBytes": 53483,
+      "scoreSha256": "625f27ecece1b8dfb9b4495e23d7319f45355385917d8f3b31c6034880eca50e",
       "compiledBytes": 9339,
       "timing": {
-        "wallSeconds": 12.4,
-        "cpuSeconds": 6.2,
+        "wallSeconds": 4.54,
+        "cpuSeconds": 2.34,
         "phasesMs": {
-          "trace": 9227,
-          "ir": 416,
-          "recover": 1502,
-          "compile": 281,
-          "retrace": 967,
+          "trace": 35,
+          "ir": 382,
+          "recover": 2051,
+          "compile": 530,
+          "retrace": 1543,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 4.18,
-        "recoverMsPerMusicMinute": 1013.2
+        "reconstructCpuPerMusicMinute": 1.58,
+        "recoverMsPerMusicMinute": 1383.3
       },
       "a1": {
         "level": "fail",
@@ -9913,9 +10092,9 @@
         "windows": 8340,
         "badWindows": 7266,
         "lagMs": 20,
-        "wallSeconds": 125.8
+        "wallSeconds": 84.6
       },
-      "finishedAt": "2026-11-27T16:54:54.698Z"
+      "finishedAt": "2026-11-30T12:33:19.124Z"
     },
     {
       "path": "MUSICIANS/S/SIDwave/Gnumpf_Espresso.sid",
@@ -10050,30 +10229,38 @@
         "tempo": 187.96703296703296,
         "firstCall": 0,
         "rows": 50154,
+        "callGrid": {
+          "speed": 6,
+          "callsPerFrame": 5.9999994522256905,
+          "retimed": false,
+          "maxOffsetCycles": 0,
+          "droppedCalls": 0,
+          "filledRows": 0
+        },
         "tuningCents": 35.35,
         "noteCount": 2608,
         "phantomNotes": 3,
         "instrumentCount": 63,
-        "patternCount": 121,
+        "patternCount": 133,
         "structure": {
           "blockBars": 1,
-          "bytes": 70352,
+          "bytes": 70259,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 71484
+              "bytes": 72107
             },
             {
               "blockBars": 2,
-              "bytes": 84056
+              "bytes": 85951
             },
             {
               "blockBars": 4,
-              "bytes": 96665
+              "bytes": 98583
             },
             {
               "blockBars": 8,
-              "bytes": 111787
+              "bytes": 125680
             }
           ]
         },
@@ -10169,28 +10356,28 @@
           "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
         }
       ],
-      "scoreBytes": 120975,
-      "scoreSha256": "723b2c4acb2265198d701faf7a4bbcd11ec7ef660f768889024b1b4a12911cba",
+      "scoreBytes": 120882,
+      "scoreSha256": "6c83382b827c0a8ad8e35f59d675949552a09cab281a025e80f646ba8bee6929",
       "compiledBytes": 25145,
       "timing": {
-        "wallSeconds": 47.91,
-        "cpuSeconds": 16.06,
+        "wallSeconds": 9.67,
+        "cpuSeconds": 6.88,
         "phasesMs": {
-          "trace": 25702,
-          "ir": 1916,
-          "recover": 6052,
-          "compile": 5625,
-          "retrace": 5648,
+          "trace": 102,
+          "ir": 1713,
+          "recover": 1830,
+          "compile": 2115,
+          "retrace": 3159,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 5.77,
-        "recoverMsPerMusicMinute": 2174.2
+        "reconstructCpuPerMusicMinute": 2.47,
+        "recoverMsPerMusicMinute": 657.5
       },
       "a1": {
         "status": "not evaluated",
         "reason": "turbo fallback: the score does not run at 1 MHz"
       },
-      "finishedAt": "2026-11-27T16:57:14.082Z"
+      "finishedAt": "2026-11-30T12:34:06.065Z"
     }
   ]
 }
