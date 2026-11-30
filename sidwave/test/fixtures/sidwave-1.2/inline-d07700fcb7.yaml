@@ -1,0 +1,10 @@
+sidwave: 1.2
+title: Echo
+tempo: 120
+sids: [{ id: sid1, address: "$D400", model: "8580" }, { id: sid2, address: "$D420", model: "8580" }]
+instruments: { p: { waveform: triangle, adsr: [0, 4, 12, 4] } }
+voices:
+  - { id: 1, instrument: p, patterns: { a: { length: 1, groove: "C4 - - -" } } }
+  - { id: 4, sid: sid2, channel: 1, echo: { voice: 1, delay_beats: 0.75, volume: 0.5, adsr: [3, 6, 6, 6] } }
+sections: { s: { bars: 1, layers: { v1: a } } }
+timeline: [s]

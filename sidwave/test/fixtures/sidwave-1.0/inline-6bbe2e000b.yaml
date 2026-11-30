@@ -1,0 +1,11 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+global_fx:
+  reverb_sim: { depth: 0.5, delay_frames: 23 }
+voices:
+  - id: 1
+    patterns: { A: { groove: [C4, D4, E4, F4] } }
+timeline:
+  - { bars: 1, layers: { v1: A } }

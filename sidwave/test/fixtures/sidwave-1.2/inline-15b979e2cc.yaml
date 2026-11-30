@@ -1,0 +1,31 @@
+sidwave: 1.2
+tempo: 120
+instruments:
+  sweep_bass:
+    waveform: pulse
+    pulsetable:
+      loop: 0
+      steps:
+        - set: 0.35
+        - add: 23
+          frames: 8
+        - add: -23
+          frames: 8
+    filtertable:
+      - cutoff: 1300
+        resonance: 10
+        type: lowpass
+      - add: -40
+        frames: 12
+voices:
+  - id: 1
+    instrument: sweep_bass
+    patterns:
+      a:
+        length: 1
+        groove:
+          - C2
+timeline:
+  - bars: 1
+    layers:
+      v1: a

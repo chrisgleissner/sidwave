@@ -1,0 +1,427 @@
+sidwave: 1.4
+title: Lesson 7 - Game Music
+tempo: 125.31
+mode: PAL
+sids:
+  - id: sid1
+    address: $D400
+    model: "8580"
+instruments:
+  lead:
+    waveform: pulse
+    pulse_width: 0.4
+    adsr:
+      - 1
+      - 5
+      - 10
+      - 4
+  bass:
+    waveform: sawtooth
+    adsr:
+      - 0
+      - 5
+      - 9
+      - 3
+voices:
+  - id: 1
+    name: Lead
+    instrument: lead
+    patterns:
+      theme:
+        length: 1
+        bars: 2
+        groove: A4 C5 E5 D5 | C5 B4 A4 ~
+      fall:
+        length: 1
+        bars: 2
+        groove: E5 D5 C5 B4 | A4 ~ ~ ~
+  - id: 2
+    name: Bass
+    instrument: bass
+    patterns:
+      root:
+        length: 1
+        bars: 2
+        groove: A2 ~ A2 ~ | F2 ~ G2 ~
+      low:
+        length: 4
+        bars: 1
+        groove: A1
+sections:
+  intro:
+    bars: 2
+    layers:
+      v2: low
+  verse:
+    bars: 2
+    layers:
+      v1: theme
+      v2: root
+  fallen:
+    bars: 2
+    layers:
+      v1: fall
+      v2: low
+songs:
+  - name: title
+    timeline:
+      - intro
+      - verse
+      - verse
+  - name: gameover
+    tempo: 93.98
+    loop: false
+    timeline:
+      - fallen
+effects:
+  fx0:
+    priority: 1
+    steps: &a1
+      - freq: 500
+      - freq: 501
+      - freq: 502
+      - freq: 503
+      - freq: 504
+      - freq: 505
+      - freq: 506
+      - freq: 507
+      - freq: 508
+      - freq: 509
+      - freq: 510
+      - freq: 511
+      - freq: 512
+      - freq: 513
+      - freq: 514
+      - freq: 515
+      - freq: 516
+      - freq: 517
+      - freq: 518
+      - freq: 519
+      - freq: 520
+      - freq: 521
+      - freq: 522
+      - freq: 523
+      - freq: 524
+      - freq: 525
+      - freq: 526
+      - freq: 527
+      - freq: 528
+      - freq: 529
+      - freq: 530
+      - freq: 531
+      - freq: 532
+      - freq: 533
+      - freq: 534
+      - freq: 535
+      - freq: 536
+      - freq: 537
+      - freq: 538
+      - freq: 539
+      - freq: 540
+      - freq: 541
+      - freq: 542
+      - freq: 543
+      - freq: 544
+      - freq: 545
+      - freq: 546
+      - freq: 547
+      - freq: 548
+      - freq: 549
+      - freq: 550
+      - freq: 551
+      - freq: 552
+      - freq: 553
+      - freq: 554
+      - freq: 555
+      - freq: 556
+      - freq: 557
+      - freq: 558
+      - freq: 559
+      - freq: 560
+      - freq: 561
+      - freq: 562
+      - freq: 563
+      - freq: 564
+      - freq: 565
+      - freq: 566
+      - freq: 567
+      - freq: 568
+      - freq: 569
+      - freq: 570
+      - freq: 571
+      - freq: 572
+      - freq: 573
+      - freq: 574
+      - freq: 575
+      - freq: 576
+      - freq: 577
+      - freq: 578
+      - freq: 579
+      - freq: 580
+      - freq: 581
+      - freq: 582
+      - freq: 583
+      - freq: 584
+      - freq: 585
+      - freq: 586
+      - freq: 587
+      - freq: 588
+      - freq: 589
+      - freq: 590
+      - freq: 591
+      - freq: 592
+      - freq: 593
+      - freq: 594
+      - freq: 595
+      - freq: 596
+      - freq: 597
+      - freq: 598
+      - freq: 599
+      - freq: 600
+      - freq: 601
+      - freq: 602
+      - freq: 603
+      - freq: 604
+      - freq: 605
+      - freq: 606
+      - freq: 607
+      - freq: 608
+      - freq: 609
+      - freq: 610
+      - freq: 611
+      - freq: 612
+      - freq: 613
+      - freq: 614
+      - freq: 615
+      - freq: 616
+      - freq: 617
+      - freq: 618
+      - freq: 619
+      - freq: 620
+      - freq: 621
+      - freq: 622
+      - freq: 623
+      - freq: 624
+      - freq: 625
+      - freq: 626
+      - freq: 627
+      - freq: 628
+      - freq: 629
+      - freq: 630
+      - freq: 631
+      - freq: 632
+      - freq: 633
+      - freq: 634
+      - freq: 635
+      - freq: 636
+      - freq: 637
+      - freq: 638
+      - freq: 639
+      - freq: 640
+      - freq: 641
+      - freq: 642
+      - freq: 643
+      - freq: 644
+      - freq: 645
+      - freq: 646
+      - freq: 647
+      - freq: 648
+      - freq: 649
+      - freq: 650
+      - freq: 651
+      - freq: 652
+      - freq: 653
+      - freq: 654
+      - freq: 655
+      - freq: 656
+      - freq: 657
+      - freq: 658
+      - freq: 659
+      - freq: 660
+      - freq: 661
+      - freq: 662
+      - freq: 663
+      - freq: 664
+      - freq: 665
+      - freq: 666
+      - freq: 667
+      - freq: 668
+      - freq: 669
+      - freq: 670
+      - freq: 671
+      - freq: 672
+      - freq: 673
+      - freq: 674
+      - freq: 675
+      - freq: 676
+      - freq: 677
+      - freq: 678
+      - freq: 679
+      - freq: 680
+      - freq: 681
+      - freq: 682
+      - freq: 683
+      - freq: 684
+      - freq: 685
+      - freq: 686
+      - freq: 687
+      - freq: 688
+      - freq: 689
+      - freq: 690
+      - freq: 691
+      - freq: 692
+      - freq: 693
+      - freq: 694
+      - freq: 695
+      - freq: 696
+      - freq: 697
+      - freq: 698
+      - freq: 699
+      - freq: 700
+      - freq: 701
+      - freq: 702
+      - freq: 703
+      - freq: 704
+      - freq: 705
+      - freq: 706
+      - freq: 707
+      - freq: 708
+      - freq: 709
+      - freq: 710
+      - freq: 711
+      - freq: 712
+      - freq: 713
+      - freq: 714
+      - freq: 715
+      - freq: 716
+      - freq: 717
+      - freq: 718
+      - freq: 719
+      - freq: 720
+      - freq: 721
+      - freq: 722
+      - freq: 723
+      - freq: 724
+      - freq: 725
+      - freq: 726
+      - freq: 727
+      - freq: 728
+      - freq: 729
+      - freq: 730
+      - freq: 731
+      - freq: 732
+      - freq: 733
+      - freq: 734
+      - freq: 735
+      - freq: 736
+      - freq: 737
+      - freq: 738
+      - freq: 739
+      - freq: 740
+      - freq: 741
+      - freq: 742
+      - freq: 743
+      - freq: 744
+      - freq: 745
+      - freq: 746
+      - freq: 747
+      - freq: 748
+      - freq: 749
+      - freq: 750
+      - freq: 751
+      - freq: 752
+      - freq: 753
+      - freq: 754
+  fx1:
+    priority: 1
+    steps: *a1
+  fx2:
+    priority: 1
+    steps: *a1
+  fx3:
+    priority: 1
+    steps: *a1
+  fx4:
+    priority: 1
+    steps: *a1
+  fx5:
+    priority: 1
+    steps: *a1
+  fx6:
+    priority: 1
+    steps: *a1
+  fx7:
+    priority: 1
+    steps: *a1
+  fx8:
+    priority: 1
+    steps: *a1
+  fx9:
+    priority: 1
+    steps: *a1
+  fx10:
+    priority: 1
+    steps: *a1
+  fx11:
+    priority: 1
+    steps: *a1
+  fx12:
+    priority: 1
+    steps: *a1
+  fx13:
+    priority: 1
+    steps: *a1
+  fx14:
+    priority: 1
+    steps: *a1
+  fx15:
+    priority: 1
+    steps: *a1
+  fx16:
+    priority: 1
+    steps: *a1
+  fx17:
+    priority: 1
+    steps: *a1
+  fx18:
+    priority: 1
+    steps: *a1
+  fx19:
+    priority: 1
+    steps: *a1
+  fx20:
+    priority: 1
+    steps: *a1
+  fx21:
+    priority: 1
+    steps: *a1
+  fx22:
+    priority: 1
+    steps: *a1
+  fx23:
+    priority: 1
+    steps: *a1
+  fx24:
+    priority: 1
+    steps: *a1
+  fx25:
+    priority: 1
+    steps: *a1
+  fx26:
+    priority: 1
+    steps: *a1
+  fx27:
+    priority: 1
+    steps: *a1
+  fx28:
+    priority: 1
+    steps: *a1
+  fx29:
+    priority: 1
+    steps: *a1
+  fx30:
+    priority: 1
+    steps: *a1
+  fx31:
+    priority: 1
+    steps: *a1

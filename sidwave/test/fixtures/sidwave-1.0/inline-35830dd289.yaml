@@ -1,0 +1,26 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+instruments:
+  held:
+    filtertable:
+      - { cutoff: 1769, resonance: 15, type: lowpass+highpass }
+      - { add: 200, frames: 2, resonance: 0 }
+      - { add: -2048, frames: 1, type: all }
+      - { add: 13, frames: 2 }
+  looping:
+    filtertable:
+      loop: 0
+      steps:
+        - { cutoff: 1031, type: bandpass+highpass, frames: 2 }
+        - { add: -16, frames: 2, resonance: 3 }
+voices:
+  - id: 1
+    instrument: held
+    patterns: { A: { groove: [C3, "~", D3, "~"] } }
+  - id: 2
+    instrument: looping
+    patterns: { B: { groove: ["-", "-", E4, "~", "~", "-", G4, "-"], length: 0.5 } }
+timeline:
+  - { bars: 1, layers: { v1: A, v2: B } }

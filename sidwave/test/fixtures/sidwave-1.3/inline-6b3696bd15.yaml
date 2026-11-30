@@ -1,0 +1,15 @@
+sidwave: 1.3
+title: Ties
+tempo: 120
+voices:
+  - id: 1
+    patterns:
+      a:
+        length: 1
+        bars: 1
+        groove: C4 C4 C4 G4
+timeline:
+  - section: a
+    bars: 2
+    layers:
+      v1: a

@@ -1,0 +1,47 @@
+sidwave: 1.4
+tempo: 125.31
+instruments:
+  p:
+    waveform: pulse
+    adsr:
+      - 0
+      - 4
+      - 8
+      - 3
+    pulse_width: 0.5
+  b:
+    waveform: sawtooth
+    adsr:
+      - 0
+      - 5
+      - 9
+      - 3
+voices:
+  - id: 1
+    instrument: p
+    patterns:
+      w:
+        length: 1
+        bars: 1
+        groove: C4 E4 G4
+      a:
+        length: 1
+        bars: 1
+        groove: C4 E4 G4 C5
+sections:
+  x:
+    bars: 1
+    layers:
+      v1: a
+  z:
+    bars: 1
+    meter: 3/4
+    layers:
+      v1: w
+songs:
+  - name: a
+    timeline:
+      - x
+  - name: b
+    timeline:
+      - z

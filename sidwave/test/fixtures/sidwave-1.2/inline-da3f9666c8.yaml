@@ -1,0 +1,23 @@
+sidwave: "1.2"
+title: Ünï ♪ 日本 title that is longer than thirty-two chars
+tempo: 121
+mode: PAL
+speed: 2
+sids:
+  - id: a
+    address: $D400
+    model: "8580"
+cpu: turbo
+voices:
+  - id: 1
+    waveform: pulse
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+          - D3
+timeline:
+  - bars: 1
+    layers:
+      v1: A

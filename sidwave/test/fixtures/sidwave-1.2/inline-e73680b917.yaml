@@ -1,0 +1,17 @@
+sidwave: 1.2
+title: Fanfare
+tempo: 120
+mode: PAL
+sids:
+  - id: main
+    address: $D420
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - C4
+timeline:
+  - bars: 1
+    layers:
+      v1: A

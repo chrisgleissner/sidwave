@@ -1,0 +1,120 @@
+sidwave: 1.1
+author: 日本語
+tempo: 188
+mode: PAL
+global_fx:
+  filter_env:
+    cutoff_base: 667
+    sweep: -1856
+    speed: 0.5
+    type: bandpass
+    voices:
+      - 2
+      - 2
+sids:
+  - id: s0
+    address: $D400
+    model: "8580"
+    volume: 12
+  - id: s1
+    address: $D760
+    model: "8580"
+    pan: Center
+instruments:
+  bass:
+    adsr:
+      - 9
+      - 12
+      - 15
+      - 12
+    wavetable:
+      - frames: 4
+        gate: false
+      - wave: tri
+        note: C0
+        sync: true
+      - note: "-5"
+        test: true
+    loop: 1
+    pulsetable:
+      steps:
+        - set: 2048
+      loop: 0
+    vibrato:
+      depth: 0.1
+      rate: 10
+    slide:
+      depth: 5
+      speed: 1
+    legato: false
+  x1:
+    adsr:
+      - 3
+      - 5
+      - 0
+      - 10
+    wavetable:
+      - wave: tri+pulse
+        note: "-5"
+      - wave: saw+pulse
+        note: "-5"
+        frames: 5
+        ring: true
+      - wave: saw
+        test: true
+    loop: 0
+    ring: true
+voices:
+  - id: 4
+    name: Lead
+    waveform: triangle
+    patterns:
+      A:
+        length: 1.5
+        groove:
+          - null
+          - Bb4
+          - Eb2@lib:kick
+          - Bb1
+          - note: A2
+            inst: lib:open_hat
+            len: 4
+            legato: true
+            slide_from: C1
+          - C#2
+          - A5@x1
+          - F#2
+          - note: B5
+          - C6
+          - note: Ab5
+            inst: lib:pluck_arp
+            portamento: 7
+          - B3
+          - D4@bass
+      B:
+        length: 0.125
+        motif: F 7 - pad Cm9 4 Am7 - ~ 4
+        fx:
+          vibrato:
+            depth: 3
+            rate: 8
+            delay: 4
+          slide:
+            depth: -2
+            speed: 10
+          filter_mod:
+            sweep: -570
+            frames: 1
+timeline:
+  - bars: 4
+    section: Ünï
+    layers:
+      v4: B+5
+  - bars: 2
+    section: Intro
+    layers:
+      v4: A+12
+  - bars: 2
+    section: ""
+    layers:
+      v4: A+0

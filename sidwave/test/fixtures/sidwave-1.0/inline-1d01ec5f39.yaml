@@ -1,0 +1,21 @@
+sidwave: 1.0
+title: Probe
+tempo: 200
+mode: PAL
+global_fx:
+  filter_env: { cutoff_base: 900, sweep: 900, speed: 1 }
+voices:
+  - id: 1
+    waveform: pulse
+    patterns:
+      A: { type: arpeggio, notes: [C4, E4, G4], frame_rate: 1, length: 0.25, fx: { vibrato: { depth: 1, rate: 6 }, slide: { depth: -5, speed: 3 }, pwm_sweep: { depth: 0.4, speed: 3 }, filter_mod: { sweep: -300, frames: 7 } } }
+  - id: 2
+    waveform: sawtooth
+    patterns:
+      A: { type: arpeggio, notes: [C4, E4, G4], frame_rate: 1, length: 0.25, fx: { vibrato: { depth: 1, rate: 6 }, slide: { depth: -5, speed: 3 }, pwm_sweep: { depth: 0.4, speed: 3 }, filter_mod: { sweep: -300, frames: 7 } } }
+  - id: 3
+    waveform: pulse
+    patterns:
+      A: { type: arpeggio, notes: [C4, E4, G4], frame_rate: 1, length: 0.25, fx: { vibrato: { depth: 1, rate: 6 }, slide: { depth: -5, speed: 3 }, pwm_sweep: { depth: 0.4, speed: 3 }, filter_mod: { sweep: -300, frames: 7 } } }
+timeline:
+  - { bars: 4, layers: { v1: A, v2: A, v3: A } }

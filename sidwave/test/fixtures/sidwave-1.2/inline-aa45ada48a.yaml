@@ -1,0 +1,33 @@
+sidwave: 1.2
+title: A2
+tempo: 120
+cpu: turbo
+sids: { layout: ultisid8 }
+voices:
+  - { id: 1, waveform: sawtooth, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "D3 G3 C4 E4 D3 G3 C4 E4" } } }
+  - { id: 2, waveform: triangle, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "E3 C4 C3 G3 D4 D3 A3 E4" } } }
+  - { id: 3, waveform: pulse, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "G3 E4 G3 E4 G3 E4 G3 E4" } } }
+  - { id: 4, waveform: sawtooth, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "A3 D3 D4 G3 C3 C4 E3 E4" } } }
+  - { id: 5, waveform: triangle, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "C4 D4 E4 C3 D3 E3 G3 A3" } } }
+  - { id: 6, waveform: pulse, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "D4 C3 E3 A3 D4 C3 E3 A3" } } }
+  - { id: 7, waveform: sawtooth, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "E4 E3 C4 C3 G3 D4 D3 A3" } } }
+  - { id: 8, waveform: triangle, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "C3 A3 C3 A3 C3 A3 C3 A3" } } }
+  - { id: 9, waveform: pulse, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "D3 D4 G3 C3 C4 E3 E4 A3" } } }
+  - { id: 10, waveform: sawtooth, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "E3 G3 A3 C4 D4 E4 C3 D3" } } }
+  - { id: 11, waveform: triangle, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "G3 C4 E4 D3 G3 C4 E4 D3" } } }
+  - { id: 12, waveform: pulse, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "A3 E4 E3 C4 C3 G3 D4 D3" } } }
+  - { id: 13, waveform: sawtooth, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "C4 D3 C4 D3 C4 D3 C4 D3" } } }
+  - { id: 14, waveform: triangle, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "D4 G3 C3 C4 E3 E4 A3 D3" } } }
+  - { id: 15, waveform: pulse, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "E4 C3 D3 E3 G3 A3 C4 D4" } } }
+  - { id: 16, waveform: sawtooth, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "C3 E3 A3 D4 C3 E3 A3 D4" } } }
+  - { id: 17, waveform: triangle, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "D3 A3 E4 E3 C4 C3 G3 D4" } } }
+  - { id: 18, waveform: pulse, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "E3 D4 E3 D4 E3 D4 E3 D4" } } }
+  - { id: 19, waveform: sawtooth, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "G3 C3 C4 E3 E4 A3 D3 D4" } } }
+  - { id: 20, waveform: triangle, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "A3 C4 D4 E4 C3 D3 E3 G3" } } }
+  - { id: 21, waveform: pulse, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "C4 E4 D3 G3 C4 E4 D3 G3" } } }
+  - { id: 22, waveform: sawtooth, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "D4 D3 A3 E4 E3 C4 C3 G3" } } }
+  - { id: 23, waveform: triangle, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "E4 G3 E4 G3 E4 G3 E4 G3" } } }
+  - { id: 24, waveform: pulse, adsr: [0, 4, 7, 3], patterns: { p: { length: 1, groove: "C3 C4 E3 E4 A3 D3 D4 G3" } } }
+sections:
+  main: { bars: 64, layers: { v1: "p*32", v2: "p*32", v3: "p*32", v4: "p*32", v5: "p*32", v6: "p*32", v7: "p*32", v8: "p*32", v9: "p*32", v10: "p*32", v11: "p*32", v12: "p*32", v13: "p*32", v14: "p*32", v15: "p*32", v16: "p*32", v17: "p*32", v18: "p*32", v19: "p*32", v20: "p*32", v21: "p*32", v22: "p*32", v23: "p*32", v24: "p*32" } }
+timeline: [main]

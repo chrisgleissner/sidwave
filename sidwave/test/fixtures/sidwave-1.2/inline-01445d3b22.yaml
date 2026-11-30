@@ -1,0 +1,34 @@
+sidwave: 1.2
+mode: PAL
+tempo: 150
+voices:
+  - id: 13
+    instrument: p
+    patterns:
+      A:
+        groove:
+          - C4
+          - "~"
+          - "~"
+          - "~"
+timeline:
+  - bars: 1
+    layers:
+      v13: A
+end: true
+sids:
+  layout: ultisid8
+  overrides:
+    sid5:
+      model: "8580"
+      filter:
+        owner: v13
+        route:
+          - 1
+          - 2
+instruments:
+  p:
+    waveform: pulse
+    filtertable:
+      - cutoff: 900Hz
+        resonance: 8

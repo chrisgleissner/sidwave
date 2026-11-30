@@ -1,0 +1,152 @@
+sidwave: "1.2"
+title: Composer 2 | wide-loop-minor | B
+author: SIDWave composer 2
+tempo: 136
+mode: PAL
+speed: 2
+sids:
+  - id: sid1
+    address: $D400
+  - id: sid2
+    address: $D420
+voices:
+  - id: 1
+    name: Bass
+    role: bass
+    instrument: lib:bass_pluck
+    patterns:
+      bass1:
+        length: 0.25
+        bars: 4
+        groove: C2 C2 C2 C2 C2 C2 C2 C2 C2 C2 C2 C2 C2 C2 C2 C2 | D#2 D#2 D#2 D#2 D#2
+          D#2 D#2 D#2 D#2 D#2 D#2 D#2 D#2 D#2 D#2 D#2 | G2 G2 G2 G2 G2 G2 G2 G2
+          G2 G2 G2 G2 G2 G2 G2 G2 | C2 C2 C2 C2 C2 C2 C2 C2 C2 C2 C2 C2 A#1 ~ ~
+          ~
+      bass2:
+        length: 0.25
+        bars: 4
+        groove: C2 ~ C2 C2 C2 ~ C2 C2 C2 ~ C2 C2 C2 ~ C2 C2 | F2 ~ F2 F2 F2 ~ F2 F2 F2 ~
+          F2 F2 F2 ~ F2 F2 | G2 ~ G2 G2 G2 ~ G2 G2 G2 ~ G2 G2 G2 ~ G2 G2 | C2 ~
+          C2 C2 C2 ~ C2 C2 C2 ~ C2 C2 A#1 ~ ~ ~
+  - id: 2
+    name: Chord arpeggio
+    role: arp
+    level: 9
+    patterns:
+      arp1:
+        length: 0.25
+        bars: 4
+        groove: C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~
+          C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor
+          ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ |
+          D#3@lib:chip_arp_major ~ D#3@lib:chip_arp_major ~
+          D#3@lib:chip_arp_major ~ D#3@lib:chip_arp_major ~
+          D#3@lib:chip_arp_major ~ D#3@lib:chip_arp_major ~
+          D#3@lib:chip_arp_major ~ D#3@lib:chip_arp_major ~ |
+          G3@lib:chip_arp_major ~ G3@lib:chip_arp_major ~ G3@lib:chip_arp_major
+          ~ G3@lib:chip_arp_major ~ G3@lib:chip_arp_major ~
+          G3@lib:chip_arp_major ~ G3@lib:chip_arp_major ~ G3@lib:chip_arp_major
+          ~ | C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~
+          C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor
+          ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~
+          C3@lib:chip_arp_minor ~
+      arp2:
+        length: 0.25
+        bars: 4
+        groove: C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~
+          C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor
+          ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ |
+          F3@lib:chip_arp_minor ~ F3@lib:chip_arp_minor ~ F3@lib:chip_arp_minor
+          ~ F3@lib:chip_arp_minor ~ F3@lib:chip_arp_minor ~
+          F3@lib:chip_arp_minor ~ F3@lib:chip_arp_minor ~ F3@lib:chip_arp_minor
+          ~ | G3@lib:chip_arp_major ~ G3@lib:chip_arp_major ~
+          G3@lib:chip_arp_major ~ G3@lib:chip_arp_major ~ G3@lib:chip_arp_major
+          ~ G3@lib:chip_arp_major ~ G3@lib:chip_arp_major ~
+          G3@lib:chip_arp_major ~ | C3@lib:chip_arp_minor ~
+          C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor
+          ~ C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~
+          C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~
+  - id: 3
+    name: Percussion
+    role: drums
+    patterns:
+      drums1:
+        length: 0.25
+        bars: 4
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k.h.s.h.h.k.s.h.k.h.s.h.h.k.s.h.k.h.s.h.h.k.s.h.k.h.s.h.s.s.s.s.
+      drums2:
+        length: 0.25
+        bars: 4
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k.h.s.h.h.k.s.h.k.h.s.h.h.k.s.h.k.h.s.h.h.k.s.h.k.k.s.s.k.s.s.s.
+  - id: 4
+    name: Lead
+    role: lead
+    instrument: lib:octave_bass
+    patterns:
+      lead1:
+        length: 0.25
+        bars: 4
+        groove: (C5 ~ D5 ~ C5 ~ D5 ~ C5 ~ D5 ~ C5 ~ ~ ~) | (A#4 ~ C5 ~ G4 ~ G#4 ~ A#4 ~
+          C5 ~ A#4 ~ D5 ~) | (B4 ~ D5 ~ ~ ~ ~ ~ B4 ~ G#4 ~ B4 ~ ~ ~) | G4 ~ ~ ~
+          ~ ~ - - C5 ~ ~ ~ ~ ~ ~ ~
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead2:
+        length: 0.25
+        bars: 4
+        groove: (G4 ~ F4 ~ G4 ~ F4 ~ D#4 ~) - - (G4 ~ F4 ~) | (C5 ~ D5 ~ G#4 ~ A#4 ~ C5
+          ~ ~ ~ G#4 ~) - - | (G4 ~ G#4 ~ G4 ~ G#4 ~ G4 ~ A#4 ~ D4 ~ F4 ~) | (D#4
+          ~ G#4 ~ C5 ~ ~ ~ C5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+  - id: 5
+    name: Counter line
+    instrument: lib:lead_pwm
+    level: 10
+    patterns:
+      counter1:
+        length: 0.25
+        bars: 4
+        groove: "- - - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - - | - -
+          - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - -"
+      counter2:
+        length: 0.25
+        bars: 4
+        groove: D#4 ~ ~ ~ ~ ~ ~ ~ C4 ~ ~ ~ ~ ~ ~ ~ | G#3 ~ ~ ~ ~ ~ ~ ~ G#3 ~ ~ ~ ~ ~ ~ ~
+          | B3 ~ ~ ~ ~ ~ ~ ~ B3 ~ ~ ~ ~ ~ ~ ~ | C4 ~ ~ ~ ~ ~ ~ ~ C4 ~ ~ ~ ~ ~ ~
+          ~
+timeline:
+  - section: A
+    bars: 4
+    level: p
+    layers:
+      v4: lead1
+      v5: counter1
+      v1: bass1
+      v2: arp1
+      v3: drums1
+  - section: B
+    bars: 4
+    level: ff
+    layers:
+      v4: lead2
+      v5: counter2
+      v1: bass2
+      v2: arp2
+      v3: drums2

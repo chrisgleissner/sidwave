@@ -1,0 +1,25 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+instruments:
+  lead:
+    loop: 0
+    wavetable: [{wave: pulse, note: '+0', frames: 2}, {wave: tri+pulse, note: '+12', frames: 2}]
+    adsr: [0, 5, 12, 3]
+  bass:
+    loop: 0
+    wavetable: [{wave: pulse, note: '+0', frames: 2}, {wave: tri+pulse, note: '+12', frames: 2}]
+    adsr: [0, 6, 8, 3]
+voices:
+  - id: 1
+    instrument: lead
+    patterns: { A: { groove: [C4, D4, E4, D4], length: 0.5 } }
+  - id: 2
+    instrument: lead
+    patterns: { B: { groove: [E4, G4], length: 0.75 } }
+  - id: 3
+    instrument: bass
+    patterns: { C: { groove: [C2, G2, C3, G2], length: 1 } }
+timeline:
+  - { bars: 1, layers: { v1: A, v2: B, v3: C } }

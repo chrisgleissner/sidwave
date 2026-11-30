@@ -1,0 +1,33 @@
+sidwave: 1.2
+mode: PAL
+tempo: 150
+voices:
+  - id: 2
+    instrument: mod
+    patterns:
+      A:
+        length: 4
+        groove:
+          - A4
+  - id: 3
+    instrument: silent
+    patterns:
+      A:
+        length: 4
+        groove:
+          - E4
+timeline:
+  - bars: 2
+    layers:
+      v2: A
+      v3: A
+end: true
+instruments:
+  mod:
+    waveform: triangle
+    sync: true
+    source_note: "+12"
+  silent:
+    waveform: triangle
+    wavetable:
+      - gate: false

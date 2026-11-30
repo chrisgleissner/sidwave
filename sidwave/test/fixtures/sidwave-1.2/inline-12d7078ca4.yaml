@@ -1,0 +1,423 @@
+sidwave: 1.2
+title: TTT
+tempo: 140
+mode: PAL
+sids:
+  layout: ultisid8+sockets
+voices:
+  - id: 1
+    adsr:
+      - 4
+      - 0
+      - 11
+      - 7
+    instrument: lib:wide_pwm_pad
+    patterns:
+      A:
+        length: 0.5
+        motif: Gsus4, 0, C4, Am7, Eb1, Bb1, Gsus4, Cm9
+        root: C5
+        transpositions:
+          - -12
+          - 12
+          - 8
+          - -11
+  - id: 18
+    waveform: tri
+    patterns:
+      A:
+        groove:
+          - Ab2
+          - Bb3
+          - C4@lib:noise_lead_attack
+          - Am7b5@arp
+          - chord: C
+            arp: 8,15,23
+            speed: 1
+            len: 1
+          - C#4
+          - E4
+        fx:
+          vibrato:
+            depth: 3
+            rate: 4
+          filter_mod:
+            sweep: 1381
+            beats: 2
+  - id: 20
+    detune: 94
+    patterns:
+      A:
+        groove:
+          - C#3
+          - D3
+          - "-"
+          - E4@lib:pluck_arp
+          - chord: Cmaj7
+            arp: 5,24,-8,21,-7
+          - C#1
+          - A1@lib:pluck_arp
+          - note: B2
+          - note: E3
+            legato: false
+            gate_off: 10
+          - note: Bb1
+            inst: lib:chip_arp_minor
+            legato: false
+          - "~"
+          - Eb5
+          - D1@lib:bell_ring
+          - C#3
+          - F5
+          - chord: Cm6
+            arp: -4,-6,13,-9,-11
+            speed: 5
+          - "-"
+          - note: G3
+            legato: true
+          - Ebsus4@arp
+          - Am7b5@arp
+        fx:
+          vibrato:
+            depth: 3
+            rate: 4
+      B:
+        groove:
+          - note: C4
+            len: 4
+          - B2@lib:lead_pwm
+          - "~"
+          - note: E4
+            len: 2
+            gate_off: 7
+          - A2
+          - C1
+          - note: G2
+            len: 1.5
+            slide_from: C4
+            portamento: 5
+          - "-"
+          - "-"
+          - "-"
+          - C1
+      C:
+        groove:
+          - "-"
+          - Ebm@arp
+          - note: F1
+          - B5
+          - B4
+          - note: C#3
+            inst: lib:filter_bass
+          - note: G4
+            slide_from: B4
+          - E1
+          - chord: C
+            speed: 1
+          - C#4@lib:chip_arp_minor
+          - C5
+        transpositions:
+          - 8
+          - -12
+  - id: 13
+    pulse_width: 100
+    instrument: lib:tom
+    patterns:
+      A:
+        length: 1
+        groove:
+          - F4
+          - "~"
+          - null
+          - note: Ab3
+            legato: true
+            bend:
+              to: 10
+              frames: 10
+          - note: C2
+          - note: C6
+          - Ab3
+          - Bb1
+          - C#3
+          - C#3
+          - note: B2
+            len: 0.5
+            portamento: 14
+      B:
+        length: 1
+        groove:
+          - F1
+        transpositions:
+          - 10
+          - 5
+          - -7
+          - -9
+        fx:
+          filter_mod:
+            sweep: 273
+            steps: 1
+  - id: 9
+    waveform: triangle
+    instrument: lib:hat
+    patterns:
+      A:
+        groove:
+          - E3
+          - Am6@arp
+          - "-"
+          - D1
+          - note: Ab2
+      B:
+        length: 0.125
+        groove:
+          - Eb5@lib:hat
+          - null
+      C:
+        length: 2
+        type: arpeggio
+        notes:
+          - B1
+          - F6
+          - F7
+        frame_rate: 1
+        transpositions:
+          - 4
+          - 6
+          - -12
+  - id: 29
+    waveform: saw
+    pulse_width: 0.9
+    patterns:
+      A:
+        length: 0.125
+        type: arpeggio
+        notes:
+          - C0
+          - C7
+          - A1
+          - C#5
+          - Ab5
+        transpositions:
+          - 8
+          - -1
+      B:
+        length: 2
+        drums:
+          kit:
+            k: lib:filter_bass
+          steps: kkkk....k....kkkk
+      C:
+        groove:
+          - chord: Cmaj7
+            arp: -2,9
+          - chord: C6
+            speed: 5
+  - id: 22
+    name: nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+    waveform: tri
+    patterns:
+      A:
+        length: 0.015625
+        groove:
+          - C#4
+          - D2
+          - "-"
+          - null
+          - "-"
+          - Dsus2@arp
+      B:
+        length: 1
+        groove:
+          - F1@lib:open_hat
+          - F2@lib:hat
+        fx:
+          vibrato:
+            depth: 0.05
+            rate: 12
+          pwm_sweep:
+            depth: 0.3
+            speed: 0.5
+          slide:
+            depth: 12
+            speed: 28
+      C:
+        length: 0.015625
+        groove:
+          - E5@lib:clap
+          - note: F#2
+            len: 1
+            legato: true
+          - Bb4
+          - "-"
+  - sid: sid1
+    channel: 2
+    waveform: noise
+    pulse_width: 100
+    adsr:
+      - 14
+      - 3
+      - 5
+      - 4
+    instrument: lib:bass_pluck
+    detune: 12
+    patterns:
+      A:
+        length: 2
+        groove:
+          - chord: Caug
+            arp: -12,3,-8
+        fx:
+          pwm_sweep:
+            depth: 500
+            speed: 1
+      B:
+        length: 1.5
+        groove:
+          - "-"
+          - note: Ab5
+            len: 4
+            legato: true
+          - chord: Cmaj9
+          - Bb1
+          - F#5
+          - "-"
+          - Ab1
+          - Ab5@lib:kick
+        transpositions:
+          - 11
+          - 3
+      C:
+        length: 0.015625
+        groove:
+          - E1@lib:kick
+          - C3
+          - "-"
+          - F#5@lib:bass_pluck
+          - F4
+          - Dsus4@arp
+          - E2
+          - chord: Cdim7
+          - B1
+          - Ab3@lib:octave_bass
+          - note: C#2
+            inst: lib:crash
+            len: 2
+  - id: 10
+    adsr:
+      - 3
+      - 3
+      - 14
+      - 15
+    patterns:
+      A:
+        length: 1
+        groove:
+          - E3
+          - D1
+          - Eb3
+          - A7@arp
+          - .
+          - B1@lib:clap
+          - D3
+          - Ab5
+          - "~"
+          - note: C#4
+            inst: lib:crash
+            portamento: 13
+          - note: F#4
+            legato: true
+          - note: C#2
+            len: 0.25
+            portamento: 10
+          - B4
+          - null
+        transpositions:
+          - -5
+        fx:
+          vibrato:
+            depth: 0.3
+            rate: 4
+      B:
+        groove:
+          - D1
+          - "~"
+          - Eb4
+          - C3
+          - chord: C9
+            arp: 14,9,-4
+          - chord: Cmaj7
+          - G1
+          - F#5
+timeline:
+  - bars: 8
+    layers:
+      v1: A+12
+      v18: A
+      v20: C^
+      v9: C↑
+      v29: B—
+      v2: B
+      v10: A–
+  - bars: 1
+    section: ""
+    layers:
+      v1: A+5
+      v18: A+5
+      v20: B-3
+      v22: C^
+      v2: B–
+      v10: A+12
+  - bars: 2
+    section: ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
+    tempo: 139
+    layers:
+      v1: A^
+      v18: "-"
+      v13: A-3
+      v9: B+12
+      v29: B–
+      v22: B↓
+      v2: A+0
+      v10: A
+  - bars: 1
+    layers:
+      v1: A-
+      v18: A↓
+      v20: "-"
+      v13: A
+      v29: C^
+      v2: C^
+      v10: B↓
+samples:
+  rate: 4000
+  defs:
+    d0:
+      synth:
+        layers:
+          - osc: square
+            freq: 110
+            ms: 52
+    d1:
+      synth:
+        layers:
+          - osc: noise
+            freq: 541
+            ms: 100
+        seed: 51
+    d2:
+      synth:
+        layers:
+          - osc: saw
+            freq: 1965
+            ms: 182
+  triggers:
+    - sid: sid7
+      sample: d0
+      bar: 1
+      beat: 3.25
+    - sid: sid5
+      sample: d2
+      at_beat:
+        - 0
+        - bar: 1
+          beat: 3

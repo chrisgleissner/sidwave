@@ -1,0 +1,7 @@
+sidwave: 1.2
+title: T
+tempo: 120
+sids: { layout: ultisid8 }
+voices: [{ id: 1, patterns: { a: { length: 1, groove: "C4" } } }]
+sections: { s: { bars: 1, layers: { v1: a } } }
+timeline: [s]

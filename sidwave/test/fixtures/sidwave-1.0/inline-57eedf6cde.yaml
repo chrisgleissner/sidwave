@@ -1,0 +1,16 @@
+sidwave: "1.0"
+tempo: 120
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - A4
+          - C5
+        length: "2"
+        transpositions:
+          - "5"
+timeline:
+  - bars: 2
+    layers:
+      v1: A

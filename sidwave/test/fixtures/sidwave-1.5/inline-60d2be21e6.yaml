@@ -1,0 +1,12 @@
+sidwave: "1.5"
+title: T
+tempo: 120
+speed: 3
+cpu: turbo
+player: { start: [[{"reg":54296,"value":45},{"reg":54295,"value":241},{"reg":54293,"value":0},{"reg":54294,"value":100},{"reg":54276,"value":8}],[{"reg":54296,"value":54},{"reg":54295,"value":240},{"reg":54293,"value":1},{"reg":54294,"value":101},{"reg":54276,"value":8}],[{"reg":54296,"value":63},{"reg":54295,"value":239},{"reg":54293,"value":2},{"reg":54294,"value":102},{"reg":54276,"value":8}],[{"reg":54296,"value":72},{"reg":54295,"value":238},{"reg":54293,"value":3},{"reg":54294,"value":103},{"reg":54276,"value":8}],[{"reg":54296,"value":81},{"reg":54295,"value":237},{"reg":54293,"value":4},{"reg":54294,"value":104},{"reg":54276,"value":8}],[{"reg":54296,"value":90},{"reg":54295,"value":236},{"reg":54293,"value":5},{"reg":54294,"value":105},{"reg":54276,"value":8}],[{"reg":54296,"value":99},{"reg":54295,"value":235},{"reg":54293,"value":6},{"reg":54294,"value":106},{"reg":54276,"value":8}],[{"reg":54296,"value":108},{"reg":54295,"value":234},{"reg":54293,"value":7},{"reg":54294,"value":107},{"reg":54276,"value":8}]] }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { length: 1, bars: 1, groove: "A4 - C5 -" } } }
+instruments:
+  lead: { waveform: pulse, adsr: [0, 4, 12, 3] }
+timeline:
+  - { section: Main, bars: 4, layers: { v1: a } }

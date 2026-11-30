@@ -1,0 +1,26 @@
+sidwave: "1.1"
+title: Small
+tempo: 120
+mode: PAL
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+instruments:
+  lead: { waveform: pulse, adsr: [0, 6, 9, 2], pulse_width: 0.4,  }
+  pad: { waveform: triangle, adsr: [2, 6, 10, 4] }
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      a: { length: 0.5, groove: ["C3", "E3", "G3", "C4", "G3", "E3", "C3", "-"] }
+  - id: 2
+    instrument: pad
+    patterns:
+      b: { length: 1, groove: ["C4", "E4", "G4", "E4"] }
+timeline:
+  - { bars: 2, layers: { v1: a, v2: b } }
+  - { bars: 2, layers: { v1: a, v2: b } }
+  - { bars: 2, layers: { v1: a, v2: b } }
+  - { bars: 2, layers: { v1: a, v2: b } }
+  - { bars: 2, layers: { v1: a, v2: b } }
+  - { bars: 2, layers: { v1: a, v2: b } }
+  - { bars: 2, layers: { v1: a, v2: b } }
+  - { bars: 2, layers: { v1: a, v2: b } }

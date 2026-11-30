@@ -1,0 +1,208 @@
+sidwave: 1.1
+title: ""
+tempo: 196
+mode: NTSC
+voices:
+  - sid: sid1
+    channel: 3
+    pulse_width: 0.1
+    patterns:
+      A:
+        length: 4
+        type: arpeggio
+        notes:
+          - Bb2
+          - C#1
+          - E5
+          - A1
+        transpositions:
+          - -5
+  - sid: sid1
+    channel: 2
+    id: 2
+    name: nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+    waveform: triangle
+    adsr:
+      - 9
+      - 14
+      - 5
+      - 15
+    patterns:
+      A:
+        length: 0.5
+        groove:
+          - note: Bb5
+          - "-"
+          - E3
+          - A1
+          - C#4
+          - C#5
+        fx:
+          vibrato:
+            depth: 1
+            rate: 12
+          slide:
+            depth: -12
+            speed: 9
+  - sid: sid1
+    channel: 1
+    id: 1
+    waveform: saw
+    adsr:
+      - 15
+      - 3
+      - 5
+      - 15
+    patterns:
+      A:
+        length: 1
+        groove:
+          - "~"
+          - G6@lib:kick
+          - "-"
+          - "-"
+          - C#1
+          - C#2
+          - "-"
+          - D2
+          - B4
+      B:
+        length: 1.5
+        motif: Am7 ~ F 0
+        root: D5
+        transpositions:
+          - -9
+          - 0
+          - -6
+          - -3
+        fx:
+          filter_mod:
+            sweep: "100"
+      C:
+        length: 0.5
+        groove:
+          - "-"
+          - C#2
+          - Eb2@lib:filter_bass
+          - C#1
+          - "~"
+          - "-"
+          - note: F#0
+            len: 1
+            slide_from: F#1
+            portamento: 7
+          - D0
+          - .
+          - note: D1
+            len: 1
+          - "-"
+          - F1@lib:kick
+          - "-"
+          - C#3
+          - note: F6
+          - F5
+          - G0
+          - Bb6
+          - F#2
+          - null
+          - "-"
+          - Ab7
+          - "-"
+          - B7
+          - A4
+          - Ab5
+          - note: D7
+            inst: lib:sync_lead
+            len: 2
+          - "-"
+          - A3@lib:octave_bass
+          - note: Eb2
+            legato: false
+          - note: C1
+            len: 0.5
+          - G1@lib:wide_pwm_pad
+          - note: D4
+            inst: lib:octave_bass
+          - "-"
+          - "~"
+          - "~"
+          - note: Bb6
+            legato: true
+          - note: Bb7
+          - "~"
+          - F3
+          - F3@lib:tom
+          - C#0
+          - Bb4
+          - F#7
+          - "~"
+          - "-"
+          - C1
+          - F#6
+          - note: C#5
+            len: 2
+            legato: true
+            slide_from: Eb3
+            portamento: 9
+          - "~"
+          - B0
+          - Bb2
+          - note: G0
+timeline:
+  - bars: 12
+    section: Intro
+    swing: 0.5
+    layers:
+      v3: A-
+      v2: A+5
+      v1: B+5
+  - bars: 28
+    section: Intro
+    layers:
+      v3: A+0
+      v2: A↓
+      v1: B↑
+  - bars: 19
+    layers:
+      v3: A+12
+      v2: A–
+      v1: B
+  - bars: 29
+    layers:
+      v3: A-3
+      v2: A↓
+      v1: A+5
+  - bars: 26
+    layers:
+      v3: A
+      v2: A+5
+      v1: A+12
+  - bars: 18
+    section: ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
+    swing: 0
+    layers:
+      v3: A
+      v2: A↑
+      v1: A
+  - bars: 4
+    swing: 0.25
+    layers:
+      v3: A
+      v2: A+5
+      v1: A^
+  - bars: 21
+    layers:
+      v3: A
+      v2: A–
+      v1: C↓
+  - bars: 16
+    layers:
+      v3: A-3
+      v2: A+12
+      v1: A+0
+  - bars: 25
+    section: ""
+    layers:
+      v3: A
+      v2: A
+      v1: A+0

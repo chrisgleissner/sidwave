@@ -1,0 +1,17 @@
+sidwave: "1.6"
+title: Shared tables
+tempo: 120
+tables:
+  wavetable:
+    drum_body: { steps: [ { wave: noise, note: C6 }, { wave: pulse, note: C3 }, { jump: { use: tail, step: 0 } } ] }
+    tail: { loop: 0, steps: [ { note: "+0", frames: 2 }, { note: "+12", frames: 2 } ] }
+  pulsetable:
+    lead_pw: { steps: [ { set: 0.25 }, { add: 20, frames: 8 }, { add: -20, frames: 8 }, { jump: 1 } ] }
+instruments:
+  kick: { adsr: [0, 9, 0, 0], wavetable: { use: drum_body } }
+  lead: { waveform: pulse, pulsetable: { use: lead_pw, step: 1 } }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { groove: "C4 E4 G4 E4" } } }
+  - { id: 2, instrument: kick, patterns: { k: { groove: "C3 - C3 -" } } }
+timeline:
+  - { bars: 2, layers: { v1: a, v2: k } }

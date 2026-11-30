@@ -1,0 +1,9 @@
+sidwave: "1.6"
+title: Held pitch
+tempo: 120
+instruments:
+  lead: { wavetable: [ { note: hold, wave: pulse }, { note: "+0", wave: pulse } ] }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { groove: "C4 E4 G4 C5" } } }
+timeline:
+  - { bars: 1, layers: { v1: a } }

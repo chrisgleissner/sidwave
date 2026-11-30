@@ -1,0 +1,33 @@
+sidwave: 1.2
+title: Worst case
+tempo: 125.31
+speed: 2
+cpu: turbo
+sids:
+  - { id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1, 2], filter_mod: { sweep: 200, frames: 40 } } }
+  - { id: sid2, address: "$D420", model: "6581" }
+kit: { k: lib:kick, s: lib:snare }
+instruments:
+  bass:
+    waveform: sawtooth
+    adsr: [0, 6, 9, 2]
+    hard_restart: { test: true }
+    filtertable: [{ cutoff: 900Hz, resonance: 12, type: lowpass }, { add: -40, frames: 10 }, { add: 7, calls: 1 }]
+  lead:
+    waveform: pulse
+    adsr: [1, 5, 11, 5]
+    vibrato: { depth: 0.3, rate: 5, delay: 4 }
+    pulsetable: { reset: false, loop: 1, steps: [{ set: 0.25 }, { add: 24, frames: 32 }, { add: -24, frames: 32 }] }
+    wavetable: [{ note: "+0", frames: 2 }, { note: "+7", slide_to: "+12", frames: 3 }]
+    loop: 0
+  sy: { waveform: sawtooth, adsr: [0, 4, 10, 4], sync: true, source_note: "+7" }
+voices:
+  - { id: 1, role: bass, instrument: bass, center: { sid: sid2, channel: 2 }, patterns: { a: { length: 0.25, groove: "k A1 A1 /A2 s A1 A2 A1 k A1 A1 A2 s A1 G1 G2" } } }
+  - { id: 2, instrument: lead, level: 9, patterns: { m: { length: 0.5, groove: "(A4 C5 E5) ~ D5! ~ (C5 B4) | A4 ~ ~ ~ - - E4 G4" } } }
+  - { id: 3, sid: sid2, channel: 1, instrument: sy, patterns: { m: { length: 1, groove: "C4 E4 G4 C5" } } }
+  - { id: 4, sid: sid1, channel: 3, echo: { voice: 2, delay_beats: 0.75, volume: 0.5, adsr: [3, 6, 6, 6] } }
+sections:
+  x: { bars: 4, level: { from: pp, to: ff }, volume: { from: 9, to: 15 }, filter: { cutoff: { from: 0, to: 300 }, resonance: 13 }, layers: { v1: a, v2: m, v3: m } }
+  y: { bars: 4, level: mf, volume: 12, layers: { v1: a, v2: m } }
+timeline: [x, y, x, y]
+end: { hold_beats: 2, release: true }

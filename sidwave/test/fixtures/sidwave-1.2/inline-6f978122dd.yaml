@@ -1,0 +1,11 @@
+sidwave: 1.2
+title: T
+tempo: 125.31
+sids: { layout: ultisid8, pan: wide }
+instruments:
+  p: { waveform: pulse, adsr: [0, 4, 10, 4] }
+voices:
+  - { id: 1, role: bass, instrument: p, center: true, patterns: { a: { length: 1, groove: "C2 C2 C2 C2" } } }
+sections:
+  s: { bars: 1, layers: { v1: a } }
+timeline: [s]

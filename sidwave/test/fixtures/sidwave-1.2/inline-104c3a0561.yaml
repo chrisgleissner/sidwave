@@ -1,0 +1,11 @@
+sidwave: 1.2
+title: Probe
+tempo: 120
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+instruments:
+  p: { waveform: triangle, adsr: [0, 4, 0, 4] }
+voices:
+  - { id: 1, instrument: p,  patterns: { a: { length: 1, groove: "C4 - - -" } } }
+sections:
+  s: { bars: 1, level: pp, layers: { v1: a } }
+timeline: [s]

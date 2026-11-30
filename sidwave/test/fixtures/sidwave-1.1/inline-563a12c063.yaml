@@ -1,0 +1,1 @@
+{"sidwave":"1.1","instruments":{"__proto__":{"waveform":"saw"}},"voices":[{"id":1,"instrument":"__proto__","patterns":{"A":{"groove":["C3"]}}}],"timeline":[{"bars":1,"layers":{"v1":"A"}}]}

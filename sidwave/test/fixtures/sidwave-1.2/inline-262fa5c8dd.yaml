@@ -1,0 +1,58 @@
+sidwave: "1.2"
+title: Round trip
+tempo: 79
+mode: PAL
+speed: 3
+sids:
+  - id: a
+    address: $D400
+  - id: s1
+    address: $D440
+  - id: s2
+    address: $D7E0
+    model: "8580"
+  - id: s3
+    address: $D5A0
+    model: "6581"
+    volume: 7
+cpu: turbo
+voices:
+  - id: 1
+    waveform: pulse
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+          - D3
+  - id: 4
+    waveform: sawtooth
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+          - D3
+  - id: 7
+    waveform: pulse
+    patterns:
+      A:
+        groove:
+          - G2
+          - "-"
+          - D3
+  - id: 10
+    waveform: triangle
+    patterns:
+      A:
+        groove:
+          - G2
+          - "-"
+          - D3
+timeline:
+  - bars: 1
+    layers:
+      v1: A
+      v4: A
+      v7: A
+      v10: A

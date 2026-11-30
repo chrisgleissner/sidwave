@@ -1,0 +1,190 @@
+sidwave: "1.2"
+title: Composer 2 | funk-vc-dorian | 3
+author: SIDWave composer 2
+tempo: 105
+mode: PAL
+speed: 1
+voices:
+  - id: 1
+    name: Bass
+    role: bass
+    instrument: lib:bass_pluck
+    patterns:
+      bass1:
+        length: 0.25
+        bars: 4
+        groove: E2 ~ - E2 E2 ~ - E2 ~ E2 E3 - E2 ~ B2 - | B2 ~ - B2 B2 ~ - B2 ~ B2 B3 -
+          B2 ~ F#3 - | A2 ~ - A2 A2 ~ - A2 ~ A2 A3 - A2 ~ E3 - | D2 ~ - D2 D2 ~
+          - D2 ~ D2 D3 - D2 ~ ~ ~
+      bass2:
+        length: 0.25
+        bars: 8
+        groove: E2 - - E2 E2 ~ - E2 - - E2 E3 ~ - B2 ~ | G2 - - G2 G2 ~ - G2 - - G2 G3 ~
+          - D3 ~ | F#2 - - F#2 F#2 ~ - F#2 - - F#2 F#3 ~ - C#3 ~ | D2 - - D2 D2
+          ~ - D2 - - D2 D3 D2 ~ ~ ~ | E2 - - E2 E2 ~ - E2 - - E2 E3 ~ - B2 ~ |
+          G2 - - G2 G2 ~ - G2 - - G2 G3 ~ - D3 ~ | B2 - - B2 B2 ~ - B2 - - B2 B3
+          ~ - F#3 ~ | E2 - - E2 E2 ~ - E2 - - E2 E3 D2 ~ ~ ~
+      bass3:
+        length: 0.25
+        bars: 8
+        groove: E2 - - E2 E2 ~ - E2 - - E2 E3 ~ - B2 ~ | A2 - - A2 A2 ~ - A2 - - A2 A3 ~
+          - E3 ~ | E2 - - E2 E2 ~ - E2 - - E2 E3 ~ - B2 ~ | D2 - - D2 D2 ~ - D2
+          - - D2 D3 D2 ~ ~ ~ | E2 - - E2 E2 ~ - E2 - - E2 E3 ~ - B2 ~ | A2 - -
+          A2 A2 ~ - A2 - - A2 A3 ~ - E3 ~ | D2 - - D2 D2 ~ - D2 - - D2 D3 ~ - A2
+          ~ | E2 - - E2 E2 ~ - E2 - - E2 E3 D2 ~ ~ ~
+      bass4:
+        length: 0.25
+        bars: 8
+        groove: E2 ~ - E2 E2 ~ - E2 ~ E2 E3 - E2 ~ B2 - | G2 ~ - G2 G2 ~ - G2 ~ G2 G3 -
+          G2 ~ D3 - | F#2 ~ - F#2 F#2 ~ - F#2 ~ F#2 F#3 - F#2 ~ C#3 - | D2 ~ -
+          D2 D2 ~ - D2 ~ D2 D3 - D2 ~ ~ ~ | E2 ~ - E2 E2 ~ - E2 ~ E2 E3 - E2 ~
+          B2 - | G2 ~ - G2 G2 ~ - G2 ~ G2 G3 - G2 ~ D3 - | B2 ~ - B2 B2 ~ - B2 ~
+          B2 B3 - B2 ~ F#3 - | E2 ~ - E2 E2 ~ - E2 ~ E2 E3 - D2 ~ ~ ~
+  - id: 2
+    name: Percussion
+    role: drums
+    patterns:
+      drums1:
+        length: 0.25
+        bars: 4
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: ......h...h...........h...h...........h...h.......h...h.........
+      drums2:
+        length: 0.25
+        bars: 8
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k...s.h.k.h.s.k.k...s.h.k.h.s.k.k...s.h.k.h.s.k.k...s.h.k.h.s.k.k...s.h.k.h.s.k.k...s.h.k.h.s.k.k...s.h.k.h.s.k.k.k.s.s.k.s.s.s.
+      drums3:
+        length: 0.25
+        bars: 8
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k.h.s.h.k.k.s.h.k.h.s.h.k.k.s.h.k.h.s.h.k.k.s.h.k.h.s.h.k.k.s.h.k.h.s.h.k.k.s.h.k.h.s.h.k.k.s.h.k.h.s.h.k.k.s.h.k.h.k.h.s.s.k.s.
+      drums4:
+        length: 0.25
+        bars: 8
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k.h.s.h.k.k.s.h.k.h.s.h.k.k.s.h.k.h.s.h.k.k.s.h.k.h.s.h.k.k.s.h.k.h.s.h.k.k.s.h.k.h.s.h.k.k.s.h.k.h.s.h.k.k.s.h.k.h.s.h.s.s.s.s.
+      drums5:
+        length: 0.25
+        bars: 8
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k...s.h.k.h.s.k.k...s.h.k.h.s.k.k...s.h.k.h.s.k.k...s.h.k.h.s.k.k...s.h.k.h.s.k.k...s.h.k.h.s.k.k...s.h.k.h.s.k.k.h.s.h.s.s.s.s.
+  - id: 3
+    name: Lead
+    role: lead
+    instrument: lib:noise_lead_attack
+    patterns:
+      lead1:
+        length: 0.25
+        bars: 4
+        groove: "- - - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - - | - -
+          - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - -"
+      lead2:
+        length: 0.25
+        bars: 8
+        groove: (B4 ~ A4 ~ G4 ~ F#4 ~ E4 ~ ~ ~ B4 ~ ~ ~) | (D5 ~ ~ G5 ~ ~ D5 ~ ~ ~ B4 ~
+          G5 ~ ~ ~) | (F#5 ~ E5 ~ F#5 ~ ~ ~ ~ ~ ~ ~) - - E5 ~ | (D5 ~ ~ ~ ~ ~
+          C#5 ~ F#5 ~ ~ ~ ~ ~ ~ ~) | (B4 ~ A4 ~ G4 ~ F#4 ~ E4 ~ ~ ~ B4 ~ ~ ~) |
+          D5 ~ ~ - - - (E5 ~ D5 ~ ~ D5 ~ ~ E5 ~) | (D5 ~ C#5 ~ D5 ~ ~ ~ ~ ~ ~ ~
+          B4 ~ ~ ~) | (G5 ~ ~ ~ E5 ~ G5 ~ E5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead3:
+        length: 0.25
+        bars: 8
+        groove: (E5 ~ D5 ~ E5 ~ ~ ~ ~ ~ ~ ~ G5 ~ ~ ~) | (A5 ~ G5 ~ A5 ~ G5 ~ E5 ~ ~ ~ A5
+          ~ ~ ~) | (G5 ~ A5 ~ G5 ~ A5 ~ B5 ~ ~ ~ G5 ~ ~ ~) | (D5 ~ F#5 ~ D5 ~ ~
+          ~ A4 ~ ~ ~ ~ ~ ~ ~) | (B4 ~ A4 ~ G4 ~ ~ ~ ~ ~ ~ ~ E5 ~ G5 ~) | (A5 ~
+          G5 ~ A5 ~ G5 ~ E5 ~ ~ ~ A4 ~ ~ ~) | (A4 ~ B4 ~ A4 ~ B4 ~ D5 ~ ~ ~) - -
+          - - | (B4 ~ ~ ~ ~ ~ C#5 ~ E5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead4:
+        length: 0.25
+        bars: 8
+        groove: (B4 ~ A4 ~ G4 ~ F#4 ~ E4 ~ F#4 E4 B4 ~ C#5 B4) | (D5 ~ ~ G5 ~ ~ D5 ~ ~ ~
+          B4 ~ G5 ~ A5 G5) | (F#5 ~ E5 ~ F#5 ~ ~ ~ ~ ~ G5 F#5) - - E5 ~ | (F#5 ~
+          ~ ~ ~ ~ C#5 ~ F#5 ~ ~ ~ ~ ~ ~ ~) | (B4 ~ A4 ~ G4 ~ F#4 ~ E4 ~ F#4 E4
+          B4 ~ C#5 B4) | D5 ~ ~ - - - (E5 ~ D5 ~ ~ D5 ~ ~ E5 ~) | (D5 ~ C#5 ~ D5
+          ~ ~ ~ ~ ~ ~ ~ B4 ~ ~ ~) | (G5 ~ ~ ~ E5 ~ G5 ~ E5 ~ ~ ~ ~ ~ F#5 E5)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead5:
+        length: 0.25
+        bars: 8
+        groove: (E5 ~ D5 ~ E5 ~ ~ ~ ~ ~ F#5 E5 G5 ~ A5 G5) | (A5 ~ G5 ~ A5 ~ G5 ~ E5 ~ ~
+          ~ A5 ~ B5 A5) | (G5 ~ A5 ~ G5 ~ A5 ~ B5 ~ C#6 B5 G5 ~ ~ ~) | (D5 ~ F#5
+          ~ D5 ~ E5 D5 A4 ~ ~ ~ ~ ~ B4 A4) | (B4 ~ A4 ~ G4 ~ ~ ~ ~ ~ A4 G4 E5 ~
+          G5 ~) | (A5 ~ G5 ~ A5 ~ G5 ~ E5 ~ ~ ~ A4 ~ B4 A4) | (A4 ~ B4 ~ A4 ~ B4
+          ~ D5 ~ ~ ~) - - - - | (B4 ~ ~ ~ ~ ~ C#5 ~ E5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+timeline:
+  - section: Intro
+    bars: 4
+    level: p
+    layers:
+      v3: lead1
+      v1: bass1
+      v2: drums1
+  - section: Verse1
+    bars: 8
+    level: mp
+    layers:
+      v3: lead2
+      v1: bass2
+      v2: drums2
+  - section: Chorus1
+    bars: 8
+    level: f
+    layers:
+      v3: lead3
+      v1: bass3
+      v2: drums3
+  - section: Verse2
+    bars: 8
+    level: mp
+    layers:
+      v3: lead4
+      v1: bass4
+      v2: drums4
+  - section: Chorus2
+    bars: 8
+    level: ff
+    layers:
+      v3: lead5
+      v1: bass3
+      v2: drums5
+loop_to: Verse1

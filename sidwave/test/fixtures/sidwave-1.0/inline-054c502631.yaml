@@ -1,0 +1,172 @@
+sidwave: "1.0"
+author: A
+tempo: 219.5
+mode: NTSC
+speed: 1
+instruments:
+  hit:
+    waveform: saw
+    adsr:
+      - 11
+      - 6
+      - 3
+      - 6
+    pulse_width: 1024
+    legato: false
+  pad:
+    pulse_width: 3000
+    vibrato:
+      depth: 0.1
+      rate: 1
+    portamento: 16
+    legato: true
+voices:
+  - sid: sid1
+    channel: 1
+    waveform: noise
+    pulse_width: 4094
+    patterns:
+      A:
+        length: 0.25
+        drums:
+          kit:
+            k: lib:chip_arp_major
+            s: lib:filter_bass
+          steps: skk..k....kssk.ks.ks
+        transpositions:
+          - 10
+          - -9
+          - -9
+        fx:
+          pwm_sweep:
+            depth: 0.1
+            speed: 0.5
+      B:
+        groove:
+          - F1
+          - note: Eb4
+            len: 1.5
+            legato: true
+          - "-"
+          - "-"
+          - C#5@hit
+          - E2@hit
+          - note: G1
+          - Ab4
+          - Eb1@hit
+          - note: B4
+          - C#2
+          - F4
+          - "-"
+      C:
+        groove:
+          - F#2
+          - "-"
+          - F7
+          - Ab7
+          - F#7
+  - id: 3
+    name: Bäss
+    waveform: tri
+    adsr:
+      - 14
+      - 1
+      - 15
+      - 13
+    patterns:
+      A:
+        length: 1
+        groove:
+          - F7@lib:snare
+          - note: G2
+            inst: hit
+            len: 0.25
+          - G6@lib:wide_pwm_pad
+          - note: D7
+            legato: true
+            slide_from: C#3
+          - note: A2
+            legato: true
+            slide_from: E1
+          - "~"
+          - note: D4
+            portamento: 8
+          - note: Bb4
+            len: 4
+            portamento: 20
+          - F#3
+          - F#3@lib:kick
+          - B2
+          - "-"
+          - F#7@hit
+          - "-"
+          - "-"
+          - Ab4
+          - note: D7
+            len: 2
+            legato: true
+          - note: F#2
+            slide_from: B4
+            portamento: 2
+          - "-"
+          - E0
+          - C#0
+          - "-"
+          - C0
+          - "-"
+          - A1
+          - A7
+          - B3
+          - note: A0
+            inst: lib:filter_bass
+            legato: true
+          - "-"
+        fx:
+          vibrato:
+            depth: 0.3
+            rate: 8
+            delay: 7
+          slide:
+            depth: 3
+            speed: 7
+      B:
+        length: 0.015625
+        motif: Am7, F5, 12, ~, F, 12, Cm9, F
+      C:
+        length: 0.015625
+        groove:
+          - F0
+          - E1@lib:crash
+          - F#0@pad
+          - "-"
+          - G0
+          - note: E6
+            inst: lib:bass_pluck
+          - "~"
+          - Bb1
+          - "-"
+          - "-"
+          - "-"
+          - "-"
+          - "~"
+          - Ab0
+          - note: E6
+            inst: pad
+            len: 2
+timeline:
+  - bars: 4
+    section: ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
+    layers: {}
+  - bars: 2
+    layers:
+      v1: A↑
+      v3: C
+  - bars: 8
+    tempo: 187
+    layers:
+      v1: B+5
+  - bars: 1
+    swing: 0
+    layers:
+      v1: A—
+      v3: "-"

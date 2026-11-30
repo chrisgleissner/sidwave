@@ -1,0 +1,64 @@
+sidwave: 1.3
+tempo: 125.31
+instruments:
+  p:
+    waveform: pulse
+    adsr:
+      - 0
+      - 4
+      - 8
+      - 3
+    pulse_width: 0.5
+  b:
+    waveform: sawtooth
+    adsr:
+      - 0
+      - 5
+      - 9
+      - 3
+voices:
+  - id: 1
+    instrument: p
+    patterns:
+      a:
+        length: 1
+        bars: 1
+        groove: C4 E4 G4 C5
+  - id: 2
+    instrument: b
+    patterns:
+      r:
+        length: 2
+        bars: 1
+        groove: C2 G2
+  - id: 3
+    instrument: p
+    patterns:
+      u:
+        length: 1
+        bars: 1
+        groove: G5 E5 C5 E5
+sections:
+  x:
+    bars: 2
+    layers:
+      v1: a
+      v2: r
+  z:
+    bars: 2
+    layers:
+      v1: a
+      v2: r
+      v3: u
+  k:
+    bars: 1
+    layers: {}
+global_fx:
+  filter_env:
+    cutoff_base: 500
+    sweep: 700
+    speed: 2
+    voices:
+      - 1
+timeline:
+  - x

@@ -1,0 +1,23 @@
+sidwave: 1.2
+title: Fanfare
+tempo: 120
+mode: PAL
+sids:
+  - id: chip1
+    address: $D400
+    volume: 15
+voices: []
+timeline:
+  - bars: 1
+    layers: {}
+samples:
+  rate: 2000
+  defs:
+    pulse:
+      hex: 15a
+      loop: true
+  voices:
+    - sample: pulse
+      bar: 1
+      beat: 1
+      length_beats: 0.25

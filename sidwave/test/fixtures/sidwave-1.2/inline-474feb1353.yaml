@@ -1,0 +1,9 @@
+sidwave: 1.2
+title: Sync
+tempo: 120
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+instruments: { sy: { waveform: sawtooth, adsr: [0, 4, 10, 4], sync: true, source_note: "+0" } }
+voices:
+  - { id: 2, instrument: sy, patterns: { a: { length: 1, groove: "C4 E4 G4 -" } } }
+sections: { s: { bars: 1, layers: { v2: a } } }
+timeline: [s]

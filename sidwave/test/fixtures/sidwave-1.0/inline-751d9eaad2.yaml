@@ -1,0 +1,16 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+voices:
+  - id: 1
+    waveform: pulse
+    patterns:
+      A: { groove: [C4] }
+  - id: 2
+    waveform: sawtooth
+    patterns:
+      B: { groove: [G3] }
+timeline:
+  - { bars: 1, layers: { v1: A, v2: "-" } }
+  - { bars: 1, layers: { v1: "-", v2: B } }

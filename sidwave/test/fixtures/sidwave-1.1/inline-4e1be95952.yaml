@@ -1,0 +1,40 @@
+sidwave: 1.1
+title: Night Signals
+tempo: 132
+mode: PAL
+speed: 2
+instruments:
+  ribbon:
+    waveform: pulse
+    adsr: [1, 4, 10, 3]
+    pulsetable:
+      steps: [{ set: 0.25 }, { add: 28, frames: 15 }, { add: -28, frames: 15 }]
+      loop: 1
+    vibrato: { depth: 0.35, rate: 5, delay: 8 }
+voices:
+  - id: 1
+    instrument: lib:filter_bass
+    patterns:
+      line: { length: 0.5, groove: [C2, C2@lib:hat, G1, C2@lib:snare, C2, Bb1, C2@lib:kick, "-"] }
+      break: { length: 0.5, drums: { kit: { k: lib:kick, s: lib:snare, h: lib:hat }, steps: "k.h.s.h." } }
+  - id: 2
+    instrument: lib:chip_arp_major
+    patterns:
+      chord: { groove: [C4, C4, G3, Bb3@lib:chip_arp_minor] }
+  - id: 3
+    instrument: ribbon
+    patterns:
+      lead:
+        length: 0.5
+        groove:
+          - C5
+          - { note: G4 }
+          - E5
+          - { note: D5 }
+          - C5@lib:bell_ring
+          - "-"
+          - G4
+          - { note: C5 }
+timeline:
+  - { section: Theme, bars: 2, layers: { v1: line, v2: chord, v3: lead } }
+  - { section: Break, bars: 1, layers: { v1: break, v2: chord+12, v3: lead } }

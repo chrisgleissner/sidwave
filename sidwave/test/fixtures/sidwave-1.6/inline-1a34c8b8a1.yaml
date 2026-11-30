@@ -1,0 +1,10 @@
+sidwave: "1.6"
+tempo: { frames: [6] }
+voices:
+  - { id: 1, patterns: { intro: { length: 1, groove: "C4 D4" }, a: { length: 0.5, groove: "E4 F4" }, b: { groove: "G4" } } }
+  - { id: 2, patterns: { bass: { groove: "C2 ~ ~ ~" } } }
+  - { id: 3, patterns: { drums: { groove: "C3" } } }
+tracks:
+  v1: { play: "intro a*3 a+5 b", loop_to: 2 }
+  voice2: { play: "bass*4", tempo: { frames: [3] } }
+  3: { play: "drums - drums", loop: false }

@@ -1,0 +1,24 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+instruments:
+  tab:
+    wavetable:
+      - { wave: pulse, note: '+0', frames: 2 }
+      - { wave: tri, note: '+12', frames: 2 }
+voices:
+  - id: 1
+    instrument: tab
+    patterns:
+      A: { groove: [C4] }
+  - id: 2
+    instrument: tab
+    patterns:
+      B: { groove: [E4] }
+  - id: 3
+    instrument: tab
+    patterns:
+      C: { groove: [G4] }
+timeline:
+  - { bars: 1, layers: { v1: A, v2: B, v3: C } }

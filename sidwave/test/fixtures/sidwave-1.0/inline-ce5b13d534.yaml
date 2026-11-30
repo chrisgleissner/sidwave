@@ -1,0 +1,87 @@
+sidwave: 1
+title: ""
+author: 日本語
+tempo: 141
+mode: NTSC
+instruments:
+  x1:
+    waveform: sawtooth
+    adsr:
+      - 5
+      - 6
+      - 11
+      - 10
+    pulsetable:
+      - add: -71
+        frames: 13
+    sync: true
+  hit:
+    waveform: pulse
+    portamento: 5
+    legato: true
+  pad:
+    wavetable:
+      - wave: tri
+        note: B7
+      - wave: tri+saw
+      - wave: tri+saw+pulse
+    loop: 0
+    legato: false
+voices:
+  - id: 1
+    pulse_width: 0.9
+    instrument: hit
+    patterns:
+      A:
+        drums:
+          kit:
+            k: lib:tom
+            s: lib:open_hat
+            h: lib:clap
+            x: lib:pad_slow
+          steps: kx..shk.s.sh.sxk
+      B:
+        length: 0.5
+        groove:
+          - note: Bb3
+            inst: lib:crash
+          - "-"
+          - note: Ab1
+          - note: F3
+        fx:
+          slide:
+            depth: -2
+            speed: 25
+          filter_mod:
+            sweep: 251
+            steps: 8
+      C:
+        groove:
+          - note: Eb4
+          - Eb4@x1
+          - B4
+          - Bb1@lib:sync_lead
+        transpositions:
+          - -12
+          - -5
+          - -10
+          - 2
+        fx:
+          vibrato:
+            depth: 0.3
+            rate: 0.5
+timeline:
+  - bars: 2
+    layers:
+      v1: C
+  - bars: 8
+    section: ""
+    layers:
+      v1: A^
+  - bars: 1
+    tempo: 110
+    layers: {}
+  - bars: 2
+    section: Ünï
+    layers:
+      v1: C–

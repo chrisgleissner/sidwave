@@ -1,0 +1,30 @@
+sidwave: 1.2
+title: Fanfare
+tempo: 120
+mode: PAL
+sids:
+  - id: chip1
+    address: $D400
+    volume: 15
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - C4
+        length: 1
+timeline:
+  - bars: 1
+    layers:
+      v1: A
+samples:
+  rate: 2000
+  defs:
+    drone:
+      hex: 15a
+      loop: true
+  triggers:
+    - sample: drone
+      at:
+        - 0
+      length_beats: 4

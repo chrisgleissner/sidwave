@@ -1,0 +1,7 @@
+sidwave: 1.2
+tempo: 120
+sids:
+  - { id: a, address: "$D400", pan: "Left 3" }
+voices:
+  - { id: 1, waveform: saw, patterns: { p: { groove: "C4" } } }
+timeline: [{ bars: 1, layers: { v1: p } }]

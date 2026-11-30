@@ -1,0 +1,15 @@
+sidwave: 1.2
+title: "T"
+tempo: 120
+voices:
+  - id: 1
+    waveform: "pulse"
+    patterns:
+      A: {groove: "C4 ~ ~ ~", length: 1}
+  - id: 2
+    waveform: "saw"
+    patterns:
+      A: {groove: "C3 ~ ~ ~", length: 1}
+sections:
+  s: {bars: 1, layers: {v1: "A", v2: "A"}}
+timeline: ["s"]

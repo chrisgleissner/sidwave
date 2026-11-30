@@ -1,0 +1,218 @@
+sidwave: "1.2"
+tempo: 140
+sids:
+  layout: ultisid8+sockets
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 2
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 3
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 4
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 5
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 6
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 7
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 8
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 9
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 10
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 11
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 12
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 13
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 14
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 15
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 16
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 17
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 18
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 19
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 20
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 21
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 22
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 23
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 24
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 25
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 26
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 27
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 28
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 29
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+  - id: 30
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+timeline:
+  - bars: 4096
+    layers:
+      v1: A
+      v2: A
+      v3: A
+      v4: A
+      v5: A
+      v6: A
+      v7: A
+      v8: A
+      v9: A
+      v10: A
+      v11: A
+      v12: A
+      v13: A
+      v14: A
+      v15: A
+      v16: A
+      v17: A
+      v18: A
+      v19: A
+      v20: A
+      v21: A
+      v22: A
+      v23: A
+      v24: A
+      v25: A
+      v26: A
+      v27: A
+      v28: A
+      v29: A
+      v30: A

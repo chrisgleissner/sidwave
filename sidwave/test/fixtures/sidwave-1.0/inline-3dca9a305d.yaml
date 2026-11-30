@@ -1,0 +1,11 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+instruments: { kick: { waveform: pulse }, hat: { waveform: noise } }
+voices:
+  - id: 1
+    patterns:
+      D: { length: 0.5, drums: { kit: { k: kick, h: hat }, steps: "k.h." } }
+timeline:
+  - { bars: 1, layers: { v1: D } }

@@ -1,0 +1,77 @@
+sidwave: "1.2"
+tempo: 140
+cpu: turbo
+sids:
+  layout: ultisid8+sockets
+voices:
+  - id: 1
+    waveform: sawtooth
+    patterns:
+      A:
+        length: 0.25
+        groove:
+          - E3
+          - G3
+          - A3
+          - C4
+          - D4
+          - E4
+          - note: G4
+            legato: true
+            portamento: 3
+          - "-"
+          - F3
+          - "~"
+          - B3
+          - C3
+          - E3
+          - G3
+          - A3
+          - C4
+        fx:
+          vibrato:
+            depth: 0.3
+            rate: 5
+            delay: 4
+          slide:
+            depth: 2
+            speed: 3
+          pwm_sweep:
+            depth: 0.2
+            speed: 1
+  - id: 4
+    unison:
+      voice: 1
+  - id: 7
+    echo:
+      voice: 1
+      delay: 3
+      volume: 0.5
+  - id: 10
+    unison:
+      voice: 1
+  - id: 13
+    echo:
+      voice: 1
+      delay: 5
+      volume: 0.5
+  - id: 16
+    unison:
+      voice: 1
+  - id: 19
+    echo:
+      voice: 1
+      delay: 7
+      volume: 0.5
+  - id: 22
+    unison:
+      voice: 1
+  - id: 25
+    echo:
+      voice: 1
+      delay: 9
+      volume: 0.5
+timeline:
+  - bars: 16
+    layers:
+      v1: A

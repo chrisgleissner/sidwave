@@ -1,0 +1,120 @@
+sidwave: 1.2
+author: A
+tempo: 186
+mode: PAL
+speed: 4
+sids:
+  - id: s0
+    address: $D400
+    model: "8580"
+    volume: 3
+  - id: s1
+    address: $D580
+  - id: 3
+    address: $D680
+    volume: 3
+instruments:
+  x1:
+    waveform: pulse
+    adsr:
+      - 0
+      - 15
+      - 4
+      - 5
+    pulse_width: 0.25
+    wavetable:
+      - wave: noise
+        frames: 5
+        sync: true
+        test: true
+      - wave: tri+saw+pulse
+        gate: false
+      - wave: tri+saw
+        note: "-5"
+      - wave: noise
+        note: A2
+        sync: true
+      - note: C3
+  Zz:
+    waveform: sawtooth
+    wavetable:
+      - wave: tri+saw
+        note: C5
+      - wave: saw+pulse
+        note: A2
+    loop: 1
+    hard_restart:
+      frames: 5
+      test: true
+  hit:
+    waveform: pulse
+    adsr:
+      - 0
+      - 1
+      - 3
+      - 12
+    wavetable:
+      - wave: pulse
+      - wave: pulse
+        note: C3
+        frames: 5
+      - wave: tri+saw
+        note: A2
+    ring: true
+voices:
+  - id: 5
+    adsr:
+      - 8
+      - 0
+      - 15
+      - 12
+    detune: -31
+    patterns:
+      A:
+        groove:
+          - "-"
+          - C7
+          - E1
+          - Dsus2@arp
+          - F0@Zz
+          - F2
+          - D0
+          - "-"
+          - note: G7
+          - note: F4
+            inst: x1
+            len: 0.25
+          - "~"
+          - note: A4
+            inst: lib:chip_arp_minor
+            portamento: 20
+          - chord: Cm6
+            len: 0.5
+        transpositions:
+          - 11
+        fx:
+          vibrato:
+            depth: 1
+            rate: 12
+            delay: 26
+      B:
+        length: 0.25
+        groove:
+          - B4@hit
+          - .
+          - F#3
+          - Bb2
+          - C#1
+          - Eb7@arp
+          - null
+      C:
+        length: 1
+        motif: Gsus4
+        transpositions:
+          - -5
+          - 3
+          - 5
+timeline:
+  - bars: 8
+    layers:
+      v5: C+12

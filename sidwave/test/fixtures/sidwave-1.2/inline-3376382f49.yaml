@@ -1,0 +1,71 @@
+sidwave: "1.2"
+title: Ünï ♪ 日本 title that is longer than thirty-two chars
+author: Fuzz ä
+tempo: 107
+mode: NTSC
+speed: 4
+sids:
+  - id: a
+    address: $D400
+  - id: s1
+    address: $D440
+  - id: s2
+    address: $D500
+    model: "8580"
+  - id: s3
+    address: $D620
+    model: "6581"
+    volume: 2
+  - id: s4
+    address: $D480
+    model: "6581"
+cpu: turbo
+voices:
+  - id: 1
+    waveform: pulse
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+          - D3
+  - id: 4
+    waveform: pulse
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+          - D3
+  - id: 7
+    waveform: triangle
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+          - D3
+  - id: 10
+    waveform: triangle
+    patterns:
+      A:
+        groove:
+          - C3
+          - "-"
+          - D3
+  - id: 13
+    waveform: sawtooth
+    patterns:
+      A:
+        groove:
+          - G2
+          - "-"
+          - D3
+timeline:
+  - bars: 1
+    layers:
+      v1: A
+      v4: A
+      v7: A
+      v10: A
+      v13: A

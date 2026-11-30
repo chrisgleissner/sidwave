@@ -1,0 +1,83 @@
+sidwave: "1.2"
+title: Composer 2 | soft-loop-dorian | 1092
+author: SIDWave composer 2
+tempo: 90
+mode: PAL
+speed: 1
+voices:
+  - id: 1
+    name: Bass
+    role: bass
+    instrument: lib:bass_pluck
+    patterns:
+      bass1:
+        length: 0.25
+        bars: 4
+        groove: A2 ~ ~ ~ ~ ~ ~ ~ A2 ~ ~ ~ ~ ~ ~ ~ | D2 ~ ~ ~ ~ ~ ~ ~ D2 ~ ~ ~ ~ ~ ~ ~ |
+          G2 ~ ~ ~ ~ ~ ~ ~ G2 ~ ~ ~ ~ ~ ~ ~ | A2 ~ ~ ~ ~ ~ ~ ~ A2 ~ ~ ~ ~ ~ ~ ~
+      bass2:
+        length: 0.25
+        bars: 4
+        groove: A2 ~ ~ ~ ~ ~ ~ ~ A2 ~ ~ ~ ~ ~ ~ ~ | B2 ~ ~ ~ ~ ~ ~ ~ B2 ~ ~ ~ ~ ~ ~ ~ |
+          G2 ~ ~ ~ ~ ~ ~ ~ G2 ~ ~ ~ ~ ~ ~ ~ | A2 ~ ~ ~ ~ ~ ~ ~ A2 ~ ~ ~ ~ ~ ~ ~
+  - id: 2
+    name: Chord arpeggio
+    role: arp
+    level: 9
+    patterns:
+      arp1:
+        length: 0.25
+        bars: 4
+        groove: A3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ |
+          D3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ |
+          G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ |
+          A3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
+      arp2:
+        length: 0.25
+        bars: 4
+        groove: A3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ |
+          B3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ |
+          G3@lib:chip_arp_major ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ |
+          A3@lib:chip_arp_minor ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~
+  - id: 3
+    name: Lead
+    role: lead
+    instrument: lib:wide_pwm_pad
+    patterns:
+      lead1:
+        length: 0.25
+        bars: 4
+        groove: (E4 ~ E4 ~ E4 ~ D4 ~ A4 ~ ~ ~ C5 ~ ~ ~) | (F#4 ~ D4 ~ D4 ~ D4 ~ F#4 ~ ~
+          ~ A4 ~ ~ ~) | (G4 ~ G4 ~ D4 ~ ~ ~ ~ ~ ~ ~ B4 ~ ~ ~) | (C5 ~ B4 ~ A4 ~
+          ~ ~ A4 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead2:
+        length: 0.25
+        bars: 4
+        groove: (C5 ~ C5 ~ E5 ~ F#5 ~ C5 ~ ~ ~ A5 ~ ~ ~) | (D5 ~ D5 ~ B4 ~ A4 ~ D5 ~ ~ ~
+          D5 ~ ~ ~) | (D5 ~ D5 ~ B4 ~ A4 ~ D5 ~ ~ ~ G4 ~ ~ ~) | (A4 ~ F#4 ~ A4 ~
+          ~ ~ A4 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+timeline:
+  - section: A
+    bars: 4
+    level: p
+    layers:
+      v3: lead1
+      v1: bass1
+      v2: arp1
+  - section: B
+    bars: 4
+    level: ff
+    layers:
+      v3: lead2
+      v1: bass2
+      v2: arp2

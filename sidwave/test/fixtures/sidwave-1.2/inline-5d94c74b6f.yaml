@@ -1,0 +1,23 @@
+sidwave: 1.2
+mode: PAL
+tempo: 150
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - A4
+          - E4
+          - D4
+          - G4
+          - A4
+          - E4
+          - A4
+          - D4
+    waveform: pulse
+    pulse_width: 2048
+timeline:
+  - bars: 2
+    layers:
+      v1: A
+end: true

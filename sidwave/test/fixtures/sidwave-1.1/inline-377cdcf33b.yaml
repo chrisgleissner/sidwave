@@ -1,0 +1,18 @@
+sidwave: 1.1
+tempo: 60
+speed: 2
+instruments:
+  p:
+    waveform: saw
+voices:
+  - id: 1
+    instrument: p
+    patterns:
+      a:
+        length: 1
+        groove:
+          - C4
+timeline:
+  - bars: 1
+    layers:
+      v1: a

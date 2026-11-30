@@ -1,0 +1,88 @@
+sidwave: "1.2"
+title: Composer 2 | chip-loop-major | 1092
+author: SIDWave composer 2
+tempo: 145
+mode: PAL
+speed: 1
+voices:
+  - id: 1
+    name: Bass
+    role: bass
+    instrument: lib:bass_pluck
+    patterns:
+      bass1:
+        length: 0.25
+        bars: 4
+        groove: F2 ~ F2 F2 F2 ~ F2 F2 A#2 ~ A#2 A#2 A#2 ~ A#2 A#2 | G2 ~ G2 G2 G2 ~ G2
+          G2 C2 ~ C2 C2 C2 ~ C2 C2 | D2 ~ D2 D2 D2 ~ D2 D2 A#2 ~ A#2 A#2 A#2 ~
+          A#2 A#2 | C2 ~ C2 C2 C2 ~ C2 C2 F2 ~ F2 F2 E2 ~ ~ ~
+      bass2:
+        length: 0.25
+        bars: 4
+        groove: F2 ~ F2 F2 F2 ~ F2 F2 G2 ~ G2 G2 G2 ~ G2 G2 | C2 ~ C2 C2 C2 ~ C2 C2 A2 ~
+          A2 A2 A2 ~ A2 A2 | A#2 ~ A#2 A#2 A#2 ~ A#2 A#2 C2 ~ C2 C2 C2 ~ C2 C2 |
+          C2 ~ C2 C2 C2 ~ C2 C2 F2 ~ F2 F2 E2 ~ ~ ~
+  - id: 2
+    name: Percussion
+    role: drums
+    patterns:
+      drums1:
+        length: 0.25
+        bars: 4
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k.h.s.k.h.k.s.h.k.h.s.k.h.k.s.h.k.h.s.k.h.k.s.h.k.h.k.h.s.s.k.s.
+      drums2:
+        length: 0.25
+        bars: 4
+        drums:
+          kit:
+            k: lib:kick
+            s: lib:snare
+            h: lib:hat
+          steps: k.h.s.k.h.k.s.h.k.h.s.k.h.k.s.h.k.h.s.k.h.k.s.h.k.k.s.s.k.s.s.s.
+  - id: 3
+    name: Lead
+    role: lead
+    instrument: lib:lead_pwm
+    patterns:
+      lead1:
+        length: 0.25
+        bars: 4
+        groove: (A4 ~ A4 ~ F4 ~ E4 ~ A#4 ~ ~ ~ D5 ~ C5 ~) | (A#4 ~ G4 ~ G4 ~ F4 ~ C5 ~ ~
+          ~ E5 ~ D5 ~) | (F5 ~ D5 ~ A#4 ~ ~ ~ ~ ~ ~ ~ D5 ~ A#4 ~) | (E5 ~ ~ ~ ~
+          ~ D5 ~ F4 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead2:
+        length: 0.25
+        bars: 4
+        groove: (F5 ~ F5 ~ A5 ~ A#5 ~ A#5 ~ ~ ~ D5 ~) - - | (C5 ~ C5 ~ G4 ~ F4 ~ C5 ~ ~
+          ~ E5 ~ D5 ~) | (D5 ~ D5 ~ A#4 ~ A4 ~ C5 ~ ~ ~ C5 ~ ~ ~) | (E5 ~ ~ ~ C5
+          ~) - - F5 ~ ~ ~ ~ ~ ~ ~
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+timeline:
+  - section: A
+    bars: 4
+    level: p
+    layers:
+      v3: lead1
+      v1: bass1
+      v2: drums1
+  - section: B
+    bars: 4
+    level: ff
+    layers:
+      v3: lead2
+      v1: bass2
+      v2: drums2

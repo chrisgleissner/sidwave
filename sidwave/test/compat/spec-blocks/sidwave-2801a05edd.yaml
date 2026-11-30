@@ -1,0 +1,11 @@
+sidwave: 1.3
+tempo: 132
+meter: "4/4"
+voices:
+  - id: 1
+    patterns:
+      riff: { length: 0.5, groove: "E2 E2 B2 E2 E2 D3 B2 | E2 G2 A2 B2 D3 B2 A2" }
+      rock: { length: 0.5, groove: "E2 E2 E3 E2 G2 E2 A2 B2" }
+timeline:
+  - { section: odd, bars: 4, meter: { sig: "7/8", groups: [2, 2, 3] }, layers: { v1: "riff*2" } }
+  - { section: straight, bars: 4, layers: { v1: rock } }

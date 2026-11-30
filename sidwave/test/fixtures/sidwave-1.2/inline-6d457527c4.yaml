@@ -1,0 +1,139 @@
+sidwave: 1.2
+title: Ünïcode ♪ title
+tempo: 219.5
+mode: NTSC
+sids:
+  - id: s0
+    address: $D400
+    filter:
+      filter_env:
+        cutoff_base: 185
+        sweep: -1839
+        speed: 4
+        voices:
+          - 2
+          - 3
+  - id: s1
+    address: $D4A0
+  - id: s2
+    address: $D6C0
+    model: "6581"
+  - id: s3
+    address: $D420
+  - id: s4
+    address: $D480
+  - id: s5
+    address: $D4E0
+    model: "6581"
+    volume: 6
+  - id: 7
+    address: $D720
+    volume: 10
+    filter:
+      filter_mod:
+        sweep: -170
+        beats: 1
+  - id: s7
+    address: $D780
+    model: "8580"
+instruments:
+  x1:
+    waveform: tri
+    adsr:
+      - 15
+      - 0
+      - 1
+      - 11
+    pulsetable:
+      - add: -90
+        frames: 23
+      - set: 2048
+      - set: 4094
+    sync: true
+    hard_restart:
+      frames: 3
+  hit:
+    adsr:
+      - 11
+      - 14
+      - 12
+      - 1
+    filtertable:
+      - cutoff: 553
+        frames: 29
+        resonance: 14
+        type: all
+      - cutoff: 90
+        frames: 6
+        type: lowpass
+  lead:
+    adsr:
+      - 3
+      - 0
+      - 14
+      - 13
+    pulsetable:
+      - add: -94
+        frames: 2
+    hard_restart:
+      frames: 3
+      adsr:
+        - 0
+        - 5
+        - 5
+        - 10
+voices:
+  - id: 8
+    waveform: tri
+    patterns:
+      A:
+        length: 0.25
+        groove:
+          - Eb1
+          - note: C5
+            len: 4
+            portamento: 4
+          - note: E3
+            inst: hit
+            legato: true
+            bend:
+              to: -4
+              frames: 6
+          - "~"
+          - note: A1
+            len: 0.25
+            bend:
+              to: 3
+              frames: 1
+          - E3@lead
+          - D2
+          - "-"
+          - "~"
+          - F1
+          - "-"
+          - A1
+          - "-"
+        transpositions:
+          - 12
+          - 12
+          - 9
+          - -5
+        fx: {}
+  - id: 4
+    echo:
+      voice: 8
+      delay: 34
+      volume: 0
+  - id: 1
+    echo:
+      voice: 8
+      delay: 33
+      volume: 0.5
+      detune: -46
+  - id: 6
+    unison:
+      voice: 8
+timeline:
+  - bars: 2
+    layers: {}
+length_bars: 16

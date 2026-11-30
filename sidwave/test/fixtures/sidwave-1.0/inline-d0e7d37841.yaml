@@ -1,0 +1,18 @@
+sidwave: "1.0"
+tempo: 120
+global_fx:
+  reverb_sim:
+    depth: 0.5
+    delay_frames: 5
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - C4
+          - "-"
+        length: 4
+timeline:
+  - bars: 2
+    layers:
+      v1: A

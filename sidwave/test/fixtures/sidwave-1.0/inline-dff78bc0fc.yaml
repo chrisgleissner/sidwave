@@ -1,0 +1,65 @@
+sidwave: 1
+title: Ünïcode ♪ title
+tempo: 144
+mode: NTSC
+instruments:
+  hit:
+    sync: true
+  pad:
+    portamento: 20
+    ring: true
+  lead:
+    adsr:
+      - 15
+      - 5
+      - 9
+      - 15
+    pulsetable:
+      - set: 1
+      - add: -54
+        frames: 27
+      - set: 0.25
+        frames: 8
+    filtertable:
+      - cutoff: 548
+        frames: 10
+        resonance: 13
+      - add: -237
+        frames: 10
+        resonance: 13
+      - add: -101
+    sync: true
+voices:
+  - id: 1
+    waveform: noise
+    pulse_width: 0.1
+    adsr:
+      - 0
+      - 4
+      - 6
+      - 12
+    instrument: hit
+    patterns:
+      A:
+        groove:
+          - C#4
+      B:
+        drums:
+          kit:
+            k: lib:open_hat
+          steps: kk....
+timeline:
+  - bars: 1
+    tempo: 172
+    layers:
+      v1: B-3
+  - bars: 4
+    section: Intro
+    layers:
+      v1: A↓
+  - bars: 4
+    swing: 0.25
+    layers:
+      v1: A-
+  - bars: 2
+    layers: {}

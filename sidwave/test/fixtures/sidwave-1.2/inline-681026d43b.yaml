@@ -1,0 +1,216 @@
+sidwave: "1.2"
+title: Fuzz
+author: 日本語
+tempo: 187
+mode: PAL
+speed: 2
+meter: 3
+global_fx:
+  reverb_sim:
+    depth: 0.1
+    delay_frames: 48
+  filter_env:
+    cutoff_base: 1570
+    sweep: 1867
+    speed: 3.99
+    resonance: 8
+    voices:
+      - 3
+instruments:
+  bass:
+    waveform: saw
+    wavetable:
+      - wave: pulse
+        frames: 5
+      - wave: saw
+        note: B7
+        frames: 4
+      - wave: tri
+        ring: true
+    vibrato:
+      depth: 0.5
+      rate: 5
+      delay: 16
+  Zz:
+    waveform: sawtooth
+    wavetable:
+      - note: "+12"
+      - wave: tri+saw
+        note: "+12"
+        frames: 6
+    pulsetable:
+      - add: -73
+        frames: 19
+      - add: -81
+        frames: 4
+      - set: 1
+    hard_restart:
+      frames: 3
+      adsr:
+        - 6
+        - 4
+        - 15
+        - 13
+  lead:
+    waveform: triangle
+    wavetable:
+      - note: B7
+      - wave: noise
+        note: "-5"
+      - wave: saw
+    loop: 2
+    filtertable:
+      steps:
+        - cutoff: 1137
+        - add: -6
+          frames: 4
+    vibrato:
+      depth: 0.5
+      rate: 1
+    slide:
+      depth: 5
+      speed: 8
+    portamento: 14
+voices:
+  - id: 1
+    instrument: bass
+    patterns:
+      A:
+        length: 1
+        groove:
+          - chord: Csus2
+            arp: "-8"
+            speed: 3
+            len: 0.5
+          - C3@lib:tom
+          - F#3
+          - B2
+          - C#2
+          - B5
+          - note: C#3
+            inst: lib:octave_bass
+            gate_off: 1
+          - chord: Cdim7
+            arp: 10,7,-6,20,3
+        transpositions:
+          - -9
+          - -12
+          - 2
+        fx:
+          pwm_sweep:
+            depth: 0.3
+            speed: 4
+      B:
+        length: 0.015625
+        groove:
+          - chord: C6
+            arp: 15,24,20,12
+          - chord: Cadd9
+            speed: 5
+          - Eb5
+          - note: F#4
+            inst: bass
+            legato: true
+            gate_off: 10
+          - E5
+          - Eb3
+          - note: D5
+            len: 0.25
+            legato: true
+            bend:
+              to: 5
+              frames: 17
+          - note: Bb3
+            inst: lib:clap
+          - "~"
+          - "~"
+          - note: F2
+          - F5
+          - Bb4@lib:sync_lead
+          - "-"
+          - Ab2
+          - D@arp
+          - Eb4
+          - note: C#3
+            legato: false
+            portamento: 2
+          - note: B4
+            len: 4
+          - E1
+          - .
+          - Ab2
+          - note: Eb4
+            slide_from: Ab4
+            portamento: 4
+          - Eb1
+          - D4
+          - Bb5
+          - note: G4
+            len: 2
+            legato: false
+          - F#4
+  - id: 2
+    waveform: saw
+    patterns:
+      A:
+        drums:
+          kit:
+            k: lib:filter_bass
+            s: lib:kick
+            h: lib:clap
+          steps: hhhk
+        transpositions:
+          - 6
+          - 9
+          - 0
+        fx:
+          slide:
+            depth: 3
+            speed: 6
+      B:
+        groove:
+          - "-"
+          - Bb5
+          - G3
+          - A5
+          - Cm9@arp
+          - F1
+          - "-"
+          - E2@lib:hat
+          - B2
+          - "-"
+          - Bb5
+          - "-"
+          - "-"
+          - "-"
+          - note: F#2
+            inst: Zz
+            len: 1
+            gate_off: 0
+          - E1
+        fx:
+          slide:
+            depth: -12
+            speed: 16
+          filter_mod:
+            sweep: 728
+            steps: 8
+  - sid: sid1
+    channel: 3
+    id: 3
+    pulse_width: 0.5
+    patterns:
+      A:
+        length: 0.5
+        groove:
+          - null
+          - Bb5
+          - "-"
+          - "~"
+          - Eb5
+timeline:
+  - bars: 4
+    section: Intro
+    layers:
+      v2: "-"
+      v3: A—

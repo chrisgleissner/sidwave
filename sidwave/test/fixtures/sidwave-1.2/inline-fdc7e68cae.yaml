@@ -1,0 +1,139 @@
+sidwave: 1.2
+title: Fanfare
+tempo: 120
+mode: PAL
+sids:
+  - id: chip1
+    address: $D400
+    volume: 15
+  - id: chip2
+    address: $D420
+    volume: 14
+    filter:
+      filter_env:
+        cutoff_base: 800
+        sweep: 800
+        speed: 3.99
+        resonance: 9
+        type: bandpass
+  - id: chip3
+    address: $D500
+    volume: 13
+    filter:
+      filter_env:
+        cutoff_base: 700
+        resonance: 4
+        type: lowpass
+  - id: chip4
+    address: $D460
+    volume: 12
+    filter:
+      filter_mod:
+        sweep: 300
+        frames: 10
+  - id: chip5
+    address: $D440
+    volume: 11
+  - id: chip6
+    address: $D480
+    volume: 10
+  - id: chip7
+    address: $D4A0
+    volume: 9
+  - id: chip8
+    address: $D5A0
+    volume: 0
+voices:
+  - id: 1
+    waveform: triangle
+    patterns:
+      A:
+        groove:
+          - C3
+        length: 4
+  - id: 4
+    waveform: triangle
+    patterns:
+      A:
+        groove:
+          - D3
+        length: 4
+  - id: 7
+    waveform: triangle
+    patterns:
+      A:
+        groove:
+          - E3
+        length: 4
+    instrument: lower
+  - id: 10
+    waveform: triangle
+    patterns:
+      A:
+        groove:
+          - F3
+        length: 4
+  - id: 13
+    waveform: triangle
+    patterns:
+      A:
+        groove:
+          - G3
+        length: 4
+  - id: 16
+    waveform: triangle
+    patterns:
+      A:
+        groove:
+          - A3
+        length: 4
+  - id: 19
+    waveform: triangle
+    patterns:
+      A:
+        groove:
+          - B3
+        length: 4
+  - id: 22
+    waveform: triangle
+    patterns:
+      A:
+        groove:
+          - C4
+        length: 4
+  - id: 30
+    sid: chip3
+    channel: 2
+    instrument: upper
+    patterns:
+      A:
+        groove:
+          - G4
+          - "-"
+          - G4
+          - "-"
+timeline:
+  - bars: 1
+    layers:
+      v1: A
+      v4: A
+      v7: A
+      v10: A
+      v13: A
+      v16: A
+      v19: A
+      v22: A
+      v30: A
+instruments:
+  lower:
+    waveform: triangle
+    filtertable:
+      - cutoff: 400
+        resonance: 5
+        type: lowpass
+  upper:
+    waveform: pulse
+    filtertable:
+      - cutoff: 1200
+        resonance: 7
+        type: highpass

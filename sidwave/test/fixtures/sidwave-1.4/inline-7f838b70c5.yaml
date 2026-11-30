@@ -1,0 +1,16 @@
+sidwave: "1.4"
+title: T
+tempo: 120
+speed: 3
+
+voices:
+  - { id: 1, instrument: p, patterns: { a: { length: 1, bars: 1, groove: "A4@v C5 E5@w G5@s" } } }
+  - { id: 2, instrument: p, patterns: { a: { length: 1, bars: 1, groove: "A4 C5@w E5@v G5@w" } } }
+  - { id: 3, instrument: p, patterns: { a: { length: 1, bars: 1, groove: "A4@w C5@s E5 G5@v" } } }
+instruments:
+  v: { waveform: pulse, vibrato: { depth: 0.4, rate: 5 } }
+  p: { waveform: pulse, pulsetable: [{ set: 100 }, { add: 3, calls: 200 }] }
+  w: { waveform: pulse, wavetable: [{ wave: pulse, calls: 2 }, { wave: tri, note: "+12" }] }
+  s: { waveform: pulse, filtertable: [{ cutoff: 100, type: lowpass, resonance: 4 }, { add: 3, calls: 200 }] }
+timeline:
+  - { section: Main, bars: 1, layers: { v1: a, v2: a, v3: a } }

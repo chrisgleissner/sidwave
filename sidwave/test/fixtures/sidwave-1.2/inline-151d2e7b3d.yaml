@@ -1,0 +1,93 @@
+sidwave: 1.2
+tempo: 158
+mode: PAL
+global_fx: {}
+instruments:
+  hit:
+    wavetable:
+      - wave: tri+saw+pulse
+        note: B7
+        frames: 8
+      - wave: tri+pulse
+      - wave: tri+pulse
+        sync: true
+    loop: 2
+    pulsetable:
+      - add: 41
+        frames: 22
+      - set: 2048
+        frames: 2
+      - add: -32
+        frames: 5
+      - set: 2048
+      - set: 0.5
+    slide:
+      depth: 2
+      speed: 11
+    legato: true
+  pad:
+    waveform: pulse
+    adsr:
+      - 10
+      - 3
+      - 15
+      - 10
+    wavetable:
+      - wave: noise
+        note: B7
+      - wave: tri+saw+pulse
+      - wave: tri+saw+pulse
+        note: A2
+        frames: 5
+      - note: A2
+      - wave: saw+pulse
+    ring: true
+  lead:
+    waveform: saw
+    adsr:
+      - 14
+      - 3
+      - 13
+      - 4
+    pulsetable:
+      steps:
+        - set: 1000
+        - set: 2048
+        - set: 4094
+  Zz:
+    waveform: triangle
+    vibrato:
+      depth: 2
+      rate: 5
+    slide:
+      depth: -12
+      speed: 2
+    portamento: 9
+voices:
+  - id: 3
+    waveform: sawtooth
+    patterns:
+      A:
+        length: 0.5
+        type: arpeggio
+        notes:
+          - G3
+        frame_rate: 2
+        transpositions:
+          - -8
+          - 2
+          - 0
+          - -5
+      B:
+        length: 0.25
+        drums:
+          kit:
+            k: lib:tom
+            s: lib:pad_slow
+            h: lib:hat
+          steps: s.shhhk....skks
+timeline:
+  - bars: 1
+    section: Intro
+    layers:
+      v3: B

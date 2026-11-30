@@ -1,0 +1,27 @@
+sidwave: "1.2"
+tempo: 120
+voices: []
+timeline:
+  - bars: 1
+    layers: {}
+samples:
+  rate: 4000
+  defs:
+    tone:
+      synth:
+        osc: sine
+        freq: 440
+        ms: 20
+    tiny:
+      b64: jxA=
+  voices:
+    - sample: tone
+      at:
+        - 0
+        - 20
+    - sample: tiny
+      at:
+        - 40
+    - at:
+        - 60
+      hex: 0f3

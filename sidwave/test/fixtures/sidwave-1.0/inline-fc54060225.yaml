@@ -1,0 +1,10 @@
+sidwave: 1.0
+title: Für Elise
+tempo: 120
+mode: NTSC
+author: "Jürgen Ä"
+voices:
+  - id: 1
+    patterns: { A: { groove: [C4] } }
+timeline:
+  - { bars: 1, layers: { v1: A } }

@@ -1,0 +1,22 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+global_fx:
+  filter_env: { cutoff_base: 1600, sweep: -800, speed: 3.99, resonance: 12, type: bandpass, voices: [1] }
+voices:
+  - id: 1
+    waveform: sawtooth
+    patterns:
+      A: { groove: [C3], length: 4 }
+  - id: 2
+    waveform: pulse
+    patterns:
+      B: { groove: [C4, C4], length: 2, fx: { filter_mod: { sweep: "+400 over 1 steps" } } }
+  - id: 3
+    waveform: triangle
+    patterns:
+      C: { groove: [C2], length: 4 }
+timeline:
+  - { bars: 2, layers: { v1: A, v3: C } }
+  - { bars: 1, layers: { v1: A, v2: B, v3: C } }

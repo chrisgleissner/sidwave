@@ -1,0 +1,15 @@
+sidwave: 1.3
+tempo: 120
+voices:
+  - id: 1
+    role: drums
+    patterns:
+      a:
+        groove: C4 E4
+  - id: 2
+    follow:
+      voice: 1
+timeline:
+  - bars: 1
+    layers:
+      v1: a

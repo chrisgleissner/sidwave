@@ -1,0 +1,14 @@
+sidwave: "1.5"
+title: T
+tempo: 120
+player: { soft_start: false }
+sids:
+  - { id: left, address: "$D400" }
+  - { id: right, address: "$D420" }
+instruments:
+  lead: { waveform: pulse, adsr: [0, 4, 12, 3] }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { length: 1, bars: 1, groove: "A4 - C5 -" } } }
+  - { id: 4, instrument: lead, patterns: { a: { length: 1, bars: 1, groove: "E3 - G3 -" } } }
+timeline:
+  - { section: Main, bars: 1, layers: { v1: a, v4: a } }

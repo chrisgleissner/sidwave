@@ -1,0 +1,335 @@
+sidwave: 1.2
+title: Fanfare
+tempo: 120
+mode: PAL
+sids:
+  layout: ultisid8+sockets
+voices:
+  - id: 1
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 2
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 3
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 4
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 5
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 6
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 7
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 8
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 9
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 10
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 11
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 12
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 13
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 14
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 15
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 16
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 17
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 18
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 19
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 20
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 21
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 22
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 23
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 24
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 25
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 26
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 27
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 28
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 29
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+  - id: 30
+    instrument: table
+    patterns:
+      A:
+        groove:
+          - C3
+          - D3
+          - E3
+          - F3
+timeline:
+  - bars: 1
+    layers:
+      v1: A
+      v2: A
+      v3: A
+      v4: A
+      v5: A
+      v6: A
+      v7: A
+      v8: A
+      v9: A
+      v10: A
+      v11: A
+      v12: A
+      v13: A
+      v14: A
+      v15: A
+      v16: A
+      v17: A
+      v18: A
+      v19: A
+      v20: A
+      v21: A
+      v22: A
+      v23: A
+      v24: A
+      v25: A
+      v26: A
+      v27: A
+      v28: A
+      v29: A
+      v30: A
+instruments:
+  table:
+    waveform: saw
+    adsr:
+      - 0
+      - 0
+      - 15
+      - 0
+    wavetable:
+      - wave: saw
+        note: "+0"
+      - wave: saw
+        note: "+12"
+    loop: 0
+    pulsetable:
+      - set: 0.5
+      - add: -47
+        frames: 1
+    filtertable:
+      - cutoff: 1200
+      - add: -34
+        frames: 1
+        resonance: 9
+        type: highpass
+cpu: turbo

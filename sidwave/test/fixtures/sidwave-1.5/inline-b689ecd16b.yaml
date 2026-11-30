@@ -1,0 +1,12 @@
+sidwave: "1.5"
+title: "T"
+tempo: 120
+instruments:
+  lead: {waveform: "pulse", adsr: [0, 4, 12, 3]}
+voices:
+  - {id: 1, instrument: "lead", patterns: {a: {groove: "A4 - C5 -", length: 1, bars: 1}}}
+  - {id: 2, instrument: "lead", patterns: {r: {groove: "- - - -", length: 1, bars: 1}, a: {groove: "A3 - C4 -", length: 1, bars: 1}}}
+timeline:
+  - {section: "Intro", bars: 1, layers: {v1: "a", v2: "r"}}
+  - {section: "Main", bars: 1, layers: {v1: "a", v2: "a"}}
+player: {soft_start: false, start: [[{reg: "$D404", value: 8}, {reg: "$D40B", value: 8}, {reg: "$D417", value: 4}], [{reg: "$D404", value: 0}, {reg: "$D404", value: 8}]]}

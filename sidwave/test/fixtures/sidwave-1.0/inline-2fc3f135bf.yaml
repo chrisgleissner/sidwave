@@ -1,0 +1,78 @@
+sidwave: 1
+title: ""
+tempo: 219.5
+mode: PAL
+sids:
+  - id: s0
+    address: $D4C0
+    volume: 5
+    filter:
+      filter_mod:
+        sweep: 101
+        beats: 4
+  - id: s1
+    address: $D6C0
+    volume: 13
+    pan: Right 5
+    filter:
+      filter_env:
+        cutoff_base: 479
+        sweep: 1768
+        speed: 16
+instruments:
+  Zz:
+    pulse_width: 3000
+    portamento: 25
+  bass:
+    wavetable:
+      - note: A2
+    loop: 0
+voices:
+  - id: 6
+    waveform: triangle
+    adsr:
+      - 8
+      - 6
+      - 8
+      - 7
+    patterns:
+      A:
+        length: 2
+        groove:
+          - Eb2
+          - G4
+          - B2@Zz
+          - B4
+          - G5
+          - Ab2
+          - C6
+          - "~"
+          - Bb1
+          - D4@Zz
+          - F5@lib:octave_bass
+          - A2
+          - note: E3
+            inst: bass
+            legato: true
+        transpositions:
+          - 0
+          - 0
+          - -2
+          - -3
+        fx:
+          pwm_sweep:
+            depth: 0.1
+            speed: 0.5
+          slide:
+            depth: -12
+            speed: 3
+timeline:
+  - bars: 2
+    section: Intro
+    swing: 0.5
+    layers:
+      v6: A
+  - bars: 4
+    tempo: 164
+    layers:
+      v6: "-"

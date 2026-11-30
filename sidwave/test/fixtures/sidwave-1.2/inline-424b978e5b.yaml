@@ -1,0 +1,9 @@
+sidwave: 1.2
+title: "Ours"
+tempo: 100
+voices:
+  - id: 1
+    patterns:
+      A: &p {groove: "C4 ~ ~ ~", length: 1}
+      B: *p
+timeline: [{bars: 1, layers: {v1: "A"}}]

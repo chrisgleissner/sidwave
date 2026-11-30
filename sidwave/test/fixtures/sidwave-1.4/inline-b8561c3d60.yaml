@@ -1,0 +1,149 @@
+sidwave: 1.4
+tempo: 125.31
+instruments:
+  p:
+    waveform: pulse
+    adsr:
+      - 0
+      - 4
+      - 8
+      - 3
+    pulse_width: 0.5
+  b:
+    waveform: sawtooth
+    adsr:
+      - 0
+      - 5
+      - 9
+      - 3
+voices:
+  - id: 1
+    instrument: p
+    patterns:
+      a:
+        length: 1
+        bars: 1
+        groove: C4 E4 G4 C5
+      c:
+        length: 0.5
+        bars: 1
+        groove: E5 D5 C5 B4 A4 G4 F4 E4
+  - id: 2
+    instrument: b
+    patterns:
+      r:
+        length: 2
+        bars: 1
+        groove: C2 G2
+      q:
+        length: 1
+        bars: 1
+        groove: F2 F2 A2 A2
+sections:
+  x:
+    bars: 2
+    layers:
+      v1: a
+      v2: r
+  y:
+    bars: 2
+    layers:
+      v1: c
+      v2: q
+songs:
+  - name: s0
+    timeline:
+      - y
+  - name: s1
+    timeline:
+      - x
+  - name: s2
+    timeline:
+      - y
+  - name: s3
+    timeline:
+      - x
+  - name: s4
+    timeline:
+      - y
+  - name: s5
+    timeline:
+      - x
+  - name: s6
+    timeline:
+      - y
+  - name: s7
+    timeline:
+      - x
+  - name: s8
+    timeline:
+      - y
+  - name: s9
+    timeline:
+      - x
+  - name: s10
+    timeline:
+      - y
+  - name: s11
+    timeline:
+      - x
+  - name: s12
+    timeline:
+      - y
+  - name: s13
+    timeline:
+      - x
+  - name: s14
+    timeline:
+      - y
+  - name: s15
+    timeline:
+      - x
+  - name: s16
+    timeline:
+      - y
+  - name: s17
+    timeline:
+      - x
+  - name: s18
+    timeline:
+      - y
+  - name: s19
+    timeline:
+      - x
+  - name: s20
+    timeline:
+      - y
+  - name: s21
+    timeline:
+      - x
+  - name: s22
+    timeline:
+      - y
+  - name: s23
+    timeline:
+      - x
+  - name: s24
+    timeline:
+      - y
+  - name: s25
+    timeline:
+      - x
+  - name: s26
+    timeline:
+      - y
+  - name: s27
+    timeline:
+      - x
+  - name: s28
+    timeline:
+      - y
+  - name: s29
+    timeline:
+      - x
+  - name: s30
+    timeline:
+      - y
+  - name: s31
+    timeline:
+      - x

@@ -1,0 +1,17 @@
+sidwave: 1.2
+title: Two windows
+tempo: 120
+mode: PAL
+sids:
+  - { id: bass, address: "$D400", model: "8580", volume: 12 }
+  - id: lead
+    address: "$D420"
+    volume: 8
+    filter:
+      filter_env: { cutoff_base: 800, sweep: 500, speed: 4, voices: [2] }
+      filter_mod: { sweep: 100, beats: 2 }
+voices:
+  - { id: 1, waveform: sawtooth, patterns: { A: { groove: [C3, G2] } } }
+  - { sid: lead, channel: 2, waveform: triangle, patterns: { A: { groove: [E4, G4] } } }
+timeline:
+  - { bars: 1, layers: { v1: A, v5: A } }

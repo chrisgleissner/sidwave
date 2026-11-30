@@ -1,0 +1,29 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+instruments:
+  held:
+    pulsetable:
+      - { set: 0.5 }
+      - { add: -1000, frames: 3 }
+      - { set: 1 }
+      - { add: 30, frames: 1 }
+      - { add: -42, frames: 2 }
+  looping:
+    pulse_width: 0.25
+    pulsetable:
+      loop: 1
+      steps:
+        - { add: -24, frames: 2 }
+        - { set: 1200, frames: 2 }
+        - { add: -400, frames: 2 }
+voices:
+  - id: 1
+    instrument: held
+    patterns: { A: { groove: [C4, D4], fx: { pwm_sweep: { depth: 500, speed: 4 } } } }
+  - id: 3
+    instrument: looping
+    patterns: { B: { groove: [G4, F4] } }
+timeline:
+  - { bars: 1, layers: { v1: A, v3: B } }

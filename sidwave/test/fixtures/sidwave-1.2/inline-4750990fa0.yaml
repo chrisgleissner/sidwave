@@ -1,0 +1,7 @@
+sidwave: 1.2
+title: T
+tempo: 120
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+voices: [{ id: 1, waveform: pulse, patterns: { a: { length: 1, transpositions: [0, 2], groove: "C4 - - -" } } }]
+sections: { s: { bars: 4, layers: { v1: "a+12*3 a" } } }
+timeline: [s]

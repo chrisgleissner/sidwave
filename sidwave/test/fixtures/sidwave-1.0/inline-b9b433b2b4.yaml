@@ -1,0 +1,9 @@
+sidwave: 1.0
+title: Probe
+tempo: 220
+mode: PAL
+voices:
+  - id: 1
+    patterns: { A: { groove: [C4, D4], length: 0.125 } }
+timeline:
+  - { bars: 1, layers: { v1: A } }

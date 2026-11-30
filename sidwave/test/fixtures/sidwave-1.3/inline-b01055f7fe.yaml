@@ -1,0 +1,15 @@
+sidwave: 1.3
+tempo: 120
+voices:
+  - id: 1
+    patterns:
+      a:
+        groove: C4 G7
+  - id: 2
+    follow:
+      voice: 1
+      transpose: 5
+timeline:
+  - bars: 1
+    layers:
+      v1: a

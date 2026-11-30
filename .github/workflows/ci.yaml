@@ -139,3 +139,74 @@ jobs:
             test/differentialTools.test.mjs 2>&1 | tee "$RUNNER_TEMP/differential.log"
           grep -q '^ℹ skipped 0$' "$RUNNER_TEMP/differential.log"
           grep -q '^ℹ fail 0$' "$RUNNER_TEMP/differential.log"
+
+  compat-guard:
+    name: Backward compatibility guard (frozen manifest entries)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      BASE_REF: ${{ github.base_ref }}
+      PR_TITLE: ${{ github.event.pull_request.title }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: The harness is changed only by a pull request that says so
+        run: |
+          set -eu
+          git rev-parse --verify -q "origin/$BASE_REF^{commit}" > /dev/null || { echo "::error::the base branch origin/$BASE_REF does not resolve"; exit 1; }
+          compat_jobs() { git show "$1:.github/workflows/ci.yaml" 2>/dev/null | awk '/^  (compat-guard|revert-proof):/{p=1;print;next} /^  [A-Za-z0-9_-]+:/{p=0} p'; }
+          changed=""
+          for file in sidwave/scripts/compat-guard.mjs scripts/revert-proof.mjs; do
+            git diff --quiet "origin/$BASE_REF...HEAD" -- "$file" || changed="$changed $file"
+          done
+          [ "$(compat_jobs "origin/$BASE_REF")" = "$(compat_jobs HEAD)" ] || changed="$changed .github/workflows/ci.yaml(compat jobs)"
+          if [ -n "$changed" ]; then
+            case "$PR_TITLE" in
+              *"[compat-harness]"*) echo "Harness change allowed by the pull request title:$changed" ;;
+              *) echo "::error::This pull request changes the compatibility harness checks ($changed ). Maintenance of the harness needs [compat-harness] in the pull request title so that reviewers see it."; exit 1 ;;
+            esac
+          fi
+      - name: Compare the manifest with the base branch, using the guard of the base branch
+        run: |
+          set -eu
+          dir=sidwave/test/compat
+          if ! git cat-file -e "origin/$BASE_REF:$dir/manifest.json" 2> /dev/null; then
+            echo "The base branch has no manifest; nothing to compare."
+            exit 0
+          fi
+          git show "origin/$BASE_REF:$dir/manifest.json" > "$RUNNER_TEMP/base-manifest.json"
+          git show "origin/$BASE_REF:sidwave/scripts/compat-guard.mjs" > "$RUNNER_TEMP/compat-guard.mjs"
+          through=$(git show "origin/$BASE_REF:$dir/frozen-through.txt" | tr -d '[:space:]')
+          head_through=$(tr -d '[:space:]' < "$dir/frozen-through.txt")
+          node "$RUNNER_TEMP/compat-guard.mjs" --base "$RUNNER_TEMP/base-manifest.json" --head "$dir/manifest.json" --frozen-through "$through" --head-frozen-through "$head_through"
+
+  revert-proof:
+    name: Revert proof (new tests fail against the base sources)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      BASE_REF: ${{ github.base_ref }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Run the new and changed tests against the base sources, using the script of the base branch
+        run: |
+          set -eu
+          git rev-parse --verify -q "origin/$BASE_REF^{commit}" > /dev/null || { echo "::error::the base branch origin/$BASE_REF does not resolve"; exit 1; }
+          if ! git cat-file -e "origin/$BASE_REF:scripts/revert-proof.mjs" 2> /dev/null; then
+            echo "The base branch has no revert-proof script; nothing to run."
+            exit 0
+          fi
+          git show "origin/$BASE_REF:scripts/revert-proof.mjs" > "$RUNNER_TEMP/revert-proof.mjs"
+          node "$RUNNER_TEMP/revert-proof.mjs" --base "origin/$BASE_REF" --root "$GITHUB_WORKSPACE"

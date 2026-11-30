@@ -1,0 +1,19 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+instruments:
+  lead:
+    adsr: [1, 4, 10, 3]
+    legato: true
+    portamento: 3
+    wavetable: [{ wave: pulse, frames: 10 }, { wave: tri+pulse }]
+    pulsetable: [{ set: 1000 }, { add: 7, frames: 60 }]
+    filtertable: [{ cutoff: 500, type: lowpass, resonance: 6 }, { add: 3, frames: 60 }]
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      A: { length: 0.5, groove: [C4, D4, { note: E4, legato: false }, "-", { note: G4, legato: true, portamento: 0 }] }
+timeline:
+  - { bars: 1, layers: { v1: A } }

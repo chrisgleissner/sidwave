@@ -1,0 +1,56 @@
+sidwave: "1.2"
+title: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+tempo: 220
+mode: PAL
+speed: 2
+meter: 3
+cpu: turbo
+voices:
+  - id: 2
+    name: Bäss
+    waveform: saw
+    adsr:
+      - 12
+      - 2
+      - 7
+      - 14
+    instrument: lib:hat
+    patterns:
+      A:
+        groove:
+          - "-"
+          - Ab0@lib:filter_bass
+          - F7
+          - note: C#1
+            gate_off: 9
+      B:
+        groove:
+          - "~"
+          - .
+          - "~"
+          - .
+          - F#4
+          - D1
+          - "-"
+          - C5
+          - E2
+          - C#4
+          - "~"
+          - chord: Cmaj9
+            arp: -11,20,-8
+            speed: 4
+          - "~"
+        fx:
+          vibrato:
+            depth: 0.05
+            rate: 12
+            delay: 27
+          slide:
+            depth: -2
+            speed: 18
+timeline:
+  - bars: 8
+    section: ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss
+    swing: 0.5
+    layers:
+      v2: "-"

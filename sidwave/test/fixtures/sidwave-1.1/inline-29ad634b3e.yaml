@@ -1,0 +1,10 @@
+sidwave: 1.1
+tempo: 120
+instruments:
+  bell: { waveform: tri+pulse, adsr: [0, 4, 8, 3], ring: true }
+voices:
+  - id: 1
+    instrument: bell
+    patterns: { A: { groove: [C4, D4] } }
+timeline:
+  - { bars: 1, layers: { v1: A } }

@@ -1,0 +1,9 @@
+sidwave: 1.2
+title: Centre
+tempo: 120
+sids: { layout: ultisid8, pan: wide }
+voices:
+  - { id: 1, center: true, patterns: { a: { length: 1, groove: "C2" } } }
+  - { id: 2, sid: sid5, channel: 1, patterns: { a: { length: 1, groove: "C3" } } }
+sections: { s: { bars: 1, layers: { v1: a, v2: a } } }
+timeline: [s]

@@ -1,0 +1,225 @@
+sidwave: 1.2
+title: Fanfare
+tempo: 120
+mode: PAL
+sids:
+  - id: chip1
+    address: $D400
+    volume: 15
+  - id: chip2
+    address: $D420
+    volume: 14
+  - id: chip3
+    address: $D500
+    volume: 13
+  - id: chip4
+    address: $D460
+    volume: 12
+  - id: chip5
+    address: $D440
+    volume: 11
+  - id: chip6
+    address: $D480
+    volume: 10
+  - id: chip7
+    address: $D4A0
+    volume: 9
+  - id: chip8
+    address: $D5A0
+    volume: 8
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 2
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 3
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 4
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 5
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 6
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 7
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 8
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 9
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 10
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 11
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 12
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 13
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 14
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 15
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 16
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 17
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 18
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 19
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 20
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 21
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 22
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 23
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+  - id: 24
+    patterns:
+      A:
+        groove:
+          - C4
+          - E4
+        length: 0.25
+timeline:
+  - bars: 60
+    layers:
+      v1: A
+      v2: A
+      v3: A
+      v4: A
+      v5: A
+      v6: A
+      v7: A
+      v8: A
+      v9: A
+      v10: A
+      v11: A
+      v12: A
+      v13: A
+      v14: A
+      v15: A
+      v16: A
+      v17: A
+      v18: A
+      v19: A
+      v20: A
+      v21: A
+      v22: A
+      v23: A
+      v24: A

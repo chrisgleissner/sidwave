@@ -1,0 +1,15 @@
+sidwave: "1.2"
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - C3
+timeline:
+  - bars: 1
+    layers:
+      v1: A
+  - bars: 1
+    layers:
+      v1: A
+loop_to: "2"

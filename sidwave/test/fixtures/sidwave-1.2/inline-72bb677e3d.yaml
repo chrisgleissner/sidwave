@@ -1,0 +1,23 @@
+sidwave: "1.2"
+tempo: 120
+mode: PAL
+speed: 1
+voices:
+  - id: 1
+    instrument: lib:bass_pluck
+    patterns:
+      a:
+        length: 1
+        groove:
+          - note: C3
+            len: 4
+            gate_off: 2
+timeline:
+  - section: A
+    bars: 1
+    layers:
+      v1: a
+  - section: B
+    bars: 1
+    layers:
+      v1: "-"

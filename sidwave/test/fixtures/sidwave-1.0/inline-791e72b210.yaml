@@ -1,0 +1,12 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: NTSC
+instruments: { lead: { waveform: tri, portamento: 4 } }
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      A: { groove: [C4, G4, "-", { note: D4, portamento: 2 }, { note: F4, portamento: 0 }], length: 0.5 }
+timeline:
+  - { bars: 1, layers: { v1: A } }

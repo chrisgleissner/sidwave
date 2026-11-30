@@ -1,0 +1,9 @@
+sidwave: 1.2
+title: Centre
+tempo: 120
+sids: { layout: ultisid8, pan: wide }
+instruments: { b: { waveform: sawtooth, adsr: [0, 4, 12, 3] } }
+voices:
+  - { id: 1, role: bass, instrument: b, center: true, patterns: { a: { length: 1, groove: "C2 D2 E2 F2" } } }
+sections: { s: { bars: 1, layers: { v1: a } } }
+timeline: [s]

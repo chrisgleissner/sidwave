@@ -1,0 +1,14 @@
+sidwave: "1.2"
+sids:
+  - id: a
+    address: $D420
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - C3
+timeline:
+  - bars: 1
+    layers:
+      v1: A

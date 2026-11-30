@@ -1,0 +1,83 @@
+sidwave: 1.4
+tempo: 125.31
+instruments:
+  p:
+    waveform: pulse
+    adsr:
+      - 0
+      - 4
+      - 8
+      - 3
+    pulse_width: 0.5
+  b:
+    waveform: sawtooth
+    adsr:
+      - 0
+      - 5
+      - 9
+      - 3
+voices:
+  - id: 1
+    instrument: p
+    patterns:
+      a:
+        length: 1
+        bars: 1
+        groove: C4 E4 G4 C5
+  - id: d1
+    digi: sid2
+    patterns:
+      k:
+        length: 0.5
+        drums:
+          kit:
+            k: sample:kick
+            s: sample:snare
+          steps: k.s.k.s.
+      s:
+        length: 0.5
+        drums:
+          kit:
+            s: sample:snare
+          steps: s...
+sections:
+  x:
+    bars: 2
+    layers:
+      v1: a
+      d1: k*2
+  y:
+    bars: 2
+    layers:
+      v1: a
+      d1: s*4
+  z:
+    bars: 1
+    layers:
+      v1: a
+sids:
+  - id: sid1
+    address: $D400
+    model: "8580"
+  - id: sid2
+    address: $D420
+    model: "8580"
+samples:
+  rate: 4000
+  defs:
+    kick:
+      hex: fe18
+    snare:
+      hex: 0f0f
+songs:
+  - name: a
+    timeline:
+      - x
+  - name: b
+    timeline:
+      - y
+      - z
+    tempo: 100
+  - name: c
+    timeline:
+      - z

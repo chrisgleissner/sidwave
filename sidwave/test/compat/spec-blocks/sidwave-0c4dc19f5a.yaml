@@ -1,0 +1,22 @@
+sidwave: "1.6"
+title: Set on a tie
+tempo: 120
+instruments:
+  lead: { waveform: pulse, adsr: [0, 4, 12, 3], pulsetable: [{ set: 0.25 }, { add: 20, frames: 8 }, { add: -20, frames: 8 }] }
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      a:
+        length: 0.25
+        groove:
+          - C4
+          - "~"
+          - { note: "~", set: { adsr: [0, 9, 4, 4], vibrato: { depth: 0.3, rate: 6 } } }
+          - { note: "~", set: { wave: saw, pulsetable: { use: lead, step: 1 } } }
+          - { note: "~", set: { cutoff: 900, resonance: 12, type: lowpass+bandpass, route: [1, 2] } }
+          - { note: "~", set: { vibrato: false, slide: { add: -24 } } }
+          - { note: G4, legato: true, set: { portamento: { add: 40 } } }
+          - "~"
+timeline:
+  - { bars: 1, layers: { v1: a*2 } }

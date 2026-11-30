@@ -1,0 +1,12 @@
+sidwave: 1.2
+title: Lint
+tempo: 125.31
+samples: { rate: 4000, defs: { h: { hex: "fe" } }, triggers: [{ sample: h, sid: sid2, at: [0] }] }
+sids: [{ id: sid1, address: "$D400", model: "8580" }, { id: sid2, address: "$D420", model: "8580" }]
+instruments:
+  p: { waveform: pulse, adsr: [0, 4, 10, 4] }
+voices:
+  - { id: 1, instrument: p,  patterns: { a: { length: 1, groove: "C4 - - -" } } }
+sections:
+  s: { bars: 1, layers: { v1: a } }
+timeline: [s]

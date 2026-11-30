@@ -1,0 +1,12 @@
+sidwave: "1.5"
+title: T
+tempo: 120
+sids:
+  - { id: a, address: "$D400" }
+  - { id: b, address: "$D420" }
+  - { id: c, address: "$D440" }
+instruments: { lead: { waveform: pulse } }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { length: 1, bars: 1, groove: "A4 - C5 -" } } }
+timeline:
+  - { section: Main, bars: 1, layers: { v1: a } }

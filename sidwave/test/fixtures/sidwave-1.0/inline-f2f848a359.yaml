@@ -1,0 +1,85 @@
+sidwave: "1"
+title: TTT
+author: 日本語
+tempo: "138"
+mode: NTSC
+instruments:
+  pad:
+    waveform: tri
+    adsr:
+      - 5
+      - "14"
+      - 2
+      - "6"
+    wavetable:
+      - wave: saw+pulse
+        note: "-5"
+      - note: A2
+      - wave: pulse
+        frames: 8
+    loop: "1"
+    filtertable:
+      steps:
+        - add: "-206"
+      loop: "0"
+  hit:
+    waveform: sawtooth
+    wavetable:
+      - wave: tri+saw
+        frames: 1
+      - wave: pulse
+      - wave: tri
+        frames: "8"
+      - wave: tri+saw
+        test: true
+      - sync: true
+      - wave: tri+pulse
+        note: C3
+        frames: "6"
+    loop: "1"
+    filtertable:
+      steps:
+        - cutoff: 1534
+          frames: 3
+          type: highpass
+        - cutoff: "431"
+          type: lowpass+highpass
+        - add: "-75"
+          type: lowpass
+      loop: "1"
+    portamento: "20"
+voices:
+  - id: "2"
+    name: Bäss
+    waveform: noise
+    adsr:
+      - 4
+      - 0
+      - "1"
+      - "4"
+    patterns:
+      A:
+        length: 2
+        motif: E3, pad, Cm9
+        fx:
+          pwm_sweep:
+            depth: 0.3
+            speed: "0.5"
+      B:
+        length: 0.5
+        groove:
+          - B5
+          - note: B3
+            len: 4
+        fx:
+          vibrato:
+            depth: "0.3"
+            rate: "4"
+            delay: "14"
+          pwm_sweep:
+            depth: 500
+            speed: "1"
+timeline:
+  - bars: "4"
+    layers:
+      v2: B–

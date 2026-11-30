@@ -1,0 +1,11 @@
+sidwave: "1.6"
+title: Order lists
+tempo: { frames: [6] }
+voices:
+  - { id: 1, instrument: lib:lead_pwm, patterns: { intro: { groove: "C4 D4 E4 F4" }, a: { length: 0.5, groove: "G4 E4" }, b: { groove: "C5" } } }
+  - { id: 2, instrument: lib:bass_pluck, patterns: { bass: { groove: "C2 ~ G1 ~" } } }
+  - { id: 3, instrument: lib:hat, patterns: { drums: { length: 0.5, groove: "C3 C3" } } }
+tracks:
+  v1: { play: "intro a*3 a+5 b", loop_to: 2 }
+  v2: { play: "bass*4", tempo: { frames: [3] } }
+  v3: { play: "drums" }

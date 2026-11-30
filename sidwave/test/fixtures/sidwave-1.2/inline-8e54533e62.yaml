@@ -1,0 +1,144 @@
+sidwave: "1.2"
+title: Round 2 grammar
+mode: PAL
+tempo: 92
+meter: 4
+speed: 4
+cpu: turbo
+accent: 3
+sids:
+  - id: main
+    address: $D400
+    model: "8580"
+    pan: Left 5
+    filter:
+      owner: v1
+      route:
+        - 1
+        - 2
+  - id: mirror
+    address: $D420
+    model: "8580"
+    pan: Right 5
+  - id: digi
+    address: $D440
+    volume: 8
+instruments:
+  bass:
+    waveform: pulse
+    adsr:
+      - 0
+      - 5
+      - 10
+      - 3
+    filtertable:
+      reset: true
+      steps:
+        - cutoff: 900Hz
+          resonance: 6
+          type: lowpass
+        - add: -7
+          frames: 5
+    pulsetable:
+      reset: false
+      loop: 1
+      steps:
+        - set: 0.25
+        - add: 7
+          frames: 12
+        - add: -7
+          frames: 12
+  sync:
+    waveform: sawtooth
+    sync: true
+    source_note: E3
+    wavetable:
+      - wave: saw
+        note: "+7"
+        slide_to: "+0"
+        frames: 2
+      - wave: saw
+        calls: 2
+voices:
+  - id: 1
+    role: bass
+    level: mf
+    instrument: bass
+    patterns:
+      A:
+        groove: E3! /G3 - -
+        bars: 1
+    center:
+      sid: mirror
+      channel: 1
+      level: 11
+  - id: 3
+    role: lead
+    instrument: sync
+    patterns:
+      M:
+        length: 0.5
+        groove: (A3 C4) E4! - E4 - - -
+  - id: d1
+    digi: digi
+    patterns:
+      P:
+        length: 1
+        drums:
+          kit:
+            k: sample:hit
+          steps: k...
+samples:
+  rate: 2460
+  defs:
+    hit:
+      hex: 03f2e
+    ping:
+      hex: 057eff
+  triggers:
+    - sid: digi
+      sample: ping
+      at_beat:
+        - bar: 2
+          beat: 2
+      pitch: -1
+sections:
+  intro:
+    bars: 1
+    level: p
+    layers:
+      v1: A
+  part:
+    bars: 2
+    level:
+      from: mp
+      to: ff
+    levels:
+      v3: f
+    volume:
+      main:
+        from: 12
+        to: 15
+    filter:
+      main:
+        cutoff:
+          from: -40
+          to: 210
+        resonance: 10
+    tempo:
+      to: 79
+    swing: 0.55
+    layers:
+      v1: (A A+2)*1
+      v3: M -*1
+      d1: P*2
+timeline:
+  - intro
+  - use: part
+    transpose: 3
+  - intro*1
+swing: 0.6
+swing_unit: 0.25
+end:
+  hold_beats: 1
+  release: false

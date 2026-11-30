@@ -1,0 +1,18 @@
+sidwave: "1.2"
+samples:
+  rate: 4000
+  defs:
+    d0:
+      synth:
+        layers:
+          - osc: sine
+            freq: 440
+            ms: "50"
+  voices:
+    - sample: d0
+      at:
+        - 0
+voices: []
+timeline:
+  - bars: 1
+    layers: {}

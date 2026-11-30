@@ -1,0 +1,123 @@
+sidwave: "1.5"
+title: "Reconstructed"
+tempo: 187.96703296703296
+mode: "PAL"
+speed: 1
+sids:
+  - id: "sid1"
+    address: "$D400"
+    volume: 0
+  - id: "sid2"
+    address: "$D420"
+    volume: 0
+instruments:
+  i1:
+    waveform: "saw"
+    adsr: [0, 0, 15, 0]
+    hard_restart:
+      frames: 0
+    pulsetable:
+      steps:
+        - set: 0
+          calls: 1
+voices:
+  - id: 1
+    detune: 40.7
+    instrument: "i1"
+    patterns:
+      P1:
+        groove:
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+        length: 0.75
+      P2:
+        groove:
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.5
+          - "-"
+          - "-"
+        length: 0.25
+      P3:
+        groove: ["-"]
+        length: 3
+  - id: 4
+    detune: 40.7
+    instrument: "i1"
+    patterns:
+      P1:
+        groove:
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+        length: 0.75
+      P2:
+        groove:
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.75
+            gate_off: 4
+          - note: "D4"
+            len: 0.5
+          - "-"
+          - "-"
+        length: 0.25
+      P3:
+        groove: ["-"]
+        length: 3
+timeline:
+  - section: "Song"
+    bars: 4
+    layers:
+      v1: "P1*2 P2 P3"
+      v4: "P1*2 P2 P3"

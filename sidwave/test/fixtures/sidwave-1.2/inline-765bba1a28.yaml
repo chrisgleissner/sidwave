@@ -1,0 +1,8 @@
+sidwave: 1.2
+title: Swing
+tempo: 120
+swing: 0.75
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+voices: [{ id: 1, waveform: pulse, patterns: { a: { length: 0.25, groove: "C4 C4 C4 C4 C4 C4 C4 C4 C4 C4 C4 C4 C4 C4 C4 C4" } } }]
+sections: { s: { bars: 1, layers: { v1: a } } }
+timeline: [s]

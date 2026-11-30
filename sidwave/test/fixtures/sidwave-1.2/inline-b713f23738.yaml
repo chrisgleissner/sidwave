@@ -1,0 +1,21 @@
+timeline: [intro]
+voices:
+  - patterns:
+      A:
+        length: 0.25
+        groove:
+          - {len: 1, inst: lead, note: C4}
+          - "D4 ~ ~ ~"
+    instrument: lead
+    name: Lead
+    id: 1
+sections:
+  intro:
+    layers: {v1: A}
+    bars: 1
+instruments:
+  lead: {adsr: [0, 4, 10, 4], waveform: saw}
+sids: [{model: "8580", address: "$D400", id: sid1}]
+tempo: 120
+title: T
+sidwave: 1.2

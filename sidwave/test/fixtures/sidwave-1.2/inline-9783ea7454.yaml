@@ -1,0 +1,101 @@
+sidwave: "1.2"
+title: Composer 2 | long-through | 2
+author: SIDWave composer 2
+tempo: 50
+mode: PAL
+speed: 1
+voices:
+  - id: 3
+    name: Lead
+    role: lead
+    instrument: lib:wide_pwm_pad
+    patterns:
+      lead1:
+        length: 0.25
+        bars: 4
+        groove: "- - - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - - | - -
+          - - - - - - - - - - - - - - | - - - - - - - - - - - - - - - -"
+      lead2:
+        length: 0.25
+        bars: 8
+        groove: (D5 ~ ~ E5 G5 ~ F#5 ~ G5 ~ ~ ~ B4 ~ ~ ~) | (C5 ~ ~ D5 E5 ~ D5 ~ C5 ~ ~ ~
+          E5 ~ ~ ~) | (E5 ~ ~ G5 ~ ~ ~ ~ C5 ~ ~ ~ ~ ~ ~ ~) | (F#5 ~ ~ ~ A4 ~ ~ ~
+          A4 ~ ~ ~ ~ ~ ~ ~) | (B4 ~ ~ C5 D5 ~ C5 ~ D5 ~ ~ ~ B4 ~ ~ ~) | (F#4 ~ ~
+          B4 D5 ~ C5 ~ D5 ~ ~ ~ F#5 ~ ~ ~) | (F#5 ~ ~ F#5 ~ ~ ~ ~ D5 ~ ~ ~ ~ ~ ~
+          ~) | (B4 ~ ~ ~ G4 ~ B4 ~ G4 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead3:
+        length: 0.25
+        bars: 8
+        groove: (B4 ~ ~ A4 G4 ~ A4 ~ B4 ~ ~ ~ ~ ~ ~ ~) | (F#5 ~ ~ G5 A5 ~ G5 ~ F#5 ~ ~ ~
+          A5 ~ ~ ~) | (G5 ~ ~ A5 G5 ~ F#5 ~ C5 ~ ~ ~ E5 ~ ~ ~) | (D#5 ~ ~ ~ B4 ~
+          C5 ~ F#4 ~ ~ ~ ~ ~ ~ ~) | (E5 ~ ~ D5 B4 ~ C5 ~ G5 ~ ~ ~ E5 ~ ~ ~) |
+          (A5 ~ ~ B5 A5 ~ G5 ~ A5 ~ ~ ~ ~ ~ ~ ~) | (G5 ~ ~ A5 G5 ~ F#5 ~ C5 ~ ~
+          ~ E5 ~ ~ ~) | (F#5 ~ E5 ~ F#5 ~ D5 ~ F#5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead4:
+        length: 0.25
+        bars: 8
+        groove: (G5 ~ ~ G5 ~ ~ ~ ~ B5 ~ ~ ~ ~ ~ ~ ~) | (A5 ~ ~ B5 A5 ~ G5 ~ F#5 ~ ~ ~ A5
+          ~ ~ ~) | (A5 ~ ~ G5 E5 ~ F#5 ~ E5 ~ ~ ~ C5 ~ ~ ~) | (D5 ~ E5 ~ A4 ~ C5
+          ~ D5 ~ ~ ~ ~ ~ ~ ~) | (B5 ~ ~ G5 ~ ~ ~ ~ D5 ~ ~ ~ ~ ~ ~ ~) | (D5 ~ ~
+          E5 F#5 ~ E5 ~ F#5 ~ ~ ~ F#5 ~ ~ ~) | (F#5 ~ ~ E5 D5 ~ E5 ~ F#5 ~ ~ ~ ~
+          ~ ~ ~) | (D5 ~ C5 ~ D5 ~ ~ ~ G5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead5:
+        length: 0.25
+        bars: 4
+        groove: (G5 ~ ~ A5 B5 ~ A5 ~ G5 ~ A5 G5 G5 ~ A5 G5) | (F#5 ~ ~ G5 A5 ~ G5 ~ F#5
+          ~ G5 F#5 D5 ~ ~ ~) | (D5 ~ ~ D5 ~ ~ ~ ~ F#5 ~ G5 F#5 D5 ~ E5 D5) | (B4
+          ~ C5 B4 D5 ~ B4 ~ G5 ~ ~ ~ ~ ~ A5 G5)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+timeline:
+  - section: Intro
+    bars: 4
+    level: pp
+    layers:
+      v3: lead1
+  - section: A
+    bars: 8
+    level: p
+    layers:
+      v3: lead2
+  - section: B
+    bars: 8
+    level: mp
+    layers:
+      v3: lead3
+  - section: C
+    bars: 8
+    level: ff
+    layers:
+      v3: lead4
+  - section: D
+    bars: 4
+    level: mp
+    layers:
+      v3: lead5
+  - section: Outro
+    bars: 4
+    level: pp
+    layers:
+      v3: lead1
+end:
+  hold_beats: 2
+  release: true

@@ -1,0 +1,174 @@
+sidwave: "1.2"
+title: Composer 2 | saw-aaba-minor | 11
+author: SIDWave composer 2
+tempo: 128
+mode: PAL
+speed: 1
+voices:
+  - id: 1
+    name: Bass
+    role: bass
+    instrument: lib:bass_pluck
+    patterns:
+      bass1:
+        length: 0.25
+        bars: 8
+        groove: G2 ~ G3 ~ G2 ~ G3 ~ G2 ~ G3 ~ G2 ~ G3 ~ | C2 ~ C3 ~ C2 ~ C3 ~ C2 ~ C3 ~
+          C2 ~ C3 ~ | D#2 ~ D#3 ~ D#2 ~ D#3 ~ D#2 ~ D#3 ~ D#2 ~ D#3 ~ | F2 ~ F3
+          ~ F2 ~ F3 ~ F2 ~ F3 ~ F2 ~ ~ ~ | G2 ~ G3 ~ G2 ~ G3 ~ G2 ~ G3 ~ G2 ~ G3
+          ~ | D#2 ~ D#3 ~ D#2 ~ D#3 ~ D#2 ~ D#3 ~ D#2 ~ D#3 ~ | D2 ~ D3 ~ D2 ~
+          D3 ~ D2 ~ D3 ~ D2 ~ D3 ~ | G2 ~ G3 ~ G2 ~ G3 ~ G2 ~ G3 ~ F2 ~ ~ ~
+      bass2:
+        length: 0.25
+        bars: 8
+        groove: G2 ~ G3 ~ G2 ~ G3 ~ G2 ~ D3 ~ G2 ~ G3 ~ | C2 ~ C3 ~ C2 ~ C3 ~ C2 ~ G2 ~
+          C2 ~ C3 ~ | D#2 ~ D#3 ~ D#2 ~ D#3 ~ D#2 ~ A#2 ~ D#2 ~ D#3 ~ | F2 ~ F3
+          ~ F2 ~ F3 ~ F2 ~ C3 ~ F2 ~ ~ ~ | G2 ~ G3 ~ G2 ~ G3 ~ G2 ~ D3 ~ G2 ~ G3
+          ~ | D#2 ~ D#3 ~ D#2 ~ D#3 ~ D#2 ~ A#2 ~ D#2 ~ D#3 ~ | D2 ~ D3 ~ D2 ~
+          D3 ~ D2 ~ A2 ~ D2 ~ D3 ~ | G2 ~ G3 ~ G2 ~ G3 ~ G2 ~ D3 ~ F2 ~ ~ ~
+      bass3:
+        length: 0.25
+        bars: 8
+        groove: A#2 ~ A#3 ~ A#2 ~ A#3 ~ A#2 ~ F3 ~ A#2 ~ A#3 ~ | C2 ~ C3 ~ C2 ~ C3 ~ C2
+          ~ G2 ~ C2 ~ C3 ~ | G2 ~ G3 ~ G2 ~ G3 ~ G2 ~ D3 ~ G2 ~ G3 ~ | F2 ~ F3 ~
+          F2 ~ F3 ~ F2 ~ C3 ~ A2 ~ ~ ~ | A#2 ~ A#3 ~ A#2 ~ A#3 ~ A#2 ~ F3 ~ A#2
+          ~ A#3 ~ | G2 ~ G3 ~ G2 ~ G3 ~ G2 ~ D3 ~ G2 ~ G3 ~ | D2 ~ D3 ~ D2 ~ D3
+          ~ D2 ~ A2 ~ D2 ~ D3 ~ | D2 ~ D3 ~ D2 ~ D3 ~ D2 ~ A2 ~ A2 ~ ~ ~
+  - id: 2
+    name: Chord arpeggio
+    role: arp
+    level: 9
+    patterns:
+      arp1:
+        length: 0.25
+        bars: 8
+        groove: G3@lib:chip_arp_minor ~ ~ G3@lib:chip_arp_minor ~ ~
+          G3@lib:chip_arp_minor ~ G3@lib:chip_arp_minor ~ ~
+          G3@lib:chip_arp_minor ~ ~ G3@lib:chip_arp_minor ~ |
+          C3@lib:chip_arp_minor ~ ~ C3@lib:chip_arp_minor ~ ~
+          C3@lib:chip_arp_minor ~ C3@lib:chip_arp_minor ~ ~
+          C3@lib:chip_arp_minor ~ ~ C3@lib:chip_arp_minor ~ |
+          D#3@lib:chip_arp_major ~ ~ D#3@lib:chip_arp_major ~ ~
+          D#3@lib:chip_arp_major ~ D#3@lib:chip_arp_major ~ ~
+          D#3@lib:chip_arp_major ~ ~ D#3@lib:chip_arp_major ~ |
+          F3@lib:chip_arp_major ~ ~ F3@lib:chip_arp_major ~ ~
+          F3@lib:chip_arp_major ~ F3@lib:chip_arp_major ~ ~
+          F3@lib:chip_arp_major ~ ~ F3@lib:chip_arp_major ~ |
+          G3@lib:chip_arp_minor ~ ~ G3@lib:chip_arp_minor ~ ~
+          G3@lib:chip_arp_minor ~ G3@lib:chip_arp_minor ~ ~
+          G3@lib:chip_arp_minor ~ ~ G3@lib:chip_arp_minor ~ |
+          D#3@lib:chip_arp_major ~ ~ D#3@lib:chip_arp_major ~ ~
+          D#3@lib:chip_arp_major ~ D#3@lib:chip_arp_major ~ ~
+          D#3@lib:chip_arp_major ~ ~ D#3@lib:chip_arp_major ~ |
+          D3@lib:chip_arp_major ~ ~ D3@lib:chip_arp_major ~ ~
+          D3@lib:chip_arp_major ~ D3@lib:chip_arp_major ~ ~
+          D3@lib:chip_arp_major ~ ~ D3@lib:chip_arp_major ~ |
+          G3@lib:chip_arp_minor ~ ~ G3@lib:chip_arp_minor ~ ~
+          G3@lib:chip_arp_minor ~ G3@lib:chip_arp_minor ~ ~
+          G3@lib:chip_arp_minor ~ ~ G3@lib:chip_arp_minor ~
+      arp2:
+        length: 0.25
+        bars: 8
+        groove: A#3@lib:chip_arp_major ~ ~ ~ ~ ~ A#3@lib:chip_arp_major ~
+          A#3@lib:chip_arp_major ~ ~ ~ ~ ~ A#3@lib:chip_arp_major ~ |
+          C3@lib:chip_arp_minor ~ ~ ~ ~ ~ C3@lib:chip_arp_minor ~
+          C3@lib:chip_arp_minor ~ ~ ~ ~ ~ C3@lib:chip_arp_minor ~ |
+          G3@lib:chip_arp_minor ~ ~ ~ ~ ~ G3@lib:chip_arp_minor ~
+          G3@lib:chip_arp_minor ~ ~ ~ ~ ~ G3@lib:chip_arp_minor ~ |
+          F3@lib:chip_arp_major ~ ~ ~ ~ ~ F3@lib:chip_arp_major ~
+          F3@lib:chip_arp_major ~ ~ ~ ~ ~ F3@lib:chip_arp_major ~ |
+          A#3@lib:chip_arp_major ~ ~ ~ ~ ~ A#3@lib:chip_arp_major ~
+          A#3@lib:chip_arp_major ~ ~ ~ ~ ~ A#3@lib:chip_arp_major ~ |
+          G3@lib:chip_arp_minor ~ ~ ~ ~ ~ G3@lib:chip_arp_minor ~
+          G3@lib:chip_arp_minor ~ ~ ~ ~ ~ G3@lib:chip_arp_minor ~ |
+          D3@lib:chip_arp_minor ~ ~ ~ ~ ~ D3@lib:chip_arp_minor ~
+          D3@lib:chip_arp_minor ~ ~ ~ ~ ~ D3@lib:chip_arp_minor ~ |
+          D3@lib:chip_arp_major ~ ~ ~ ~ ~ D3@lib:chip_arp_major ~
+          D3@lib:chip_arp_major ~ ~ ~ ~ ~ D3@lib:chip_arp_major ~
+  - id: 3
+    name: Lead
+    role: lead
+    instrument: lib:octave_bass
+    patterns:
+      lead1:
+        length: 0.25
+        bars: 8
+        groove: (G4 ~ ~ D#4 D4 ~ ~ ~ A#4 ~ A4 ~ G4 ~ ~ ~) | (D#4 ~ ~ C4 C4 ~ ~ ~ D#4 ~
+          G4 C4 ~ ~ ~ ~) | (D#4 ~ ~ D#4 ~ ~ ~ ~ G4 ~ ~) - - - F4 ~ | (A4 ~ D5 ~
+          C5 ~ ~ ~ A4 ~ ~ ~ ~ ~ ~ ~) | (G4 ~ ~ D#4 D4 ~ ~ ~ A#4 ~ G4 ~ ~ A4 ~ ~)
+          | (D#4 ~ ~ C4 D#4 ~ ~ ~ G4 ~ ~ A#4 ~ ~ G4 ~) | (F#4 ~ ~ D4 ~ ~ ~ ~ A4
+          ~ G4 ~ A4 ~ ~ ~) | (A#4 ~ A4 ~ A#4 ~ C5 ~ G5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead2:
+        length: 0.25
+        bars: 8
+        groove: (G4 ~ ~ D#4 D4 ~ D#4 D4 A#4 ~ A4 ~ G4 ~ A4 G4) | (D#4 ~ ~ C4 C4 ~ D4 C4
+          D#4 ~ G4 C4 ~ ~ ~ ~) | (D#4 ~ ~ D#4 ~ ~ ~ ~ G4 ~ ~) - - - F4 ~ | (A4 ~
+          D5 ~ C5 ~ ~ ~ A4 ~ ~ ~ ~ ~ A#4 A4) | (G4 ~ ~ D#4 D4 ~ D#4 D4 A#4 ~ G4
+          ~ ~ A4 ~ ~) | (D#4 ~ ~ C4 D#4 ~ F4 D#4 G4 ~ ~ A#4 ~ ~ G4 ~) | (F#4 ~ ~
+          D4 ~ ~ ~ ~ A4 ~ G4 ~ A4 ~ A#4 A4) | (A#4 ~ A4 ~ A#4 ~ C5 ~ G5 ~ ~ ~ ~
+          ~ A5 G5)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead3:
+        length: 0.25
+        bars: 8
+        groove: (F4 ~ ~ A4 A#4 ~ ~ ~) - - (A4 F4 ~ ~ ~ ~) | (C5 ~ ~ A4 G4 ~ ~ ~ C5 ~ D#5
+          ~ ~ ~ ~ ~) | (D5 ~ ~ A#4 A#4 ~ ~ ~ D5 ~) - - - D#5 ~ ~ | (F5 ~ D5 ~ A4
+          ~ ~ ~ C5 ~ ~ ~ ~ ~ ~ ~) | (A#4 ~ ~ D5 D5 ~ ~ ~ A#4 ~ D5 ~ ~ ~ ~ ~) |
+          (D5 ~ ~ A#4 A#4 ~ ~ ~ D4 ~ D#4 A#4 ~ ~ ~ ~) | (F4 ~ ~ F4 D4 ~ ~ ~ A4 ~
+          G4 ~ A4 ~ ~ ~) | (F#4 ~ G4 ~ A4 ~ A#4 ~ A4 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+      lead4:
+        length: 0.25
+        bars: 8
+        groove: (G4 ~ ~ D#4 D4 ~ D#4 D4 A#4 ~ A4 ~ G4 ~ A4 G4) | (D#4 ~ ~ C4 C4 ~ D4 C4
+          D#4 ~ G4 C4 ~ ~ ~ ~) | (D#4 ~ ~ D#4 ~ ~ ~ ~ G4 ~ ~) - - - F4 ~ | (A4 ~
+          D5 ~ C5 ~ ~ ~ A4 ~ ~ ~ ~ ~ A#4 A4) | (G4 ~ ~ D#4 D4 ~ ~ ~ A#4 ~ G4 ~ ~
+          A4 ~ ~) | (D#4 ~ ~ C4 D#4 ~ ~ ~ G4 ~ ~ A#4 ~ ~ G4 ~) | (F#4 ~ ~ D4 ~ ~
+          ~ ~ A4 ~ G4 ~ A4 ~ ~ ~) | (A#4 ~ A4 ~ A#4 ~ C5 ~ G5 ~ ~ ~ ~ ~ ~ ~)
+        fx:
+          vibrato:
+            depth: 0.2
+            rate: 5
+            delay: 6
+timeline:
+  - section: A1
+    bars: 8
+    level: mf
+    layers:
+      v3: lead1
+      v1: bass1
+      v2: arp1
+  - section: A2
+    bars: 8
+    level: mf
+    layers:
+      v3: lead2
+      v1: bass2
+      v2: arp1
+  - section: B
+    bars: 8
+    level: p
+    layers:
+      v3: lead3
+      v1: bass3
+      v2: arp2
+  - section: A3
+    bars: 8
+    level: ff
+    layers:
+      v3: lead4
+      v1: bass2
+      v2: arp1

@@ -1,0 +1,30 @@
+sidwave: 1.1
+title: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+tempo: 86
+mode: NTSC
+speed: 4
+voices:
+  - id: 3
+    patterns:
+      A:
+        length: 4
+        groove:
+          - note: F#2
+          - "~"
+          - null
+          - note: Eb3
+            inst: lib:tom
+          - F#1
+          - .
+          - C#1@lib:snare
+          - C2
+          - note: C4
+            inst: lib:wide_pwm_pad
+          - G1
+timeline:
+  - bars: 8
+    swing: 0.5
+    layers:
+      v3: A-
+  - bars: 2
+    layers: {}

@@ -1,0 +1,9 @@
+sidwave: 1.2
+title: T
+tempo: 120
+kit: { k: lib:kick, s: lib:snare }
+sids: [{ id: sid1, address: "$D400", model: "8580" }]
+instruments: { p: { waveform: pulse } }
+voices: [{ id: 1, instrument: p, patterns: { a: { length: 1, groove: "k C4 s C4" } } }]
+sections: { s1: { bars: 1, layers: { v1: a } } }
+timeline: ["s1+5"]

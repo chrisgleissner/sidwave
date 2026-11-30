@@ -1,0 +1,220 @@
+sidwave: "1.2"
+tempo: 95
+mode: NTSC
+sids:
+  - id: s0
+    address: $D400
+    model: "6581"
+    pan: Right 5
+  - id: s1
+    address: $D620
+  - id: 3
+    address: $D520
+  - id: s3
+    address: $D740
+  - id: s4
+    address: $D7E0
+    model: "6581"
+    volume: 13
+voices:
+  - id: 2
+    waveform: noise
+    instrument: lib:clap
+    patterns:
+      A:
+        length: 0.125
+        motif: -,12,Gsus4,0,12,7,~,0
+        root: G4
+        transpositions:
+          - -7
+          - 4
+        fx:
+          pwm_sweep:
+            depth: 0.3
+            speed: 4
+  - id: 15
+    waveform: sawtooth
+    patterns:
+      A:
+        groove:
+          - D7@arp
+          - C4
+          - note: G4
+            inst: lib:clap
+            legato: true
+          - note: F5
+            len: 0.5
+            legato: true
+            bend:
+              to: E4
+              frames: 1
+          - C6
+          - E5@lib:crash
+          - note: G5
+          - C7@arp
+          - null
+          - Ab5
+          - A@arp
+          - Ab1
+          - .
+          - "-"
+          - note: G1
+            inst: lib:crash
+            legato: false
+            bend:
+              to: -9
+              frames: 18
+          - note: Bb3
+            inst: lib:tom
+          - note: D4
+            len: 1
+            gate_off: 2
+          - A3
+          - Bb1
+          - "-"
+          - Eb1
+          - Aaug@arp
+          - C1
+          - C5
+          - E4
+          - "-"
+          - null
+          - "-"
+          - "~"
+          - Ebadd9@arp
+          - C4
+          - F#2
+          - note: C2
+            len: 0.25
+          - D1
+          - chord: Cdim7
+            arp: 18,-5,3,-1,9
+            speed: 6
+          - chord: Cm9
+            arp: "-5"
+            len: 1
+          - Dm7@arp
+          - Aaug@arp
+          - Ebaug@arp
+          - chord: C9
+            arp: 8,-10,-4,16,20
+            speed: 5
+          - "-"
+          - Bb2
+          - "-"
+          - A4
+          - .
+          - note: A1
+            gate_off: 5
+          - note: Ab3
+          - note: F#5
+            inst: lib:hat
+            len: 1.5
+          - note: B5
+            inst: lib:bass_pluck
+            bend:
+              to: C4
+              frames: 5
+          - B2
+          - C#2
+          - C#4
+          - note: C#1
+            inst: lib:tom
+            slide_from: G4
+          - F2
+          - Eb3
+        transpositions:
+          - 3
+          - -8
+      B:
+        length: 1
+        type: arpeggio
+        notes:
+          - B4
+          - E5
+        frame_rate: 5
+        fx:
+          vibrato:
+            depth: 1
+            rate: 8
+          filter_mod:
+            sweep: "100"
+      C:
+        length: 2
+        type: arpeggio
+        notes:
+          - G2
+          - E3
+          - Bb3
+          - C6
+          - F#4
+          - F5
+  - id: 1
+    waveform: sawtooth
+    pulse_width: 0.5
+    patterns:
+      A:
+        length: 1
+        groove:
+          - D4
+      B:
+        length: 4
+        groove:
+          - "~"
+        transpositions:
+          - -8
+          - 5
+          - 7
+          - -6
+        fx:
+          vibrato:
+            depth: 0.3
+            rate: 8
+            delay: 7
+      C:
+        length: 0.015625
+        type: arpeggio
+        notes:
+          - E5
+          - A5
+          - Ab1
+          - C#5
+          - B3
+        frame_rate: 2
+        fx:
+          vibrato:
+            depth: 1
+            rate: 0.5
+            delay: 20
+          pwm_sweep:
+            depth: 0.1
+            speed: 0.5
+          slide:
+            depth: -12
+            speed: 8
+timeline:
+  - bars: 2
+    layers:
+      v2: A
+      v15: A+12
+      v1: A-
+  - bars: 28
+    section: Ünï
+    layers:
+      v15: C—
+      v1: C+0
+length_bars: 10
+samples:
+  rate: 5199
+  defs:
+    d0:
+      hex: "53"
+    d1:
+      hex: "56821"
+      loop: true
+  triggers:
+    - sample: d0
+      at_beat:
+        - 0
+        - bar: 1
+          beat: 3

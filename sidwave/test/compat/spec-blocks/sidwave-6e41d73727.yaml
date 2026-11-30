@@ -1,0 +1,11 @@
+sidwave: 1.2
+tempo: 125.31
+sids:
+  - { id: left, address: "$D400", pan: Left 5 }
+  - { id: right, address: "$D420", pan: Right 5 }
+instruments:
+  bass: { waveform: pulse, adsr: [0, 6, 9, 2], hard_restart: { frames: 2, test: true } }
+voices:
+  - { id: 1, role: bass, level: 11, instrument: bass, patterns: { a: { groove: "C2 ~ G2 ~" } } }
+  - { id: 4, unison: { voice: 1, detune: 0 } }
+timeline: [{ bars: 1, layers: { v1: a } }]

@@ -1,0 +1,29 @@
+sidwave: 1.2
+mode: PAL
+tempo: 150
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - "-"
+          - "-"
+          - "-"
+          - note: A4
+            bend:
+              to: B4
+              frames: 36
+      B:
+        groove:
+          - "-"
+          - "~"
+          - "-"
+          - "-"
+timeline:
+  - bars: 1
+    layers:
+      v1: A
+  - bars: 1
+    layers:
+      v1: B
+end: true

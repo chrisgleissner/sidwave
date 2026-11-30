@@ -1,0 +1,13 @@
+sidwave: 1.2
+title: "Test"
+tempo: 120
+sids: [{id: "sid1", address: "$D400", model: "6581"}]
+mode: "PAL"
+voices:
+  - id: 1
+    waveform: "pulse"
+    patterns:
+      A: {groove: "C4 ~ ~ ~", length: 1}
+sections:
+  s: {bars: 1, layers: {v1: "A"}}
+timeline: ["s"]

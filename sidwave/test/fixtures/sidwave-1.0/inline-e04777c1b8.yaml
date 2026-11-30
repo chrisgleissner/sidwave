@@ -1,0 +1,13 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+voices:
+  - id: 1
+    waveform: triangle
+    patterns:
+      A: { groove: [C4, "~", "~", E4] }
+      B: { groove: ["~", "~", G4, "~"] }
+timeline:
+  - { bars: 1, layers: { v1: A } }
+  - { bars: 1, layers: { v1: B } }

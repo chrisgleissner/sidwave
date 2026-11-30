@@ -1,0 +1,169 @@
+sidwave: "1.2"
+author: A
+tempo: 99
+mode: NTSC
+speed: 4
+cpu: turbo
+sids:
+  layout: ultisid8+socket1
+voices:
+  - id: 11
+    waveform: saw
+    instrument: lib:clap
+    patterns:
+      A:
+        groove:
+          - C#3
+          - Amaj9@arp
+          - Eb2
+          - chord: Caug
+            speed: 3
+            len: 1
+          - note: Eb2
+          - "-"
+      B:
+        length: 0.125
+        groove:
+          - C#2
+        transpositions:
+          - -11
+          - 6
+        fx: {}
+      C:
+        length: 0.5
+        drums:
+          kit:
+            k: lib:bell_ring
+            s: lib:pad_slow
+          steps: ..s.
+        fx:
+          vibrato:
+            depth: 1
+            rate: 12
+          pwm_sweep:
+            depth: 500
+            speed: 4
+          filter_mod:
+            sweep: -1171
+            beats: 8
+  - id: 14
+    waveform: noise
+    patterns:
+      A:
+        length: 1
+        groove:
+          - Caug@arp
+          - B3
+          - A4
+          - note: E2
+          - Dsus4@arp
+          - Ebm9@arp
+          - chord: Caug
+            speed: 3
+          - Eb5
+          - D5@lib:wide_pwm_pad
+          - D5@lib:sync_lead
+          - Ab2@lib:lead_pwm
+          - B4
+          - G2@lib:chip_arp_minor
+          - Bb3
+          - C3
+        transpositions:
+          - -2
+          - -3
+      B:
+        length: 0.015625
+        groove:
+          - Bb1
+          - "-"
+          - null
+        transpositions:
+          - -7
+          - 4
+          - -2
+      C:
+        groove:
+          - F#3
+          - B4
+          - "-"
+          - chord: Csus4
+            arp: 21,5
+            len: 2
+          - C#5
+          - "~"
+          - "-"
+          - note: C6
+            legato: true
+            bend:
+              to: Ab3
+              frames: 20
+          - "-"
+          - F4@lib:wide_pwm_pad
+          - null
+          - Cdim7@arp
+          - A3
+          - "-"
+          - "~"
+          - Ab5
+          - D7@arp
+          - D4@lib:pluck_arp
+          - G4
+          - C#5@lib:chip_arp_minor
+          - B5@lib:wide_pwm_pad
+          - B4
+          - note: E4
+            inst: lib:lead_pwm
+            len: 0.5
+          - E5
+          - note: Ab4
+            inst: lib:wide_pwm_pad
+            len: 4
+            legato: false
+            bend:
+              to: A1
+              frames: 18
+          - Dmaj9@arp
+          - "~"
+          - E2
+          - Eb4@lib:wide_pwm_pad
+          - null
+          - note: C2
+            inst: lib:bass_pluck
+            len: 0.5
+            legato: true
+            bend:
+              to: 1
+              frames: 11
+          - "-"
+          - C6
+  - id: 16
+    patterns:
+      A:
+        length: 4
+        motif: 4,Gsus4,4,G1,Gsus4,~,12
+      B:
+        length: 1
+        motif: 4, Gsus4
+timeline:
+  - bars: 2
+    layers:
+      v11: B—
+      v16: "-"
+  - bars: 8
+    layers:
+      v11: B-3
+      v14: "-"
+      v16: "-"
+  - bars: 23
+    section: Ünï
+    layers:
+      v11: C^
+      v14: A-3
+  - bars: 2
+    section: Ünï
+    layers:
+      v11: B+0
+  - bars: 2
+    layers:
+      v11: A^
+      v16: A-

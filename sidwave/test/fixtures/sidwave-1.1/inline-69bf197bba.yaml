@@ -1,0 +1,641 @@
+sidwave: "1.1"
+instruments:
+  i0:
+    waveform: pulse
+    pulse_width: 100
+    adsr:
+      - 0
+      - 1
+      - 2
+      - 3
+  i1:
+    waveform: pulse
+    pulse_width: 110
+    adsr:
+      - 1
+      - 1
+      - 2
+      - 3
+  i2:
+    waveform: pulse
+    pulse_width: 120
+    adsr:
+      - 2
+      - 1
+      - 2
+      - 3
+  i3:
+    waveform: pulse
+    pulse_width: 130
+    adsr:
+      - 3
+      - 1
+      - 2
+      - 3
+  i4:
+    waveform: pulse
+    pulse_width: 140
+    adsr:
+      - 4
+      - 1
+      - 2
+      - 3
+  i5:
+    waveform: pulse
+    pulse_width: 150
+    adsr:
+      - 5
+      - 1
+      - 2
+      - 3
+  i6:
+    waveform: pulse
+    pulse_width: 160
+    adsr:
+      - 6
+      - 1
+      - 2
+      - 3
+  i7:
+    waveform: pulse
+    pulse_width: 170
+    adsr:
+      - 7
+      - 1
+      - 2
+      - 3
+  i8:
+    waveform: pulse
+    pulse_width: 180
+    adsr:
+      - 8
+      - 1
+      - 2
+      - 3
+  i9:
+    waveform: pulse
+    pulse_width: 190
+    adsr:
+      - 9
+      - 1
+      - 2
+      - 3
+  i10:
+    waveform: pulse
+    pulse_width: 200
+    adsr:
+      - 10
+      - 1
+      - 2
+      - 3
+  i11:
+    waveform: pulse
+    pulse_width: 210
+    adsr:
+      - 11
+      - 1
+      - 2
+      - 3
+  i12:
+    waveform: pulse
+    pulse_width: 220
+    adsr:
+      - 12
+      - 1
+      - 2
+      - 3
+  i13:
+    waveform: pulse
+    pulse_width: 230
+    adsr:
+      - 13
+      - 1
+      - 2
+      - 3
+  i14:
+    waveform: pulse
+    pulse_width: 240
+    adsr:
+      - 14
+      - 1
+      - 2
+      - 3
+  i15:
+    waveform: pulse
+    pulse_width: 250
+    adsr:
+      - 15
+      - 1
+      - 2
+      - 3
+  i16:
+    waveform: pulse
+    pulse_width: 260
+    adsr:
+      - 0
+      - 1
+      - 2
+      - 3
+  i17:
+    waveform: pulse
+    pulse_width: 270
+    adsr:
+      - 1
+      - 1
+      - 2
+      - 3
+  i18:
+    waveform: pulse
+    pulse_width: 280
+    adsr:
+      - 2
+      - 1
+      - 2
+      - 3
+  i19:
+    waveform: pulse
+    pulse_width: 290
+    adsr:
+      - 3
+      - 1
+      - 2
+      - 3
+  i20:
+    waveform: pulse
+    pulse_width: 300
+    adsr:
+      - 4
+      - 1
+      - 2
+      - 3
+  i21:
+    waveform: pulse
+    pulse_width: 310
+    adsr:
+      - 5
+      - 1
+      - 2
+      - 3
+  i22:
+    waveform: pulse
+    pulse_width: 320
+    adsr:
+      - 6
+      - 1
+      - 2
+      - 3
+  i23:
+    waveform: pulse
+    pulse_width: 330
+    adsr:
+      - 7
+      - 1
+      - 2
+      - 3
+  i24:
+    waveform: pulse
+    pulse_width: 340
+    adsr:
+      - 8
+      - 1
+      - 2
+      - 3
+  i25:
+    waveform: pulse
+    pulse_width: 350
+    adsr:
+      - 9
+      - 1
+      - 2
+      - 3
+  i26:
+    waveform: pulse
+    pulse_width: 360
+    adsr:
+      - 10
+      - 1
+      - 2
+      - 3
+  i27:
+    waveform: pulse
+    pulse_width: 370
+    adsr:
+      - 11
+      - 1
+      - 2
+      - 3
+  i28:
+    waveform: pulse
+    pulse_width: 380
+    adsr:
+      - 12
+      - 1
+      - 2
+      - 3
+  i29:
+    waveform: pulse
+    pulse_width: 390
+    adsr:
+      - 13
+      - 1
+      - 2
+      - 3
+  i30:
+    waveform: pulse
+    pulse_width: 400
+    adsr:
+      - 14
+      - 1
+      - 2
+      - 3
+  i31:
+    waveform: pulse
+    pulse_width: 410
+    adsr:
+      - 15
+      - 1
+      - 2
+      - 3
+  i32:
+    waveform: pulse
+    pulse_width: 420
+    adsr:
+      - 0
+      - 1
+      - 2
+      - 3
+  i33:
+    waveform: pulse
+    pulse_width: 430
+    adsr:
+      - 1
+      - 1
+      - 2
+      - 3
+  i34:
+    waveform: pulse
+    pulse_width: 440
+    adsr:
+      - 2
+      - 1
+      - 2
+      - 3
+  i35:
+    waveform: pulse
+    pulse_width: 450
+    adsr:
+      - 3
+      - 1
+      - 2
+      - 3
+  i36:
+    waveform: pulse
+    pulse_width: 460
+    adsr:
+      - 4
+      - 1
+      - 2
+      - 3
+  i37:
+    waveform: pulse
+    pulse_width: 470
+    adsr:
+      - 5
+      - 1
+      - 2
+      - 3
+  i38:
+    waveform: pulse
+    pulse_width: 480
+    adsr:
+      - 6
+      - 1
+      - 2
+      - 3
+  i39:
+    waveform: pulse
+    pulse_width: 490
+    adsr:
+      - 7
+      - 1
+      - 2
+      - 3
+  i40:
+    waveform: pulse
+    pulse_width: 500
+    adsr:
+      - 8
+      - 1
+      - 2
+      - 3
+  i41:
+    waveform: pulse
+    pulse_width: 510
+    adsr:
+      - 9
+      - 1
+      - 2
+      - 3
+  i42:
+    waveform: pulse
+    pulse_width: 520
+    adsr:
+      - 10
+      - 1
+      - 2
+      - 3
+  i43:
+    waveform: pulse
+    pulse_width: 530
+    adsr:
+      - 11
+      - 1
+      - 2
+      - 3
+  i44:
+    waveform: pulse
+    pulse_width: 540
+    adsr:
+      - 12
+      - 1
+      - 2
+      - 3
+  i45:
+    waveform: pulse
+    pulse_width: 550
+    adsr:
+      - 13
+      - 1
+      - 2
+      - 3
+  i46:
+    waveform: pulse
+    pulse_width: 560
+    adsr:
+      - 14
+      - 1
+      - 2
+      - 3
+  i47:
+    waveform: pulse
+    pulse_width: 570
+    adsr:
+      - 15
+      - 1
+      - 2
+      - 3
+  i48:
+    waveform: pulse
+    pulse_width: 580
+    adsr:
+      - 0
+      - 1
+      - 2
+      - 3
+  i49:
+    waveform: pulse
+    pulse_width: 590
+    adsr:
+      - 1
+      - 1
+      - 2
+      - 3
+  i50:
+    waveform: pulse
+    pulse_width: 600
+    adsr:
+      - 2
+      - 1
+      - 2
+      - 3
+  i51:
+    waveform: pulse
+    pulse_width: 610
+    adsr:
+      - 3
+      - 1
+      - 2
+      - 3
+  i52:
+    waveform: pulse
+    pulse_width: 620
+    adsr:
+      - 4
+      - 1
+      - 2
+      - 3
+  i53:
+    waveform: pulse
+    pulse_width: 630
+    adsr:
+      - 5
+      - 1
+      - 2
+      - 3
+  i54:
+    waveform: pulse
+    pulse_width: 640
+    adsr:
+      - 6
+      - 1
+      - 2
+      - 3
+  i55:
+    waveform: pulse
+    pulse_width: 650
+    adsr:
+      - 7
+      - 1
+      - 2
+      - 3
+  i56:
+    waveform: pulse
+    pulse_width: 660
+    adsr:
+      - 8
+      - 1
+      - 2
+      - 3
+  i57:
+    waveform: pulse
+    pulse_width: 670
+    adsr:
+      - 9
+      - 1
+      - 2
+      - 3
+  i58:
+    waveform: pulse
+    pulse_width: 680
+    adsr:
+      - 10
+      - 1
+      - 2
+      - 3
+  i59:
+    waveform: pulse
+    pulse_width: 690
+    adsr:
+      - 11
+      - 1
+      - 2
+      - 3
+  i60:
+    waveform: pulse
+    pulse_width: 700
+    adsr:
+      - 12
+      - 1
+      - 2
+      - 3
+  i61:
+    waveform: pulse
+    pulse_width: 710
+    adsr:
+      - 13
+      - 1
+      - 2
+      - 3
+  i62:
+    waveform: pulse
+    pulse_width: 720
+    adsr:
+      - 14
+      - 1
+      - 2
+      - 3
+  i63:
+    waveform: pulse
+    pulse_width: 730
+    adsr:
+      - 15
+      - 1
+      - 2
+      - 3
+  i64:
+    waveform: pulse
+    pulse_width: 740
+    adsr:
+      - 0
+      - 1
+      - 2
+      - 3
+  i65:
+    waveform: pulse
+    pulse_width: 750
+    adsr:
+      - 1
+      - 1
+      - 2
+      - 3
+  i66:
+    waveform: pulse
+    pulse_width: 760
+    adsr:
+      - 2
+      - 1
+      - 2
+      - 3
+  i67:
+    waveform: pulse
+    pulse_width: 770
+    adsr:
+      - 3
+      - 1
+      - 2
+      - 3
+  i68:
+    waveform: pulse
+    pulse_width: 780
+    adsr:
+      - 4
+      - 1
+      - 2
+      - 3
+  i69:
+    waveform: pulse
+    pulse_width: 790
+    adsr:
+      - 5
+      - 1
+      - 2
+      - 3
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - C3@i0
+          - C3@i1
+          - C3@i2
+          - C3@i3
+          - C3@i4
+          - C3@i5
+          - C3@i6
+          - C3@i7
+          - C3@i8
+          - C3@i9
+          - C3@i10
+          - C3@i11
+          - C3@i12
+          - C3@i13
+          - C3@i14
+          - C3@i15
+          - C3@i16
+          - C3@i17
+          - C3@i18
+          - C3@i19
+          - C3@i20
+          - C3@i21
+          - C3@i22
+          - C3@i23
+          - C3@i24
+          - C3@i25
+          - C3@i26
+          - C3@i27
+          - C3@i28
+          - C3@i29
+          - C3@i30
+          - C3@i31
+          - C3@i32
+          - C3@i33
+          - C3@i34
+          - C3@i35
+          - C3@i36
+          - C3@i37
+          - C3@i38
+          - C3@i39
+          - C3@i40
+          - C3@i41
+          - C3@i42
+          - C3@i43
+          - C3@i44
+          - C3@i45
+          - C3@i46
+          - C3@i47
+          - C3@i48
+          - C3@i49
+          - C3@i50
+          - C3@i51
+          - C3@i52
+          - C3@i53
+          - C3@i54
+          - C3@i55
+          - C3@i56
+          - C3@i57
+          - C3@i58
+          - C3@i59
+          - C3@i60
+          - C3@i61
+          - C3@i62
+          - C3@i63
+          - C3@i64
+          - C3@i65
+          - C3@i66
+          - C3@i67
+          - C3@i68
+          - C3@i69
+timeline:
+  - bars: 20
+    layers:
+      v1: A

@@ -1,0 +1,132 @@
+sidwave: "1.1"
+tempo: 87
+mode: PAL
+speed: 2
+sids:
+  - id: s0
+    address: $D640
+  - id: s1
+    address: $D7E0
+    model: "8580"
+    volume: 1
+  - id: 3
+    address: $D660
+    model: "8580"
+    volume: 12
+    pan: Left 3
+voices:
+  - id: 1
+    name: Bäss
+    waveform: sawtooth
+    patterns:
+      A:
+        length: 0.5
+        drums:
+          kit:
+            k: lib:sync_lead
+            s: lib:tom
+            h: lib:pluck_arp
+          steps: k.hssss.s.skhkhshh.
+        transpositions:
+          - 7
+          - -5
+          - 5
+          - 12
+        fx:
+          pwm_sweep:
+            depth: 0.3
+            speed: 4
+          slide:
+            depth: 12
+            speed: 9
+  - sid: s0
+    channel: 2
+    waveform: triangle
+    instrument: lib:pad_slow
+    patterns:
+      A:
+        length: 0.25
+        drums:
+          kit:
+            k: lib:open_hat
+            s: lib:crash
+            h: lib:lead_pwm
+          steps: hk.s..h.k.k..sssks.sk
+  - id: 6
+    pulse_width: 4094
+    adsr:
+      - 11
+      - 11
+      - 4
+      - 4
+    patterns:
+      A:
+        length: 1
+        drums:
+          kit:
+            k: lib:snare
+            s: lib:octave_bass
+          steps: k.k.kks...s
+        transpositions:
+          - 6
+        fx:
+          vibrato:
+            depth: 0.05
+            rate: 8
+            delay: 6
+          pwm_sweep:
+            depth: 0.3
+            speed: 1
+          filter_mod:
+            sweep: "100"
+      B:
+        length: 1
+        groove:
+          - "~"
+          - Eb3@lib:crash
+          - Eb4
+          - F#2
+          - note: Eb5
+          - Ab5@lib:filter_bass
+          - F4
+          - "-"
+          - "-"
+          - note: D1
+            len: 4
+            legato: false
+            slide_from: Ab2
+          - "-"
+          - D5
+          - F4
+      C:
+        groove:
+          - A4
+          - .
+          - F5@lib:chip_arp_major
+          - C1
+          - "-"
+          - D5
+        fx:
+          vibrato:
+            depth: 3
+            rate: 0.5
+          slide:
+            depth: 3
+            speed: 16
+timeline:
+  - bars: 4
+    layers:
+      v1: A–
+      v2: A
+      v6: B—
+  - bars: 2
+    section: Ünï
+    layers:
+      v1: A↑
+      v2: A-3
+      v6: C
+  - bars: 4
+    section: Ünï
+    layers:
+      v1: A-
+      v6: C+5

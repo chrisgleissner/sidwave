@@ -1,0 +1,13 @@
+sidwave: "1.0"
+tempo: 30
+voices:
+  - id: 1
+    patterns:
+      A:
+        groove:
+          - C4
+        length: 0.05
+timeline:
+  - bars: 4096
+    layers:
+      v1: A

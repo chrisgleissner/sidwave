@@ -1,0 +1,79 @@
+sidwave: "1.1"
+title: TTT
+tempo: 164
+mode: NTSC
+voices:
+  - sid: sid1
+    channel: 1
+    name: ""
+    pulse_width: 0.1
+    adsr:
+      - 14
+      - 0
+      - 13
+      - 0
+    patterns:
+      A:
+        type: arpeggio
+        notes:
+          - A2
+          - Ab3
+          - Bb2
+          - A5
+        frame_rate: 1
+        transpositions:
+          - -8
+          - 0
+        fx:
+          vibrato:
+            depth: 1
+            rate: 4
+          filter_mod:
+            sweep: +500 over 8 steps
+      B:
+        length: 0.015625
+        motif: 4, -, Gsus4, 7, ~, Am7, 4
+  - id: 2
+    waveform: pulse
+    adsr:
+      - 15
+      - 2
+      - 15
+      - 13
+    patterns:
+      A:
+        length: 1
+        motif: pad, 0, G5, pad
+        fx:
+          vibrato:
+            depth: 0.3
+            rate: 8
+            delay: 17
+  - id: 3
+    waveform: triangle
+    adsr:
+      - 2
+      - 2
+      - 2
+      - 8
+    instrument: lib:noise_lead_attack
+    patterns:
+      A:
+        groove:
+          - F#2
+          - F#7@lib:lead_pwm
+          - C#7@lib:open_hat
+          - null
+          - G2
+          - "-"
+        fx:
+          filter_mod:
+            sweep: 49
+            bars: 8
+timeline:
+  - bars: 2
+    section: ""
+    layers:
+      v1: B^
+      v2: A—
+length_bars: 6

@@ -1,0 +1,8 @@
+sidwave: 1.2
+title: "T"
+tempo: 120
+voices:
+  - id: 1
+    patterns:
+      A: {motif: "Cm7 G 0 4", length: 1}
+timeline: [{bars: 1, layers: {v1: "A"}}]

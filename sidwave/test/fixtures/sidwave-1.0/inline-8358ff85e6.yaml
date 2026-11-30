@@ -1,0 +1,16 @@
+sidwave: 1.0
+title: Probe
+tempo: 120
+mode: PAL
+instruments:
+  filtered:
+    filtertable: [{ cutoff: 305, resonance: 6, type: highpass }]
+global_fx:
+  filter_env: { cutoff_base: 800, sweep: 800, speed: 3.99, resonance: 9, type: bandpass, voices: [1] }
+voices:
+  - id: 1
+    patterns: { A: { groove: [C3], length: 4, fx: { filter_mod: { sweep: "+400 over 1 steps" } } } }
+  - id: 2
+    patterns: { B: { groove: ["-", E4, "-", "-"] } }
+timeline:
+  - { bars: 1, layers: { v1: "A–", v2: "B–" } }
