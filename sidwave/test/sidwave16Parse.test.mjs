@@ -7,7 +7,9 @@ import YAML from "yaml";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isModern, isV13, isV15, isV16, parseSidwave, sidwaveGridBpm } from "../src/sidwave.ts";
-import { arrangeSidwave, compileSidwaveGameImage, compileSidwaveToPrg } from "../src/sidwaveCompiler.ts";
+import { arrangeSidwave, compileSidwaveGameImage, compileSidwaveToPrg, mergeNoteVibrato } from "../src/sidwaveCompiler.ts";
+import { songDoc } from "../src/sidwaveSongs.ts";
+import { extractInstrumentsFromScore, replaceWithImports } from "../src/analyze/instruments.ts";
 import { compileSidwaveBytes, confinedReadOptions } from "../src/sidwaveOps.ts";
 import { SidwaveFindings, lintArrangement } from "../src/sidwaveLint.ts";
 import { formatSidwave } from "../src/format/sidwaveFormat.ts";
@@ -219,7 +221,10 @@ test("register-unit modulation parses where its 1.x form is accepted", () => {
   assert.equal(doc.voices[0].patterns.a.groove[1].portamento, 5);
   assert.throws(() => parseSidwave(score({ instrument: "{ portamento: { add: 0 } }" })), /portamento\.add: 0 is below the minimum 1/);
   assert.throws(() => parseSidwave(score({ instrument: "{ slide: { add: 40000 } }" })), /above the maximum 32767/);
-  assert.throws(() => parseSidwave(score({ instrument: "{ slide: { wrap: true } }" })), /slide\.add: expected a number/);
+  assert.throws(() => parseSidwave(score({ instrument: "{ slide: { wrap: true } }" })), at("$.instruments.lead.slide.wrap", "wrap applies only to slide: \\{ add \\}"));
+  assert.throws(() => parseSidwave(score({ instrument: "{ slide: { depth: 2, speed: 4, wrap: true } }" })), at("$.instruments.lead.slide.wrap", "wrap applies only"));
+  // Below 1.6 the 1.5 error is unchanged.
+  assert.throws(() => parseSidwave(score({ version: "1.5", instrument: "{ slide: { wrap: true } }" })), (error) => !/wrap applies/.test(error.message));
   assert.throws(() => parseSidwave(score({ instrument: "{ vibrato: { depth_reg: 0, rate: 1 } }" })), /depth_reg: 0 is below the minimum 1/);
 });
 
@@ -349,6 +354,161 @@ test("a library may declare 1.6; its 1.6 constructs need a score that declares 1
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const LIBRARY_HEAD = 'sidwave: "1.6"\nlibrary: { name: kit, version: 1.0.0, licence: CC0-1.0, provenance: { author: A, source: original, created: "2026-01-01" } }\n';
+
+/** Parses `scoreText` next to a library file `kit.yaml` with `libraryBody` after the library header. */
+function withLibrary(libraryBody, scoreText, check, libraryText = LIBRARY_HEAD + libraryBody) {
+  const dir = mkdtempSync(join(tmpdir(), "sidwave16-"));
+  try {
+    writeFileSync(join(dir, "kit.yaml"), libraryText);
+    return check(() => parseSidwave(scoreText, confinedReadOptions(dir, [], join(dir, "score.yaml"))));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a library's use targets are qualified with its namespace, and what they name is imported with them", () => {
+  const library = `instruments:
+  base: { wavetable: [{ wave: saw }, { wave: tri }] }
+  lead: { waveform: pulse, wavetable: { use: base, step: 1 }, pulsetable: { use: sweep } }
+  drum: { wavetable: [{ wave: noise, note: C6 }, { jump: { use: tail } }] }
+tables:
+  pulsetable:
+    sweep: { steps: [{ set: 0.25 }, { add: 20, frames: 4 }, { jump: { use: back, step: 1 } }] }
+    back: { steps: [{ set: 0.5 }, { add: -20, frames: 4 }] }
+  wavetable:
+    tail: { steps: [{ wave: pulse, note: C3 }] }
+patterns:
+  riff: { groove: [C4, { note: "~", set: { wavetable: { use: base, step: 1 } } }] }
+`;
+  // The score has its own instrument and table "base" and "back": the library's references must not reach them.
+  const text = score({ extra: 'imports: [{ as: kit, from: "./kit.yaml" }]\ntables: { pulsetable: { back: { steps: [{ set: 0.1 }] } } }', timeline: "timeline:\n  - { bars: 1, layers: { v1: kit.riff } }" })
+    .replace("instruments:\n", "instruments:\n  base: { waveform: noise }\n  hit: { waveform: noise }\n")
+    .replace("instrument: lead", "instrument: kit.lead");
+  withLibrary(library, text, (parse) => {
+    const doc = parse();
+    assert.deepEqual(doc.instruments["kit.lead"].wavetable, { use: "kit.base", step: 1 });
+    assert.deepEqual(doc.instruments["kit.lead"].pulsetable, { use: "kit.sweep", step: 0 });
+    assert.ok(doc.instruments["kit.base"], "the referenced library instrument is imported");
+    assert.deepEqual(doc.tables.pulsetable["kit.sweep"].steps[2], { jump: { use: "kit.back", step: 1 } });
+    assert.ok(doc.tables.pulsetable["kit.back"], "a table reached through a jump is imported");
+    assert.equal(doc.tables.pulsetable.back.steps[0].value, fractionValue(0.1));
+    assert.equal(doc.instruments["kit.drum"], undefined, "an instrument nothing refers to is not imported");
+    assert.deepEqual(doc.voices[0].patterns["kit.riff"].groove[1].set.wavetable, { use: "kit.base", step: 1 });
+  });
+  // A jump into a table: the drum's jump target is imported when the drum is.
+  withLibrary(library, text.replace("instrument: kit.lead", "instrument: kit.drum"), (parse) => {
+    const doc = parse();
+    assert.deepEqual(doc.instruments["kit.drum"].wavetable[1], { jump: { use: "kit.tail", step: 0 } });
+    assert.ok(doc.tables.wavetable["kit.tail"]);
+  });
+});
+
+function fractionValue(fraction) {
+  return parseSidwave(score({ instrument: `{ pulsetable: [{ set: ${fraction} }] }` })).instruments.lead.pulsetable.steps[0].value;
+}
+
+test("a use target that the library does not define is an error that names the library", () => {
+  const text = score({ extra: 'imports: [{ as: kit, from: "./kit.yaml" }]' }).replace("instrument: lead", "instrument: kit.pad");
+  const cases = [
+    ["instruments:\n  pad: { wavetable: { use: lead } }\n", "$.instruments.pad.wavetable.use", 'use "lead": the library kit defines no instrument or wavetable named "lead"'],
+    ["instruments:\n  pad: { pulsetable: [{ set: 0.5 }, { jump: { use: other } }] }\n", "$.instruments.pad.pulsetable[1].jump.use", 'use "other": the library kit defines no instrument or pulsetable named "other"'],
+    ["instruments:\n  pad: { waveform: saw }\npatterns:\n  p: { groove: [C4, { note: \"~\", set: { filtertable: { use: f } } }] }\n", "$.patterns.p.groove[1].set.filtertable.use", 'use "f": the library kit defines no instrument or filtertable named "f"'],
+    ["instruments:\n  pad: { waveform: saw }\ntables:\n  wavetable:\n    t: { steps: [{ jump: { use: u } }] }\n", "$.tables.wavetable.t.steps[0].jump.use", 'use "u": the library kit defines no instrument or wavetable named "u"'],
+  ];
+  for (const [body, path, message] of cases) {
+    withLibrary(body, text, (parse) => assert.throws(parse, (error) => error.path === `$.imports (kit.yaml) ${path}` && error.message.includes(message), path));
+  }
+  withLibrary("instruments:\n  pad: { waveform: saw }\ntables:\n  wavetable:\n    pad: { steps: [{ wave: saw }] }\n", text, (parse) => assert.throws(parse, /the name "pad" is also an instrument/));
+  withLibrary("instruments:\n  pad: { waveform: saw }\ntables:\n  colours: {}\n", text, (parse) => assert.throws(parse, /unknown table kind/));
+  withLibrary("instruments:\n  pad: { waveform: saw }\ntables: 3\n", text, (parse) => assert.throws(parse, /expected a mapping with wavetable/));
+  withLibrary("instruments:\n  pad: { waveform: saw }\ntables:\n  wavetable: 3\n", text, (parse) => assert.throws(parse, /expected a mapping from table names/));
+  withLibrary("instruments:\n  pad: { waveform: saw }\ntables:\n  wavetable:\n    9x: { steps: [] }\n", text, (parse) => assert.throws(parse, /names are letters/));
+  withLibrary("instruments:\n  pad: { waveform: saw }\ntables:\n  wavetable:\n    x: 3\n", text, (parse) => assert.throws(parse, /expected a mapping with steps/));
+  const v15 = LIBRARY_HEAD.replace('"1.6"', '"1.5"');
+  const dir = mkdtempSync(join(tmpdir(), "sidwave16-"));
+  try {
+    writeFileSync(join(dir, "kit.yaml"), `${v15}instruments:\n  pad: { waveform: saw }\ntables:\n  wavetable:\n    t: { steps: [{ wave: saw }] }\n`);
+    assert.throws(() => parseSidwave(text, confinedReadOptions(dir, [], join(dir, "score.yaml"))), /\$\.tables: tables requires sidwave: 1\.6/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the song view carries the song's frame grid and tracks", () => {
+  const doc = parseSidwave(score({ timeline: `songs:
+  - { name: a, timeline: [{ bars: 1, layers: { v1: a } }] }
+  - { name: b, tempo: 99, timeline: [{ bars: 1, layers: { v1: a } }] }
+  - { name: c, tempo: { frames: [4] }, tracks: { v1: { play: a } } }` }).replace("tempo: 120", "tempo: { frames: [6] }"));
+  assert.deepEqual(songDoc(doc, 0).tempoGrid, { frames: [6], row: 0.25 });
+  assert.equal(songDoc(doc, 1).tempoGrid, undefined);
+  assert.equal(songDoc(doc, 1).song.tempo, 99);
+  assert.deepEqual(songDoc(doc, 2).tempoGrid, { frames: [4], row: 0.25 });
+  assert.deepEqual(Object.keys(songDoc(doc, 2).tracks), ["v1"]);
+  assert.equal(songDoc(doc, 0).tracks, undefined);
+  // The lint sees the song's own grid: no TEMPO-GRID finding for the grid song (6/5 frames, a sixteenth of 5.5 calls),
+  // a finding for the song with tempo 127. The arrangement comes from the same score with number tempos, because the
+  // compiler does not compile a frame grid yet.
+  const songs = "songs:\n  - { name: a, timeline: [{ bars: 1, layers: { v1: a } }] }\n  - { name: b, tempo: 127, timeline: [{ bars: 1, layers: { v1: a } }] }";
+  const grid = parseSidwave(score({ timeline: songs }).replace("tempo: 120", "tempo: { frames: [6, 5] }"));
+  const plain = parseSidwave(score({ timeline: songs }).replace("tempo: 120", "tempo: 127"));
+  const lint = (k) => {
+    const findings = new SidwaveFindings();
+    lintArrangement(songDoc(grid, k), arrangeSidwave(songDoc(plain, k)), findings);
+    return findings.list().filter((f) => f.code === "TEMPO-GRID").length;
+  };
+  assert.equal(lint(0), 0);
+  assert.ok(lint(1) > 0);
+});
+
+test("a per-note depth field replaces the other depth field of the instrument's vibrato", () => {
+  assert.deepEqual(mergeNoteVibrato({ depth: 0.5, rate: 6, delay: 2 }, { depth_reg: 40 }), { rate: 6, delay: 2, depth_reg: 40 });
+  assert.deepEqual(mergeNoteVibrato({ depth_reg: 40, rate: 6 }, { depth: 0.3 }), { rate: 6, depth: 0.3 });
+  assert.deepEqual(mergeNoteVibrato({ depth: 0.5, rate: 6 }, { rate: 3 }), { depth: 0.5, rate: 3 });
+  assert.deepEqual(mergeNoteVibrato(undefined, { depth: 1, rate: 2 }), { depth: 1, rate: 2 });
+});
+
+test("the 1.6 tempo range applies to number tempos and to the tempo a frame grid implies", () => {
+  const top = (tempo, version = "1.6") => score({ version }).replace("tempo: 120", `tempo: ${tempo}`);
+  assert.equal(parseSidwave(top(250)).song.tempo, 250);
+  assert.equal(parseSidwave(top(900)).song.tempo, 900);
+  assert.throws(() => parseSidwave(top(901)), at("$.tempo", "901 is above the maximum 900"));
+  assert.throws(() => parseSidwave(top(250, "1.5")), /250 is above the maximum 220/);
+  // frames [3] at row 0.25 is about 250 BPM on PAL, [1] about 752 BPM; frames [255] about 2.9 BPM is too slow.
+  assert.ok(Math.abs(parseSidwave(top("{ frames: [3] }")).song.tempo - 250.6) < 0.1);
+  assert.ok(Math.abs(parseSidwave(top("{ frames: [1] }")).song.tempo - 751.8) < 0.1);
+  assert.ok(parseSidwave(top("{ frames: [1] }\nmode: NTSC")).song.tempo < 900);
+  assert.throws(() => parseSidwave(top("{ frames: [255] }")), at("$.tempo", "the frame grid gives 2.95 BPM; the tempo range is 30 to 900 BPM"));
+  assert.throws(() => parseSidwave(score({ timeline: "timeline:\n  - { bars: 1, tempo: { frames: [200], row: 0.25 }, layers: { v1: a } }" })), at("$.timeline[0].tempo", "the frame grid gives"));
+  assert.throws(() => parseSidwave(score({ timeline: "songs:\n  - { name: s, tempo: { frames: [200] }, timeline: [{ bars: 1, layers: { v1: a } }] }" })), at("$.songs[0].tempo", "the frame grid gives"));
+  assert.throws(() => parseSidwave(score({ timeline: "tracks: { v1: { play: a, tempo: { frames: [200] } } }" })), at("$.tracks.v1.tempo", "the frame grid gives"));
+  assert.throws(() => parseSidwave(score({ timeline: "sections:\n  s: { bars: 1, tempo: { frames: [200] }, layers: { v1: a } }\ntimeline: [s]" })), at("$.sections.s.tempo", "the frame grid gives"));
+});
+
+test("an extracted library keeps the version of its source and the tables its instruments use", () => {
+  const v16 = score({ extra: "tables: { pulsetable: { lead-pw: { steps: [{ set: 0.25 }, { add: 20, frames: 4 }, { jump: 1 }] } } }",
+    instrument: "{ waveform: pulse, vibrato: { depth_reg: 40, rate: 6 }, pulsetable: { use: lead-pw } }" })
+    .replace("instruments:\n", "instruments:\n  shared: { wavetable: [{ wave: saw }] }\n  other: { wavetable: { use: shared } }\n");
+  const extracted = extractInstrumentsFromScore(v16, { name: "kit", created: "2026-01-01", licence: "CC0-1.0" });
+  const library = YAML.parse(extracted.library);
+  assert.equal(library.sidwave, "1.6");
+  assert.deepEqual(library.instruments.lead.pulsetable, { use: "lead_pw" });
+  assert.deepEqual(library.instruments.other.wavetable, { use: "shared" });
+  assert.deepEqual(library.tables.pulsetable.lead_pw.steps[2], { jump: 1 });
+  assert.equal(YAML.parse(replaceWithImports(v16, ["lead"])).sidwave, "1.6");
+  // The library imports: its use targets resolve inside it.
+  withLibrary(undefined, score({ extra: 'imports: [{ as: ex, from: "./kit.yaml" }]' }).replace("instrument: lead", "instrument: ex.lead"), (parse) => {
+    const doc = parse();
+    assert.deepEqual(doc.instruments["ex.lead"].pulsetable, { use: "ex.lead_pw", step: 0 });
+    assert.ok(doc.tables.pulsetable["ex.lead_pw"]);
+  }, extracted.library);
+  const v15 = score({ version: "1.5", instrument: "{ wavetable: [{ wave: none, test: true }, { reg: 4000, wave: pulse }] }" });
+  const extracted15 = YAML.parse(extractInstrumentsFromScore(v15, { name: "kit", created: "2026-01-01" }).library);
+  assert.equal(extracted15.sidwave, "1.5");
+  assert.equal(YAML.parse(replaceWithImports(v15, ["lead"])).sidwave, "1.5");
+  assert.equal(YAML.parse(extractInstrumentsFromScore(score({ version: "1.3" }), { name: "kit", created: "2026-01-01" }).library).sidwave, "1.4");
 });
 
 test("every compile seam stops at the first use of its constructs and passes everything else through", () => {
@@ -531,6 +691,66 @@ test("the schema rejects the top-level 1.6 keys and the frame grid in a document
   assert.ok(schemaErrors(SCHEMA, YAML.parse(score({ instrument: "{ detune: 3 }" }))).length > 0);
   assert.ok(SCHEMA.properties.sidwave.enum.includes(1.6) && SCHEMA.properties.sidwave.enum.includes("1.6"));
   for (const key of ["tableRef", "setFields", "tempoGrid", "track", "filterType", "jump"]) assert.ok(SCHEMA.$defs[key], key);
+});
+
+test("the parser and the schema agree on the 1.6 forms, under 1.6 and under 1.5", () => {
+  const both = (name, text) => [[`${name} (1.6)`, text], [`${name} (1.5)`, text.replace('sidwave: "1.6"', 'sidwave: "1.5"')]];
+  const top = (tempo) => score().replace("tempo: 120", `tempo: ${tempo}`);
+  const cases = [
+    ...CONSTRUCTS.flatMap(([, construct, , text]) => both(construct, text())),
+    ...both("pulsetable jump", score({ instrument: "{ pulsetable: [{ set: 0.5 }, { add: 3, frames: 2 }, { jump: 1 }] }" })),
+    ...both("filtertable jump", score({ instrument: "{ filtertable: [{ cutoff: 9 }, { add: 3, frames: 2 }, { jump: 1 }] }" })),
+    ...both("filter_env lowpass+bandpass", score({ extra: "global_fx: { filter_env: { cutoff_base: 400, type: lowpass+bandpass } }" })),
+    ...both("pattern slide add", score().replace("length: 1,", "length: 1, fx: { slide: { add: 3 } },")),
+    ...both("note portamento add", grooveScore("{ note: C4, portamento: { add: 3 } }")),
+    ...both("note vibrato depth_reg", grooveScore("{ note: C4, vibrato: { depth_reg: 3 } }")),
+    ...both("legato set", grooveScore("C4, { note: E4, legato: true, set: { volume: 3 } }")),
+    ...both("section frame grid", score({ timeline: "timeline:\n  - { bars: 1, tempo: { frames: [3] }, layers: { v1: a } }" })),
+    ...both("named section frame grid", score({ timeline: "sections:\n  s: { bars: 1, tempo: { frames: [3] }, layers: { v1: a } }\ntimeline: [s]" })),
+    ...both("song tracks", score({ timeline: "songs:\n  - { name: s, tracks: { v1: { play: a } } }" })),
+    ...both("song frame grid", score({ timeline: "songs:\n  - { name: s, tempo: { frames: [6] }, timeline: [{ bars: 1, layers: { v1: a } }] }" })),
+    ...both("tempo 250", top(250)),
+    ...both("section tempo 250", score({ timeline: "timeline:\n  - { bars: 1, tempo: 250, layers: { v1: a } }" })),
+    ...both("song tempo 250", score({ timeline: "songs:\n  - { name: s, tempo: 250, timeline: [{ bars: 1, layers: { v1: a } }] }" })),
+    ...both("tempo ramp to 250", score({ timeline: "timeline:\n  - { bars: 1, tempo: { to: 250 }, layers: { v1: a } }" })),
+    ["tempo 901", top(901)],
+    ["tracks key voice1", score({ timeline: "tracks: { voice1: { play: a } }" })],
+    ["tracks key 1", score({ timeline: "tracks: { 1: { play: a } }" })],
+    ["tracks key V1", score({ timeline: "tracks: { V1: { play: a } }" })],
+    ["tie token _ with set", grooveScore('C4, { note: "_", set: { volume: 3 } }')],
+    ["tie without set", grooveScore('C4, { note: "~" }')],
+    ["tie with set and len", grooveScore('C4, { note: "~", len: 2, set: { volume: 1 } }')],
+    ["new note with set", grooveScore("C4, { note: E4, set: { volume: 3 } }")],
+    ["empty set", grooveScore('C4, { note: "~", set: {} }')],
+    ["set.vibrato without rate", grooveScore('C4, { note: "~", set: { vibrato: { depth: 1 } } }')],
+    ["set.vibrato without depth", grooveScore('C4, { note: "~", set: { vibrato: { rate: 1 } } }')],
+    ["set.vibrato depth_reg", grooveScore('C4, { note: "~", set: { vibrato: { depth_reg: 9, rate: 1 } } }')],
+    ["vibrato depth and depth_reg", score({ instrument: "{ vibrato: { depth: 1, depth_reg: 3, rate: 2 } }" })],
+    ["instrument vibrato depth_reg without rate", score({ instrument: "{ vibrato: { depth_reg: 3 } }" })],
+    ["empty tables", score({ extra: "tables: {}" })],
+    ["empty wavetable map", score({ extra: "tables: { wavetable: {} }" })],
+    ["slide wrap without add", score({ instrument: "{ slide: { wrap: true } }" })],
+    ["slide add 0", score({ instrument: "{ slide: { add: 0 } }" })],
+    ["portamento add 0", score({ instrument: "{ portamento: { add: 0 } }" })],
+    ["route channel 4", score({ instrument: "{ filtertable: [{ cutoff: 1, route: [4] }] }" })],
+    ["route repeated", score({ instrument: "{ filtertable: [{ cutoff: 1, route: [2, 2] }] }" })],
+    ["grid frames 0", top("{ frames: [0] }")],
+    ["grid with to", top("{ frames: [6], to: 120 }")],
+    ["17 grid frames", top(`{ frames: [${Array(17).fill(6)}] }`)],
+    ["reserved detune", score({ instrument: "{ detune: 3 }" })],
+    ["table jump with other fields", score({ instrument: "{ filtertable: [{ cutoff: 9 }, { jump: 0, cutoff: 3 }] }" })],
+    ["table reference with step", score({ instrument: "{ wavetable: { use: base, step: 1 } }" }).replace("instruments:\n", "instruments:\n  base: { wavetable: [{ wave: saw }, { wave: tri }] }\n")],
+    ["wavetable note hold", score({ instrument: "{ wavetable: [{ note: hold, wave: pulse }] }" })],
+  ];
+  const disagreements = [];
+  for (const [name, text] of cases) {
+    let parsed = true;
+    try { parseSidwave(text); } catch { parsed = false; }
+    const errors = schemaErrors(SCHEMA, YAML.parse(text));
+    if (parsed !== (errors.length === 0)) disagreements.push(`${name}: parser ${parsed ? "accepts" : "rejects"}, schema ${errors.length ? `rejects (${errors[0]})` : "accepts"}`);
+  }
+  assert.deepEqual(disagreements, []);
+  assert.ok(cases.length >= 80, `${cases.length} cases`);
 });
 
 // ---------------------------------------------------------------------------
