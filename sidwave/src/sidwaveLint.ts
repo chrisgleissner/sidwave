@@ -20,9 +20,9 @@ const SEVERITY = [
   "HR-SHORT", "FILTER-MUTED", "FILTER-BASS", "TABLE-CUT", "CLASH", "FILTER-SHARED", "FILTER-IGNORED", "LOOP-TIE",
   "SEQ-CUT", "VOL-STEP", "FLAT", "REPEAT", "LEVEL-NOOP", "HR-GAP", "FILTER-STEP", "PW-EDGE", "ARP-FAST", "NO-BASS",
   "SONG-SILENT", "UNUSED-PATTERN", "UNUSED-SECTION",
-  "DUP", "ONE-SIDE", "RINGSYNC-SRC", "DIGI-SHARED", "FILTER-MODEL", "TEMPO-GRID",
+  "DUP", "ONE-SIDE", "RINGSYNC-SRC", "DIGI-SHARED", "FILTER-MODEL", "TEMPO-GRID", "TRACK-DRIFT",
 ];
-const INFO = new Set(["TEMPO-GRID"]);
+const INFO = new Set(["TEMPO-GRID", "TRACK-DRIFT"]);
 export const MAX_FINDINGS = 12;
 
 /** Collects lint findings, merging repeats of one code into a count. */
@@ -269,6 +269,8 @@ export function lintArrangement(doc: ParsedSidwave, full: Arrangement, findings:
     }
   });
 
+  // SIDWave 1.6 tracks have no shared bars or sections: the section-based checks below do not apply.
+  if (arr.perVoiceLoops) lintTracks(arr, findings);
   // Per-bar content for NO-BASS, REPEAT, DUP, CLASH, HR-GAP and LOOP-TIE.
   const bars = doc.song.length_bars;
   // Nominal bar lines in frames (beats x frames per beat), following the metre of each section.
@@ -464,7 +466,7 @@ function sectionStats(doc: ParsedSidwave, arr: Arrangement) {
 }
 
 function lintFlat(doc: ParsedSidwave, arr: Arrangement, findings: SidwaveFindings): void {
-  if (!arr.clock) return;
+  if (!arr.clock || arr.perVoiceLoops) return;
   const stats = sectionStats(doc, arr).filter((s) => s.amplitude > 0);
   if (stats.length < 2) return;
   const db = stats.map((s) => 20 * Math.log10(s.amplitude));
@@ -478,7 +480,7 @@ function clockText(seconds: number): string {
 
 /** One line per timeline entry: number, name, bars, time span, level, estimated loudness and voices. */
 export function arrangementReport(doc: ParsedSidwave, arr: Arrangement): string[] | undefined {
-  if (!arr.clock) return undefined;
+  if (!arr.clock || arr.perVoiceLoops) return undefined;
   const clock = arr.clock;
   return sectionStats(doc, arr).map(({ entry, amplitude, voices }, i) => {
     const s = entry.section;
@@ -494,4 +496,27 @@ export function arrangementReport(doc: ParsedSidwave, arr: Arrangement): string[
     return `${i + 1} ${s.section || "section"} bars ${first}-${first + bars - 1}${metre} ${clockText(entry.startTime)}-${clockText(entry.endTime)} level ${level} est ${est} ${ids.join(",")}`;
   });
 }
+/** The longest least common multiple of loop lengths that TRACK-DRIFT lets pass, in seconds. */
+const TRACK_DRIFT_SECONDS = 600;
+
+/**
+ * SIDWave 1.6 tracks: TRACK-DRIFT (info) when the voices' loop lengths only line up again after more than ten minutes,
+ * so the listener never hears the whole arrangement repeat. A voice that plays once does not loop and is left out.
+ */
+function lintTracks(arr: Arrangement, findings: SidwaveFindings): void {
+  const limit = TRACK_DRIFT_SECONDS * arr.fps;
+  const periods = new Set(arr.voices.flatMap(({ loop }) => (loop && !loop.once ? [loop.total - loop.frame] : [])));
+  let common = 1;
+  for (const period of periods) {
+    let a = common;
+    let b = period;
+    while (b) [a, b] = [b, a % b];
+    common = common / a * period;
+    if (common > limit) {
+      findings.add("TRACK-DRIFT", "tracks", `The voice loops repeat together only after ${TRACK_DRIFT_SECONDS / 60} minutes or more; give the tracks loop lengths with a shorter common multiple`);
+      return;
+    }
+  }
+}
+
 export { rampMid };

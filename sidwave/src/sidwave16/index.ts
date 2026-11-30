@@ -60,6 +60,6 @@
 export { arrangeTracks, TRACK_FEATURES, type TrackArrangeContext } from "./tracks.js";
 export { linearizeReference, linearizeTables, TABLE_FEATURES } from "./tables.js";
 export { preparePlayerFeatures, PLAYER_FEATURES } from "./player.js";
-export { frameGridClock, gridCall, CLOCK_FEATURES } from "./clock.js";
+export { frameGridClock, gridCall, trackGridClock, CLOCK_FEATURES } from "./clock.js";
 export { instrumentLimit } from "./instruments.js";
 export { rejectUncompiled } from "./notCompiled.js";

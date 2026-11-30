@@ -83,3 +83,28 @@ export function frameGridClock(doc: ParsedSidwave, clock: TimelineClock, fps: nu
     loopFrame: doc.loopTo === undefined ? undefined : frameAt(clock.sections[doc.loopTo]!.startBeat),
   };
 }
+
+/**
+ * Seam C for `tracks`. Applies one frame grid to the clock of a single track (a clock from `makeTimelineClock` of the
+ * track's synthetic timeline, one entry per `play` item). The grid program runs continuously over the items, so an
+ * item with an odd number of rows does not restart it. It restarts once more at the loop target, which is where the
+ * stream continues on every later pass; `loopIndex` is the zero-based item that the track loops to. A track that does
+ * not loop passes `undefined` and has no loop frame.
+ */
+export function trackGridClock(clock: TimelineClock, grid: SidwaveTempoGrid, speed: number, fps: number, loopIndex: number | undefined): TimelineClock {
+  const restart = loopIndex === undefined || loopIndex === 0 ? undefined : clock.sections[loopIndex]!.startBeat;
+  const call = (beat: number): number => restart === undefined || beat < restart - EPSILON
+    ? gridCall(grid, beat, speed)
+    : gridCall(grid, restart, speed) + gridCall(grid, beat - restart, speed);
+  const sections = clock.sections.map((entry) => ({
+    ...entry, startTime: call(entry.startBeat) / fps, endTime: call(entry.endBeat) / fps, at: (beat: number) => call(beat) / fps,
+  }));
+  const last = clock.sections[clock.sections.length - 1]!;
+  return {
+    ...clock,
+    sections,
+    frameAt: (beat: number) => call(beat),
+    totalFrames: call(last.endBeat),
+    loopFrame: loopIndex === undefined ? undefined : call(clock.sections[loopIndex]!.startBeat),
+  };
+}
