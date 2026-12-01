@@ -301,3 +301,13 @@ test("import keeps 4 rows per beat when rows of 3 and 4 calls average to a tempo
   const imported = importGoatTracker(exported.bytes);
   assert.equal(imported.report.rowsPerBeat, 4);
 });
+
+test("SIDWave 1.6 scores export with typed losses, and 255 instruments stop with the instrument limit", () => {
+  const dir = path.join(here, "fixtures/sidwave-1.6");
+  for (const name of ["filter_routing.yaml", "frame_grid.yaml", "shared_tables.yaml"]) {
+    const result = exportGoatTracker(parseSidwave(fs.readFileSync(path.join(dir, name), "utf8")));
+    assert.ok(result.bytes.length > 0, name);
+    assert.ok(result.losses.every((l) => typeof l.code === "string"), name);
+  }
+  assert.throws(() => exportGoatTracker(parseSidwave(fs.readFileSync(path.join(dir, "many_instruments.yaml"), "utf8"))), (e) => e.name === "InterchangeLimitError" && /more than 63 instruments/.test(e.message));
+});
