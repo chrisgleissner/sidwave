@@ -28,7 +28,9 @@ export interface FurInstrument {
   c64?: { flags1: number; flags2: number; ad: number; sr: number; duty: number; cutoffRes: number };
   macros: FurMacro[];
 }
-export interface FurNote { note?: number; ins?: number; vol?: number; effects: number }
+/** One effect of a pattern cell: the effect code (`4` vibrato, `0x10` set waveform, ...) and its value. */
+export interface FurEffect { code: number; value: number }
+export interface FurNote { note?: number; ins?: number; vol?: number; effects: number; fx: FurEffect[] }
 export interface FurSong {
   version: number;
   chips: number[];
@@ -266,11 +268,18 @@ function parseFurnaceUnchecked(input: Uint8Array): FurSong {
       if (mask & 0x40) effectMask |= rd.u8() << 8;
       if (mask & 0x08) effectMask |= 1;
       if (mask & 0x10) effectMask |= 2;
-      const note: FurNote = { effects: 0 };
+      const note: FurNote = { effects: 0, fx: [] };
       if (mask & 0x01) { const n = rd.u8(); if (n === 183) rd.skip(4); note.note = n; }
       if (mask & 0x02) note.ins = rd.u8();
       if (mask & 0x04) note.vol = rd.u8();
-      for (let k = 0; k < 16; k++) if (effectMask & (1 << k)) { rd.u8(); if (!(k & 1)) note.effects++; }
+      const slots: Array<{ code?: number; value?: number }> = [];
+      for (let k = 0; k < 16; k++) {
+        if (!(effectMask & (1 << k))) continue;
+        const byte = rd.u8();
+        const slot = (slots[k >> 1] ??= {});
+        if (k & 1) slot.value = byte; else { slot.code = byte; note.effects++; }
+      }
+      for (const slot of slots) if (slot?.code !== undefined) note.fx.push({ code: slot.code, value: slot.value ?? 0 });
       rows.set(row, note);
       row++;
     }

@@ -122,9 +122,9 @@ const haveTunes = REAL.every((f) => fs.existsSync(f));
 const hvscSkip = skipUnless("SIDWAVE_HVSC_DIR", haveTunes, `HVSC tunes not found under ${HVSC}`) || skipUnless([], haveTunes && await haveEngine(), "libsidplayfp-wasm not available");
 /** Gate and pitch agreement per voice and the best start shift, measured in CI with the tune's own player (10 s). The test requires each figure minus 0.005. */
 const JCH_AGREEMENT = {
-  "24th_Amaranth_Grand_Prix_3.sid": { shift: 3, gate: [0.574, 0.958, 1.0], pitch: [0.522, 0.784, 0] },
-  "5KJ5.sid": { shift: 2, gate: [0.97, 0.8, 0.861], pitch: [0.261, 0.82, 0.855] },
-  "24th_Amaranth_GP_2_channels.sid": { shift: 3, gate: [0.688, 0.861, 1.0], pitch: [0.29, 0.279, 0] },
+  "24th_Amaranth_Grand_Prix_3.sid": { shift: -2, gate: [0.97, 0.994, 1.0], pitch: [0.789, 0.843, 0] },
+  "5KJ5.sid": { shift: -4, gate: [1.0, 0.998, 1.0], pitch: [0.329, 0.887, 0.871] },
+  "24th_Amaranth_GP_2_channels.sid": { shift: -2, gate: [0.916, 0.998, 1.0], pitch: [0.754, 0.336, 0] },
 };
 test("differential: the tune's own player against the imported score (HVSC tunes)", { skip: hvscSkip }, async () => {
   for (const file of REAL) {

@@ -5,10 +5,15 @@
 
 import { midiToNoteName } from "../sidwave.js";
 import { maxSidwaveMidi } from "../sidwaveCompiler.js";
-import { FurnaceError, parseFurnace, type FurInstrument, type FurSong } from "./furnace.js";
+import { FurnaceError, parseFurnace, type FurEffect, type FurInstrument, type FurSong } from "./furnace.js";
 import { buildGridScore, type GridBar, type GridCell, type GridVoice } from "./gridScore.js";
+import type { NoteChange } from "./program/model.js";
 
-export interface FurnaceImportOptions { title?: string; mode?: "PAL" | "NTSC"; validate?: boolean; maxRows?: number }
+export interface FurnaceImportOptions {
+  title?: string; mode?: "PAL" | "NTSC"; validate?: boolean; maxRows?: number;
+  /** The highest SIDWave version to write (default 1.6). Below 1.6 mid-note changes are left out with a typed loss. */
+  maxVersion?: "1.3" | "1.4" | "1.5" | "1.6";
+}
 export interface FurnaceImportReport {
   format: "furnace";
   version: number;
@@ -87,10 +92,10 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
   if (song.subsongs > 1) losses.push(`The module has ${song.subsongs} subsongs; only the first is imported.`);
   let effects = 0;
   const maxMidi = maxSidwaveMidi(mode);
-  const rowsPerChannel: Array<Array<{ note?: number; ins?: number; vol?: number }>> = [];
+  const rowsPerChannel: Array<Array<{ note?: number; ins?: number; vol?: number; fx?: FurEffect[] }>> = [];
   const noteRows = song.ordersLength * song.patternLength;
   for (let c = 0; c < 3; c++) {
-    const rows: Array<{ note?: number; ins?: number; vol?: number }> = [];
+    const rows: Array<{ note?: number; ins?: number; vol?: number; fx?: FurEffect[] }> = [];
     for (let o = 0; o < song.ordersLength; o++) {
       const pattern = song.patterns.get(c * 65536 + (song.orders[o]?.[c] ?? 0));
       for (let r = 0; r < song.patternLength; r++) {
@@ -100,7 +105,6 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
     }
     rowsPerChannel.push(rows);
   }
-  if (effects) losses.push(`${effects} effect commands (speed changes, jumps, slides, vibrato, arpeggio, filter and others) are not imported; jumps are not followed.`);
   const avgSpeed = song.speeds.reduce((a, b) => a + b, 0) / song.speeds.length;
   if (new Set(song.speeds).size > 1) losses.push(`The speed pattern ${song.speeds.join(",")} is played with its average of ${avgSpeed} ticks per row.`);
   const rowSeconds = avgSpeed / song.tickRate;
@@ -114,6 +118,43 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
   const totalCells = barCount * barRows;
   const bars: GridBar[] = Array.from({ length: barCount }, () => ({ cells: barRows, sig: "4/4", tempo: bpm }));
 
+  // Effect commands. Furnace SID effects: 04xy vibrato (x speed, y depth), 10xx waveform, 11xx coarse cutoff, 12xx coarse pulse
+  // width, 13xx resonance. A new note takes waveform and pulse width from its instrument, so those two become an instrument
+  // of its own; the cutoff and resonance of a new note and every effect of a sounding note become a mid-note change.
+  const allowSet = (options.maxVersion ?? "1.6") === "1.6";
+  const notImported = new Map<string, number>();
+  const noteLoss = (what: string): void => { notImported.set(what, (notImported.get(what) ?? 0) + 1); };
+  const EFFECT_NAMES: Record<number, string> = { 0: "arpeggio", 1: "slide up", 2: "slide down", 3: "portamento", 0xa: "volume slide", 0xb: "jump to order", 0xd: "jump to next pattern", 0xf: "speed", 0x14: "filter mode", 0x15: "envelope reset time" };
+  type Variant = { base: string; wave?: string; pulse?: number };
+  const variants = new Map<string, Variant>();
+  const variantName = (base: string, v: { wave?: string; pulse?: number }): string => {
+    const key = `${base}|${v.wave ?? ""}|${v.pulse ?? ""}`;
+    if (!variants.has(key)) variants.set(key, { base, ...v });
+    return `${base}_v${[...variants.keys()].indexOf(key) + 1}`;
+  };
+  const variantNameOf = (v: Variant): string => `${v.base}_v${[...variants.values()].indexOf(v) + 1}`;
+  const rowChange = (fx: FurEffect[], isNote: boolean): { set?: NoteChange; variant?: { wave?: string; pulse?: number }; vibrato?: { depth: number; rate: number } } => {
+    const out: { set?: NoteChange; variant?: { wave?: string; pulse?: number }; vibrato?: { depth: number; rate: number } } = {};
+    const set: NoteChange = { call: 0 };
+    let any = false;
+    for (const { code, value } of fx) {
+      if (code === 0x10 && (value & 15)) {
+        const wave = value & 8 ? "noise" : WAVES[value & 7] ?? "pulse";
+        if (isNote) (out.variant ??= {}).wave = wave === "tri" ? "triangle" : wave === "saw" ? "sawtooth" : wave; else { set.wave = wave; any = true; }
+      } else if (code === 0x12) {
+        const pulse = Math.max(1, Math.min(4094, value << 4));
+        if (isNote) (out.variant ??= {}).pulse = pulse; else { set.pulseWidth = pulse; any = true; }
+      } else if ((code === 0x11 || code === 0x13) && !isNote) {
+        set.filter = { ...set.filter, ...(code === 0x11 ? { cutoff: Math.min(2047, value << 3) } : { resonance: value & 15 }) };
+        any = true;
+      } else if (code === 0x04 && isNote && (value & 15) > 0) {
+        out.vibrato = { depth: Math.round(Math.max(0.1, Math.min(2.5, (value & 15) / 8)) * 100) / 100, rate: Math.min(12, 1 + (value >> 4) * 0.5) };
+      } else noteLoss(code === 0x11 || code === 0x13 ? `${code === 0x11 ? "cutoff" : "resonance"} on a new note` : EFFECT_NAMES[code] ?? `effect ${code.toString(16).padStart(2, "0")}`);
+    }
+    if (any) out.set = set;
+    return out;
+  };
+
   const names = new Map<number, string>();
   const uses = new Map<number, number>();
   const voices: GridVoice[] = [];
@@ -125,6 +166,7 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
       const row = rowsPerChannel[c]![r]!;
       if (row.ins !== undefined) ins = row.ins;
       if (row.vol !== undefined) level = Math.max(1, Math.min(15, row.vol));
+      const change = rowChange(row.fx ?? [], row.note !== undefined && row.note < 180);
       if (row.note !== undefined && row.note < 180) {
         let pitch = row.note - 48;
         const original = pitch;
@@ -134,11 +176,13 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
         let name = names.get(ins);
         if (!name) { name = `f${String(ins).padStart(2, "0")}${slug(song.instruments[ins]?.name ?? "") ? `_${slug(song.instruments[ins]!.name)}` : ""}`; names.set(ins, name); }
         uses.set(ins, (uses.get(ins) ?? 0) + 1);
-        cells[r] = { kind: "note", pitch, level, inst: name };
+        cells[r] = { kind: "note", pitch, level, inst: change.variant ? variantName(name, change.variant) : name };
+        if (change.vibrato) cells[r]!.vibrato = change.vibrato;
         sounding = true;
         notes++;
       } else if (row.note !== undefined) sounding = false;
-      else if (sounding) cells[r] = { kind: "tie" };
+      else if (sounding) cells[r] = { kind: "tie", ...(change.set && allowSet ? { set: change.set } : {}) };
+      if (change.set && !(row.note !== undefined && row.note < 180) && !allowSet) noteLoss("mid-note changes need sidwave 1.6");
     }
     voices.push({ name: `Channel ${c + 1}`, cells });
     reports.push({ id: c + 1, notes, octaveShifted: shifted });
@@ -153,6 +197,11 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
     instReports.push({ number: index, name: song.instruments[index]?.name ?? "", sidwave: names.get(index)!, notes: count, lost: converted.lost });
     for (const l of converted.lost) losses.push(`Instrument ${index}: ${l}.`);
   }
+  for (const v of variants.values()) {
+    const base = defs[v.base];
+    if (base) defs[variantNameOf(v)] = { ...base, ...(v.wave ? { waveform: v.wave } : {}), ...(v.pulse ? { pulse_width: v.pulse } : {}) };
+  }
+  if (notImported.size) losses.push(`Effect commands that are not imported: ${[...notImported].map(([k, n]) => `${k} (${n})`).join(", ")}; jumps are not followed.`);
   if (instReports.length > 63) throw new FurnaceError(`the song uses ${instReports.length} instruments; SIDWave allows 63`);
   if (voices.every((v) => v.cells.every((cell) => cell.kind === "rest"))) throw new FurnaceError("the module contains no notes on the C64 channels");
   const yaml = buildGridScore({

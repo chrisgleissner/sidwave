@@ -61,6 +61,11 @@ export interface TrackerScoreOptions {
   header?: string[];
   /** The instruments that the rows name, written with `programToScore`. */
   instruments?: Record<string, InstrumentProgram>;
+  /**
+   * Instruments that an importer already wrote as SIDWave definitions, with the lowest version that parses them. They are
+   * added next to `instruments` unchanged (a name in both is an error).
+   */
+  instrumentDefs?: { defs: Record<string, Record<string, unknown>>; version: TrackerScoreVersion };
   /** The highest version the score may declare (default 1.6). Below the needed version the output is flattened with typed losses. */
   maxVersion?: TrackerScoreVersion;
   /** true (default): parse and compile the result; "parse": parse and arrange it; false: no check. */
@@ -166,6 +171,13 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
         ownSteps[name]![kind] = out.stepIndex.shared[kind]![table]!;
       }
     }
+  }
+  if (options.instrumentDefs) {
+    for (const [name, def] of Object.entries(options.instrumentDefs.defs)) {
+      if (instruments[name]) throw new GridScoreError(`the instrument "${name}" is given both as a program and as a definition`);
+      instruments[name] = def;
+    }
+    version = later(version, options.instrumentDefs.version);
   }
   const stepIndex: StepLookup = (kind, table) => sharedSteps[kind]?.[table] ?? ownSteps[table]?.[kind];
 
