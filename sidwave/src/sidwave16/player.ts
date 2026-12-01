@@ -327,20 +327,15 @@ function patch(code: string, find: string, replace: string): string {
   return code.replace(find, replace);
 }
 
+// The 1.6 player code is kept in module-level constants; the functions below only select and join them.
+
+const SLIDE_START = "  lda #0\n  sta v_fso0,x\n  sta v_fso1,x\n  sta v_fso2,x\n";
+const OVERRIDE_START = "  lda #$FF\n  sta v_cand,x\n  lda #0\n  sta v_cor,x\n";
+
 /** Note start: clears the register-unit vibrato, the free slide and the control override of the voice. */
 function noteStartCode(use: PlayerFeatureUse): string {
-  return `
-n16_start:
-${use.regVibrato ? "  jsr rv_start\n" : ""}${use.slideAdd ? `  lda #0
-  sta v_fso0,x
-  sta v_fso1,x
-  sta v_fso2,x
-` : ""}${use.ctrlOverride ? `  lda #$FF
-  sta v_cand,x
-  lda #0
-  sta v_cor,x
-` : ""}  rts
-`;
+  return "\nn16_start:\n" + (use.regVibrato ? "  jsr rv_start\n" : "") + (use.slideAdd ? SLIDE_START : "") +
+    (use.ctrlOverride ? OVERRIDE_START : "") + "  rts\n";
 }
 
 const REGISTER_VIBRATO_START = `
@@ -539,6 +534,22 @@ const SEMITONE_VIBRATO_RESTART = `  lda i_vupm,y
 set_vib_done:
 `;
 
+const SET_CTRL = "  jsr fetch\n  sta t_lo\n  jsr fetch\n  sta t_hi\n  lda v_ctrl,x\n  and t_lo\n  ora t_hi\n  sta v_ctrl,x\n";
+const SET_CTRL_OVERRIDE = "  lda v_cand,x\n  and t_lo\n  sta v_cand,x\n  lda v_cor,x\n  and t_lo\n  ora t_hi\n  sta v_cor,x\n";
+const SET_WAVETABLE = "  lda #0\n  sta v_wtpos,x\n  ldy v_inst,x\n  lda i_wtst,y\n  tay\n  lda wt_frames,y\n  sta v_wtleft,x\n";
+const SET_VIBRATO = "set_vib:\n  ldy v_inst,x\n  lda i_vibdel,y\n  sta v_vibdel,x\n  lda #0\n  sta v_vibph,x\n  sta v_vuplo,x\n" +
+  "  sta v_vuphi,x\n  sta v_vdnlo,x\n  sta v_vdnhi,x\n";
+const SET_VIBRATO_FADE = "  sta v_vfl,x\n  sta v_vfh,x\n  lda i_vfslo,y\n  ora i_vfshi,y\n  sta v_vfon,x\n";
+const SET_FILTER_CUTOFF = "  bcc set_f1\n  jsr fetch\n  sta v_cutlo,x\n  jsr fetch\n  sta v_cuthi,x\nset_f1:\n";
+const SET_FILTER_RESONANCE = "  bcc set_f2\n  jsr fetch\n  sta v_ftres,x\nset_f2:\n";
+const SET_FILTER_TYPE = "  bcc set_f4\n  jsr fetch\n  sta v_fttype,x\nset_f4:\n";
+// A filter table that runs jumps to its new first step; otherwise the table starts as at a note start.
+const SET_FILTER_TABLE = "  bcc set_f8\n  lda vbit,x\n  and g_ftactive\n  bne set_ft_running\n  jmp ft_start\nset_ft_running:\n" +
+  "  lda #$FF\n  sta v_ftpos,x\n  lda #1\n  sta v_ftleft,x\nset_f8:\n";
+
+/** Each call stores the frequency it writes; a hold step writes it again. */
+const HOLD_STORE = "vr_held:\n  lda f_lo\n  sta v_lflo,x\n  lda f_hi\n  sta v_lfhi,x\n";
+
 /** The SET handler for the fields that `use.setMask` contains. */
 function setCode(use: PlayerFeatureUse, has: { vibrato: boolean; fade: boolean }): string {
   const order = [SET_BIT.inst, SET_BIT.adsr, SET_BIT.ctrl, SET_BIT.pw, SET_BIT.vibrato, SET_BIT.wavetable, SET_BIT.pulsetable, SET_BIT.filter];
@@ -546,86 +557,64 @@ function setCode(use: PlayerFeatureUse, has: { vibrato: boolean; fade: boolean }
   const field: Record<number, string> = {
     [SET_BIT.inst]: "  jsr fetch\n  sta v_inst,x\n",
     [SET_BIT.adsr]: "  jsr fetch\n  sta v_ad,x\n  jsr fetch\n  sta v_sr,x\n",
-    [SET_BIT.ctrl]: `  jsr fetch
-  sta t_lo
-  jsr fetch
-  sta t_hi
-  lda v_ctrl,x
-  and t_lo
-  ora t_hi
-  sta v_ctrl,x
-${use.ctrlOverride ? `  lda v_cand,x
-  and t_lo
-  sta v_cand,x
-  lda v_cor,x
-  and t_lo
-  ora t_hi
-  sta v_cor,x
-` : ""}`,
+    [SET_BIT.ctrl]: SET_CTRL + (use.ctrlOverride ? SET_CTRL_OVERRIDE : ""),
     [SET_BIT.pw]: "  jsr fetch\n  sta v_pwlo,x\n  jsr fetch\n  sta v_pwhi,x\n",
     [SET_BIT.vibrato]: "  jsr set_vib\n",
-    [SET_BIT.wavetable]: `  lda #0
-  sta v_wtpos,x
-  ldy v_inst,x
-  lda i_wtst,y
-  tay
-  lda wt_frames,y
-  sta v_wtleft,x
-${use.ctrlOverride ? "  jsr ov_step\n" : ""}`,
+    [SET_BIT.wavetable]: SET_WAVETABLE + (use.ctrlOverride ? "  jsr ov_step\n" : ""),
     [SET_BIT.pulsetable]: "  lda #$FF\n  sta v_ptpos,x\n  lda #1\n  sta v_ptleft,x\n",
     [SET_BIT.filter]: "  jsr set_filter\n",
   };
   let code = "\nc_set:\n  jsr fetch\n  sta set_mask\n";
   for (const bit of order) {
     if (bit > last) break;
-    code += `  lsr set_mask\n`;
+    code += "  lsr set_mask\n";
     if (use.setMask & bit) code += `  bcc set_n${bit}\n${field[bit]}set_n${bit}:\n`;
   }
   code += "  jmp v_read\nset_mask: .byte 0\n";
   if (use.setMask & SET_BIT.vibrato) {
-    code += `set_vib:
-  ldy v_inst,x
-  lda i_vibdel,y
-  sta v_vibdel,x
-  lda #0
-  sta v_vibph,x
-  sta v_vuplo,x
-  sta v_vuphi,x
-  sta v_vdnlo,x
-  sta v_vdnhi,x
-${has.fade ? `  sta v_vfl,x
-  sta v_vfh,x
-  lda i_vfslo,y
-  ora i_vfshi,y
-  sta v_vfon,x
-` : ""}${use.regVibrato ? "  jsr rv_start\n  ldy v_inst,x\n" : ""}${has.vibrato ? SEMITONE_VIBRATO_RESTART : ""}  rts
-`;
+    code += SET_VIBRATO + (has.fade ? SET_VIBRATO_FADE : "") + (use.regVibrato ? "  jsr rv_start\n  ldy v_inst,x\n" : "") +
+      (has.vibrato ? SEMITONE_VIBRATO_RESTART : "") + "  rts\n";
   }
   if (use.setMask & SET_BIT.filter) {
     const f = use.setFilterMask;
-    code += `set_filter:
-  jsr fetch
-  sta set_mask
-  lsr set_mask
-${f & SET_FILTER_BIT.cutoff ? "  bcc set_f1\n  jsr fetch\n  sta v_cutlo,x\n  jsr fetch\n  sta v_cuthi,x\nset_f1:\n" : ""}  lsr set_mask
-${f & SET_FILTER_BIT.resonance ? "  bcc set_f2\n  jsr fetch\n  sta v_ftres,x\nset_f2:\n" : ""}  lsr set_mask
-${f & SET_FILTER_BIT.type ? "  bcc set_f4\n  jsr fetch\n  sta v_fttype,x\nset_f4:\n" : ""}  lsr set_mask
-${f & SET_FILTER_BIT.filtertable ? `  bcc set_f8
-  lda vbit,x
-  and g_ftactive
-  bne set_ft_running
-  jmp ft_start
-set_ft_running:
-  lda #$FF
-  sta v_ftpos,x
-  lda #1
-  sta v_ftleft,x
-set_f8:
-` : ""}  rts
-`;
+    code += "set_filter:\n  jsr fetch\n  sta set_mask\n  lsr set_mask\n" + (f & SET_FILTER_BIT.cutoff ? SET_FILTER_CUTOFF : "") +
+      "  lsr set_mask\n" + (f & SET_FILTER_BIT.resonance ? SET_FILTER_RESONANCE : "") +
+      "  lsr set_mask\n" + (f & SET_FILTER_BIT.type ? SET_FILTER_TYPE : "") +
+      "  lsr set_mask\n" + (f & SET_FILTER_BIT.filtertable ? SET_FILTER_TABLE : "") + "  rts\n";
   }
   return code;
 }
+
+/** Wavetable mode 4 (`note: hold`): write the frequency of the previous call again. */
+const HOLD_TEST = `  lda wt_mode,y
+  bne vr_wt_mode
+  jmp vr_plain_note
+vr_wt_mode:
+  cmp #4
+  bne vr_not_hold
+  lda v_lflo,x
+  sta f_lo
+  lda v_lfhi,x
+  sta f_hi
+  jmp vr_held
+vr_not_hold:
+`;
+
+const OVERRIDE_STEP = `
+; Y = the new wavetable step. A step that sets the waveform ends the waveform and flag part of a SET override; the
+; gate part lasts for the note.
+ov_step:
+  lda wt_setw,y
+  beq ov_keep
+  lda v_cand,x
+  ora #$FE
+  sta v_cand,x
+  lda v_cor,x
+  and #1
+  sta v_cor,x
+ov_keep:
+  rts
+`;
 
 /**
  * Adds the 1.6 player code that the arrangement uses to the player text. Runs after `omitUnusedVoiceEffects` and the
@@ -645,45 +634,14 @@ export function addPlayerFeatureCode(code: string, use: PlayerFeatureUse, has: {
     code = patch(code, "  lda i_wtlen,y\n  beq vr_plain_note\n", "  lda i_wtlen,y\n  bne vr_wt_on\n  jmp vr_plain_note\nvr_wt_on:\n");
   }
   if (use.hold) {
-    code = patch(code, "  lda wt_mode,y\n  beq vr_plain_note\n", `  lda wt_mode,y
-  bne vr_wt_mode
-  jmp vr_plain_note
-vr_wt_mode:
-  cmp #4
-  bne vr_not_hold
-  lda v_lflo,x
-  sta f_lo
-  lda v_lfhi,x
-  sta f_hi
-  jmp vr_held
-vr_not_hold:
-`);
+    code = patch(code, "  lda wt_mode,y\n  beq vr_plain_note\n", HOLD_TEST);
   }
   if (use.slideAdd || use.hold) {
-    code = patch(code, "vr_write:\n", `vr_write:\n${use.slideAdd ? FREE_SLIDE : ""}${use.hold ? `vr_held:
-  lda f_lo
-  sta v_lflo,x
-  lda f_hi
-  sta v_lfhi,x
-` : ""}`);
+    code = patch(code, "vr_write:\n", "vr_write:\n" + (use.slideAdd ? FREE_SLIDE : "") + (use.hold ? HOLD_STORE : ""));
   }
   if (use.ctrlOverride) {
     code = patch(code, "  lda wt_ctrl,y\n  pha\n", "  lda wt_ctrl,y\n  and v_cand,x\n  ora v_cor,x\n  pha\n");
-    code = patch(code, "  lda wt_frames,y\n  sta v_wtleft,x\nva_return:\n", "  lda wt_frames,y\n  sta v_wtleft,x\n  jsr ov_step\nva_return:\n") + `
-; Y = the new wavetable step. A step that sets the waveform ends the waveform and flag part of a SET override; the
-; gate part lasts for the note.
-ov_step:
-  lda wt_setw,y
-  beq ov_keep
-  lda v_cand,x
-  ora #$FE
-  sta v_cand,x
-  lda v_cor,x
-  and #1
-  sta v_cor,x
-ov_keep:
-  rts
-`;
+    code = patch(code, "  lda wt_frames,y\n  sta v_wtleft,x\nva_return:\n", "  lda wt_frames,y\n  sta v_wtleft,x\n  jsr ov_step\nva_return:\n") + OVERRIDE_STEP;
   }
   if (use.setMask) code += setCode(use, has);
   return code;
