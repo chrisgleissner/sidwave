@@ -25,7 +25,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
@@ -58,7 +58,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
@@ -119,7 +119,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
@@ -208,7 +208,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
@@ -304,7 +304,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
@@ -400,7 +400,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
@@ -468,7 +468,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
@@ -515,7 +515,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
@@ -562,7 +562,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
@@ -616,7 +616,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
@@ -698,7 +698,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
@@ -808,7 +808,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
@@ -918,7 +918,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
@@ -1007,7 +1007,7 @@
   "losses": [
    {
     "stage": "read",
-    "code": "jch.speedCommand",
+    "code": "jch.speed-command",
     "severity": "approx",
     "count": 2,
     "message": "2 speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops."
