@@ -545,6 +545,18 @@ test("a shared table with a start step, a long step and a jump maps the jump and
   assert.deepEqual(out.losses.map((l) => [l.kind, l.field]), [["value", "pulse.steps[3]"]]);
 });
 
+test("a jump past the last step of a shared table is left out and moves no later step index", () => {
+  const out = programToScore({
+    ...BASE, pulse: { steps: [{ set: 100, calls: 1 }, { jump: 99 }, { add: 5, calls: 2 }, { jump: 2 }], reset: true, sharedName: "pw", start: 2 },
+  }, { maxVersion: "1.6" });
+  assert.deepEqual(out.tables.pulsetable.pw.steps, [{ set: 100, frames: 1 }, { add: 5, frames: 2 }, { jump: 1 }]);
+  assert.deepEqual(out.def.pulsetable, { use: "pw", step: 1 });
+  assert.deepEqual(out.stepIndex.shared.pulsetable.pw, [0, 1, 1, 2]);
+  // An own table records where each source step is written; a step that playback never reaches has no index.
+  const own = programToScore({ ...BASE, pulse: { steps: [{ set: 100, calls: 600 }, { jump: 3 }, { set: 7, calls: 1 }, { add: 5, calls: 2 }], reset: true } });
+  assert.deepEqual(own.stepIndex.own.pulsetable, [0, undefined, undefined, 3]);
+});
+
 test("register-unit modulation outside the SIDWave ranges is clamped with value and timing losses", () => {
   const out = programToScore({
     ...BASE,

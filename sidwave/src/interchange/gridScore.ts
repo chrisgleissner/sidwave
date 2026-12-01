@@ -10,7 +10,7 @@ import { arrangeSidwave, compileSidwaveToPrg } from "../sidwaveCompiler.js";
 import { InterchangeInputError } from "./errors.js";
 import { IMPORT_DRUMS } from "./gm.js";
 import type { NoteChange, ProgramLoss, ProgramVersion } from "./program/model.js";
-import { noteChangeToSet } from "./program/toScore.js";
+import { noteChangeToSet, type SharedTableKind } from "./program/toScore.js";
 
 export class GridScoreError extends InterchangeInputError {
   constructor(message: string, yaml?: string) { super(message, yaml); this.name = "GridScoreError"; }
@@ -86,6 +86,8 @@ export interface GridScoreInput {
   extra?: Record<string, unknown>;
   /** Receives the losses of writing the `set` changes of the cells (field paths start with `set`). */
   losses?: ProgramLoss[];
+  /** Maps the table jumps of `set` changes to written steps; default: steps are written as they are. */
+  stepIndex?: StepLookup;
   /** The lowest version to declare, for instruments that need a later version than 1.3. Default 1.3. */
   minVersion?: ProgramVersion;
 }
@@ -95,10 +97,13 @@ type Token = string | Record<string, unknown>;
 /** Writes the `set` mapping of a change; undefined when nothing is written. */
 export type SetWriter = (change: NoteChange) => Record<string, unknown> | undefined;
 
-/** A SetWriter for a score in `mode` that reports its losses to `losses`. */
-export function setWriter(mode: "PAL" | "NTSC", speed: number, losses: ProgramLoss[] | undefined): SetWriter {
+/** Maps a source step of a named table to its written step (see `ProgramScore.stepIndex`). */
+export type StepLookup = (kind: SharedTableKind, table: string) => ReadonlyArray<number | undefined> | undefined;
+
+/** A SetWriter for a score in `mode` that reports its losses to `losses` and maps table jumps through `stepIndex`. */
+export function setWriter(mode: "PAL" | "NTSC", speed: number, losses: ProgramLoss[] | undefined, stepIndex?: StepLookup): SetWriter {
   return (change) => {
-    const out = noteChangeToSet(change, { maxVersion: "1.6", speed, fps: mode === "PAL" ? 50 : 60 });
+    const out = noteChangeToSet(change, { maxVersion: "1.6", speed, fps: mode === "PAL" ? 50 : 60, ...(stepIndex ? { stepIndex } : {}) });
     losses?.push(...out.losses);
     return out.set;
   };
@@ -127,7 +132,7 @@ export function tokens(cells: GridCell[], voiceLevel: number, voiceInst: string 
 /** The `tempo` value of a bar: its frame grid (`row` left out at the default 0.25), else its BPM. */
 export function barTempo(bar: Pick<GridBar, "tempo" | "frames">): number | Record<string, unknown> {
   if (!bar.frames) return bar.tempo;
-  return { frames: bar.frames.frames, ...(bar.frames.row === 0.25 ? {} : { row: bar.frames.row }) };
+  return { frames: [...bar.frames.frames], ...(bar.frames.row === 0.25 ? {} : { row: bar.frames.row }) };
 }
 
 const FLOW_KEYS = new Set(["groove", "adsr", "bend", "vibrato", "tempo"]);
@@ -173,7 +178,7 @@ const mostCommon = <T>(values: T[]): T | undefined => {
  */
 export function buildGridScore(input: GridScoreInput): string {
   const { bars, voices, grid } = input;
-  const writeSet = setWriter(input.mode, input.speed ?? 1, input.losses);
+  const writeSet = setWriter(input.mode, input.speed ?? 1, input.losses, input.stepIndex);
   const v16 = bars.some((bar) => bar.frames) || voices.some((voice) => voice.cells.some((cell) => cell.set));
   const starts: number[] = [];
   let total = 0;

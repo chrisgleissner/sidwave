@@ -38,6 +38,18 @@ export interface ProgramScore {
    * the program has no shared table or `maxVersion` is below 1.6.
    */
   tables?: Partial<Record<SharedTableKind, Record<string, Record<string, unknown>>>>;
+  /**
+   * For each written table, the written step index of every source step index (undefined when the source step is not
+   * written, for example a step that a linearised table never reaches). `own` holds the instrument's own tables,
+   * `shared` the named tables. A `set` jump into a table maps its step through this index (see `noteChangeToSet`).
+   */
+  stepIndex: StepIndex;
+}
+
+/** See `ProgramScore.stepIndex`. */
+export interface StepIndex {
+  own: Partial<Record<SharedTableKind, Array<number | undefined>>>;
+  shared: Partial<Record<SharedTableKind, Record<string, number[]>>>;
 }
 
 const VERSIONS: readonly ProgramVersion[] = ["1.2", "1.3", "1.4", "1.5", "1.6"];
@@ -55,6 +67,7 @@ class Writer {
   version: ProgramVersion = "1.2";
   readonly losses: ProgramLoss[] = [];
   tables?: ProgramScore["tables"];
+  readonly stepIndex: StepIndex = { own: {}, shared: {} };
   constructor(readonly maxVersion: ProgramVersion, readonly speed: number, readonly fps: number) {}
 
   /** True when `version` is allowed; raises the needed version. Otherwise records a `version` loss. */
@@ -143,14 +156,14 @@ export function programToScore(program: InstrumentProgram, options: ProgramToSco
     const shared = sharedTable(wave, "wave", "wavetable", w, write, (steps, loop) => ({ steps, ...(loop !== undefined ? { loop } : {}) }));
     if (shared) def.wavetable = shared;
     else {
-      const { steps, loop } = writeSteps(linearise(wave, "wave", w), "wave", w, write);
+      const { steps, loop } = ownTable(wave, "wave", "wavetable", w, write);
       def.wavetable = steps;
       if (loop !== undefined) def.loop = loop;
     }
   }
   if (program.pulse) def.pulsetable = registerTable(program.pulse, "pulse", w);
   if (program.filter) def.filtertable = registerTable(program.filter, "filter", w);
-  return { def, version: w.version, losses: w.losses, ...(w.tables ? { tables: w.tables } : {}) };
+  return { def, version: w.version, losses: w.losses, ...(w.tables ? { tables: w.tables } : {}), stepIndex: w.stepIndex };
 }
 
 function nibble(value: number, field: string, w: Writer): number {
@@ -303,12 +316,14 @@ function writePortamento(program: InstrumentProgram, def: Record<string, unknown
  * The table without jump steps and without a start offset: the steps in playing order from `start`, and `loop` at the
  * first step that playback reaches a second time. The result plays the same steps in the same order.
  */
-function linearise<S extends { calls: number }>(table: TableProgram<S>, field: string, w: Writer): TableProgram<S> {
+function linearise<S extends { calls: number }>(table: TableProgram<S>, field: string, w: Writer, position = new Map<number, number>()): TableProgram<S> {
   const { sharedName: _shared, start, loop: written, ...rest } = table;
   const jumps = table.steps.some((step) => isJump(step));
-  if (!jumps && !start) return { ...rest, ...(written !== undefined ? { loop: written } : {}) };
+  if (!jumps && !start) {
+    table.steps.forEach((_, i) => position.set(i, i));
+    return { ...rest, ...(written !== undefined ? { loop: written } : {}) };
+  }
   const steps: S[] = [];
-  const position = new Map<number, number>();
   let index = start ?? 0;
   let hops = 0;
   let loop: number | undefined;
@@ -345,15 +360,33 @@ function linearise<S extends { calls: number }>(table: TableProgram<S>, field: s
 /** Writes the steps of a table without jumps; a step that needs more than one output step moves the later indices. */
 function writeSteps<S extends { calls: number }>(
   table: TableProgram<S>, field: string, w: Writer, write: (step: S, field: string) => Array<Record<string, unknown>>,
-): { steps: Array<Record<string, unknown>>; loop?: number } {
+): { steps: Array<Record<string, unknown>>; loop?: number; offsets: number[] } {
   const out: Array<Record<string, unknown>> = [];
+  const offsets: number[] = [];
   let loop: number | undefined;
   table.steps.forEach((step, i) => {
     if (i === table.loop) loop = out.length;
+    offsets.push(out.length);
     out.push(...write(step as S, `${field}.steps[${i}]`));
   });
   if (out.length > 255) w.lose("value", `${field}.steps`, `the table needs ${out.length} steps; SIDWave holds 255, and the steps after 255 are left out`);
-  return { steps: out.slice(0, 255), ...(loop !== undefined && loop < 255 ? { loop } : {}) };
+  return { steps: out.slice(0, 255), ...(loop !== undefined && loop < 255 ? { loop } : {}), offsets };
+}
+
+/**
+ * Writes a table that only the instrument uses: linearised, then written step by step. Records in `w.stepIndex.own`
+ * where each source step ends up, so that a `set` jump into the table can be mapped.
+ */
+function ownTable<S extends { calls: number }>(
+  table: TableProgram<S>, field: string, kind: SharedTableKind, w: Writer, write: (step: S, field: string) => Array<Record<string, unknown>>,
+): { steps: Array<Record<string, unknown>>; loop?: number } {
+  const position = new Map<number, number>();
+  const { offsets, ...written } = writeSteps(linearise(table, field, w, position), field, w, write);
+  w.stepIndex.own[kind] = table.steps.map((_, i) => {
+    const p = position.get(i);
+    return p === undefined || offsets[p]! >= 255 ? undefined : offsets[p];
+  });
+  return written;
 }
 
 /** `{ frames }` or `{ calls }` pieces for a duration: one piece when it fits, else equal-valued pieces of at most 255. */
@@ -418,7 +451,7 @@ function registerTable<S extends PulseStep | FilterStep>(table: TableProgram<S>,
   };
   const shared = sharedTable(table, kind, kind === "pulse" ? "pulsetable" : "filtertable", w, write, mapping);
   if (shared) return shared;
-  const { steps, loop } = writeSteps(linearise(table, kind, w), kind, w, write);
+  const { steps, loop } = ownTable(table, kind, kind === "pulse" ? "pulsetable" : "filtertable", w, write);
   return mapping(steps, loop);
 }
 
@@ -436,16 +469,18 @@ function sharedTable<S extends { calls: number }>(
   const name = table.sharedName;
   if (name === undefined) return undefined;
   if (!w.need("1.6", `${field}.sharedName`, `the shared table ${JSON.stringify(name)} (tables:)`, "the instrument holds a copy")) return undefined;
-  const written = table.steps.map((step, i) => (isJump(step) ? undefined : write(step as S, `${field}.steps[${i}]`)));
+  const valid = (jump: number) => Number.isInteger(jump) && jump >= 0 && jump < table.steps.length;
+  const written = table.steps.map((step, i) => (isJump(step) ? (valid(step.jump) ? [{ jump: step.jump }] : []) : write(step as S, `${field}.steps[${i}]`)));
+  // offset[i] is the written index of source step i; a jump past the last step is left out and takes no index.
   const offset: number[] = [];
   let count = 0;
   for (const [i, pieces] of written.entries()) {
     offset[i] = count;
-    count += pieces ? pieces.length : 1;
+    count += pieces.length;
   }
   const steps = table.steps.flatMap((step, i) => {
     if (!isJump(step)) return written[i]!;
-    if (!Number.isInteger(step.jump) || step.jump < 0 || step.jump >= table.steps.length) {
+    if (!valid(step.jump)) {
       w.lose("value", `${field}.steps[${i}]`, `a jump to step ${step.jump} is past the last step; the table ends there`);
       return [];
     }
@@ -453,6 +488,7 @@ function sharedTable<S extends { calls: number }>(
   });
   const loop = table.loop === undefined ? undefined : offset[table.loop];
   ((w.tables ??= {})[kind] ??= {})[name] = mapping(steps, loop);
+  (w.stepIndex.shared[kind] ??= {})[name] = offset;
   return { use: name, ...(table.start ? { step: offset[table.start] } : {}) };
 }
 
@@ -488,8 +524,14 @@ export interface NoteChangeSet {
  * entry that carries the mapping gives the time. With `maxVersion` below 1.6 the change is left out with a `version`
  * loss. A semitone slide has no `set` form (a `set` slide is `{ add }` in register units) and is left out with a loss.
  * Loss fields start with `set`.
+ *
+ * A table jump names a source step. `stepIndex` gives the written step index of each source step of the named table
+ * (`ProgramScore.stepIndex`); without one the step is written as it is. A step that the written table does not hold
+ * leaves the jump out with a loss.
  */
-export function noteChangeToSet(change: NoteChange, options: ProgramToScoreOptions = {}): NoteChangeSet {
+export function noteChangeToSet(
+  change: NoteChange, options: ProgramToScoreOptions & { stepIndex?: (kind: SharedTableKind, table: string) => ReadonlyArray<number | undefined> | undefined } = {},
+): NoteChangeSet {
   const w = new Writer(options.maxVersion ?? "1.5", options.speed ?? 1, options.fps ?? 50);
   if (!w.need("1.6", "set", "a mid-note change (set)", "the change is left out")) return { version: w.version, losses: w.losses };
   const set: Record<string, unknown> = {};
@@ -507,7 +549,14 @@ export function noteChangeToSet(change: NoteChange, options: ProgramToScoreOptio
   else if (change.slide?.kind === "semitone") w.lose("value", "set.slide", "a semitone slide has no set form (set.slide is { add } in register units); it is left out");
   else if (change.slide) writeSlide({ slide: change.slide } as InstrumentProgram, modulation, w);
   Object.assign(set, modulation);
-  if (change.table) set[`${change.table.kind}table`] = { use: change.table.table, step: change.table.step };
+  if (change.table) {
+    const kind = `${change.table.kind}table` as SharedTableKind;
+    const index = options.stepIndex?.(kind, change.table.table);
+    const step = index ? index[change.table.step] : change.table.step;
+    if (step === undefined) {
+      w.lose("value", `set.${kind}.step`, `step ${change.table.step} of ${JSON.stringify(change.table.table)} is not in the written table; the jump is left out`);
+    } else set[kind] = { use: change.table.table, step };
+  }
   if (change.filter) {
     if (change.filter.cutoff !== undefined) set.cutoff = cutoffValue(change.filter.cutoff, "set.cutoff", w);
     Object.assign(set, filterFields(change.filter, "set", w));

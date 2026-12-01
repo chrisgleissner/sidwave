@@ -9,5 +9,5 @@ export {
   type CompiledContext, type ProgramFromScoreOptions,
 } from "./fromScore.js";
 export {
-  noteChangeToSet, programToScore, type NoteChangeSet, type ProgramToScoreOptions, type ProgramScore, type SharedTableKind,
+  noteChangeToSet, programToScore, type NoteChangeSet, type ProgramToScoreOptions, type ProgramScore, type SharedTableKind, type StepIndex,
 } from "./toScore.js";

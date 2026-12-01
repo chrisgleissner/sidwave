@@ -49,6 +49,10 @@ const NON_ALIGNED = {
   ],
 };
 const FUNK = { ...ALIGNED, tempo: { framesPerRow: [6, 5], rowBeats: 0.25 } };
+// The loop point follows a repeated entry: the timeline must count the repeats (loop_to 4, not 3).
+const LOOP_AFTER_REPEAT = { ...ALIGNED, voices: ALIGNED.voices.map((voice) => ({ ...voice, loopTo: 2 })) };
+// The second entry changes the tempo of both voices to 5 frames per row (150 BPM).
+const TEMPO_CHANGE = { ...ALIGNED, voices: ALIGNED.voices.map((voice) => ({ ...voice, order: voice.order.map((e, i) => (i === 1 ? { ...e, tempo: { framesPerRow: [5], rowBeats: 0.25 } } : e)) })) };
 
 const voicesYaml = (first, second) => `voices:
   - id: 1
@@ -99,11 +103,11 @@ ${voicesYaml(`${P00}\n${P01}`, P02)}
 sections:
   s1: {bars: 1, layers: {v1: "00", v2: "02"}}
   s2: {bars: 1, layers: {v1: "01", v2: "02"}}
-  s3: {bars: 1, layers: {v1: 00+5, v2: 02+7}}
+  s3: {bars: 1, layers: {v1: "00", v2: 02+2}}
 timeline:
   - s1
   - s2+2*2
-  - s3
+  - s3+5
 loop_to: 2
 `);
 });
@@ -185,7 +189,7 @@ function expandedSong(song) {
       for (let r = 0; r < e.repeat; r++) {
         const name = `x${k}_${order.length}`;
         patterns[name] = song.patterns[e.pattern].map((row) => (row.kind === "note" ? { ...row, pitch: row.pitch + e.transpose } : row));
-        order.push(entry(name));
+        order.push({ ...entry(name), ...(r === 0 && e.tempo ? { tempo: e.tempo } : {}) });
       }
     });
     return { ...voice, order, loopTo };
@@ -211,6 +215,11 @@ for (const [name, song, version, loopCalls, firstLoopCalls, frames] of [
   ["non-aligned voices in tracks", NON_ALIGNED, "1.6", 8 * 96, 240, undefined],
   // 16 rows of 6 + 5 frames are 88 calls per bar.
   ["funk tempo [6, 5]", FUNK, "1.6", 7 * 88, 4 * 88, [6, 5]],
+  // First pass 4 bars, loop part 1 bar (the last entry).
+  ["a loop point after a repeated entry", LOOP_AFTER_REPEAT, "1.3", 6 * 96, 4 * 96, undefined],
+  // Bar 1 at 6 frames per row (96 calls), then 5 frames per row (80 calls per bar); the written-out score at one tempo
+  // is compared over the first bar only.
+  ["a tempo change of the order list", TEMPO_CHANGE, "1.3", 96 + 3 * 80 + 3 * 80, 96, undefined],
 ]) {
   test(`the register trace of ${name} equals that of the fully expanded score over two loops`, async () => {
     const out = trackerSongToScore(song, { title: "T", instruments: INSTRUMENTS });
@@ -334,4 +343,63 @@ test("command line: --max-version takes 1.3 to 1.6", async () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("timeline loop_to counts the repeats of the entries before the loop point", () => {
+  const out = trackerSongToScore(LOOP_AFTER_REPEAT, { title: "Loop", instruments: INSTRUMENTS });
+  assert.match(out.yaml, /^loop_to: 4$/m);
+});
+
+test("tempo changes: entry and first-row tempos become section tempos; later rows and per-voice lists lose them", () => {
+  const out = trackerSongToScore(TEMPO_CHANGE, { title: "Tempo", instruments: INSTRUMENTS });
+  assert.equal(out.layout, "timeline");
+  assert.deepEqual(out.losses, []);
+  assert.match(out.yaml, /s2: \{bars: 1, tempo: 150, layers: \{v1: "01", v2: "02"\}\}/);
+  // A tempo on the first row of a pattern is the same as a tempo of the entry.
+  const five = { framesPerRow: [5], rowBeats: 0.25 };
+  const firstRow = { ...ALIGNED, patterns: { ...PATTERNS, "01": [{ ...PATTERNS["01"][0], tempo: five }, ...PATTERNS["01"].slice(1)] } };
+  const rowSong = trackerSongToScore(firstRow, { title: "Row", instruments: INSTRUMENTS });
+  assert.equal(rowSong.layout, "tracks", "only voice 1 plays pattern 01, so the voices no longer share their tempos");
+  assert.deepEqual(rowSong.losses.map((l) => [l.kind, l.field]), [["value", "voices[0].order[1].tempo"]]);
+  // A tempo on a later row has no exact form; the loop target that is reached with another tempo is reported too.
+  const lateRow = { ...ALIGNED, patterns: { ...PATTERNS, "02": [...PATTERNS["02"].slice(0, 8), { ...PATTERNS["02"][8], tempo: five }, ...PATTERNS["02"].slice(9)] } };
+  const late = trackerSongToScore({ ...lateRow, voices: [{ ...ALIGNED.voices[1], loopTo: 0 }] }, { title: "Late", instruments: INSTRUMENTS });
+  assert.deepEqual(late.losses.map((l) => [l.kind, l.field]), [["value", "patterns.02[8].tempo"], ["value", "loop_to.tempo"]]);
+  assert.throws(() => trackerSongToScore({ ...ALIGNED, voices: [{ ...ALIGNED.voices[0], order: [entry("00"), { ...entry("01"), tempo: { framesPerRow: [6], rowBeats: 0.5 } }] }] }, { title: "Bad", validate: false }), /row length changes from 0.25 to 0.5/);
+  assert.throws(() => trackerSongToScore({ ...ALIGNED, voices: [{ ...ALIGNED.voices[0], order: [{ ...entry("01"), tempo: { framesPerRow: [300], rowBeats: 0.25 } }], loopTo: 0 }] }, { title: "Bad", validate: false }), /1 to 255 frames per row/);
+  // Below 1.6 a flattened song keeps one tempo, and a section tempo with a frame grid becomes the nearest BPM.
+  const flat = trackerSongToScore({ ...NON_ALIGNED, voices: [{ ...NON_ALIGNED.voices[0], order: NON_ALIGNED.voices[0].order.map((e, i) => (i === 1 ? { ...e, tempo: five } : e)) }, NON_ALIGNED.voices[1]] }, { title: "Flat", instruments: INSTRUMENTS, maxVersion: "1.5" });
+  assert.deepEqual(flat.losses.map((l) => l.field), ["voices[0].order[1].tempo", "tracks"]);
+  const grid = { ...TEMPO_CHANGE, voices: TEMPO_CHANGE.voices.map((v) => ({ ...v, order: v.order.map((e) => (e.tempo ? { ...e, tempo: { framesPerRow: [6, 5], rowBeats: 0.25 } } : e)) })) };
+  assert.deepEqual(trackerSongToScore(grid, { title: "Grid", instruments: INSTRUMENTS, maxVersion: "1.5" }).losses.map((l) => l.field), ["voices[0].order[1].tempo"]);
+  assert.match(trackerSongToScore(grid, { title: "Grid", instruments: INSTRUMENTS }).yaml, /tempo: \{frames: \[6, 5\]\}, layers/);
+});
+
+test("multispeed songs declare speed, and each voice writes its patterns with its own row length", () => {
+  const out = trackerSongToScore({ ...ALIGNED, speed: 2 }, { title: "Fast", instruments: INSTRUMENTS });
+  assert.match(out.yaml, /^speed: 2$/m);
+  assert.match(trackerSongToScore({ ...NON_ALIGNED, speed: 2 }, { title: "Fast", instruments: INSTRUMENTS, maxVersion: "1.5" }).yaml, /^speed: 2$/m);
+  assert.throws(() => trackerSongToScore({ ...ALIGNED, speed: 9 }, { title: "Bad", validate: false }), /speed 9/);
+  const eighths = { framesPerRow: [3], rowBeats: 0.125 };
+  const own = trackerSongToScore({ ...NON_ALIGNED, voices: [NON_ALIGNED.voices[0], { ...NON_ALIGNED.voices[1], tempo: eighths }] }, { title: "Rows", instruments: INSTRUMENTS });
+  const voice2 = own.yaml.slice(own.yaml.indexOf("id: 2"));
+  assert.match(voice2, /"02":\n\s+length: 0.125\n/);
+  assert.match(own.yaml.slice(0, own.yaml.indexOf("id: 2")), /"00":\n\s+length: 0.25\n/);
+  assert.match(own.yaml, /v2: \{play: 02 03\+12\*3, loop_to: 2, tempo: 125\}/);
+});
+
+test("set changes are written once per pattern, their losses carry the pattern and row, and table jumps map to written steps", () => {
+  const pw = { steps: [{ set: 100, calls: 600 }, { add: 5, calls: 4 }], reset: true, sharedName: "pw" };
+  const own = { steps: [{ set: 200, calls: 600 }, { add: -5, calls: 4 }], reset: true };
+  const instruments = { lead: { ...LEAD, pulse: pw }, bass: { ...BASS, pulse: own } };
+  const tie = (set) => ({ kind: "tie", set: { call: 0, ...set } });
+  // Pattern 04 is played by both voices: its loss must appear once.
+  const p04 = rows([note(60), tie({ volume: 20 }), tie({ table: { kind: "pulse", table: "pw", step: 1 } }), tie({ table: { kind: "pulse", table: "bass", step: 1 } }), tie({ table: { kind: "pulse", table: "lead", step: 1 } })]);
+  const song = { ...ALIGNED, patterns: { ...PATTERNS, "04": p04 }, voices: ALIGNED.voices.map((v) => ({ ...v, order: v.order.map((e) => ({ ...e, pattern: "04" })) })) };
+  const out = trackerSongToScore(song, { title: "Sets", instruments });
+  assert.deepEqual(out.losses.map((l) => [l.kind, l.field]), [["value", "patterns.04[1].set.volume"]]);
+  // A 600-call step is written as three steps, so source step 1 is written step 3, in the named and in the own table.
+  assert.match(out.yaml, /\{note: "~", set: \{pulsetable: \{use: pw, step: 3\}\}\}, \{note: "~", set: \{pulsetable: \{use: bass, step: 3\}\}\}, \{note: "~", set: \{pulsetable: \{use: lead, step: 3\}\}\}/);
+  const unknown = noteChangeToSet({ call: 0, table: { kind: "pulse", table: "pw", step: 4 } }, { maxVersion: "1.6", stepIndex: () => [0, 3] });
+  assert.deepEqual([unknown.set, unknown.losses.map((l) => l.field)], [undefined, ["set.pulsetable.step", "set"]]);
 });
