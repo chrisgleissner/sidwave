@@ -293,3 +293,11 @@ for (const [name, text] of [["video score", VIDEO], ["timbre fixture", TIMBRE]])
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 }
+
+test("import keeps 4 rows per beat when rows of 3 and 4 calls average to a tempo within range", () => {
+  // 200 BPM at 4 rows per beat is 3.75 calls per row. A single 3-call row is 250 BPM, but the mean of its bar is 200 BPM.
+  const exported = exportGoatTracker(parseSidwave(song16(200)));
+  assert.deepEqual([exported.tempo.min, exported.tempo.max, exported.tempo.rowsPerBeat], [3, 4, 4]);
+  const imported = importGoatTracker(exported.bytes);
+  assert.equal(imported.report.rowsPerBeat, 4);
+});

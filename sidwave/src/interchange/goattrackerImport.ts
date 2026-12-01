@@ -156,9 +156,21 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
   const bpmOf = (t: number, rpb: number): number => 60 * fps / (rpb * t);
   let minT = Infinity, maxT = 0;
   for (const t of rowTicks) { if (t < minT) minT = t; if (t > maxT) maxT = t; }
+  // A bar plays at the mean row length of its rows, so a candidate fits when every bar mean is in range, even when
+  // single rows of a bar are shorter (rows of 3 and 4 calls alternate at 200 BPM with 4 rows per beat).
+  const barMeansFit = (candidate: number): boolean => {
+    // A trailing partial bar holds the last rows only and does not decide the grid.
+    for (let at = 0; at < rowTicks.length; at += 4 * candidate) {
+      const bar = rowTicks.slice(at, at + 4 * candidate);
+      if (bar.length < 4 * candidate && at > 0) break;
+      const bpm = bpmOf(bar.reduce((sum, t) => sum + t, 0) / bar.length, candidate);
+      if (bpm > 220 || bpm < 30) return false;
+    }
+    return true;
+  };
   let rowsPerBeat = 4;
   for (const candidate of [4, 2, 8, 1]) {
-    if (bpmOf(minT, candidate) <= 220 && bpmOf(maxT, candidate) >= 30) { rowsPerBeat = candidate; break; }
+    if (barMeansFit(candidate)) { rowsPerBeat = candidate; break; }
   }
   const barRows = 4 * rowsPerBeat;
   const barCount = Math.ceil(totalRows / barRows);

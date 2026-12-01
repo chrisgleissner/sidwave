@@ -206,22 +206,22 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.668,
-    "compared": 756
+    "agreement": 0.997,
+    "compared": 639
    },
    "pulse": {
-    "agreement": 0.679,
-    "compared": 756
+    "agreement": 1,
+    "compared": 639
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 756,
+   "calls": 639,
    "notes": {
-    "matched": 23,
-    "referenceUnmatched": 6,
-    "outputUnmatched": 6
+    "matched": 29,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
    }
   },
   "losses": [
