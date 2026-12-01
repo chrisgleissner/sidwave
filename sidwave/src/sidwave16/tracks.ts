@@ -8,6 +8,8 @@ import type { Arrangement, InstrumentPool } from "../sidwaveCompiler.js";
 import { makeTimelineClock, type TimelineClock } from "../sidwaveForm.js";
 import type { SidwaveFindings } from "../sidwaveLint.js";
 import { trackGridClock } from "./clock.js";
+import { preparePlayerFeatures } from "./player.js";
+import { linearizeTables } from "./tables.js";
 
 /** The 1.6 constructs that `arrangeTracks` compiles. */
 export const TRACK_FEATURES: readonly Sidwave16Feature[] = ["tracks"];
@@ -76,8 +78,10 @@ function trackDoc(doc: ParsedSidwave, track: SidwaveTrack, voice: SidwaveVoice, 
  * first pass. A voice without a track is silent and loops over the whole song.
  */
 export function arrangeTracks(doc: ParsedSidwave, context: TrackArrangeContext): Arrangement | undefined {
-  const tracks = doc.tracks;
-  if (!tracks) return undefined;
+  if (!doc.tracks) return undefined;
+  // The seams that `arrangeAll` runs after this one, so that a tracks score supports what a timeline score supports.
+  doc = preparePlayerFeatures(linearizeTables(doc));
+  const tracks = doc.tracks!;
   const unsupported = doc.voices.find((voice) => voice.echo || voice.unison || voice.follow || voice.center);
   if (unsupported) {
     throw new SidwaveValidationError(`$.voices.v${unsupported.id}`, "echo, unison, follow and center copy a voice in song time and are not available with tracks");
@@ -91,29 +95,41 @@ export function arrangeTracks(doc: ParsedSidwave, context: TrackArrangeContext):
   const globalFx = doc.song.global_fx;
   const voices: Arrangement["voices"] = doc.sids.flatMap(() => [0, 1, 2].map(() => ({ notes: [], events: [] })));
   const placed: Array<{ slot: number; part: Arrangement; clock: TimelineClock }> = [];
-  const firstOnChip = new Set<number>();
-  for (const voice of doc.voices) {
+  // Every track's clock first: the SID-wide filter ramp is emitted by the track of each SID with the longest loop
+  // period (the first voice on a tie), so the ramp restarts as seldom as the arrangement allows.
+  const prepared = doc.voices.flatMap((voice) => {
     const track = tracks[`v${voice.id}`];
-    if (!track) continue;
+    if (!track) return [];
     const slot = doc.voiceSlots.get(voice.id)!;
-    const chip = Math.floor(slot / 3);
-    const sid = doc.sids[chip]!;
     const channel = slot % 3 + 1;
     const view = trackDoc(doc, track, voice, channel);
     let clock = makeTimelineClock(view, fps);
     if (track.tempoGrid) clock = trackGridClock(clock, track.tempoGrid, speed, fps, view.loopTo);
+    const period = track.loop ? clock.totalFrames - (clock.loopFrame ?? 0) : 0;
+    return [{ voice, track, slot, channel, view, clock, period }];
+  });
+  const rampOwner = new Map<number, number>();
+  for (const entry of prepared) {
+    const chip = Math.floor(entry.slot / 3);
+    const best = prepared.find((other) => other.voice.id === rampOwner.get(chip));
+    if (!best || entry.period > best.period) rampOwner.set(chip, entry.voice.id);
+  }
+  for (const { voice, track, slot, channel, view, clock } of prepared) {
+    const chip = Math.floor(slot / 3);
+    const sid = doc.sids[chip]!;
     const filterEnv = sid.filter?.filter_env ?? (chip === 0 ? globalFx.filter_env : undefined);
     const part = context.arrangeChip({
       ...view, song: { ...view.song, global_fx: { reverb_sim: globalFx.reverb_sim, filter_env: filterEnv } },
-    }, pool, sid.volume, sid.filter?.filter_mod, new Map([[channel, voice.id]]), clock, context.findings, sid, 0, !firstOnChip.has(chip));
-    firstOnChip.add(chip);
+    }, pool, sid.volume, sid.filter?.filter_mod, new Map([[channel, voice.id]]), clock, context.findings, sid, 0, rampOwner.get(chip) === voice.id);
     const own = part.voices[channel - 1]!;
     if (part.voices.some(({ notes }, i) => i !== channel - 1 && notes.length)) {
       throw new SidwaveValidationError(`$.tracks.v${voice.id}`, "source_note instruments need the neighbouring channel to play in song time and are not available with tracks");
     }
     // The first pass of a track that plays once ends at its last note; the stream then loops over a silent tail.
     const total = clock.totalFrames;
-    voices[slot] = { notes: own.notes, events: own.events, loop: track.loop
+    // The compiler puts the SID-wide events (filter ramp) on its first channel; they belong to this track's stream.
+    const events = channel === 1 ? own.events : [...own.events, ...part.voices[0]!.events];
+    voices[slot] = { notes: own.notes, events, loop: track.loop
       ? { total, frame: clock.loopFrame ?? 0 }
       : { total: total + SILENT_TAIL_CALLS, frame: total, once: true } };
     placed.push({ slot, part, clock });
@@ -125,7 +141,7 @@ export function arrangeTracks(doc: ParsedSidwave, context: TrackArrangeContext):
   // The part of each SID: its first track supplies the instruments and the filter facts; `used` is the union.
   const chips = doc.sids.map((sid, chip) => {
     const own = placed.filter(({ slot }) => Math.floor(slot / 3) === chip);
-    const base = (own[0] ?? placed[0]!).part;
+    const base = (own.find(({ part }) => part.filter.used) ?? own[0] ?? placed[0]!).part;
     const used = own.some(({ part }) => part.filter.used);
     const slots = [chip * 3, chip * 3 + 1, chip * 3 + 2];
     const events = slots.flatMap((slot) => voices[slot]!.events);

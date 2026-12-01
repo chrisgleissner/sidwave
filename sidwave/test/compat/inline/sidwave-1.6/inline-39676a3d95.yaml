@@ -1,0 +1,10 @@
+sidwave: "1.6"
+title: T
+tempo: { frames: [4], row: 1 }
+sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1, 3] } }]
+instruments:
+  b: { wave: saw, adsr: [0, 4, 8, 3], filtertable: [{ cutoff: 400, resonance: 6, type: lowpass }, { add: 4, frames: 10 }] }
+voices:
+  - { id: 1, instrument: b, patterns: { a: { length: 4, groove: "C2" } } }
+tracks:
+  v1: { play: "a a" }

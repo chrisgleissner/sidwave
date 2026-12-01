@@ -3,6 +3,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { parseSidwave } from "../src/sidwave.ts";
+import { songDoc } from "../src/sidwaveSongs.ts";
 import { arrangeSidwave, compileSidwaveToPrg } from "../src/sidwaveCompiler.ts";
 import { compileSidwaveBytes } from "../src/sidwaveOps.ts";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
@@ -30,8 +31,8 @@ const three = `${head}tracks:
 const sidOf = (doc, options = {}) => new Uint8Array(compileSidwaveBytes(doc, { format: "sid", loop: true, ...options }).bytes);
 
 /** The write records of the PSID as play calls: call 0 is init, call k (k >= 1) the k-th play call. */
-async function calls(doc, seconds) {
-  const { records } = await sharedEngine().trace({ sid: sidOf(doc), seconds });
+async function calls(doc, seconds, options = {}) {
+  const { records } = await sharedEngine().trace({ sid: sidOf(doc, options), seconds });
   const out = [];
   let last = -Infinity;
   for (let i = 0; i < records.length; i += 4) {
@@ -156,6 +157,10 @@ songs:
   const { records } = await sharedEngine().trace({ sid, seconds: 4, song: 1 });
   assert.ok(records.length > 0);
   assert.ok(compileSidwaveToPrg(doc, { song: 0 }).prg.length > 100);
+  const view = arrangeSidwave(songDoc(doc, 1));
+  assert.deepEqual(view.voices.slice(0, 2).map((voice) => voice.loop), [{ total: 3 * BAR, frame: BAR }, { total: 2 * BAR, frame: 0 }]);
+  assert.deepEqual(view.voices[0].notes.map((note) => note.start), [0, BAR, 2 * BAR]);
+  assert.deepEqual(view.voices[1].notes.map((note) => note.start), [0, BAR]);
 });
 
 test("tracks that need song-time copies of a voice are rejected with the voice that needs them", () => {
@@ -225,6 +230,71 @@ test("player options and a global table carry over to a tracks arrangement", () 
 test("a source_note instrument is rejected because its source channel loops on its own period", () => {
   const text = three.replace("  lead: {", "  ring: { wave: saw, sync: true, source_note: \"+12\" }\n  lead: {").replace("  - { id: 2, instrument: lead,", "  - { id: 2, instrument: ring,");
   assert.throws(() => arrangeSidwave(parseSidwave(text)), /source_note instruments .* not available with tracks/);
+});
+
+const timelineOf = (text) => text.replace(/tracks:\n(?: {2}.*\n)+/, "timeline:\n  - { bars: 1, layers: { v1: a } }\n");
+
+test("a tracks score supports the table constructs that a timeline score supports", () => {
+  const instruments = "  lead: { loop: 0, wavetable: [{ note: '+0' }, { jump: 3 }, { note: '+5' }, { note: '+7' }, { note: '+12' }] }";
+  const text = three.replace(/ {2}lead: .*\n/, `${instruments}\n`);
+  const tracked = arrangeSidwave(parseSidwave(text));
+  const timeline = arrangeSidwave(parseSidwave(timelineOf(text)));
+  assert.ok(tracked.instruments.find((inst) => inst.wavetable).wavetable.length > 0);
+  assert.deepEqual(tracked.instruments.find((inst) => inst.wavetable).wavetable, timeline.instruments.find((inst) => inst.wavetable).wavetable);
+});
+
+test("a 1.6 player construct behaves in tracks as in a timeline: both compile or both stop with the same error", () => {
+  const text = three.replace('groove: "C3"', 'groove: [C3, { set: { volume: 3 }, note: "~" }]');
+  const outcome = (source) => { try { compileSidwaveToPrg(parseSidwave(source)); return "compiled"; } catch (error) { return error.message.replace(/ at \S+/, ""); } };
+  assert.equal(outcome(text), outcome(timelineOf(text)));
+});
+
+test("the filter of a SID follows the first track that uses it, not the first track", () => {
+  const text = three.replace("instruments:", "global_fx: { filter_env: { type: lowpass, cutoff_base: 800, resonance: 8, voices: [2] } }\ninstruments:");
+  const arrangement = arrangeSidwave(parseSidwave(text));
+  assert.equal(arrangement.chips[0].filter.mode, 0x10);
+  const routed = (slot) => arrangement.voices[slot].notes.map((note) => arrangement.instruments[note.inst].filter);
+  assert.ok(routed(1).every(Boolean));
+  assert.ok(routed(0).every((flag) => !flag));
+});
+
+test("the chip-wide filter ramp is emitted by the track with the longest loop period, the lowest voice on a tie", () => {
+  const sids = 'sids: [{ id: sid1, address: "$D400", model: "8580", filter: { filter_mod: { sweep: 200, frames: 40 } } }]\n';
+  const ramps = (text) => arrangeSidwave(parseSidwave(text)).voices.slice(0, 3).map((voice) => voice.events.some((event) => event.bytes[0] === 0xe5));
+  const base = three.replace("loop_to: 3", "loop_to: 1").replace("instruments:", `${sids}instruments:`);
+  assert.deepEqual(ramps(base), [false, false, true]);
+  assert.deepEqual(ramps(base.replace('v3: { play: "a b c d e", loop_to: 1 }', 'v3: { play: "a b c d", loop_to: 1 }')), [false, true, false]);
+});
+
+test("a hard restart and a tie work across the boundaries of play items and at the loop target", () => {
+  const restart = head.replace("adsr: [0, 0, 15, 0]", "adsr: [0, 0, 15, 0], hard_restart: { frames: 2 }");
+  const events = arrangeSidwave(parseSidwave(`${restart}tracks:\n  v1: { play: "a a" }\n`)).voices[0].events;
+  // The first note releases and restarts just before the second item begins.
+  assert.ok(events.some((event) => event.frame >= BAR - 3 && event.frame < BAR && event.bytes[0] >= 0xe0), "restart before the boundary");
+  // The last note restarts into the loop target at the end of the track.
+  assert.ok(events.some((event) => event.frame >= 2 * BAR - 3 && event.frame < 2 * BAR && event.bytes[0] >= 0xe0), "restart into the loop target");
+  const tied = head.replace('"C3" }', '"C3" }, t: { length: 4, groove: "~" }') + 'tracks:\n  v1: { play: "a t", loop_to: 1 }\n';
+  const notes = arrangeSidwave(parseSidwave(tied)).voices[0].notes;
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].end - notes[0].start, 2 * BAR);
+  assert.ok(compileSidwaveToPrg(parseSidwave(tied)).prg.length > 0);
+});
+
+test("a loop: false track under the loop: false compile option still ends silent", async () => {
+  const doc = parseSidwave(`${head}tracks:\n  v1: { play: "a b", loop: false }\n  v2: { play: "a b c" }\n`);
+  const trace = await calls(doc, 6, { loop: false });
+  const gate = trace.slice(1).map((writes) => writes.filter((w) => w.reg === 4).at(-1)?.value);
+  const lastOn = gate.map((value, i) => ((value ?? 0) & 1 ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
+  assert.ok(lastOn < 2 * BAR, `last gate-on call ${lastOn}`);
+  assert.equal(compileSidwaveToPrg(doc, { loop: false }).totalFrames, 3 * BAR);
+});
+
+test("a frame grid with loop_to 1 runs continuously over items with an odd number of rows and repeats from the start", () => {
+  const text = head.replace("tempo: { frames: [4], row: 1 }", "tempo: { frames: [3, 5], row: 1 }").replace('a: { length: 4, groove: "C3" }', 'a: { length: 3, groove: "C3" }') + 'tracks:\n  v1: { play: "a a", loop_to: 1 }\n';
+  const [voice] = arrangeSidwave(parseSidwave(text)).voices;
+  // Three rows of 3, 5, 3 frames make 11; the second item continues with 5, 3, 5.
+  assert.deepEqual(voice.notes.map((note) => note.start), [0, 11]);
+  assert.deepEqual(voice.loop, { total: 24, frame: 0 });
 });
 
 test("a play-once PRG ends after the longest first pass and keeps the shorter voices silent", () => {

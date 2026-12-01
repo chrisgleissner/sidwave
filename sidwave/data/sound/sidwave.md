@@ -1424,8 +1424,8 @@ are otherwise unchanged.
 
 **Status.** The parser and the schema accept and validate every construct below. The compiler compiles named tables,
 references and jumps, the filter extensions, the frame-grid tempo, more than 63 instruments, `set`, register-unit
-modulation and `note: hold`; the player sections of these constructs give their measured cycle and byte costs.
-`tracks` is not compiled yet: a score that uses it stops with `<path>: tracks is not compiled yet`.
+modulation, `note: hold` and `tracks`; the player sections of these constructs give their measured cycle and byte costs.
+Every 1.6 construct compiles.
 
 The extensions close the gaps that stop SIDWave from representing what GoatTracker 2, SID Factory II, CheeseCutter,
 SID-Wizard, JCH NewPlayer, DMC, NinjaTracker and Hubbard- or Galway-style drivers express. Each construct extends an
@@ -1825,6 +1825,11 @@ tracks:
 
 Section `level`, `levels`, `volume` and filter offsets are not available in tracks; use `set.volume`, `set` filter
 fields and note levels. The song duration is the first pass of the longest track.
+
+A frame grid runs continuously over the items of a track and restarts once at the loop target. Modulation that is
+chip-wide (`sids[].filter.filter_mod`) is started by one track per SID, the track with the longest loop period (the
+lowest voice on a tie), and so follows that track's loop. Voices that copy another voice in song time (`echo`,
+`unison`, `follow`, `center`), `source_note` instruments and sample voices are not available in tracks.
 
 Errors: `tracks and timeline exclude each other` (also for `sections`, `songs`, `loop_to`, `end` and `length_bars`),
 `no voice <n> is declared`, `item <n> of <m>`, `no item of play is the pattern "<x>"` and
