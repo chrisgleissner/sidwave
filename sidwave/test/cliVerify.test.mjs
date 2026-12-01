@@ -30,7 +30,6 @@ function sandbox() {
   return { dir, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
-import { alignSamples } from "../src/verify/index.ts";
 import { createLibsidplayfpEngine } from "../src/engine/libsidplayfp.ts";
 /** Placeholder ROM images are not runnable, so the engine renders without them; the command still hashes and checks them. */
 const ignoreRoms = (emulation) => {
@@ -242,17 +241,23 @@ test("verify --align-calls shifts the candidate render before A1 and defaults to
     const roms = romDir(dir);
     const base = ["verify", "a.yaml", "a.yaml", "--seconds", "1", "--a1-rules", rules, "--roms", roms, "--json"];
     const plain = JSON.parse((await run(dir, base, { createEngine: ignoreRoms })).out);
-    const zero = JSON.parse((await run(dir, [...base, "--align-calls", "0"], { createEngine: ignoreRoms })).out);
+    const zeroRun = await run(dir, [...base, "--align-calls", "0"], { createEngine: ignoreRoms });
+    assert.equal(zeroRun.code, EXIT_OK, zeroRun.err);
+    const zero = JSON.parse(zeroRun.out);
     assert.deepEqual(zero.result.a1, plain.result.a1);
     assert.equal(plain.result.a1.badWindows, 0);
     for (const calls of ["7", "-7"]) {
-      const shifted = JSON.parse((await run(dir, [...base, "--align-calls", calls], { createEngine: ignoreRoms })).out);
+      const shiftedRun = await run(dir, [...base, "--align-calls", calls], { createEngine: ignoreRoms });
+      assert.notEqual(shiftedRun.code, EXIT_USAGE, `--align-calls is accepted: ${shiftedRun.err}`);
+      const shifted = JSON.parse(shiftedRun.out);
       assert.ok(shifted.result.a1.badWindows > 0, `--align-calls ${calls} changes the candidate`);
     }
   } finally { done(); }
 });
 
-test("alignSamples delays or advances by whole player calls and keeps the length", () => {
+test("alignSamples delays or advances by whole player calls and keeps the length", async () => {
+  const { alignSamples } = await import("../src/verify/index.ts");
+  assert.equal(typeof alignSamples, "function");
   const s = Int16Array.from({ length: 20000 }, (_, i) => i + 1);
   assert.equal(alignSamples(s, 0, "PAL"), s);
   const shift = Math.round((3 * 19656 / 985248) * 48000);
