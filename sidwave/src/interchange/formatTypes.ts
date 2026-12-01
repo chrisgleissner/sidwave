@@ -16,6 +16,11 @@ export interface ReadContext {
   voices?: number;
   sids?: number;
   mode?: "PAL" | "NTSC";
+  /**
+   * Highest SIDWave version an imported score may declare (default 1.6). An importer that builds its score with
+   * `trackerSongToScore` passes it on; below the needed version the score is written in an older form with typed losses.
+   */
+  maxVersion?: "1.3" | "1.4" | "1.5" | "1.6";
   title?: string;
   /** Player calls per video frame of a tracker file whose format does not store it (GoatTracker `-S`). */
   speed?: number;

@@ -44,6 +44,8 @@ Options:
   --voices <n>         Keep at most n voices. The voices with the most notes x pitch range are kept; the others are listed as lost.
   --grid <beats>       Quantisation grid of MIDI and MusicXML input, in quarter notes (default 0.25).
   --mode PAL|NTSC      Clock of imported scores (default PAL).
+  --max-version 1.3-1.6  Highest SIDWave version an imported score may declare (default 1.6). An importer emits the
+                       lowest version that expresses the input; below it, it writes an older form and reports the losses.
   --seconds <s>        Horizon of a .sid read, length of a WAV render, end of a BASIC program.
   --model 6581|8580    SID model of a WAV render (default 6581).
   --driver <file>      Driver for a CheeseCutter or SID Factory II output: an existing song of that format or a driver binary.
@@ -61,7 +63,7 @@ Losses have a severity: info (nothing musical lost), approx (close, not equal) a
 Exit codes: 0 success; 1 --strict found a lost loss; 2 usage; 3 unreadable or ambiguous input; 4 engine unavailable; 5 limit.
 `;
 
-const VALUED = ["-o", "--output", "--to", "--from", "--song", "--voices", "--grid", "--mode", "--seconds", "--model", "--keep-score", "--report", "--title", "--allow-dir", "--sids", "--driver"];
+const VALUED = ["-o", "--output", "--to", "--from", "--song", "--voices", "--grid", "--mode", "--max-version", "--seconds", "--model", "--keep-score", "--report", "--title", "--allow-dir", "--sids", "--driver"];
 const BARE = ["--strict", "--dry-run", "--verify", "--force", "--json", "-h", "--help"];
 
 const stem = (file: string): string => basename(file, extname(file)).replace(/\.sidwave$/i, "");
@@ -139,6 +141,7 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
   const seconds = numberFlag(a, "--seconds");
   if (seconds !== undefined && !(seconds > 0)) throw new UsageError("--seconds needs a number above 0");
   const mode = choice(a, "--mode", ["PAL", "NTSC"] as const);
+  const maxVersion = choice(a, "--max-version", ["1.3", "1.4", "1.5", "1.6"] as const);
   const driverFile = a.flags.get("--driver");
   if (driverFile !== undefined && typeof driverFile !== "string") throw new UsageError("--driver needs a file");
   if (driverFile !== undefined && target.id !== "cheesecutter" && target.id !== "sf2") throw new UsageError("--driver applies to a cheesecutter or sf2 output only");
@@ -161,7 +164,7 @@ async function convertCommandInner(args: string[], io: CliIo): Promise<number> {
   const options = {
     inputName: file, ...(from === undefined ? {} : { from }), to: target.id,
     ...(song === undefined ? {} : { song }), ...(voices === undefined ? {} : { voices }), ...(sids === undefined ? {} : { sids }), ...(grid === undefined ? {} : { grid }),
-    ...(mode ? { mode } : {}), ...(model ? { model } : {}), ...(seconds === undefined ? {} : { seconds }), ...(title === undefined ? {} : { title }),
+    ...(mode ? { mode } : {}), ...(maxVersion ? { maxVersion } : {}), ...(model ? { model } : {}), ...(seconds === undefined ? {} : { seconds }), ...(title === undefined ? {} : { title }),
     ...(driver ? { driver } : {}),
     verify: a.flags.has("--verify"), timbre: a.flags.has("--verify"),
     readOptions: confinedReadOptions(io.cwd, a.allowDirs, path),

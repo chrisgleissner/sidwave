@@ -227,11 +227,6 @@ export interface NoteChange {
 export type ProgramLossKind =
   /** The part needs a SIDWave version above `maxVersion`; the output holds the closest older form or leaves it out. */
   | "version"
-  /**
-   * The part needs SIDWave 1.6 and `maxVersion` allows it, but programToScore does not write 1.6 forms yet (WP13 adds
-   * them); the output holds the closest 1.5 form or leaves it out.
-   */
-  | "not-implemented"
   /** No SIDWave version expresses the value; the output holds the closest value or leaves it out. */
   | "value"
   /** The duration in calls has no exact `frames` or `calls` form at the target speed. */
@@ -242,7 +237,7 @@ export interface ProgramLoss {
   kind: ProgramLossKind;
   /** Path of the affected part of the program, such as `wave.steps[2].pitch` or `vibrato`. */
   field: string;
-  /** For kinds `version` and `not-implemented`: the version that would express the part exactly. */
+  /** For kind `version`: the version that would express the part exactly. */
   requires?: ProgramVersion;
   message: string;
 }
