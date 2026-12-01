@@ -327,10 +327,10 @@ The build compiles the score at the first page behind the program, passes the AC
 ## What you get
 
 - The player as a library for games and demos: any origin, separate data, symbol files or an assembler include, a relocation table and a documented contract (see [Using the player in a game](#using-the-player-in-a-game)). The KickAssembler include is not verified.
-- Language versions 1.0 to 1.5: player options, exact note registers and a table for the filter and volume registers (1.5), songs, sound effects and asset libraries (1.4), wave, pulse and filter tables, hard restart, sync and ring, echo, unison, follower voices, multispeed, sections, up to 10 SIDs and 30 voices in a PRG (PSID: up to 3 SIDs), CIA2 volume digis in a PRG.
+- Language versions 1.0 to 1.6 (1.6: mid-note `set`, shared tables and jumps, register-unit modulation, frame-grid tempo, per-voice `tracks`, `note: hold`, 255 instruments; see the [1.6 chapter](data/sound/sidwave.md#sidwave-16)): player options, exact note registers and a table for the filter and volume registers (1.5), songs, sound effects and asset libraries (1.4), wave, pulse and filter tables, hard restart, sync and ring, echo, unison, follower voices, multispeed, sections, up to 10 SIDs and 30 voices in a PRG (PSID: up to 3 SIDs), CIA2 volume digis in a PRG.
 - Lint checks and error messages that name the failing path in the score.
 - 15 example scores in [`data/sound/examples`](data/sound/examples) and the eight scores of the [tutorial](doc/tutorial.md).
-- Conversion between scores, MIDI, MusicXML, ABC, GoatTracker, Furnace, CheeseCutter, SID Factory II (driver 11), SID-Wizard, ProTracker MOD, JCH NewPlayer 20.G (import, approximate), register traces, PRG, PSID, WAV and BASIC; not every format can be both read and written (`sidwave formats`).
+- Conversion between scores, MIDI, MusicXML, ABC, GoatTracker, Furnace, CheeseCutter, SID Factory II (driver 11), SID-Wizard, ProTracker MOD, Compute! Sidplayer MUS and STR (import), JCH NewPlayer 20.G (import, approximate), register traces, PRG, PSID, WAV and BASIC; not every format can be both read and written (`sidwave formats`).
 - Reconstruction of SID tunes into scores. It is approximate: none of the 24 development tunes is reproduced exactly.
 - Analysis, comparison, voice isolation, preservation bundles and HVSC tools.
 

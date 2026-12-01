@@ -4,6 +4,39 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-01
+
+### Added
+
+- SIDWave 1.6 (`sidwave: 1.6`). Every score of 1.0 to 1.5 still compiles to the same bytes, and a 1.6 score that uses no 1.6 construct compiles to the bytes of the same text declared as 1.5. See the "SIDWave 1.6" chapter of `data/sound/sidwave.md` (#49, #54, #72).
+  - `set` on a tie or legato note changes ADSR, waveform, pulse width, vibrato or filter in the middle of a note without retriggering the gate (player command `SET`, `$EE`) (#72).
+  - Named `tables`, `{ use, step }` references and `jump` steps for wave, pulse and filter tables (#54).
+  - Filter type `lowpass+bandpass`, and per-step `route` and `voice3_off` in filter tables (#54).
+  - Register-unit modulation: `vibrato.depth_reg`, `portamento: { add }` and `slide: { add, wrap }` (#72).
+  - Wavetable step `note: hold` keeps the frequency from before the step (#72).
+  - Exact frame-grid tempo `tempo: { frames, row }`, and a tempo range of 30 to 900 BPM (#54).
+  - Up to 255 instruments, selected with the new stream command INSTX (`$EF`); the limit stays 63 below 1.6 (#54).
+  - `tracks:` (also `songs[].tracks`): one order list, `loop_to`, `loop: false` and tempo per voice, with the lint finding `TRACK-DRIFT` (#73).
+- Compute! Sidplayer import: `sidwave convert song.mus` reads MUS files, with their STR file as the second chip, into a SIDWave 1.3 score. Read only. Checked against libsidplayfp on 11 songs of the CGSC collection (#43).
+- MIDI and MusicXML import accept `--sids N`, read compressed `.mxl` files, expand repeat signs and endings, record key signatures in the comment header, and can give a drum part two voices (#44).
+- `sidwave convert --verify` reports the agreement of waveform, pulse width and cutoff per voice, measured note by note on the register traces of both scores (#42).
+- Importers and exporters report typed losses with `loss(code, severity, detail)` and the `LossCode` table, instead of codes derived from the wording of a sentence (#42).
+- Shared instrument-program model for the converters (`src/interchange/program/`: `programFromScore`, `programToScore`); exported instruments carry it as `ExportedInstrument.program` (#45).
+- CI job `differential`: the tracker differential tests (GoatTracker, CheeseCutter, SID Factory II, SID-Wizard, JCH) run against third-party tools and songs that are fetched at test time and pinned by SHA-256. Nothing third-party is committed (#50).
+- Backward-compatibility harness: the compiled bytes of every committed and inline score of SIDWave 1.0 to 1.5 are frozen in `test/compat/manifest.json`, with a CI guard (`compat-guard`) and a coverage baseline (#46).
+
+### Changed
+
+- `sidwave reconstruct` places the rows of a recovered score at absolute player-call positions. The play period comes from the PSID header for VBI tunes and otherwise from the measured call times, and the report gives the call rate. Tests run at 20 s and 60 s (#52).
+- The differential tests assert agreement at the measured value minus 0.01 instead of loose bounds (#50).
+- `sidwave/test/compat/frozen-through.txt` is raised to 1.6: the compatibility entries of SIDWave 1.6 are frozen from this release.
+
+### Fixed
+
+- `sidwave reconstruct` no longer produces a pattern with a negative length after a note that spans several blocks (#52).
+- `sidwave.schema.json` now accepts `calls` on a pulse table `add` step and `accented` and `glide` in a groove note object; three committed scores failed the schema before (#53).
+- For a MIDI source, `convert --verify` compares drum hits by the kit pitch, so imported drum hits no longer count as mismatches (#44).
+
 ## 0.9.1 - 2026-11-29
 
 ### Fixed

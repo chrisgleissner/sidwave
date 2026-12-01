@@ -76,7 +76,7 @@ Each voice has an instrument (waveform and ADSR envelope) and named patterns. A 
 | **PRG** | A program loaded at `$0801` and started with `SYS 2061`. It detects PAL or NTSC, programs CIA 1 timer A for the song's play rate, installs an IRQ handler and returns to BASIC while the music plays. | Up to 10 SIDs and 30 voices. Must end below `$D000`. CIA2 volume digis (sampled sound) are available here. |
 | **PSID** | A PSID v2, v3 or v4 file with the same player (init `$0810`, play `$0813`) for SID players. | Up to 3 SIDs. No CIA2 digis. |
 
-Language features (SIDWave 1.0 to 1.5; a score declares its version, and byte-hash tests pin the output of older versions):
+Language features (SIDWave 1.0 to 1.6; a score declares its version, and byte-hash tests pin the output of older versions):
 
 - Wave, pulse and filter tables per instrument; hard restart; sync and ring modulation.
 - Vibrato (with delay and fade-in), slide, portamento, legato, chord arpeggios, pitch bends.
@@ -85,6 +85,7 @@ Language features (SIDWave 1.0 to 1.5; a score declares its version, and byte-ha
 - Several SIDs with model, pan and filter ownership per chip; CIA2 volume digis (PRG only).
 - Several songs in one score that share one player, sound effects that play over the music, and asset libraries of instruments, patterns and effects (1.4).
 - Player start options, exact note registers, a per-call table for the filter and volume registers, and speeds up to 8 (1.5).
+- Mid-note `set`, shared and chained tables, filter band-pass mix and per-step routing, register-unit vibrato, portamento and slide, exact frame-grid tempo, per-voice `tracks`, `note: hold` and up to 255 instruments (1.6; see [SIDWave 1.6](sidwave/data/sound/sidwave.md#sidwave-16)).
 - Lint checks that report problems such as notes shorter than the hard-restart minimum or a tempo that does not fit the frame grid.
 
 The compiler measures the player's cost and reports it. `worstCaseCyclesPerCall` in the compile result is a conservative cycle estimate. Typical songs use roughly 20 to 65 raster lines per frame. The full definition is in the [language specification](sidwave/data/sound/sidwave.md).
@@ -210,12 +211,12 @@ sidwave formats                          # what can be read and written
 
 | Direction | Formats |
 | --- | --- |
-| Read and write | SIDWave score, MIDI, MusicXML (uncompressed input only), GoatTracker, Furnace, CheeseCutter 2.x, SID Factory II (driver 11), SID-Wizard |
-| Read only | ABC, ProTracker MOD, JCH NewPlayer 20.G, siddump table |
+| Read and write | SIDWave score, MIDI, MusicXML (also compressed `.mxl` input), GoatTracker, Furnace, CheeseCutter 2.x, SID Factory II (driver 11), SID-Wizard |
+| Read only | ABC, ProTracker MOD, Compute! Sidplayer (MUS, STR), JCH NewPlayer 20.G, siddump table |
 | Write only | PRG, WAV, event list (JSON), Commodore BASIC V2 program |
 | PSID or RSID tune, VICE register dump | Read through reconstruction (approximate). A score can be written as PSID or as a VICE dump. |
 
-Writing CheeseCutter or SID Factory II files needs a driver file that you supply (`--driver`). Most conversions lose something; the command lists each loss. The mappings and measurements are in [interchange formats](sidwave/doc/interchange.md).
+Writing CheeseCutter or SID Factory II files needs a driver file that you supply (`--driver`). Most conversions lose something; the command lists each loss with a code and a severity. `convert --verify` also reports the agreement of waveform, pulse width and cutoff per voice, not only of notes. MIDI and MusicXML import accept `--sids N` for more than three voices and expand repeat signs and endings. The mappings and measurements are in [interchange formats](sidwave/doc/interchange.md).
 
 `sidwave reconstruct` recovers an editable score from a SID tune and compares its register trace with the original. `analyze`, `compare`, `isolate`, `extract-instruments` and `preserve` are described in [analysis](sidwave/doc/analysis.md) and [preservation bundles](sidwave/doc/preservation.md). The SID file and HVSC tools are described in [HVSC tools](sidwave/doc/hvsc.md).
 
