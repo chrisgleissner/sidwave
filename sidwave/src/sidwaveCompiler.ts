@@ -281,6 +281,15 @@ function preparePlayer(doc: ParsedSidwave, options: SidwaveCompileOptions, plann
   };
 }
 
+/**
+ * The stream length and loop target of one voice. A document without tracks has one loop for all voices. With tracks and
+ * `loop`, each voice uses its own; without `loop` the voice plays its first pass and waits for the song to end.
+ */
+function voiceLoop(arr: Arrangement, voice: Arrangement["voices"][number], loop: boolean): { total: number; loopFrame?: number } {
+  if (arr.perVoiceLoops) return loop && voice.loop ? { total: voice.loop.total, loopFrame: voice.loop.frame } : { total: arr.totalFrames };
+  return { total: arr.totalFrames, loopFrame: loop ? arr.clock?.loopFrame : undefined };
+}
+
 function preparePlayerCore(doc: ParsedSidwave, { loop = true, compress = true, song = 0 }: SidwaveCompileOptions,
   planned?: Arrangement): PreparedPlayer {
   if (song !== 0 && !hasSongSelect(doc)) {
@@ -298,12 +307,12 @@ function preparePlayerCore(doc: ParsedSidwave, { loop = true, compress = true, s
   };
   let previous: { events: StreamEvent[]; total: number; loopFrame?: number; bytes: number } | undefined;
   const packVoice = (v: Arrangement["voices"][number], i: number, part: Arrangement) => {
-    const loopFrame = loop ? part.clock?.loopFrame : undefined;
+    const { total, loopFrame } = voiceLoop(part, v, loop);
     // Identical timed events produce the same packed size. If that size
     // would already exceed the remaining space, avoid packing the copy.
-    if (previous && streamBytes + previous.bytes > streamLimit && part.totalFrames === previous.total &&
+    if (previous && streamBytes + previous.bytes > streamLimit && total === previous.total &&
       loopFrame === previous.loopFrame && sameStreamEvents(v.events, previous.events)) rejectOversize();
-    const tokens = encodeVoiceTokens(v.events, part.totalFrames, loopFrame);
+    const tokens = encodeVoiceTokens(v.events, total, loopFrame);
     let bytes: StreamByte[];
     if (!isModern(doc) || !compress) {
       bytes = [];
@@ -315,12 +324,12 @@ function preparePlayerCore(doc: ParsedSidwave, { loop = true, compress = true, s
     }
     streamBytes += bytes.length;
     if (streamBytes > streamLimit) rejectOversize();
-    previous = { events: v.events, total: part.totalFrames, loopFrame, bytes: bytes.length };
+    previous = { events: v.events, total, loopFrame, bytes: bytes.length };
     streams[i] = bytes;
   };
   // Plain multi-SID scores can be packed and checked one chip at a time. A
   // score with a release tail or generated voices/samples needs the final arrangement.
-  const independent = !planned && doc.sids.length > 1 && !doc.end && !doc.samples &&
+  const independent = !planned && doc.sids.length > 1 && !doc.end && !doc.samples && !doc.tracks &&
     !doc.voices.some(({ echo, unison, center }) => echo || unison || center);
   const arrangement = independent
     ? arrangeAll(doc, 0, (part, chip) => part.voices.forEach((voice, channel) => packVoice(voice, chip * 3 + channel, part)))
@@ -377,8 +386,8 @@ function prepareSongs(doc: ParsedSidwave, { loop = true, compress = true, song =
     const loopOffsets: number[] = [];
     const streams: StreamByte[][] = [];
     arrangement.voices.forEach((voice, i) => {
-      const loopFrame = songLoop ? arrangement.clock?.loopFrame : undefined;
-      const tokens = encodeVoiceTokens(voice.events, arrangement.totalFrames, loopFrame);
+      const { total, loopFrame } = voiceLoop(arrangement, voice, songLoop);
+      const tokens = encodeVoiceTokens(voice.events, total, loopFrame);
       let bytes: StreamByte[];
       if (!compress) {
         bytes = [];
@@ -540,7 +549,7 @@ function measuredCalls(arrangement: Arrangement, loop: boolean): { calls: number
  * 1.5, several songs, effects, samples, and songs longer than MEASURED_MAX_CALLS.
  */
 function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, turboOnly }: PreparedPlayer, limit: number): number | undefined {
-  if (!isV15(doc) || arrangement.songs || arrangement.effects || arrangement.samples) return undefined;
+  if (!isV15(doc) || arrangement.songs || arrangement.effects || arrangement.samples || arrangement.perVoiceLoops) return undefined;
   const { calls, aligned } = measuredCalls(arrangement, loop);
   if (calls > MEASURED_MAX_CALLS) return undefined;
   const extra = aligned ? 0 : GLOBAL_TABLE_VARIATION_CYCLES;
@@ -1202,7 +1211,10 @@ export interface Arrangement {
   totalFrames: number;
   system: SystemMode;
   instruments: Instrument[];
-  voices: Array<{ notes: ArrangedNote[]; events: StreamEvent[] }>;
+  /** `loop` (SIDWave 1.6 tracks): this voice's own stream length and loop target, in player calls. */
+  voices: Array<{ notes: ArrangedNote[]; events: StreamEvent[]; loop?: { total: number; frame: number; once?: boolean } }>;
+  /** SIDWave 1.6 tracks: every voice loops on its own `voices[].loop`; `totalFrames` is the longest first pass. */
+  perVoiceLoops?: boolean;
   chips?: ChipArrangement[];
   turbo?: boolean;
   softVolume?: boolean;
@@ -1378,7 +1390,10 @@ export function arrangeSidwave(doc: ParsedSidwave, pool?: InstrumentPool): Arran
 function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrangement, chip: number) => void,
   sharedPool?: InstrumentPool): Arrangement {
   // SIDWave 1.6 seams (src/sidwave16/index.ts); each returns its input when the document does not use its constructs.
-  const tracked = arrangeTracks(doc, { endTail, onPart, pool: sharedPool });
+  const tracked = arrangeTracks(doc, {
+    endTail, onPart, pool: sharedPool, createPool: () => createInstrumentPool(instrumentLimit(doc)), arrangeChip,
+    findings: new SidwaveFindings(), fps: sidwaveFrameRate(doc.song.mode) * doc.speed, filterModOp: OP.FILTERMOD,
+  });
   if (tracked) return tracked;
   doc = linearizeTables(doc);
   doc = preparePlayerFeatures(doc);
@@ -1731,6 +1746,7 @@ function arrangeChip(
   doc: ParsedSidwave, { instruments, instIndex }: ReturnType<typeof createInstrumentPool>,
   volume = 15, sidMod?: FilterModSpec, idByChannel?: ReadonlyMap<number, number>,
   clock?: TimelineClock, findings?: SidwaveFindings, sid?: ParsedSidwave["sids"][number], endTail = 0,
+  emitStart = true,
 ): Arrangement {
   const modern = isModern(doc);
   const system: SystemMode = doc.song.mode ?? "PAL";
@@ -1772,7 +1788,7 @@ function arrangeChip(
   // Length checks of modern notes whose own entry is too short; ties may still extend them, so they run after arranging.
   const lengthChecks = new Map<ArrangedNote, LengthCheck>();
   const globals: GlobalEvent[] = [];
-  if (sidMod) {
+  if (sidMod && emitStart) {
     const unitFrames = { steps: framesPerBeat, beats: framesPerBeat, bars: beatsPerBar * framesPerBeat, frames: modern ? doc.speed : 1 }[sidMod.unit];
     const count = Math.max(1, Math.min(0xffff, Math.round(sidMod.amount * unitFrames)));
     globals.push({ frame: 0, kind: "filtermod", step: Math.round(sidMod.sweep * 32 / count), count });
@@ -2790,7 +2806,9 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
   const hasMod = arr.chips?.some((chip) => chip.hasFilterMod);
   const hasSweep = arr.chips?.some((chip) => chip.filter.stepFixed);
   const hasFade = arr.instruments.some((inst) => inst.vibFade);
-  const bursts = new Map<number, number>();
+  let bursts = new Map<number, number>();
+  let voicePeaks = 0;
+  const peak = () => [...bursts.values()].reduce((max, cycles) => Math.max(max, cycles), 0);
   const add = (frame: number, cycles: number) => bursts.set(frame, (bursts.get(frame) ?? 0) + cycles);
   // global_table: the step load and the four writes of gt_tick, at most 170 cycles (a loop back adds the reload).
   let regular = (arr.globalTable ? 200 : 0) + (arr.startSteps ? 6 : 0) + 180 + (arr.softVolume ? 35 + 135 * (arr.chips?.length ?? 1) : 0) + (arr.samples ? 48 * (arr.chips?.length ?? 1) : 0); // entry, pointer/banking saves, play-once wrapper and return
@@ -2805,9 +2823,13 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
       if ("hasOffset" in chip && chip.hasOffset) regular += 80; // section offset added to the cutoff and the resonance override
     }
   }
-  for (const [slot, { events, notes }] of arr.voices.entries()) {
+  for (const [slot, { events, notes, loop: own }] of arr.voices.entries()) {
     const chip = arr.chips?.[Math.floor(slot / 3)];
     if (chip && !events.length && !(slot % 3 === 0 && chip.filter.used)) continue;
+    // SIDWave 1.6 tracks: the voices loop on their own periods, so their bursts can meet on any call. Each voice
+    // contributes its own worst burst instead of the bursts of one shared timeline.
+    if (arr.perVoiceLoops) { voicePeaks += peak(); bursts = new Map(); }
+    const loopTotal = arr.perVoiceLoops ? own!.total : arr.totalFrames;
     const used = [...new Set(notes.flatMap((note) => note.sets ? noteInstruments(note) : [note.inst]).map((inst) => arr.instruments[inst]!))];
     // SIDWave 1.6 per-call costs (spec cost table): register-unit vibrato, free slide, `note: hold` and the SET override.
     if (used.some((inst) => inst.vibRegQuarter)) regular += PLAYER16_CYCLES.regVibrato;
@@ -2842,11 +2864,11 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
     if (arr.streamCalls) regular += 110; // CALL and RET
     // LOOP dispatch, pointer reload and a second fetch on the same call.
     // Include commands scheduled at the stream end in the loop-target burst.
-    const wrapFrame = arr.clock?.loopFrame ?? 0;
+    const wrapFrame = (arr.perVoiceLoops ? own!.frame : arr.clock?.loopFrame) ?? 0;
     if (loop) add(wrapFrame, 149 + (slot % 3 === 0 && (!chip || chip.filter.used) ? 78 : 0));
     let currentInst = 0;
     for (const { frame: eventFrame, bytes: [op, ...args] } of [...events].sort((a, b) => a.frame - b.frame || a.order - b.order)) {
-      const frame = loop && eventFrame === arr.totalFrames ? wrapFrame : eventFrame;
+      const frame = loop && eventFrame === loopTotal ? wrapFrame : eventFrame;
       if (op! >= OP.INST && op! < OP.WAIT) {
         currentInst = op! - OP.INST;
         add(frame, 45);
@@ -2871,7 +2893,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
         add(frame, cycles);
       } else if (op === OP.RESTART || op === OP.SAMPLE) {
         const stopChips = op === OP.SAMPLE ? arr.samples?.commands[args[0]!]?.stopChips?.length ?? 0 : 0;
-        add(frame % arr.totalFrames, 230 + 22 * stopChips);
+        add(frame % loopTotal, 230 + 22 * stopChips);
       } else if (op === OP.FILTERMOD) {
         add(frame, 200);
       } else if (op === SET_OPCODE) {
@@ -2884,7 +2906,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
       }
     }
   }
-  const steady = regular + [...bursts.values()].reduce((max, cycles) => Math.max(max, cycles), 0);
+  const steady = regular + voicePeaks + peak();
   if (!arr.startSteps) return steady;
   // A start call replaces the normal call: the dispatch chain (lda, cmp, beq, jmp: 12 cycles per skipped step), bank and
   // sid_io save and restore, each write (immediate load and an indirect or absolute store, at most 11), the step counter and the self-modifying switch.

@@ -13,7 +13,7 @@ import { extractInstrumentsFromScore, replaceWithImports } from "../src/analyze/
 import { compileSidwaveBytes, confinedReadOptions } from "../src/sidwaveOps.ts";
 import { SidwaveFindings, lintArrangement } from "../src/sidwaveLint.ts";
 import { formatSidwave } from "../src/format/sidwaveFormat.ts";
-import { arrangeTracks, CLOCK_FEATURES, frameGridClock, linearizeTables, PLAYER_FEATURES, preparePlayerFeatures, TABLE_FEATURES } from "../src/sidwave16/index.ts";
+import { arrangeTracks, CLOCK_FEATURES, frameGridClock, linearizeTables, PLAYER_FEATURES, preparePlayerFeatures, TABLE_FEATURES, TRACK_FEATURES } from "../src/sidwave16/index.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -512,8 +512,8 @@ test("an extracted library keeps the version of its source and the tables its in
 });
 
 test("every compile seam stops at the first use of its constructs and passes everything else through", () => {
-  // The table, clock and player constructs compile (test/sidwave16Compile, test/sidwave16Player); tracks still stop at its seam.
-  const compiled = new Set([...TABLE_FEATURES, ...CLOCK_FEATURES, ...PLAYER_FEATURES]);
+  // Every 1.6 construct compiles (test/sidwave16Compile, test/sidwave16Player, test/sidwave16Tracks).
+  const compiled = new Set([...TABLE_FEATURES, ...CLOCK_FEATURES, ...PLAYER_FEATURES, ...TRACK_FEATURES]);
   for (const [feature, construct, path, text] of CONSTRUCTS) {
     const doc = parseSidwave(text());
     if (compiled.has(feature)) {
@@ -528,9 +528,9 @@ test("every compile seam stops at the first use of its constructs and passes eve
   assert.equal(arrangeTracks(plain, { endTail: 0 }), undefined);
   const clock = {};
   assert.equal(frameGridClock(plain, clock, 50), clock);
-  // A song with tracks reaches the tracks seam through the song view.
+  // A song with tracks reaches the tracks seam through the song view and compiles.
   const songs = parseSidwave(score({ timeline: "songs:\n  - { name: a, timeline: [{ bars: 1, layers: { v1: a } }] }\n  - { name: b, tracks: { v1: { play: a } } }" }));
-  assert.throws(() => compileSidwaveToPrg(songs), /at \$\.songs\[1\]\.tracks: tracks is not compiled yet/);
+  assert.ok(compileSidwaveToPrg(songs, { song: 1 }).prg.length > 0);
 });
 
 test("the lint does not report a tempo grid finding for the BPM that a frame grid implies", () => {
