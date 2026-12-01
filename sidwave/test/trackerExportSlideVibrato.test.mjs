@@ -53,7 +53,11 @@ test("a slide that starts above the note is written as steps below the note wher
 
 test("a slide in register units is written as wave table steps in every format that holds pitch steps", () => {
   const doc = score("{ waveform: saw, adsr: [0, 4, 12, 3], slide: { add: 24 } }");
-  for (const format of ["sf2", "sidwizard", "furnace"]) assert.ok(!codes(exporters[format](doc)).includes("slide.dropped"), format);
+  for (const format of ["sf2", "sidwizard", "furnace"]) {
+    const result = exporters[format](doc);
+    assert.ok(!codes(result).includes("slide.dropped"), format);
+    assert.ok(codes(result).includes("bend.approximated"), `${format}: the slide is reported as approximate`);
+  }
 });
 
 test("a vibrato in register units is converted for each format instead of being dropped", () => {
