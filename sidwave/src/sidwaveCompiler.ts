@@ -1793,6 +1793,15 @@ function arrangeChip(
     wavetable: (table) => scaleWaveTable(table.steps as Array<Record<string, any>>, table.loop, doc.speed, midi),
     registerTable: (table) => scaleRegisterTable(table, doc.speed, sid?.model)!,
     wave: waveformToCtrl,
+    // The 1.x filter of the SID (filter_env), as the player's globals write it: a held `set` filter keeps these values.
+    get filter() {
+      const type = String(fenv?.type ?? "lowpass").toLowerCase();
+      return {
+        cutoff: fenv ? resolveCutoff(fenv.cutoff_base, sid?.model, "$.filter_env.cutoff_base") : 1024,
+        type: !fenv ? 0 : type === "bandpass" ? 0x20 : type === "highpass" ? 0x40 : type === "lowpass+bandpass" ? 0x30 : 0x10,
+        resonance: fenv?.resonance !== undefined ? Number(fenv.resonance) : 8,
+      };
+    },
   });
   for (const sec of sections) {
     const section = doc.timeline[sec.index]!;
@@ -2571,6 +2580,9 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     }
     events.push({ frame: n.start, order: ORDER.note, bytes });
     for (const set of n.sets ?? []) {
+      if (set.envelope && set.frame >= gateOff) {
+        throw new SidwaveValidationError(set.path!, `set.adsr and set.gate need a sounding call: the entry starts on call ${set.frame}, where the note's ${gateOff < hr ? "gate-off" : "hard restart"} (call ${gateOff}) has begun; lengthen the entry or the note`);
+      }
       events.push({ frame: wrap(set.frame), order: ORDER.set, bytes: set.bytes });
       if (set.inst !== undefined) currentInst = set.inst;
     }
@@ -2769,7 +2781,7 @@ export function compressVoiceTokens(tokens: number[][], voice: number, setLoopOf
 // reads and taken branches crossing a page. Costs for instrument-dependent
 // paths are charged only when the corresponding feature is in the score.
 /** SIDWave 1.6 per-voice cycles per call, measured on the bundled emulator (see the spec's 1.6 cost table). */
-const PLAYER16_CYCLES = { regVibrato: 150, slideAdd: 120, hold: 40 } as const;
+const PLAYER16_CYCLES = { regVibrato: 150, slideAdd: 120, hold: 40, ctrlOverride: 75 } as const;
 
 function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
   const hasWave = arr.instruments.some((inst) => !!inst.wavetable?.length);
@@ -2801,6 +2813,8 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
     if (used.some((inst) => inst.vibRegQuarter)) regular += PLAYER16_CYCLES.regVibrato;
     if (used.some((inst) => inst.slideAdd !== undefined)) regular += PLAYER16_CYCLES.slideAdd;
     if (used.some((inst) => inst.wavetable?.some((step) => step.note === "hold"))) regular += PLAYER16_CYCLES.hold;
+    // A SET control override is applied on every wavetable call and tested at every step change.
+    if (hasWave && events.some(({ bytes }) => bytes[0] === SET_OPCODE && bytes[1]! & 4)) regular += PLAYER16_CYCLES.ctrlOverride;
     if (arr.tuning) regular += 135;
     if (arr.mirrors?.some(([source]) => source === slot)) regular += 150;
     if (used.some((inst) => inst.wavetable?.some((step) => step.hz !== undefined || step.reg !== undefined))) regular += 32;
@@ -4473,7 +4487,7 @@ c_ret:
   col("i_slreclo", insts.map((i) => i.slideRecip & 0xff));
   col("i_slrechi", insts.map((i) => i.slideRecip >> 8));
   col("i_filt", insts.map((i) => i.filter));
-  const wt: Array<{ ctrl: number; note: number; mode: number; frames: number; hz?: number; reg?: number }> = [];
+  const wt: Array<{ ctrl: number; note: number; mode: number; frames: number; hz?: number; reg?: number; setsWave: boolean }> = [];
   const wtStart = insts.map((inst) => {
     if (!inst.wavetable?.length) return 0;
     const start = wt.length;
@@ -4486,7 +4500,7 @@ c_ret:
       // Mode 4 (SIDWave 1.6 `note: hold`) keeps the frequency that the voice wrote on the previous call.
       const mode = !n ? 0 : n === "hold" ? 4 : /^[+-]/.test(n) ? 1 : 2;
       const note = mode === 0 || mode === 4 ? 0 : mode === 1 ? (Number(n) & 255) : (noteNameToMidi(n)! - 12);
-      wt.push({ ctrl, note, mode: s.hz === undefined && s.reg === undefined ? mode : 3, frames: Number(s.frames ?? 1), hz: s.hz, reg: s.reg });
+      wt.push({ ctrl, note, mode: s.hz === undefined && s.reg === undefined ? mode : 3, frames: Number(s.frames ?? 1), hz: s.hz, reg: s.reg, setsWave: s.wave !== undefined });
     }
     return start;
   });
@@ -4499,6 +4513,8 @@ c_ret:
     col("wt_note", wt.length ? wt.map((s) => s.note) : [0]);
     col("wt_mode", wt.length ? wt.map((s) => s.mode) : [0]);
     col("wt_frames", wt.length ? wt.map((s) => s.frames) : [1]);
+    // SIDWave 1.6: a step that sets `wave` ends the waveform part of a SET override.
+    if (use16.ctrlOverride) col("wt_setw", wt.length ? wt.map((s) => Number(s.setsWave)) : [0]);
     if (hasRawWavePitch) for (const system of ["PAL", "NTSC"] as const) {
       const freq = wt.map(({ hz, reg }) => reg !== undefined ? reg : hz === undefined ? 0 : hzToSidFrequency(hz, system));
       col(`wt_raw_${system.toLowerCase()}_lo`, freq.map((v) => v & 255));

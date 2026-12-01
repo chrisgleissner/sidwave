@@ -80,8 +80,8 @@ test("set.vibrato: false stops the vibrato at its entry; set.vibrato with depth_
   assert.deepEqual(freq.slice(entryCall(4), entryCall(4) + 8).map((f) => f - C4), [0, 10, 20, 30, 20, 10, 0, -10]);
 });
 
-test("set.wave, ring, sync and test change the control register until the next wavetable step; gate: false holds", () => {
-  const regs = play(score({ instruments: "  lead: { waveform: saw, wavetable: [ { wave: saw, frames: 20 }, { wave: pulse } ] }",
+test("set.wave, ring, sync and test hold until a wavetable step that sets wave; pitch steps keep them; gate: false holds", () => {
+  const regs = play(score({ instruments: "  lead: { waveform: saw, wavetable: [ { wave: saw, frames: 10 }, { note: \"+12\", frames: 10 }, { wave: pulse } ] }",
     groove: ["C4", { note: "~", set: { wave: "tri", ring: true, sync: true, test: false } }, "~", { note: "~", set: { gate: false } }], length: 0.5 }), 60);
   const at = entryCall(1, 0.5);
   assert.equal(regs[at - 1][4], 0x21);
@@ -102,6 +102,32 @@ test("set.pulse_width, set.volume and set.slide write the width, the chip volume
   const stop = entryCall(3);
   assert.equal(freq[stop + 4], freq[stop]);
   assert.equal(freq[stop] - C4, 50 * (stop - at));
+});
+
+test("filter fields without a filter table keep the SID's cutoff and type; only the named field changes", () => {
+  const regs = play(score({ extra: "global_fx: { filter_env: { cutoff_base: 700, type: bandpass, resonance: 3 } }", instruments: "  lead: { waveform: saw, adsr: [0, 0, 15, 0] }",
+    groove: ["C4", { note: "~", set: { resonance: 12 } }, "~", "~"] }));
+  const at = entryCall(1);
+  const state = (r) => [r[0x15] & 7, r[0x16], r[0x18] & 0x70];
+  assert.deepEqual(state(regs[at]), state(regs[at - 1]));
+  assert.deepEqual(state(regs[at + 3]), state(regs[at - 1]));
+  assert.deepEqual([regs[at - 1][0x17] >> 4, regs[at][0x17] >> 4], [3, 12]);
+});
+
+test("set.adsr or set.gate on an entry inside the note's release is a compile error naming the entry", () => {
+  const text = score({ instruments: "  lead: { waveform: saw }", length: 0.0625,
+    groove: ["C4", "~", "~", { note: "~", set: { gate: false } }, "D4", "~", "~", "~"] });
+  assert.throws(() => compileSidwaveToPrg(parseSidwave(text)), /groove\[3\].*set\.adsr and set\.gate need a sounding call: the entry starts on call 5, where the note's hard restart \(call 4\)/);
+  assert.doesNotThrow(() => compileSidwaveToPrg(parseSidwave(text.replace('"gate":false', '"pulse_width":100'))));
+});
+
+test("hold with a raw-pitch step, a custom hard restart and a set.wave override assembles and plays", () => {
+  const regs = play(score({ instruments: "  lead: { waveform: saw, hard_restart: { frames: 2, adsr: [0, 0, 0, 0], test: true }, wavetable: [ { note: hold }, { reg: 4000 }, { note: \"+0\" } ] }",
+    groove: ["C4", { note: "~", set: { wave: "pulse" } }, "E4", "~"] }));
+  const freq = reg16(regs, 0);
+  assert.deepEqual(freq.slice(0, 3), [0, 4000, C4]);
+  assert.equal(regs[entryCall(1)][4] & 0xf0, 0x40);
+  assert.deepEqual(freq.slice(entryCall(2), entryCall(2) + 2), [C4, 4000]);
 });
 
 test("set.wavetable and set.filtertable start the referenced tables at the named step", () => {
@@ -259,9 +285,11 @@ test("the compiler's cycle estimate bounds every measured call of the 1.6 player
     [", vibrato: { depth_reg: 40, rate: 2.0885 }, slide: { add: 3, wrap: true }", ["C4", "~", "~", "~"]],
     [", portamento: { add: 30 }", ["C4", { note: "E4", legato: true }, "~", "~"]],
     ["", ["C4", { note: "~", set }, "~", "~"]],
+    // A control override on a wavetable that changes the waveform on every call.
+    ["{ waveform: saw, loop: 0, wavetable: [ { wave: saw }, { wave: tri }, { note: \"+12\" } ] }", ["C4", { note: "~", set: { wave: "pulse", gate: true } }, "~", "~"]],
   ]) {
     const voice = (id) => `  - { id: ${id}, instrument: lead, patterns: { a: { length: 0.25, groove: ${JSON.stringify(groove)} } } }`;
-    const text = score({ instruments: `  lead: ${base}${fields} }`, groove, bars: 2 }).replace(/ {2}- \{ id: 1.*\n/, [1, 2, 3].map(voice).join("\n") + "\n")
+    const text = score({ instruments: `  lead: ${fields.startsWith("{") ? fields : `${base}${fields} }`}`, groove, bars: 2 }).replace(/ {2}- \{ id: 1.*\n/, [1, 2, 3].map(voice).join("\n") + "\n")
       .replace("layers: { v1: \"a\" }", "layers: { v1: a, v2: a, v3: a }");
     const measured = Math.max(...playDoc(text, 120).calls.map((call) => call.cycles));
     assert.ok(estimateSidwaveCycles(parseSidwave(text)) >= measured, fields);

@@ -1504,7 +1504,7 @@ timeline:
 | Field | Shape | Effect at the start of the entry |
 |---|---|---|
 | `adsr` | `[a, d, s, r]` 0-15 | Writes AD and SR. Section level scaling is not applied. |
-| `wave` | wavetable-step waveform, including `none` | Replaces the waveform bits until the next wavetable step that sets `wave`, or the next attack. |
+| `wave` | wavetable-step waveform, including `none` | Replaces the waveform bits until the next wavetable step that sets `wave` (a step that only changes the pitch keeps it), or the next attack. |
 | `gate`, `ring`, `sync`, `test` | booleans as on a wavetable step | As on a wavetable step. `gate: false` releases without ending the note's tables. |
 | `pulse_width` | fraction or 1-4094 (0 allowed) | Sets the width. A running pulse table continues from this width. |
 | `vibrato` | instrument vibrato mapping (`depth` or `depth_reg`, `rate`, `delay`, `fade`) or `false` | Replaces or stops the vibrato. `delay` counts from this entry. |
@@ -1538,7 +1538,7 @@ from bit 0 upwards and reads the operands in the same order:
 |---|---|---|
 | 0 | instrument index | Selects an instrument variant that the compiler builds from the instrument in effect: the replaced `vibrato`, `slide`, table or held filter values. The next attack selects its own instrument again. |
 | 1 | AD, SR | `adsr`. |
-| 2 | AND mask, OR value | `wave`, `gate`, `ring`, `sync`, `test` on the control register. With a wavetable the override is applied to every table step until the next step starts; the gate part lasts until the next attack. |
+| 2 | AND mask, OR value | `wave`, `gate`, `ring`, `sync`, `test` on the control register. With a wavetable the override is applied to every table step until a step that sets `wave` starts (steps that only change the pitch keep it); the gate part lasts until the next attack. |
 | 3 | width low, high | `pulse_width`. |
 | 4 | none | Restarts the vibrato of the selected instrument: delay, phase, amplitudes from the current note. |
 | 5 | none | Starts the selected instrument's wavetable at its first step (`set.wavetable`; the reference is linearised from its `step`). |
@@ -1548,7 +1548,10 @@ from bit 0 upwards and reads the operands in the same order:
 `cutoff`, `resonance` and `type` on a note whose filter table runs write the table's state, and the table continues
 from the new values. Without a running filter table, and whenever `route` or `voice3_off` is given, the compiler
 builds a one-step filter table from the fields, and the voice plays it; it holds the values, and a filter table that
-ran before stops. `set.route` and `set.voice3_off` cannot be combined with `set.filtertable`. `volume` compiles to
+ran before stops. A field that is not given takes the value of the SID's 1.x filter (`filter_env` cutoff, type and
+resonance; without `filter_env` cutoff 1024, no type bits and resonance 8), so `set: { resonance: 12 }` changes only
+the resonance. `set.adsr` and `set.gate` on an entry that starts at or after the note's gate-off or hard-restart call
+are a compile error that names the entry. `set.route` and `set.voice3_off` cannot be combined with `set.filtertable`. `volume` compiles to
 the existing `SETVOL` command. `slide: false` stops the slide where it is. `set.vibrato` needs a depth field and a rate.
 A `set` on a tie that follows a rest across a pattern boundary is the compile error
 `set on a tie after a rest: there is no sounding note`.
@@ -1740,7 +1743,8 @@ uses it. `portamento: { add }` needs no new code.
   added after the pitch, the vibrato and the wavetable; without `wrap` the result clamps and the offset stops growing
   while it clamps, with `wrap` the frequency wraps modulo 65536. A note start clears it, a legato note keeps it.
 
-`add` values and `delay` count player calls; with `speed` above 1 they are not scaled.
+`delay` counts frames, as the 1.x vibrato `delay` does (the compiler multiplies it by `speed`), also for `depth_reg`
+and `set.vibrato`. The `add` values count player calls and are not scaled by `speed`.
 
 ### Exact frame-grid tempo
 
@@ -1872,7 +1876,7 @@ voices, including the stream read that follows it.
 | `note: hold` | +37 | -121 (a held step skips the pitch) | | 40 per call |
 | `portamento: { add }` | +529 (PORTAMENTO command) | +1841 | | as `portamento: N` |
 | `set.adsr` | +166 | | +795 | 200 + 30 (instrument) + 70 |
-| `set.wave` and flags | +248 | +213 | +1074 | + 160 |
+| `set.wave` and flags | +248 | +213 | +1074 | + 160; with a wavetable also 75 per call for the override |
 | `set.pulse_width` | +172 | | +827 | + 80 |
 | `set.vibrato` (`depth`) | +1796 | +2249 | +4118 | + 1200 |
 | `set.vibrato` (`depth_reg`) | +534 | +236 | +1328 | + 1200 |

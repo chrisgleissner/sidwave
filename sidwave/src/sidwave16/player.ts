@@ -77,6 +77,8 @@ export interface SetContext {
   registerTable(table: SidwaveRegisterTable): SidwaveRegisterTable;
   /** The control-register waveform bits of a wavetable waveform name. */
   wave(name: string): number;
+  /** The cutoff (0-2047), the $D418 type bits and the resonance that the 1.x filter of the voice's SID writes. */
+  filter: { cutoff: number; type: number; resonance: number };
 }
 
 /** The stream events of the `set` of one groove entry, and the instrument index that is in effect after it. */
@@ -85,6 +87,9 @@ export interface SetEvent {
   bytes: number[];
   /** The instrument that the SET selects (SET_BIT.inst), so the next note knows whether it must select its own. */
   inst?: number;
+  /** The groove entry, and whether the SET writes the envelope or the gate (checked against the note's release). */
+  path?: string;
+  envelope?: boolean;
 }
 
 /** The instrument a note plays after its last `set`. */
@@ -143,12 +148,13 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidwaveSetFi
   const filterValues = fields.cutoff !== undefined || fields.resonance !== undefined || fields.type !== undefined;
   const filterStep = fields.route !== undefined || fields.voice3_off !== undefined;
   if (filterValues || filterStep) {
-    // A one-step table that holds the values; its cutoff is resolved like a filtertable step's.
+    // A one-step table that holds the values; its cutoff is resolved like a filtertable step's. A field that is not
+    // given keeps the value that the SID's 1.x filter writes, so only the named fields change.
     const step = {
-      value: typeof fields.cutoff === "number" ? fields.cutoff : 0, add: fields.cutoff === undefined, frames: 1,
+      value: typeof fields.cutoff === "number" ? fields.cutoff : ctx.filter.cutoff, add: false, frames: 1,
       ...(typeof fields.cutoff === "string" ? { hz: fields.cutoff } : {}),
-      ...(fields.resonance === undefined ? {} : { resonance: fields.resonance }),
-      ...(fields.type === undefined ? {} : { type: fields.type }),
+      resonance: fields.resonance ?? ctx.filter.resonance,
+      type: fields.type ?? ctx.filter.type,
       ...(fields.route === undefined ? {} : { route: fields.route }),
       ...(fields.voice3_off === undefined ? {} : { voice3Off: fields.voice3_off }),
     } as SidwaveRegisterTable["steps"][number];
@@ -212,7 +218,8 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidwaveSetFi
     if (mask & SET_BIT.inst) bytes.push(index);
     bytes.push(...(operands.adsr ?? []), ...(operands.ctrl ?? []), ...(operands.pw ?? []));
     if (mask & SET_BIT.filter) bytes.push(filterMask, ...(operands.cutoff ?? []), ...(operands.resonance ?? []), ...(operands.type ?? []));
-    sets.push({ frame, bytes, ...(mask & SET_BIT.inst ? { inst: index } : {}) });
+    const envelope = !!fields.adsr || fields.gate !== undefined;
+    sets.push({ frame, bytes, ...(mask & SET_BIT.inst ? { inst: index } : {}), ...(envelope ? { path, envelope } : {}) });
   }
   if (fields.volume !== undefined) sets.push({ frame, bytes: [SET_SETVOL, fields.volume] });
 }
@@ -633,9 +640,15 @@ export function addPlayerFeatureCode(code: string, use: PlayerFeatureUse, has: {
     code = patch(code, "vr_vib:\n", REGISTER_VIBRATO_OUTPUT);
     code = patch(code, "va_vib:\n", REGISTER_VIBRATO_ADVANCE) + REGISTER_VIBRATO_START;
   }
+  if (use.hold || use.ctrlOverride) {
+    // The hold test and the override make the wavetable block longer than a branch reaches.
+    code = patch(code, "  lda i_wtlen,y\n  beq vr_plain_note\n", "  lda i_wtlen,y\n  bne vr_wt_on\n  jmp vr_plain_note\nvr_wt_on:\n");
+  }
   if (use.hold) {
     code = patch(code, "  lda wt_mode,y\n  beq vr_plain_note\n", `  lda wt_mode,y
-  beq vr_plain_note
+  bne vr_wt_mode
+  jmp vr_plain_note
+vr_wt_mode:
   cmp #4
   bne vr_not_hold
   lda v_lflo,x
@@ -656,15 +669,19 @@ vr_not_hold:
   }
   if (use.ctrlOverride) {
     code = patch(code, "  lda wt_ctrl,y\n  pha\n", "  lda wt_ctrl,y\n  and v_cand,x\n  ora v_cor,x\n  pha\n");
-    code = patch(code, "va_wt_load:\n", "va_wt_load:\n  jsr ov_step\n") + `
-; a new wavetable step ends the waveform part of a SET override; its gate part lasts for the note
+    code = patch(code, "  lda wt_frames,y\n  sta v_wtleft,x\nva_return:\n", "  lda wt_frames,y\n  sta v_wtleft,x\n  jsr ov_step\nva_return:\n") + `
+; Y = the new wavetable step. A step that sets the waveform ends the waveform and flag part of a SET override; the
+; gate part lasts for the note.
 ov_step:
+  lda wt_setw,y
+  beq ov_keep
   lda v_cand,x
   ora #$FE
   sta v_cand,x
   lda v_cor,x
   and #1
   sta v_cor,x
+ov_keep:
   rts
 `;
   }

@@ -16914,13 +16914,13 @@
       "kind": "score",
       "parse": "ok",
       "prg": {
-        "once": "4df53c27f9e7b9883619dee3eeafdc8c7509b3dcbb68a163225d4c67192fd70a",
-        "loop": "282980a04cae1d0636ce911e32b182f60921b11d7211d43dac72ea0e3fdb2c7e"
+        "once": "80815578c143b7d629937bfc26599dccb223aafd348bd734001cbc541799ff65",
+        "loop": "6e06a8526efcdaf2fa133ea4a2605c8764b84128af2554de353e20aab2df8a6d"
       },
       "psid": [
-        "de9e59be725e26dbee6888ea90d5838ad52e2420f832b2f25fba5cb29d415bef"
+        "093f01b068f6a884a018442ecfd6b32b07b050f0dd9a73cfcc7d66757acdd286"
       ],
-      "game": "2f85354d434db60a31f2d3d76efa8c13add81c74e68ea3039d365bb80d54a3be"
+      "game": "89b4aec9350770b99238097d912c31e2c731180bef8b9445094c8af31808943f"
     },
     "test/compat/spec-blocks/sidwave-78d7223649.yaml": {
       "version": "1.6",
