@@ -6,7 +6,7 @@
 
 import yaml, { isMap, isScalar, isSeq } from "yaml";
 import { SidwaveValidationError, midiToNoteName, parseSidwave } from "../sidwave.js";
-import { arrangeSidwave, compileSidwaveToPrg } from "../sidwaveCompiler.js";
+import { arrangeSidwave, compileSidwaveToPrg, sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { InterchangeInputError } from "./errors.js";
 import { IMPORT_DRUMS } from "./gm.js";
 import type { NoteChange, ProgramLoss, ProgramVersion } from "./program/model.js";
@@ -103,7 +103,7 @@ export type StepLookup = (kind: SharedTableKind, table: string) => ReadonlyArray
 /** A SetWriter for a score in `mode` that reports its losses to `losses` and maps table jumps through `stepIndex`. */
 export function setWriter(mode: "PAL" | "NTSC", speed: number, losses: ProgramLoss[] | undefined, stepIndex?: StepLookup): SetWriter {
   return (change) => {
-    const out = noteChangeToSet(change, { maxVersion: "1.6", speed, fps: mode === "PAL" ? 50 : 60, ...(stepIndex ? { stepIndex } : {}) });
+    const out = noteChangeToSet(change, { maxVersion: "1.6", speed, fps: sidwaveFrameRate(mode), ...(stepIndex ? { stepIndex } : {}) });
     losses?.push(...out.losses);
     return out.set;
   };

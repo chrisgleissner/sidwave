@@ -91,12 +91,12 @@ const P03 = `      "03":
 test("aligned voices give shared sections on a timeline with +N, *count and loop_to into the middle", () => {
   const out = trackerSongToScore(ALIGNED, { title: "Aligned", instruments: INSTRUMENTS });
   assert.equal(out.layout, "timeline");
-  assert.equal(out.version, "1.3");
+  assert.equal(out.version, "1.6");
   assert.deepEqual(out.losses, []);
   assert.equal(out.yaml, `
-sidwave: 1.3
+sidwave: 1.6
 title: Aligned
-tempo: 125
+tempo: {frames: [6]}
 mode: PAL
 ${INSTRUMENTS_YAML}
 ${voicesYaml(`${P00}\n${P01}`, P02)}
@@ -121,7 +121,7 @@ test("non-aligned voices give per-voice order lists in tracks with their own loo
   assert.equal(out.yaml, `
 sidwave: 1.6
 title: Tracks
-tempo: 125
+tempo: {frames: [6]}
 mode: PAL
 ${INSTRUMENTS_YAML}
 ${voicesYaml(`${P00}\n${P01}`, `${P02}\n${P03}`)}
@@ -197,42 +197,45 @@ function expandedSong(song) {
   return { ...song, voices, patterns };
 }
 
-/** The score written out row by row for `rowCount` rows, in 4/4 bars of 16 rows, without any loop point. */
-function writtenOut(song, rowCount, frames) {
+/**
+ * The score written out row by row, without any loop point: one 4/4 bar of 16 rows per entry of `barFrames`, each
+ * bar with that frame grid.
+ */
+function writtenOut(song, barFrames) {
   return buildGridScore({
     title: "Written out", mode: "PAL", grid: 0.25, header: [], validate: false, instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 2], pulse_width: 2048 }, bass: { waveform: "saw", adsr: [0, 9, 0, 0], pulse_width: 2048 } },
-    bars: Array.from({ length: rowCount / 16 }, () => ({ cells: 16, sig: "4/4", tempo: 125, ...(frames ? { frames: { frames, row: 0.25 } } : {}) })),
-    voices: song.voices.map((_, i) => ({ name: `Voice ${i + 1}`, cells: expandTrackerVoice(song, i, rowCount) })),
+    bars: barFrames.map((frames) => ({ cells: 16, sig: "4/4", tempo: 125, frames: { frames, row: 0.25 } })),
+    voices: song.voices.map((_, i) => ({ name: `Voice ${i + 1}`, cells: expandTrackerVoice(song, i, barFrames.length * 16) })),
   });
 }
 
 const differs = (a, b) => a.findIndex((state, i) => state !== b[i]);
+const bars = (count, frames) => Array.from({ length: count }, () => frames);
 
-for (const [name, song, version, loopCalls, firstLoopCalls, frames] of [
-  // First pass 4 bars (384 calls), loop part 3 bars: two loops are 7 bars.
-  ["aligned voices with transpose, repeat and a loop into the middle", ALIGNED, "1.3", 7 * 96, 4 * 96, undefined],
-  // Voice 1: first pass 4 bars, loop 1 bar; voice 2: 2.5 bars (240 calls), loop 1.5 bars. 8 bars cover two loops of both.
-  ["non-aligned voices in tracks", NON_ALIGNED, "1.6", 8 * 96, 240, undefined],
+for (const [name, song, barFrames] of [
+  // First pass 4 bars, loop part 3 bars: two loops are 7 bars of 96 calls.
+  ["aligned voices with transpose, repeat and a loop into the middle", ALIGNED, bars(7, [6])],
+  // Voice 1: first pass 4 bars, loop 1 bar; voice 2: 2.5 bars, loop 1.5 bars. 8 bars cover two loops of both.
+  ["non-aligned voices in tracks", NON_ALIGNED, bars(8, [6])],
   // 16 rows of 6 + 5 frames are 88 calls per bar.
-  ["funk tempo [6, 5]", FUNK, "1.6", 7 * 88, 4 * 88, [6, 5]],
+  ["funk tempo [6, 5]", FUNK, bars(7, [6, 5])],
   // First pass 4 bars, loop part 1 bar (the last entry).
-  ["a loop point after a repeated entry", LOOP_AFTER_REPEAT, "1.3", 6 * 96, 4 * 96, undefined],
-  // Bar 1 at 6 frames per row (96 calls), then 5 frames per row (80 calls per bar); the written-out score at one tempo
-  // is compared over the first bar only.
-  ["a tempo change of the order list", TEMPO_CHANGE, "1.3", 96 + 3 * 80 + 3 * 80, 96, undefined],
+  ["a loop point after a repeated entry", LOOP_AFTER_REPEAT, bars(6, [6])],
+  // Bar 1 at 6 frames per row, then 5 frames per row; the loop target sets 5 frames per row again.
+  ["a tempo change of the order list", TEMPO_CHANGE, [[6], ...bars(6, [5])]],
 ]) {
-  test(`the register trace of ${name} equals that of the fully expanded score over two loops`, async () => {
+  test(`the register trace of ${name} equals that of the expanded score and of the song written out without a loop, over two loops`, async () => {
+    const calls = barFrames.reduce((n, frames) => n + 16 * frames.reduce((a, b) => a + b, 0) / frames.length, 0);
     const out = trackerSongToScore(song, { title: "T", instruments: INSTRUMENTS });
     const full = trackerSongToScore(expandedSong(song), { title: "T", instruments: INSTRUMENTS });
-    assert.equal(full.version, version);
     assert.equal(full.layout, out.layout);
     assert.doesNotMatch(full.yaml, /\*|[a-z0-9]"?[+-]\d/, "the expanded score has no repeat and no transposition");
-    // Up to the first loop the score must also equal the song written out row by row.
-    const flat = writtenOut(song, Math.ceil(firstLoopCalls / (frames ? 88 : 96)) * 16, frames);
-    const [a, b, c] = await Promise.all([registerStates(out.yaml, loopCalls), registerStates(full.yaml, loopCalls), registerStates(flat, firstLoopCalls)]);
-    assert.equal(a.length, loopCalls);
+    const flat = writtenOut(song, barFrames);
+    assert.doesNotMatch(flat, /loop_to|tracks/);
+    const [a, b, c] = await Promise.all([registerStates(out.yaml, calls), registerStates(full.yaml, calls), registerStates(flat, calls)]);
+    assert.equal(a.length, calls);
     assert.equal(differs(a, b), -1, `the register state differs from the expanded score after call ${differs(a, b)}`);
-    assert.equal(differs(a.slice(0, firstLoopCalls), c), -1, `the register state differs from the written-out score after call ${differs(a, c)}`);
+    assert.equal(differs(a, c), -1, `the register state differs from the written-out score after call ${differs(a, c)}`);
   });
 }
 
@@ -247,7 +250,7 @@ test("--max-version 1.5 flattens per-voice order lists and reports typed version
   assert.equal(out.layout, "flat");
   assert.equal(out.version, "1.3");
   assert.match(out.yaml, /^sidwave: 1.3$/m);
-  assert.match(out.yaml, /^tempo: 136$/m);
+  assert.match(out.yaml, /^tempo: 137$/m);
   assert.ok(out.losses.every((l) => l.kind === "version" && l.requires === "1.6"), JSON.stringify(out.losses));
   assert.deepEqual(out.losses.map((l) => l.field), ["instruments.bass.slide", "patterns.03[1].set", "tempo", "voices[1].tempo", "tracks"]);
   assert.match(out.losses.at(-1).message, /written out for 4 bars/);
@@ -354,7 +357,7 @@ test("tempo changes: entry and first-row tempos become section tempos; later row
   const out = trackerSongToScore(TEMPO_CHANGE, { title: "Tempo", instruments: INSTRUMENTS });
   assert.equal(out.layout, "timeline");
   assert.deepEqual(out.losses, []);
-  assert.match(out.yaml, /s2: \{bars: 1, tempo: 150, layers: \{v1: "01", v2: "02"\}\}/);
+  assert.match(out.yaml, /s2: \{bars: 1, tempo: {frames: \[5\]}, layers: \{v1: "01", v2: "02"\}\}/);
   // A tempo on the first row of a pattern is the same as a tempo of the entry.
   const five = { framesPerRow: [5], rowBeats: 0.25 };
   const firstRow = { ...ALIGNED, patterns: { ...PATTERNS, "01": [{ ...PATTERNS["01"][0], tempo: five }, ...PATTERNS["01"].slice(1)] } };
@@ -369,9 +372,9 @@ test("tempo changes: entry and first-row tempos become section tempos; later row
   assert.throws(() => trackerSongToScore({ ...ALIGNED, voices: [{ ...ALIGNED.voices[0], order: [{ ...entry("01"), tempo: { framesPerRow: [300], rowBeats: 0.25 } }], loopTo: 0 }] }, { title: "Bad", validate: false }), /1 to 255 frames per row/);
   // Below 1.6 a flattened song keeps one tempo, and a section tempo with a frame grid becomes the nearest BPM.
   const flat = trackerSongToScore({ ...NON_ALIGNED, voices: [{ ...NON_ALIGNED.voices[0], order: NON_ALIGNED.voices[0].order.map((e, i) => (i === 1 ? { ...e, tempo: five } : e)) }, NON_ALIGNED.voices[1]] }, { title: "Flat", instruments: INSTRUMENTS, maxVersion: "1.5" });
-  assert.deepEqual(flat.losses.map((l) => l.field), ["voices[0].order[1].tempo", "tracks"]);
+  assert.deepEqual(flat.losses.map((l) => l.field), ["tempo", "voices[0].order[1].tempo", "tracks"]);
   const grid = { ...TEMPO_CHANGE, voices: TEMPO_CHANGE.voices.map((v) => ({ ...v, order: v.order.map((e) => (e.tempo ? { ...e, tempo: { framesPerRow: [6, 5], rowBeats: 0.25 } } : e)) })) };
-  assert.deepEqual(trackerSongToScore(grid, { title: "Grid", instruments: INSTRUMENTS, maxVersion: "1.5" }).losses.map((l) => l.field), ["voices[0].order[1].tempo"]);
+  assert.deepEqual(trackerSongToScore(grid, { title: "Grid", instruments: INSTRUMENTS, maxVersion: "1.5" }).losses.map((l) => l.field), ["tempo", "voices[0].order[1].tempo"]);
   assert.match(trackerSongToScore(grid, { title: "Grid", instruments: INSTRUMENTS }).yaml, /tempo: \{frames: \[6, 5\]\}, layers/);
 });
 
@@ -385,7 +388,7 @@ test("multispeed songs declare speed, and each voice writes its patterns with it
   const voice2 = own.yaml.slice(own.yaml.indexOf("id: 2"));
   assert.match(voice2, /"02":\n\s+length: 0.125\n/);
   assert.match(own.yaml.slice(0, own.yaml.indexOf("id: 2")), /"00":\n\s+length: 0.25\n/);
-  assert.match(own.yaml, /v2: \{play: 02 03\+12\*3, loop_to: 2, tempo: 125\}/);
+  assert.match(own.yaml, /v2: \{play: 02 03\+12\*3, loop_to: 2, tempo: \{frames: \[3\], row: 0.125\}\}/);
 });
 
 test("set changes are written once per pattern, their losses carry the pattern and row, and table jumps map to written steps", () => {

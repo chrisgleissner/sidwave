@@ -5,6 +5,7 @@
 // repeat, a loop point and a row tempo) as a SIDWave score that keeps the song structure.
 
 import { SIDWAVE_TEMPO_RANGE } from "../sidwave.js";
+import { sidwaveFrameRate } from "../sidwaveCompiler.js";
 import {
   GridScoreError, barTempo, buildGridScore, checkScore, scoreText, tokens, type GridBar, type GridCell, type StepLookup,
 } from "./gridScore.js";
@@ -133,7 +134,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
   const maxVersion = options.maxVersion ?? "1.6";
   const allow16 = maxVersion === "1.6";
   const mode = options.mode ?? "PAL";
-  const fps = mode === "PAL" ? 50 : 60;
+  const fps = sidwaveFrameRate(mode);
   const speed = song.speed ?? 1;
   const losses: ProgramLoss[] = [];
   const lost = new Set<string>();
@@ -193,12 +194,13 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
   };
 
   const voiceTempos = song.voices.map((voice, k) => voiceTempo(song, voice, k, patterns, lose));
+  // A row clock is always written as a frame grid. At the real frame rate (50.12 Hz PAL, 59.83 Hz NTSC) a whole number
+  // of frames per row is no whole BPM, and a BPM tempo rounds each onset from its beat position, so rows would land up
+  // to one frame off the tracker's rows, differently in a loop pass than in the first pass.
   const tempoOf = (t: TrackerTempo, field: string): TempoValue => {
-    const bpm = exactBpm(t, fps);
-    if (bpm !== undefined) return bpm;
     if (allow16) { version = "1.6"; return { frames: [...t.framesPerRow], row: t.rowBeats }; }
     const approx = Math.min(SIDWAVE_TEMPO_RANGE.max, Math.max(SIDWAVE_TEMPO_RANGE.min, Math.round(meanBpm(t, fps))));
-    lose({ kind: "version", field, requires: "1.6", message: `a row clock of [${t.framesPerRow.join(", ")}] frames requires sidwave: 1.6 (tempo: { frames }); ${approx} BPM is written` });
+    lose({ kind: "version", field, requires: "1.6", message: `a row clock of [${t.framesPerRow.join(", ")}] frames requires sidwave: 1.6 (tempo: { frames }); ${approx} BPM is written, which places rows up to one frame off` });
     return approx;
   };
   const tempoValue = (t: TempoValue) => (typeof t === "number" ? t : barTempo({ tempo: 0, frames: t }));
@@ -222,7 +224,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
     }
   }));
 
-  const metre = alignedMetre(song, voiceTempos, rowsOf, fps);
+  const metre = alignedMetre(song, voiceTempos, rowsOf);
   if (metre) {
     const [beatsPerBar, sig] = metre;
     const sections: Record<string, Record<string, unknown>> = {};
@@ -306,12 +308,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
   }
 }
 
-/** The BPM of a single whole frame count when it is an integer inside the 1.3 tempo range, else undefined. */
-function exactBpm(t: TrackerTempo, fps: number): number | undefined {
-  const bpm = meanBpm(t, fps);
-  return t.framesPerRow.length === 1 && whole(bpm) && bpm >= SIDWAVE_TEMPO_RANGE.min && bpm <= SIDWAVE_TEMPO_RANGE.max ? Math.round(bpm) : undefined;
-}
-
+/** The BPM of a row clock at the real frame rate `fps`: 60 x fps x rowBeats / mean frames per row. */
 function meanBpm(t: TrackerTempo, fps: number): number {
   return (60 * fps * t.rowBeats) / (t.framesPerRow.reduce((a, b) => a + b, 0) / t.framesPerRow.length);
 }
@@ -358,7 +355,7 @@ function voiceTempo(song: TrackerSong, voice: TrackerVoice, k: number, patterns:
  * bars of one metre, or when an entry with a frame grid of n counts is not a multiple of n rows (a frame grid restarts
  * at every timeline entry).
  */
-function alignedMetre(song: TrackerSong, tempos: VoiceTempo[], rowsOf: (entry: TrackerOrderEntry) => number, fps: number): [number, string] | undefined {
+function alignedMetre(song: TrackerSong, tempos: VoiceTempo[], rowsOf: (entry: TrackerOrderEntry) => number): [number, string] | undefined {
   const [first, ...others] = song.voices;
   const t0 = tempos[0]!;
   for (const [n, voice] of others.entries()) {
@@ -367,7 +364,7 @@ function alignedMetre(song: TrackerSong, tempos: VoiceTempo[], rowsOf: (entry: T
     if (voice.order.some((e, i) => e.repeat !== first!.order[i]!.repeat || rowsOf(e) !== rowsOf(first!.order[i]!) || !sameTempo(t.at[i]!, t0.at[i]!))) return undefined;
   }
   const rows = first!.order.map(rowsOf);
-  const gridLength = (i: number) => (exactBpm(t0.at[i]!, fps) === undefined ? t0.at[i]!.framesPerRow.length : 1);
+  const gridLength = (i: number) => t0.at[i]!.framesPerRow.length;
   if (rows.some((n, i) => n % gridLength(i) !== 0)) return undefined;
   return METRES.find(([beats]) => rows.every((n) => whole((n * t0.start.rowBeats) / beats)));
 }
