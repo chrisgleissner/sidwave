@@ -75,6 +75,9 @@ function importJchStructure(song: JchSong, options: JchImportOptions): JchImport
   if (used.size === 0) return undefined;
   const framesPerRow = jchRowFrames(song);
   const meanFrames = framesPerRow.reduce((a, b) => a + b, 0) / framesPerRow.length;
+  // The row length in beats that puts the tempo into the range of a tracker song (a row of 3 frames is a 32nd note, not a sixteenth at 250 BPM).
+  const fps = sidwaveFrameRate(mode);
+  const rb = [0.25, 0.125, 0.0625, 0.5, 1, 2].find((c) => { const bpm = (60 * fps * c) / meanFrames; return bpm >= 60 && bpm <= 200; }) ?? 0.25;
   const losses: string[] = [];
   const commands = new Map<string, number>();
   const instName = (n: number): string => `i${String(n).padStart(2, "0")}`;
@@ -95,7 +98,12 @@ function importJchStructure(song: JchSong, options: JchImportOptions): JchImport
       const raw = events.filter((ev) => ev.note >= 1 && ev.note < 0x7e).map((ev) => 12 + ev.note);
       const fold = raw.some((n) => !fits(n) || !fits(n + e.transpose));
       // A sequence reads the instrument, the sounding note and the previous pitch that the sequence before it left.
-      const key = `${String(e.sequence).padStart(2, "0")}${fold ? `t${e.transpose < 0 ? "m" : ""}${Math.abs(e.transpose)}` : ""}${inst ? `_${instName(inst)}` : ""}${sounding ? "_s" : ""}${prev >= 0 ? `_${prev}` : ""}`;
+      const firstNote = events.findIndex((ev) => ev.note >= 1 && ev.note < 0x7e);
+      const lead = firstNote < 0 ? events : events.slice(0, firstNote);
+      const readsInst = firstNote >= 0 && !events.slice(0, firstNote + 1).some((ev) => ev.b0 >= 0xa0 && ev.b0 < 0xc0);
+      const readsPrev = events.some((ev) => ev.b0 >= 0xc0 && ev.b0 - 0xc0 < 32 && cmdKind(song.commandA[ev.b0 - 0xc0]!) === 8);
+      const readsSounding = lead.some((ev) => ev.note === 0x7e) || events.some((ev) => ev.b0 === 0x90);
+      const key = `${String(e.sequence).padStart(2, "0")}${fold ? `t${e.transpose < 0 ? "m" : ""}${Math.abs(e.transpose)}` : ""}${inst && readsInst ? `_${instName(inst)}` : ""}${sounding && readsSounding ? "_s" : ""}${prev >= 0 && readsPrev ? `_${prev}` : ""}`;
       const transpose = fold ? 0 : e.transpose;
       if (!patterns[key]) {
         const rows: TrackerRow[] = [];
@@ -149,7 +157,7 @@ function importJchStructure(song: JchSong, options: JchImportOptions): JchImport
       // starts at an odd row of a two-value groove plays the table rotated.
       const n = framesPerRow.length;
       const rotated = n > 1 ? framesPerRow.map((_, i) => framesPerRow[(i + rowTotal) % n]!) : framesPerRow;
-      const tempo = rotated.join() === running.join() ? undefined : { framesPerRow: rotated, rowBeats: 0.25 };
+      const tempo = rotated.join() === running.join() ? undefined : { framesPerRow: rotated, rowBeats: rb };
       if (tempo) running = rotated;
       rowTotal += events.length;
       order.push({ pattern: key, transpose, repeat: 1, ...(tempo ? { tempo } : {}) });
@@ -180,7 +188,7 @@ function importJchStructure(song: JchSong, options: JchImportOptions): JchImport
   }
   if (instReports.length > 63) throw new JchError(`the song uses ${instReports.length} instruments; SIDWave allows 63`);
   const title = options.title ?? (song.name || "Imported JCH song");
-  const header = [`Imported from a JCH NewPlayer ${song.version} editor image by SIDWave.`, "One pattern row is a sixteenth note on a frame grid; see the import report for what was approximated or dropped."];
+  const header = [`Imported from a JCH NewPlayer ${song.version} editor image by SIDWave.`, `One pattern row is ${rb} beats on a frame grid; see the import report for what was approximated or dropped.`];
   const build = (strip: string[]) => {
     const stripped: Record<string, TrackerRow[]> = {};
     for (const [k, rows] of Object.entries(patterns)) {
@@ -191,8 +199,8 @@ function importJchStructure(song: JchSong, options: JchImportOptions): JchImport
         return copy as unknown as TrackerRow;
       });
     }
-    return trackerSongToScore({ tempo: { framesPerRow, rowBeats: 0.25 }, voices, patterns: stripped }, {
-      title, mode, header, maxVersion: options.maxVersion ?? "1.6", validate: options.validate !== false,
+    return trackerSongToScore({ tempo: { framesPerRow, rowBeats: rb }, voices, patterns: stripped }, {
+      title, mode, header, maxVersion: options.maxVersion ?? "1.6", validate: true,
       instrumentDefs: { defs, version: "1.3" },
     });
   };
@@ -209,7 +217,7 @@ function importJchStructure(song: JchSong, options: JchImportOptions): JchImport
   return {
     yaml: out.yaml, song,
     report: {
-      format: "jch", version: song.version, name: song.name, rows: maxRows, rowsPerBeat: 4, bars: Math.ceil(maxRows / 16),
+      format: "jch", version: song.version, name: song.name, rows: maxRows, rowsPerBeat: 1 / rb, bars: Math.ceil(maxRows * rb / 4),
       tempo: { byte: song.tempo, groove: song.groove, framesPerRow: [Math.min(...framesPerRow), Math.max(...framesPerRow)], changes: 0 },
       voices: voiceReports, instruments: instReports, commands: Object.fromEntries(commands), layout: out.layout, losses: [...new Set(losses)], warnings: [...song.warnings],
     },
@@ -219,7 +227,7 @@ function importJchStructure(song: JchSong, options: JchImportOptions): JchImport
 /** Imports a JCH NewPlayer 20.G editor image (PRG at $0F00 or an unpacked PSID). */
 export function importJch(bytes: Uint8Array, options: JchImportOptions = {}): JchImportResult {
   const song = parseJch(bytes);
-  const structured = process.env.JCH_LEGACY ? undefined : importJchStructure(song, options);
+  const structured = importJchStructure(song, options);
   if (structured) return structured;
   const mode = options.mode ?? "PAL";
   const fps = sidwaveFrameRate(mode);
@@ -410,7 +418,7 @@ function convertInstrument(song: JchSong, n: number, range: { lo: number; hi: nu
   }
   if (clamped) notes.push(`${clamped} wave table pitch offset(s) would leave the playable range for the notes this song plays on the instrument and are limited to it.`);
   // The player reads the first wave table row one call after the note starts: the first row lasts one call longer.
-  if (steps.length) { steps.unshift({ ...steps[0], frames: 1 }); if (loop !== undefined) loop++; }
+  if (steps.length > 1) { steps.unshift({ ...steps[0], frames: 1 }); if (loop !== undefined) loop++; }
   if (steps.length) { def.wavetable = steps; if (loop !== undefined) def.loop = loop; } else notes.push("the instrument has no wave table.");
   def.waveform = base === "tri" ? "triangle" : base === "saw" ? "sawtooth" : base === "noise" ? "noise" : "pulse";
   if (base && !["tri", "saw", "noise", "pulse"].includes(base)) def.waveform = base;
