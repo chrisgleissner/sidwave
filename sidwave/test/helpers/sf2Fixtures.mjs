@@ -37,7 +37,7 @@ export function sf2File({ tracks, sequences = {}, instruments = {}, wave = {}, p
   tracks.forEach((entries, t) => {
     const out = []; let trans = 0;
     for (const [tr, seq] of entries) { if (tr !== trans || out.length === 0) { out.push(0xa0 + tr); trans = tr; } out.push(seq); }
-    out.push(0xff, loop === 0 ? 0 : loop);
+    out.push(0xff, (Array.isArray(loop) ? loop[t] : loop) ?? 0);
     m.set(out, ol1 + t * 256);
   });
   for (const [n, bytes] of Object.entries(sequences)) m.set(bytes, seq0 + Number(n) * 256);
@@ -83,6 +83,45 @@ export function smallSf2(extra = {}) {
     instruments: { 0: [0x08, 0xa5, 0x80, 0, 1, 0], 1: [0x0a, 0x89, 0x00, 0, 0, 2] },
     wave: { 0: [0x41, 0], 1: [0x7f, 0], 2: [0x21, 0], 3: [0x7f, 2] },
     pulse: { 1: [0x88, 0x00, 0x01], 2: [0x7f, 0, 2] },
+    ...extra,
+  });
+}
+
+/**
+ * Structure fixture: the tracks have different order list lengths and loop points (track 1 loops into the middle, track 3
+ * to its start), a sequence is played at several transpositions, wave, pulse and filter programs are shared by instruments
+ * (a pulse and a filter jump back into their table), commands start an arpeggio and a vibrato, and the tempo table holds two values.
+ */
+export function structureSf2() {
+  const lead = seqBytes([[0, 0x30], [null, 0x7e], [null, 0x34], [null, 0x7e], [null, 0x37], [null, 0x7e], [null, 0x3c], [null, 0], [1, 0x30, 0], [null, 0x7e], [null, 0x7e], [null, 0x7e], [null, 0x34, 1], [null, 0x7e], [null, 0x7e], [null, 0]]);
+  const answer = seqBytes([[0, 0x37], [null, 0x7e], [null, 0x7e], [null, 0x7e], [null, 0x3c], [null, 0x7e], [null, 0x7e], [null, 0], [2, 0x34], [null, 0x7e], [null, 0x7e], [null, 0x7e], [null, 0x30], [null, 0x7e], [null, 0x7e], [null, 0]]);
+  const bass = seqBytes([[2, 0x18], [null, 0x7e], [null, 0x7e], [null, 0x7e], [null, 0x18], [null, 0x7e], [null, 0x1f], [null, 0], [2, 0x1f], [null, 0x7e], [null, 0x7e], [null, 0x7e], [null, 0x18], [null, 0x7e], [null, 0x7e], [null, 0]]);
+  return sf2File({
+    tracks: [[[0, 1], [5, 2], [0, 1], [-3, 2]], [[0, 3], [0, 3], [12, 3]], [[0, 2], [0, 1]]],
+    loop: [2, 0, 2],
+    sequences: { 1: lead, 2: answer, 3: bass },
+    instruments: { 0: [0x08, 0xa5, 0x80, 0, 1, 0], 1: [0x0a, 0x89, 0x00, 0x0 | 0, 1, 2], 2: [0x0a, 0x89, 0x00, 1, 0, 0] },
+    wave: { 0: [0x41, 0], 1: [0x7f, 0], 2: [0x21, 0], 3: [0x41, 0x0c], 4: [0x41, 0], 5: [0x7f, 4] },
+    pulse: { 1: [0x88, 0x00, 0x02], 2: [0x00, 0x20, 0x03], 3: [0x7f, 0, 2] },
+    filter: { 1: [0x90, 0x40, 0x00], 2: [0x00, 0x10, 0x04], 3: [0x7f, 0, 2] },
+    arp: { 2: 0, 3: 4, 4: 7, 5: 0x70 },
+    cmds: { 0: [3, 0, 2], 1: [1, 3, 2] },
+    tempo: [4, 3, 0x7f],
+  });
+}
+
+/** Tempo fixture: an alternating tempo table of four values, one sequence played at several transpositions, tracks of different lengths and a portamento command. */
+export function tempoSf2(extra = {}) {
+  const riff = seqBytes([[0, 0x30], [null, 0x7e], [null, 0x7e], [null, 0x34, 0], [null, 0x7e], [null, 0x7e], [null, 0x37], [null, 0x7e], [null, 0x7e], [null, 0x3c], [null, 0x7e], [null, 0x7e], [null, 0], [null, 0x30], [null, 0x7e], [null, 0x7e]]);
+  const pad = seqBytes([[1, 0x24], [null, 0x7e], [null, 0x7e], [null, 0x7e], [null, 0x7e], [null, 0x7e], [null, 0x7e], [null, 0x7e]]);
+  return sf2File({
+    tracks: [[[0, 1], [0, 1], [3, 1], [-2, 1], [7, 1]], [[0, 2], [0, 2]], [[0, 1], [12, 1], [0, 1]]],
+    loop: [3, 0, 0],
+    sequences: { 1: riff, 2: pad },
+    instruments: { 0: [0x08, 0xa5, 0x80, 0, 0, 0], 1: [0x0a, 0x89, 0x00, 0, 0, 2] },
+    wave: { 0: [0x41, 0], 1: [0x7f, 0], 2: [0x21, 0], 3: [0x7f, 2] },
+    cmds: { 0: [2, 0x00, 0x40] },
+    tempo: [3, 2, 2, 2, 0x7f],
     ...extra,
   });
 }

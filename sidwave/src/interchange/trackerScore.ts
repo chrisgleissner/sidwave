@@ -61,6 +61,14 @@ export interface TrackerScoreOptions {
   header?: string[];
   /** The instruments that the rows name, written with `programToScore`. */
   instruments?: Record<string, InstrumentProgram>;
+  /**
+   * Instruments that the importer already wrote as SIDWave definitions, added to `instruments` as they are. The caller
+   * keeps them within `maxVersion` and names the version they need in `rawVersion` (default 1.3).
+   */
+  rawInstruments?: Record<string, Record<string, unknown>>;
+  rawVersion?: TrackerScoreVersion;
+  /** Further top-level keys of the score, such as `sids` or `tuning`. `rawVersion` covers the version they need. */
+  extra?: Record<string, unknown>;
   /** The highest version the score may declare (default 1.6). Below the needed version the output is flattened with typed losses. */
   maxVersion?: TrackerScoreVersion;
   /** true (default): parse and compile the result; "parse": parse and arrange it; false: no check. */
@@ -167,6 +175,8 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
       }
     }
   }
+  for (const [name, def] of Object.entries(options.rawInstruments ?? {})) instruments[name] = def;
+  if (options.rawVersion) version = later(version, options.rawVersion);
   const stepIndex: StepLookup = (kind, table) => sharedSteps[kind]?.[table] ?? ownSteps[table]?.[kind];
 
   // The patterns that an order list plays, with their set changes written once (or left out below 1.6).
@@ -211,7 +221,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
   const voiceDefs = () => song.voices.map((voice, i) => voiceDef(voice, i, patterns, voiceTempos[i]!.start.rowBeats, writeSet));
   const head = () => ({
     sidwave: Number(version), title: options.title.slice(0, 80) || "Imported", ...(options.author ? { author: options.author.slice(0, 80) } : {}),
-    tempo: tempoValue(tempo), mode, ...(speed > 1 ? { speed } : {}),
+    tempo: tempoValue(tempo), mode, ...(speed > 1 ? { speed } : {}), ...(options.extra ?? {}),
   });
   const body = () => ({
     ...(Object.keys(tables).length ? { tables } : {}),
@@ -296,7 +306,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
   const yaml = buildGridScore({
     title: options.title, ...(options.author ? { author: options.author } : {}), mode, grid: song.tempo.rowBeats, bars: grid,
     voices: song.voices.map((voice, i) => ({ name: voice.name ?? `Voice ${i + 1}`, cells: expandTrackerVoice({ ...song, patterns }, i, bars * Math.round(barRows)) })),
-    instruments, header, validate: options.validate ?? true, minVersion: version, losses, ...(speed > 1 ? { speed } : {}),
+    instruments, header, validate: options.validate ?? true, minVersion: version, losses, ...(speed > 1 ? { speed } : {}), ...(options.extra ? { extra: options.extra } : {}),
   });
   return { yaml, version: version as TrackerScoreVersion, layout: "flat", losses };
 
@@ -428,4 +438,26 @@ export function expandTrackerVoice(song: TrackerSong, index: number, rows: numbe
     }
   }
   return out;
+}
+
+/**
+ * The frame grid (`tempo: { frames }`, at most 16 counts) that matches a list of per-row frame counts best. A list that
+ * repeats with a period of up to 16 gives that period exactly. Otherwise the period with the fewest rows that differ from the
+ * most common count of their phase is used, and `mismatches` counts those rows.
+ */
+export function bestFrameGrid(perRow: readonly number[], max = 16): { frames: number[]; mismatches: number } {
+  let best: { frames: number[]; mismatches: number } | undefined;
+  for (let p = 1; p <= Math.min(max, perRow.length) && best?.mismatches !== 0; p++) {
+    const frames: number[] = [];
+    let mismatches = 0;
+    for (let phase = 0; phase < p; phase++) {
+      const counts = new Map<number, number>();
+      for (let k = phase; k < perRow.length; k += p) counts.set(perRow[k]!, (counts.get(perRow[k]!) ?? 0) + 1);
+      const [value, n] = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]!;
+      frames.push(value);
+      mismatches += [...counts.values()].reduce((s, c) => s + c, 0) - n;
+    }
+    if (!best || mismatches < best.mismatches) best = { frames, mismatches };
+  }
+  return best!;
 }

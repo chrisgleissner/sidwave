@@ -10,6 +10,7 @@
 // and datasource_sequence.cpp; Chordian/sidfactory2, GPL-2.0, no code copied). This module contains no driver.
 
 import { InterchangeInputError } from "./errors.js";
+import { midiToNoteName } from "../sidwave.js";
 
 export class Sf2Error extends InterchangeInputError {
   constructor(message: string) { super(message); this.name = "Sf2Error"; }
@@ -273,4 +274,28 @@ export function writeSf2(song: Sf2Song): Uint8Array {
   out[0] = song.loadAddress & 255; out[1] = song.loadAddress >> 8;
   out.set(song.image.subarray(song.loadAddress, song.end), 2);
   return out;
+}
+
+/**
+ * The frequency table of the driver stored in the file, as SIDWave `tuning.registers` (note name C0 to B7 to the 16-bit
+ * register value), or undefined when no table is found. Drivers 11.00 to 11.05 keep 96 entries as a table of high bytes
+ * followed by a table of low bytes (C0 first; the entries after the last rising one are not used). The table is searched in the driver code: the entries rise by a semitone
+ * ratio, the first lies between 200 and 400 and the entry an octave up is twice as large.
+ */
+export function sf2FrequencyTable(song: Sf2Song): Record<string, number> | undefined {
+  const im = song.image;
+  const from = song.driver.codeTop, to = Math.min(0x10000 - 192, song.driver.codeTop + song.driver.codeSize + 16);
+  const value = (a: number, i: number): number => (im[a + i]! << 8) | im[a + 96 + i]!;
+  for (let a = from; a < to; a++) {
+    const first = value(a, 0);
+    if (first < 200 || first > 400) continue;
+    let ok = true;
+    for (let i = 0; i < 89 && ok; i++) { const r = value(a, i + 1) / value(a, i); ok = r > 1.03 && r < 1.09; }
+    for (let i = 0; i < 72 && ok; i++) { const r = value(a, i + 12) / value(a, i); ok = r > 1.98 && r < 2.02; }
+    if (!ok) continue;
+    const rising: number[] = [];
+    for (let i = 0; i < 96 && (i === 0 || value(a, i) > rising[i - 1]!); i++) rising.push(value(a, i));
+    return Object.fromEntries(rising.map((v, i) => [midiToNoteName(12 + i), v]));
+  }
+  return undefined;
 }
