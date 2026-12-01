@@ -2,9 +2,10 @@
 // The player behaviour is checked on emulator traces of the compiled PSID.
 import test from "#test/runner";
 import assert from "#test/assert";
-import { parseSidwave } from "../src/sidwave.ts";
+import { midiToHz, parseSidwave } from "../src/sidwave.ts";
+import { playDoc } from "./helpers/sidwaveEmulator.mjs";
 import { songDoc } from "../src/sidwaveSongs.ts";
-import { arrangeSidwave, compileSidwaveToPrg } from "../src/sidwaveCompiler.ts";
+import { arrangeSidwave, compileSidwaveToPrg, hzToSidFrequency } from "../src/sidwaveCompiler.ts";
 import { compileSidwaveBytes } from "../src/sidwaveOps.ts";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
 
@@ -295,6 +296,70 @@ test("a frame grid with loop_to 1 runs continuously over items with an odd numbe
   // Three rows of 3, 5, 3 frames make 11; the second item continues with 5, 3, 5.
   assert.deepEqual(voice.notes.map((note) => note.start), [0, 11]);
   assert.deepEqual(voice.loop, { total: 24, frame: 0 });
+});
+
+// ---------------------------------------------------------------------------
+// The 1.6 player constructs inside a track play exactly as in a timeline (register values, call by call).
+
+const PAL_FPS = 50.12454212;
+const C4 = hzToSidFrequency(midiToHz(60), "PAL");
+const E4 = hzToSidFrequency(midiToHz(64), "PAL");
+const playerScore = ({ instruments, groove, length = 0.25, patterns = "", play = "a" }) => `sidwave: "1.6"
+title: T
+tempo: 120
+player: { soft_start: false }
+instruments:
+${instruments}
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { length: ${length}, groove: ${JSON.stringify(groove)} }${patterns} } }
+tracks:
+  v1: { play: "${play}" }
+`;
+const trackRegs = (text, frames) => playDoc(text, frames).calls.map(({ regs }) => regs);
+const reg16 = (regs, reg) => regs.map((r) => r[reg] | r[reg + 1] << 8);
+const entryCall = (k, length = 0.25) => Math.round(k * length * 0.5 * PAL_FPS);
+
+test("set inside a track writes AD and SR at its entry", () => {
+  const regs = trackRegs(playerScore({ instruments: "  lead: { waveform: saw, adsr: [1, 2, 10, 3] }", groove: ["C4", "~", { note: "~", set: { adsr: [0, 9, 4, 4] } }, "~"] }), 40);
+  const at = entryCall(2);
+  assert.deepEqual([regs[at - 1][5], regs[at - 1][6]], [0x12, 0xa3]);
+  assert.deepEqual([regs[at][5], regs[at][6]], [0x09, 0x44]);
+});
+
+test("set on a tie that starts an order-list item applies at the item boundary", () => {
+  const regs = trackRegs(playerScore({ instruments: "  lead: { waveform: saw, adsr: [1, 2, 10, 3] }", groove: ["C4"], length: 1,
+    patterns: ', b: { length: 1, groove: [{ note: "~", set: { adsr: [0, 9, 4, 4] } }] }', play: "a b" }), 60);
+  const at = entryCall(1, 1);
+  assert.deepEqual([regs[at - 1][5], regs[at - 1][6]], [0x12, 0xa3]);
+  assert.deepEqual([regs[at][5], regs[at][6]], [0x09, 0x44]);
+  assert.equal(reg16(regs, 0)[at], C4);
+});
+
+test("depth_reg inside a track swings plus and minus 40 register units", () => {
+  const regs = trackRegs(playerScore({ instruments: `  lead: { waveform: saw, vibrato: { depth_reg: 40, rate: ${PAL_FPS / 24} } }`, groove: ["C4"], length: 4 }), 60);
+  const offsets = reg16(regs, 0).map((f) => f - C4);
+  assert.deepEqual(offsets.slice(0, 13), [0, 7, 13, 20, 27, 33, 40, 33, 27, 20, 13, 7, 0]);
+});
+
+test("portamento.add inside a track moves by add units per call and stops on the target", () => {
+  const regs = trackRegs(playerScore({ instruments: "  lead: { waveform: saw, portamento: { add: 120 } }", groove: ["E4", { note: "C4", legato: true }, "~", "~"] }), 40);
+  const freq = reg16(regs, 0).slice(entryCall(1));
+  const steps = Math.ceil((E4 - C4) / 120);
+  assert.deepEqual(freq.slice(0, steps), Array.from({ length: steps }, (_, k) => E4 - 120 * k));
+  assert.deepEqual(freq.slice(steps, steps + 3), [C4, C4, C4]);
+});
+
+test("slide.add inside a track clamps without wrap and wraps with wrap", () => {
+  const clamp = reg16(trackRegs(playerScore({ instruments: "  lead: { waveform: saw, slide: { add: -3000 } }", groove: ["C4"], length: 4 }), 5), 0);
+  assert.deepEqual(clamp, [C4, C4 - 3000, 0, 0, 0]);
+  const wrap = reg16(trackRegs(playerScore({ instruments: "  lead: { waveform: saw, slide: { add: -3000, wrap: true } }", groove: ["C4"], length: 4 }), 4), 0);
+  assert.deepEqual(wrap, [C4, C4 - 3000, (C4 - 6000) & 0xffff, (C4 - 9000) & 0xffff]);
+});
+
+test("note: hold inside a track keeps the previous frequency for one call", () => {
+  const regs = trackRegs(playerScore({ instruments: "  lead: { waveform: saw, wavetable: [ { note: hold }, { note: \"+0\" } ] }", groove: ["E4", "C4"], length: 1 }), 60);
+  const at = entryCall(1, 1);
+  assert.deepEqual(reg16(regs, 0).slice(at - 1, at + 3), [E4, E4, C4, C4]);
 });
 
 test("a play-once PRG ends after the longest first pass and keeps the shorter voices silent", () => {

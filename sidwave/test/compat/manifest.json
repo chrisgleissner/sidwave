@@ -16750,11 +16750,13 @@
       "kind": "score",
       "parse": "ok",
       "prg": {
-        "once": null,
-        "loop": null
+        "once": "07d2268fd784737b3c55b51ebc90ef2868ef80f957731d44c0013a80559af8ef",
+        "loop": "b47e4a03f4103c656ade312d77b7638ea839610faa348971e7821608802eb6a1"
       },
-      "psid": null,
-      "game": null
+      "psid": [
+        "25d508c64f40dffee9e84b5e46d55c06262ca18dafda74e5491bff233f6605aa"
+      ],
+      "game": "18affbaf1b5a10393dece4700be612e4f352ffe5428893a113896f7682da8379"
     },
     "test/compat/inline/sidwave-1.6/inline-6258cbc755.yaml": {
       "version": "1.6",
