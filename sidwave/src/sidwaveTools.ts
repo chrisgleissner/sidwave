@@ -323,6 +323,8 @@ export interface VerifyTunesOptions extends RunControl {
   roms?: SystemRoms;
   /** Rule set for A1. Default: the frozen rule file shipped with the package. */
   rules?: A1Rules;
+  /** Player calls by which the candidate render is delayed before A1 (negative: advanced). Default 0. */
+  alignCalls?: number;
 }
 
 export interface VerifyReport {
@@ -361,6 +363,7 @@ export async function verifyTunes(reference: LoadedTune, candidate: LoadedTune, 
           engine: engineFor(options, "residfp"),
           rules: options.rules ?? loadRulesOrFail(),
           ...(options.roms ? { roms: options.roms } : {}),
+          ...(options.alignCalls ? { alignCalls: options.alignCalls } : {}),
           ...(options.signal ? { signal: options.signal } : {}),
           ...(progress ? { onProgress: (f: number) => progress("A1 render", f) } : {}),
         },

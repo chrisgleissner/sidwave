@@ -85,9 +85,27 @@ export type A1VerifyOptions = {
   seconds?: number;
   /** ROM images for the render. When the rule file pins ROM hashes, all three must be supplied and match. */
   roms?: SystemRoms;
+  /**
+   * Player calls (one video frame each: 19,656 cycles PAL, 17,095 NTSC) by which the candidate render is delayed before
+   * A1 compares it with the reference. A negative value advances it. Use it to compensate a known start-up latency of
+   * the reference player. Default 0: no shift.
+   */
+  alignCalls?: number;
   signal?: AbortSignal;
   onProgress?: (fraction: number) => void;
 };
+
+const CYCLES_PER_CALL = { PAL: 19_656, NTSC: 17_095 } as const;
+
+/** `samples` delayed by `calls` player calls (silence in front, same length), or advanced when `calls` is negative. */
+export function alignSamples(samples: Int16Array, calls: number, clock: SidClock): Int16Array {
+  if (calls === 0) return samples;
+  const shift = Math.round((calls * CYCLES_PER_CALL[clock] / CLOCK_HZ[clock]) * A1_SAMPLE_RATE);
+  const out = new Int16Array(samples.length);
+  if (shift >= 0) out.set(samples.subarray(0, Math.max(0, samples.length - shift)), Math.min(shift, samples.length));
+  else out.set(samples.subarray(Math.min(-shift, samples.length)));
+  return out;
+}
 
 const CLOCK_HZ = { PAL: 985_248, NTSC: 1_022_727 } as const;
 /** Default burst gap of callGroups, in cycles. */
@@ -448,7 +466,7 @@ async function evaluateA1(
         ? `The engine ${identity.id} ${identity.version} differs from the pinned ${pinned.id} ${pinned.version}`
         : undefined;
   if (reason) return { level: "not evaluated", details: { status: A1_STATUS, reason }, identity };
-  const result = compareAudioA1(x.samples, y.samples, a1.rules, { horizonSeconds: seconds });
+  const result = compareAudioA1(x.samples, alignSamples(y.samples, a1.alignCalls ?? 0, context.clock), a1.rules, { horizonSeconds: seconds });
   const { verdict, ...rest } = result;
   const details: A1Details = { status: A1_STATUS, ...rest };
   let difference: Difference | undefined;

@@ -13,7 +13,7 @@ import { exportGoatTracker } from "../src/interchange/goattrackerExport.js";
 import { runCli } from "../src/cli.js";
 import { VERSIONS, gts } from "./helpers/gtFixtures.mjs";
 import { skipUnless, toolPath } from "./helpers/differentialTools.mjs";
-import { haveGt2reloc, haveEngine, differential, differentialExport, GT2RELOC, GT_STARTUP_CALLS, gtStartupCalls } from "./helpers/trackerDifferential.mjs";
+import { haveGt2reloc, haveEngine, differential, differentialExport, gt2reloc, compileScoreToSid, ladder, GT2RELOC, GT_STARTUP_CALLS, gtStartupCalls } from "./helpers/trackerDifferential.mjs";
 
 const EXAMPLES = toolPath("SIDWAVE_GT_EXAMPLES");
 const pitches = (text) => exportEvents(parseSidwave(text)).voices.map((v) => v.notes.map((n) => n.pitch));
@@ -154,12 +154,28 @@ for (const [magic, make] of Object.entries(VERSIONS)) {
     assert.equal(diff.agree.bestShift, -GT_STARTUP_CALLS, "the startup offset is the best alignment");
     assert.ok(diff.agree.gate[0] >= 0.9 && diff.agree.gate[1] >= 0.9, JSON.stringify(diff.agree));
     assert.ok(diff.agree.pitch[0] >= 0.9 && diff.agree.pitch[1] >= 0.9, JSON.stringify(diff.agree));
-    // A1 needs the pinned ROM images (SIDWAVE_ROMS); without them the level is "not evaluated". It is not a differential
-    // check here: the players run different code, and A1 fails on every file when it is evaluated.
+    // A1 needs the pinned ROM images (SIDWAVE_ROMS); without them the level is "not evaluated". The helper passes the
+    // start-up latency of the GoatTracker player to verify (--align-calls). A1 is reported, not required: the two
+    // players are different programs, so their audio differs even when the per-call agreement above holds.
+    console.log(`# ${magic}: A1 ${diff.ladder.levels.A1}, bad windows ${diff.ladder.a1.badWindows}/${diff.ladder.a1.windows} ${JSON.stringify(diff.ladder.a1.badByClass ?? {})}`);
     assert.ok(["pass", "fail", "not evaluated"].includes(diff.ladder.levels.A1), diff.ladder.levels.A1);
     assert.equal(diff.ladder.a1.status, "approximate");
   });
 }
+
+test("differential: compensating the GoatTracker start-up latency reduces the A1 bad windows", { skip: reason }, async () => {
+  const result = importGoatTracker(VERSIONS.GTS5());
+  const aligned = await differential({ sng: VERSIONS.GTS5(), yamlText: result.yaml, seconds: 6 });
+  if (aligned.ladder.levels.A1 === "not evaluated") return; // no pinned ROM images: nothing to compare
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-gtalign-"));
+  try {
+    fs.writeFileSync(path.join(dir, "song.sng"), VERSIONS.GTS5());
+    fs.writeFileSync(path.join(dir, "ref.sid"), gt2reloc(path.join(dir, "song.sng"), path.join(dir, "ref.sid")));
+    fs.writeFileSync(path.join(dir, "cand.sid"), compileScoreToSid(result.yaml));
+    const unaligned = await ladder(dir, "ref.sid", "cand.sid", 6);
+    assert.ok(aligned.ladder.a1.badWindows < unaligned.a1.badWindows, `${aligned.ladder.a1.badWindows} aligned, ${unaligned.a1.badWindows} not`);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
 
 test("differential: the exported GTS5 file in gt2reloc against the compiled score", { skip: reason }, async () => {
   const text = yaml.stringify({
