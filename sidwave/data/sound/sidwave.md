@@ -1423,10 +1423,9 @@ Every 1.6 construct is rejected in an older document with an error that names th
 are otherwise unchanged.
 
 **Status.** The parser and the schema accept and validate every construct below. The compiler compiles named tables,
-references and jumps, the filter extensions, the frame-grid tempo and more than 63 instruments; the player sections of
-these constructs give their measured cycle and byte costs. The other constructs (`set`, register-unit modulation,
-`tracks` and `note: hold`) are not compiled yet: a score that uses one stops with
-`<path>: <construct> is not compiled yet`, at the first use of the construct.
+references and jumps, the filter extensions, the frame-grid tempo, more than 63 instruments, `set`, register-unit
+modulation and `note: hold`; the player sections of these constructs give their measured cycle and byte costs.
+`tracks` is not compiled yet: a score that uses it stops with `<path>: tracks is not compiled yet`.
 
 The extensions close the gaps that stop SIDWave from representing what GoatTracker 2, SID Factory II, CheeseCutter,
 SID-Wizard, JCH NewPlayer, DMC, NinjaTracker and Hubbard- or Galway-style drivers express. Each construct extends an
@@ -1505,7 +1504,7 @@ timeline:
 | Field | Shape | Effect at the start of the entry |
 |---|---|---|
 | `adsr` | `[a, d, s, r]` 0-15 | Writes AD and SR. Section level scaling is not applied. |
-| `wave` | wavetable-step waveform, including `none` | Replaces the waveform bits until the next wavetable step that sets `wave`, or the next attack. |
+| `wave` | wavetable-step waveform, including `none` | Replaces the waveform bits until the next wavetable step that sets `wave` (a step that only changes the pitch keeps it), or the next attack. |
 | `gate`, `ring`, `sync`, `test` | booleans as on a wavetable step | As on a wavetable step. `gate: false` releases without ending the note's tables. |
 | `pulse_width` | fraction or 1-4094 (0 allowed) | Sets the width. A running pulse table continues from this width. |
 | `vibrato` | instrument vibrato mapping (`depth` or `depth_reg`, `rate`, `delay`, `fade`) or `false` | Replaces or stops the vibrato. `delay` counts from this entry. |
@@ -1530,8 +1529,32 @@ legato note`.
 **Rejected alternative.** A separate effect column per pattern, as in trackers. It would give two ways to change a
 note (columns and ties) and does not fit the per-entry groove.
 
-**Player.** A stream opcode `SET` with a field mask, followed by the field bytes, assembled only when a voice stream
-contains it.
+**Player.** A stream opcode `SET` (`$EE`) with a field mask, followed by the field bytes. The handler and each field's
+code are assembled only when a voice stream contains a SET with that field. The encoding is
+`$EE mask [inst] [ad sr] [and or] [pwlo pwhi] [fmask [cutlo cuthi] [res] [type]]`; the player handles the mask bits
+from bit 0 upwards and reads the operands in the same order:
+
+| Bit | Operand bytes | Effect |
+|---|---|---|
+| 0 | instrument index | Selects an instrument variant that the compiler builds from the instrument in effect: the replaced `vibrato`, `slide`, table or held filter values. The next attack selects its own instrument again. |
+| 1 | AD, SR | `adsr`. |
+| 2 | AND mask, OR value | `wave`, `gate`, `ring`, `sync`, `test` on the control register. With a wavetable the override is applied to every table step until a step that sets `wave` starts (steps that only change the pitch keep it); the gate part lasts until the next attack. |
+| 3 | width low, high | `pulse_width`. |
+| 4 | none | Restarts the vibrato of the selected instrument: delay, phase, amplitudes from the current note. |
+| 5 | none | Starts the selected instrument's wavetable at its first step (`set.wavetable`; the reference is linearised from its `step`). |
+| 6 | none | Starts the selected instrument's pulse table at its first step. |
+| 7 | filter mask | Bit 0: cutoff (2 bytes, 0-2047), bit 1: resonance << 4, bit 2: type bits, bit 3: start the selected instrument's filter table. |
+
+`cutoff`, `resonance` and `type` on a note whose filter table runs write the table's state, and the table continues
+from the new values. Without a running filter table, and whenever `route` or `voice3_off` is given, the compiler
+builds a one-step filter table from the fields, and the voice plays it; it holds the values, and a filter table that
+ran before stops. A field that is not given takes the value of the SID's 1.x filter (`filter_env` cutoff, type and
+resonance; without `filter_env` cutoff 1024, no type bits and resonance 8), so `set: { resonance: 12 }` changes only
+the resonance. `set.adsr` and `set.gate` on an entry that starts at or after the note's gate-off or hard-restart call
+are a compile error that names the entry. `set.route` and `set.voice3_off` cannot be combined with `set.filtertable`. `volume` compiles to
+the existing `SETVOL` command. `slide: false` stops the slide where it is. `set.vibrato` needs a depth field and a rate.
+A `set` on a tie that follows a rest across a pattern boundary is the compile error
+`set on a tie after a rest: there is no sounding note`.
 
 ### Named tables, references and jumps
 
@@ -1704,7 +1727,24 @@ timeline:
 **Rejected alternative.** Converting register units to semitones at import. The result depends on the note and is not
 exact.
 
-**Player.** A register-unit vibrato, a fixed-rate portamento and a free slide, each assembled only when used.
+**Player.** A register-unit vibrato and a free slide, each assembled only when an instrument (or a `set` variant)
+uses it. `portamento: { add }` needs no new code.
+
+- `depth_reg`: the quarter period is `q = round(calls per second / (4 × rate))` calls, at most 127. The offset starts
+  at 0 and moves by `N / q` per call in 16.8 fixed point, rounded to the nearest unit, and it is set to exactly `+N` or
+  `-N` at the end of each quarter. So `depth_reg: 40` at a rate of fps/24 gives the offsets 0, 7, 13, 20, 27, 33, 40, 33,
+  ... with peaks of ±40 every 12 calls (test/sidwave16Player). A step that is not a whole number is therefore accepted.
+  The vibrato waits for `delay`; `fade` together with `depth_reg` is an error. The offset is added to the note
+  frequency and clamped to 0-65535; like the semitone vibrato it does not apply on wavetable steps with a pitch.
+- `portamento: { add: N }` compiles to the existing PORTAMENTO command with a step of exactly N units per call. The
+  remaining offset clamps at zero, so the glide ends exactly on the target note. A glide that needs more than 255 calls
+  is an error.
+- `slide: { add: N }` keeps a 24-bit offset per voice that grows by N each call from the second call of the note. It is
+  added after the pitch, the vibrato and the wavetable; without `wrap` the result clamps and the offset stops growing
+  while it clamps, with `wrap` the frequency wraps modulo 65536. A note start clears it, a legato note keeps it.
+
+`delay` counts frames, as the 1.x vibrato `delay` does (the compiler multiplies it by `speed`), also for `depth_reg`
+and `set.vibrato`. The `add` values count player calls and are not scaled by `speed`.
 
 ### Exact frame-grid tempo
 
@@ -1818,7 +1858,38 @@ timeline:
   - { bars: 1, layers: { v1: a } }
 ```
 
-**Player.** A frequency-skip flag in the wavetable step, assembled only when used.
+**Player.** Wavetable mode 4. Each call stores the frequency that it writes; a `hold` step writes the stored value
+again and skips the pitch, the vibrato and the slide. The store and the mode test are assembled only when a step uses
+`hold`. Before the first note of a voice the stored frequency is 0.
+
+### Cost of the 1.6 player features
+
+Measured on the bundled 6502 emulator (`test/helpers/sidwaveEmulator.mjs`) with three voices that play the same
+instrument (wavetable, pulse table and filter table) on PAL; "bytes" is the PRG growth including code, instrument
+columns, stream bytes and per-voice state. "Set call" is the growth of the call that executes the SET on all three
+voices, including the stream read that follows it.
+
+| Feature | Bytes | Worst play call | Set call | Estimate per voice |
+|---|---|---|---|---|
+| `depth_reg` vibrato | +276 | +440 | | 150 per call |
+| `slide: { add }` | +141 | +322 | | 120 per call |
+| `note: hold` | +37 | -121 (a held step skips the pitch) | | 40 per call |
+| `portamento: { add }` | +529 (PORTAMENTO command) | +1841 | | as `portamento: N` |
+| `set.adsr` | +166 | | +795 | 200 + 30 (instrument) + 70 |
+| `set.wave` and flags | +248 | +213 | +1074 | + 160; with a wavetable also 75 per call for the override |
+| `set.pulse_width` | +172 | | +827 | + 80 |
+| `set.vibrato` (`depth`) | +1796 | +2249 | +4118 | + 1200 |
+| `set.vibrato` (`depth_reg`) | +534 | +236 | +1328 | + 1200 |
+| `set.wavetable` | +136 | | +753 | + 60 |
+| `set.pulsetable` | +131 | | +968 | + 130 |
+| `set` cutoff, resonance, type on a running table | +208 | +614 | +1310 | + 280 |
+| `set.filtertable` | +193 | +8 | +1280 | + 280 |
+| `set` filter values with `route` (held table) | +319 | +63 | +1424 | + 280 |
+| `set.volume` | +72 | | +558 | as SETVOL |
+| all fields at once | +2033 | +4141 | +6010 | |
+
+`estimatePlayerCycles` charges the per-call costs for each voice whose instruments or `set` variants use the feature,
+and `200` cycles plus the field costs for each SET; a test checks that the estimate bounds every measured call.
 
 ### More than 63 instruments
 

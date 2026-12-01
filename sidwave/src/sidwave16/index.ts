@@ -30,7 +30,7 @@
  * Seam T  `linearizeTables(doc: ParsedSidwave): ParsedSidwave`  (tables.ts)
  *   Owns: `tables`, `tableRef`, `jump`, `lowpassBandpass`, `route`, `voice3Off`. Returns a document whose instrument
  *   tables are plain 1.5 tables.
- * Seam P  `preparePlayerFeatures(doc: ParsedSidwave): ParsedSidwave`  (player.ts)
+ * Seam P  `preparePlayerFeatures(doc: ParsedSidwave): ParsedSidwave`  (player.ts), returns `doc`
  *   Owns: `set`, `depthReg`, `portamentoAdd`, `slideAdd`, `noteHold`.
  * Seam C  `frameGridClock(doc: ParsedSidwave, clock: TimelineClock, fps: number): TimelineClock`  (clock.ts)
  *   Owns: `tempoGrid`. `fps` is player calls per second.
@@ -39,7 +39,7 @@
  * `{ kind: "tie", set }` and passes `set` of a legato note through, and the emulator cycle measurement includes 1.6
  * (`isV15`). The 255-instrument limit and `INSTX` (WP8) and the SET opcode (WP9) change the compiler directly.
  *
- * Seams T and C are implemented. Besides them, the compiler uses `instrumentLimit`, `INSTX_CODE` and `addInstxCommand`
+ * Seams T, P and C are implemented (P compiles in the arrangement and the player, see player.ts). Besides them, the compiler uses `instrumentLimit`, `INSTX_CODE` and `addInstxCommand`
  * (instruments.ts) for more than 63 instruments, and `filterStepExtensions` and `addFilterStepExtensions` (tables.ts)
  * for the filter-table `route` and `voice3_off`. `linearizeReference` (tables.ts) linearises one `{ use, step }`, for
  * the table references of `set`.

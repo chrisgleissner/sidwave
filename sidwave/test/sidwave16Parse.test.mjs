@@ -13,7 +13,7 @@ import { extractInstrumentsFromScore, replaceWithImports } from "../src/analyze/
 import { compileSidwaveBytes, confinedReadOptions } from "../src/sidwaveOps.ts";
 import { SidwaveFindings, lintArrangement } from "../src/sidwaveLint.ts";
 import { formatSidwave } from "../src/format/sidwaveFormat.ts";
-import { arrangeTracks, CLOCK_FEATURES, frameGridClock, linearizeTables, preparePlayerFeatures, TABLE_FEATURES } from "../src/sidwave16/index.ts";
+import { arrangeTracks, CLOCK_FEATURES, frameGridClock, linearizeTables, PLAYER_FEATURES, preparePlayerFeatures, TABLE_FEATURES } from "../src/sidwave16/index.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -512,8 +512,8 @@ test("an extracted library keeps the version of its source and the tables its in
 });
 
 test("every compile seam stops at the first use of its constructs and passes everything else through", () => {
-  // The table and clock constructs compile (test/sidwave16Compile); the others still stop at their seam.
-  const compiled = new Set([...TABLE_FEATURES, ...CLOCK_FEATURES]);
+  // The table, clock and player constructs compile (test/sidwave16Compile, test/sidwave16Player); tracks still stop at its seam.
+  const compiled = new Set([...TABLE_FEATURES, ...CLOCK_FEATURES, ...PLAYER_FEATURES]);
   for (const [feature, construct, path, text] of CONSTRUCTS) {
     const doc = parseSidwave(text());
     if (compiled.has(feature)) {
