@@ -6,6 +6,7 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ### Added
 
+- GoatTracker import keeps the song structure and the pattern commands: order lists with transpose, repeat and restart become shared sections or per-voice tracks with `loop_to`, tempo commands (including funk tempo) become the exact frame grid of SIDWave 1.6, portamento, vibrato, AD, SR, waveform, filter and volume commands become mid-note changes and legato portamento, absolute speed-table vibrato is written as `depth_reg`, and the filter table keeps low-pass plus band-pass and the routing mask. `sidwave convert --max-version` below 1.6 falls back with typed losses.
 - GoatTracker import reads instruments named like a library drum (`kick`, `snare`, `clap`, `tom`, `crash`, `open_hat`, `hat`) as drums: their notes become kit hits of the imported instrument, so an exported drum part keeps its drum identity (`convert --verify` drum identity 1 for the video score). Closes #60.
 
 ### Changed

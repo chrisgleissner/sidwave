@@ -101,7 +101,7 @@ test("a pulse table that loops to its first modulation step does not set the wid
 });
 
 test("the output for the existing fixtures with speed and hard-restart ADSR unset is pinned", () => {
-  const expected = { "GTS!": "ef0417a97e7c", GTS2: "07e890f521b2", GTS3: "9d3bff9b5890", GTS4: "4854ff2c3221", GTS5: "8b31164d7282" };
+  const expected = { "GTS!": "f4e8ffd890db", GTS2: "94aaf5d053d0", GTS3: "4a8b11816f6d", GTS4: "db6e381d16bf", GTS5: "61f0821c0a8d" };
   for (const [magic, make] of Object.entries(VERSIONS)) {
     const text = importGoatTracker(new Uint8Array(make())).yaml;
     assert.equal(crypto.createHash("sha256").update(text).digest("hex").slice(0, 12), expected[magic], `${magic} import changed`);

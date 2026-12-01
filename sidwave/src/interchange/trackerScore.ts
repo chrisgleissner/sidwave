@@ -61,6 +61,12 @@ export interface TrackerScoreOptions {
   header?: string[];
   /** The instruments that the rows name, written with `programToScore`. */
   instruments?: Record<string, InstrumentProgram>;
+  /**
+   * Instrument definitions that the importer wrote itself (the `instruments` mapping of the score), for importers that
+   * cannot express an instrument as an `InstrumentProgram`. They are copied as they are; the caller keeps them to the
+   * versions that `maxVersion` allows. A name that `instruments` also gives is taken from `instruments`.
+   */
+  instrumentDefs?: Record<string, Record<string, unknown>>;
   /** The highest version the score may declare (default 1.6). Below the needed version the output is flattened with typed losses. */
   maxVersion?: TrackerScoreVersion;
   /** true (default): parse and compile the result; "parse": parse and arrange it; false: no check. */
@@ -146,7 +152,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
   let version: ProgramVersion = "1.3";
 
   // Instruments, their named tables, and where each source table step is written (for set jumps into a table).
-  const instruments: Record<string, Record<string, unknown>> = {};
+  const instruments: Record<string, Record<string, unknown>> = { ...options.instrumentDefs };
   const tables: Partial<Record<SharedTableKind, Record<string, Record<string, unknown>>>> = {};
   const sharedSteps: Partial<Record<SharedTableKind, Record<string, number[]>>> = {};
   const ownSteps: Record<string, Partial<Record<SharedTableKind, ReadonlyArray<number | undefined>>>> = {};
@@ -199,7 +205,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
   // to one frame off the tracker's rows, differently in a loop pass than in the first pass.
   const tempoOf = (t: TrackerTempo, field: string): TempoValue => {
     if (allow16) { version = "1.6"; return { frames: [...t.framesPerRow], row: t.rowBeats }; }
-    const approx = Math.min(SIDWAVE_TEMPO_RANGE.max, Math.max(SIDWAVE_TEMPO_RANGE.min, Math.round(meanBpm(t, fps))));
+    const approx = Math.min(SIDWAVE_TEMPO_RANGE.max, Math.max(SIDWAVE_TEMPO_RANGE.min, Math.round(meanBpm(t, fps) * 10000) / 10000));
     lose({ kind: "version", field, requires: "1.6", message: `a row clock of [${t.framesPerRow.join(", ")}] frames requires sidwave: 1.6 (tempo: { frames }); ${approx} BPM is written, which places rows up to one frame off` });
     return approx;
   };
@@ -213,9 +219,13 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
     sidwave: Number(version), title: options.title.slice(0, 80) || "Imported", ...(options.author ? { author: options.author.slice(0, 80) } : {}),
     tempo: tempoValue(tempo), mode, ...(speed > 1 ? { speed } : {}),
   });
+  // Kit hits inside pitched voices: the kit letter and the instrument it plays.
+  const inlineKit: Record<string, string> = {};
+  for (const rows of Object.values(patterns)) for (const row of rows) if (row.drum !== undefined && row.drumInst !== undefined) inlineKit[row.drum] = row.drumInst;
   const body = () => ({
     ...(Object.keys(tables).length ? { tables } : {}),
     ...(Object.keys(instruments).length ? { instruments } : {}),
+    ...(Object.keys(inlineKit).length ? { kit: inlineKit } : {}),
   });
   /** Losses for the tempo changes of voices that keep one tempo (tracks and the flattened form). */
   const keepOneTempo = () => voiceTempos.forEach((vt, k) => vt.at.forEach((t, i) => {
