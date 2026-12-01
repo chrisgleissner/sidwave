@@ -233,3 +233,25 @@ export function gridKeepsTempo(score: ExportedScore, grid: RowGrid, frameRate: n
   const rows = [4, 2, 8, 1].find((r) => (60 * frameRate) / (r * lo) <= 220 && (60 * frameRate) / (r * hi) >= 30);
   return rows !== undefined && Math.abs((rows * grid.rowFrames) / beat - 1) <= 0.01;
 }
+
+/**
+ * The row grid of a document with a frame grid (`tempo: { frames: [...] }`, SIDWave 1.6): the row lengths are the document's own. Undefined when a
+ * length lies outside `minRow` to `maxRow` or a note start or end is more than one frame from a row line.
+ */
+export function gridFromFrames(chain: readonly number[], frames: number[], durationFrames: number, minRow: number, maxRow: number): RowGrid | undefined {
+  if (chain.length === 0 || chain.some((c) => c < minRow || c > maxRow)) return undefined;
+  const mean = chain.reduce((a, b) => a + b, 0) / chain.length;
+  const starts = [0];
+  const n = Math.ceil(durationFrames / mean) + 2;
+  for (let k = 0; k < n; k++) starts.push(starts[k]! + chain[k % chain.length]!);
+  const nearest = (frame: number): number => {
+    let lo = 0, hi = starts.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid]! < frame) lo = mid + 1; else hi = mid; }
+    return lo > 0 && frame - starts[lo - 1]! <= starts[lo]! - frame ? lo - 1 : lo;
+  };
+  let error = 0;
+  for (const frame of frames) error = Math.max(error, Math.abs(starts[nearest(frame)]! - frame));
+  if (error > 1) return undefined;
+  const end = nearest(durationFrames);
+  return { chain: [...chain], rowFrames: mean, error, starts, totalRows: Math.max(1, end + (starts[end]! < durationFrames - 1 ? 1 : 0)), rowOf: nearest };
+}

@@ -11,7 +11,7 @@ import { exportEvents, type EventExportOptions, type ExportedInstrument, type Ex
 import { InterchangeLimitError } from "./errors.js";
 import { LossCode, loss } from "./loss.js";
 import { filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
-import { planRowGrid } from "./rowGrid.js";
+import { gridFromFrames, planRowGrid } from "./rowGrid.js";
 import type { FilterStep, InstrumentProgram, ProgramVibrato, PulseStep } from "./program/model.js";
 import { CT, CheeseCutterError, emptyOrderList, parseCheeseCutter, tableAt, writeCheeseCutter, type CtSong } from "./cheesecutter.js";
 
@@ -294,7 +294,9 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
   for (const v of voices) for (const n of v.notes) frames.push(frameOf(n.on.time), frameOf(n.off.time));
   frames.push(frameOf(score.durationSeconds));
   // Row grid: a constant row length, or a repeating list of row lengths (the speed list of the player) that keeps the tempo.
-  const grid = planRowGrid(score, frames, { minRow: 3, maxRow: 12, maxChain: 100, frameRate });
+  // A document with a frame grid (SIDWave 1.6, as the importers write it) is exported with its own row lengths.
+  const documentGrid = doc.tempoGrid && multiplier === 1 ? gridFromFrames(doc.tempoGrid.frames, frames, Math.round(score.durationSeconds * frameRate), 3, 12) : undefined;
+  const grid = documentGrid ?? planRowGrid(score, frames, { minRow: 3, maxRow: 12, maxChain: 100, frameRate });
   const rowFrames = grid.rowFrames, best = grid.error;
   if (best > 1) warnings.push(`No row length from 3 to 12 frames fits every note start and end; ${grid.chain[0]} frames per row leaves an error of up to ${best} frames.`);
   const totalRows0 = grid.totalRows;

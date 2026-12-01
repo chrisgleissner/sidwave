@@ -11,7 +11,7 @@ import { exportEvents, type EventExportOptions, type ExportedNote } from "./even
 import { InterchangeLimitError } from "./errors.js";
 import { LossCode, loss } from "./loss.js";
 import { filterTable, perCall, programOf as instrumentProgram, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
-import { barStartFrames, gridKeepsTempo, planRowGrid } from "./rowGrid.js";
+import { barStartFrames, gridFromFrames, gridKeepsTempo, planRowGrid } from "./rowGrid.js";
 import type { FilterStep, InstrumentProgram, PulseStep } from "./program/model.js";
 import { SF2, Sf2Error, orderListAddress, packSequence, parseSf2, requireDriver11Layout, sequenceAddress, setCell, tableOf, writeSf2, type Sf2Event } from "./sf2.js";
 import { SEMITONE_STEP, driver11Tables } from "./sf2Import.js";
@@ -206,7 +206,10 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   const plain = planRowGrid(score, frames, { minRow: 3, maxRow: 12, maxChain: 100, frameRate });
   const short = plain.error > 0 || score.tempoMap.length > 1 ? planRowGrid(score, frames, { minRow: 3, minListRow: 2, listSearch: true, maxRow: 12, maxChain: 100, frameRate }) : plain;
   // A score with a tempo per bar (read from a song with an uneven list) keeps its tempo only with a list, even when a constant grid is as exact.
-  const grid = short.error < plain.error || (score.tempoMap.length > 1 && short.chain.length > 1 && short.error <= plain.error && !gridKeepsTempo(score, plain, frameRate) && gridKeepsTempo(score, short, frameRate)) ? short : plain;
+  // A document with a frame grid (SIDWave 1.6, as the importers write it) is exported with its own row lengths.
+  const documentGrid = doc.tempoGrid && Math.abs(score.callRate - frameRate) < 0.01 ? gridFromFrames(doc.tempoGrid.frames, frames, Math.round(score.durationSeconds * frameRate), 2, 12) : undefined;
+  const planned = short.error < plain.error || (score.tempoMap.length > 1 && short.chain.length > 1 && short.error <= plain.error && !gridKeepsTempo(score, plain, frameRate) && gridKeepsTempo(score, short, frameRate)) ? short : plain;
+  const grid = documentGrid ?? planned;
   const rowFrames = grid.rowFrames, best = grid.error, chain = grid.chain;
   // Bar starts in frames (for the cut points of sequences below).
   const barStarts = barStartFrames(score, frameRate);
