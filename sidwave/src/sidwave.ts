@@ -1745,7 +1745,9 @@ function validatePattern(raw: unknown, path: string, modern: boolean, meter: num
         if (entry.level !== undefined) entry.level = parseLevel(entry.level, np + ".level");
         if (entry.len !== undefined) rowNeedsV15(entry.len, `${path}.groove[${i}].len`);
         if (entry.len !== undefined) entry.len = requireNumber(entry.len, `${path}.groove[${i}].len`, { min: rowMinimum, max: 64 });
-        if (entry.legato !== undefined && typeof entry.legato !== "boolean") throw new SidwaveValidationError(`${path}.groove[${i}].legato`, "expected a boolean");
+        for (const key of ["legato", "accented", "glide"]) {
+          if (entry[key] !== undefined && typeof entry[key] !== "boolean") throw new SidwaveValidationError(`${path}.groove[${i}].${key}`, "expected a boolean");
+        }
         if (entry.portamento !== undefined) entry.portamento = parsePortamento(entry.portamento, `${path}.groove[${i}].portamento`);
         if (entry.slide_from !== undefined) requireNote(entry.slide_from, `${path}.groove[${i}].slide_from`);
         if (entry.bend !== undefined) {
