@@ -11,6 +11,9 @@ import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { HAND } from "./helpers/swmKit.mjs";
 import { buildJch } from "./helpers/jchKit.mjs";
+import { importFurnace } from "../src/interchange/furnaceImport.js";
+import { parseFurnace } from "../src/interchange/furnace.js";
+import { fur228 } from "./helpers/furFixtures.mjs";
 
 const FPS = 985248 / 19656;
 const notesOf = (yamlText) => exportEvents(parseSidwave(yamlText)).voices.map((v) => v.notes.map((n) => ({ pitch: n.pitch, time: n.on.time })));
@@ -112,4 +115,36 @@ test("JCH import below 1.6 writes the voices out with a typed version loss", () 
   const r = importJch(jchWithLoops(), { maxVersion: "1.4" });
   assert.equal(r.report.layout, "flat");
   assert.ok(r.report.losses.some((l) => /tracks|1\.6/.test(l)));
+});
+
+/** Channel 0: C-4 with 12xx (pulse width), a tie row with 11xx (cutoff), E-4 with 10xx (noise), G-4 with 4xy (vibrato), then 0Fxx (speed). */
+function furnaceWithEffects() {
+  const rows = [0x1b, 108, 0, 0x12, 0x40, 0x81, 0x18, 0x11, 0x30, 0x81, 0x1b, 112, 0, 0x10, 0x08, 0x81, 0x1b, 115, 0, 0x04, 0x48, 0x18, 0x0f, 0x04, 0xff];
+  return fur228({ custom: { ordersLen: 1, orderBytes: [0, 0, 0], patterns: [{ channel: 0, index: 0, rows }, { channel: 1, index: 0, rows: [0xff] }, { channel: 2, index: 0, rows: [0xff] }] } });
+}
+
+test("Furnace reader keeps the effect codes and values of a pattern cell", () => {
+  const song = parseFurnace(furnaceWithEffects());
+  const cells = [...song.patterns.get(0).entries()].map(([row, cell]) => [row, cell.fx]);
+  assert.deepEqual(cells, [[0, [{ code: 0x12, value: 0x40 }]], [4, [{ code: 0x11, value: 0x30 }]], [8, [{ code: 0x10, value: 0x08 }]], [12, [{ code: 4, value: 0x48 }]], [13, [{ code: 0x0f, value: 4 }]]]);
+});
+
+test("Furnace import keeps waveform, pulse width, cutoff and vibrato effects and names the effects it leaves out", () => {
+  const r = importFurnace(furnaceWithEffects());
+  const doc = parseSidwave(r.yaml);
+  assert.match(r.yaml, /^sidwave: 1\.6$/m);
+  const names = Object.keys(doc.instruments);
+  assert.ok(names.some((n) => /_v\d$/.test(n)), `instrument variants: ${names}`);
+  assert.match(r.yaml, /pulse_width: 1024/, "12xx 40: the note takes the pulse width 0x40 << 4");
+  assert.match(r.yaml, /waveform: noise/, "10xx 08: the note takes the noise waveform");
+  assert.match(r.yaml, /set: \{cutoff: 384\}/, "11xx 30 on the tie row: a mid-note cutoff of 0x30 << 3");
+  assert.match(r.yaml, /vibrato:/);
+  assert.ok(r.report.losses.some((l) => /not imported: .*speed \(1\)/.test(l)), r.report.losses.join("\n"));
+  assert.ok(compileSidwaveBytes(parseSidwave(r.yaml), { format: "sid", loop: false }).bytes.length > 0);
+});
+
+test("Furnace import below 1.6 leaves the mid-note change out with a loss", () => {
+  const r = importFurnace(furnaceWithEffects(), { maxVersion: "1.4" });
+  assert.doesNotMatch(r.yaml, /set: \{cutoff/);
+  assert.ok(r.report.losses.some((l) => /needs sidwave 1\.6|need sidwave 1\.6/.test(l)));
 });
