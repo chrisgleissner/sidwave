@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// Shared back end of the MusicXML, GoatTracker and Furnace importers: monophonic note grids to SIDWave 1.3 text.
+// Shared back end of the MusicXML, GoatTracker and Furnace importers: monophonic note grids to SIDWave 1.3 text (1.6 when a cell
+// has a mid-note `set` or a bar has a frame grid).
 
 import yaml, { isMap, isScalar, isSeq } from "yaml";
 import { SidwaveValidationError, midiToNoteName, parseSidwave } from "../sidwave.js";
 import { arrangeSidwave, compileSidwaveToPrg } from "../sidwaveCompiler.js";
 import { InterchangeInputError } from "./errors.js";
 import { IMPORT_DRUMS } from "./gm.js";
+import type { NoteChange, ProgramLoss, ProgramVersion } from "./program/model.js";
+import { noteChangeToSet } from "./program/toScore.js";
 
 export class GridScoreError extends InterchangeInputError {
   constructor(message: string, yaml?: string) { super(message, yaml); this.name = "GridScoreError"; }
@@ -36,9 +39,26 @@ export interface GridCell {
   gateOff?: number;
   /** Per-note vibrato (SIDWave 1.3). */
   vibrato?: { depth: number; rate: number; delay?: number };
+  /**
+   * A mid-note change at the start of the cell (SIDWave 1.6 `set`): on a tie it is written as `{ note: "~", set }`, on a
+   * legato note as the note's `set`. `call` of the change is not used; the cell gives the time.
+   */
+  set?: NoteChange;
 }
 export interface GridVoice { name: string; role?: "bass"; drum?: boolean; cells: GridCell[] }
-export interface GridBar { cells: number; /** SIDWave metre text such as "4/4". */ sig: string; tempo: number }
+export interface GridBar {
+  cells: number;
+  /** SIDWave metre text such as "4/4". */
+  sig: string;
+  /** Beats per minute. With `frames` it is only the tempo of reports. */
+  tempo: number;
+  /**
+   * An exact frame grid (SIDWave 1.6 `tempo: { frames, row }`): row k of a section lasts `frames[k mod n]` video frames,
+   * and a row is `row` beats. Every section starts the grid at its first row, so a caller that needs the grid to run on
+   * over several bars gives bars whose row count is a multiple of `frames.length`.
+   */
+  frames?: { frames: number[]; row: number };
+}
 export interface GridScoreInput {
   title: string;
   author?: string;
@@ -64,25 +84,81 @@ export interface GridScoreInput {
   foldIdentical?: boolean;
   /** Extra top-level keys, for example `samples` of a score with digi drums. */
   extra?: Record<string, unknown>;
+  /** Receives the losses of writing the `set` changes of the cells (field paths start with `set`). */
+  losses?: ProgramLoss[];
+  /** The lowest version to declare, for instruments that need a later version than 1.3. Default 1.3. */
+  minVersion?: ProgramVersion;
 }
 
 type Token = string | Record<string, unknown>;
 
-function tokens(cells: GridCell[], voiceLevel: number, voiceInst: string | undefined): Token[] | string {
+/** Writes the `set` mapping of a change; undefined when nothing is written. */
+export type SetWriter = (change: NoteChange) => Record<string, unknown> | undefined;
+
+/** A SetWriter for a score in `mode` that reports its losses to `losses`. */
+export function setWriter(mode: "PAL" | "NTSC", speed: number, losses: ProgramLoss[] | undefined): SetWriter {
+  return (change) => {
+    const out = noteChangeToSet(change, { maxVersion: "1.6", speed, fps: mode === "PAL" ? 50 : 60 });
+    losses?.push(...out.losses);
+    return out.set;
+  };
+}
+
+/** The groove of `cells`: one text when every entry is a plain token, else a list. */
+export function tokens(cells: GridCell[], voiceLevel: number, voiceInst: string | undefined, writeSet?: SetWriter): Token[] | string {
   const items: Token[] = cells.map((cell) => {
     if (cell.kind === "rest") return "-";
-    if (cell.kind === "tie") return "~";
+    const set = cell.set && writeSet ? writeSet(cell.set) : undefined;
+    if (cell.kind === "tie") return set ? { note: "~", set } : "~";
     const name = midiToNoteName(cell.pitch!);
     const level = cell.level !== undefined && cell.level !== voiceLevel ? cell.level : undefined;
     const inst = cell.inst !== undefined && cell.inst !== voiceInst ? cell.inst : undefined;
-    if (level === undefined && !cell.bend && inst === undefined && cell.portamento === undefined && !cell.legato && cell.gateOff === undefined && !cell.vibrato) return name;
+    if (level === undefined && !cell.bend && inst === undefined && cell.portamento === undefined && !cell.legato && cell.gateOff === undefined && !cell.vibrato && !set) return name;
     return {
       note: name, ...(inst === undefined ? {} : { inst }), ...(level === undefined ? {} : { level }), ...(cell.bend ? { bend: cell.bend } : {}),
       ...(cell.legato ? { legato: true } : {}), ...(cell.portamento === undefined ? {} : { portamento: cell.portamento }),
       ...(cell.gateOff === undefined ? {} : { gate_off: cell.gateOff }), ...(cell.vibrato ? { vibrato: cell.vibrato } : {}),
+      ...(set ? { set } : {}),
     };
   });
   return items.every((item) => typeof item === "string") ? (items as string[]).join(" ") : items;
+}
+
+/** The `tempo` value of a bar: its frame grid (`row` left out at the default 0.25), else its BPM. */
+export function barTempo(bar: Pick<GridBar, "tempo" | "frames">): number | Record<string, unknown> {
+  if (!bar.frames) return bar.tempo;
+  return { frames: bar.frames.frames, ...(bar.frames.row === 0.25 ? {} : { row: bar.frames.row }) };
+}
+
+const FLOW_KEYS = new Set(["groove", "adsr", "bend", "vibrato", "tempo"]);
+
+/**
+ * The YAML text of a score document after the `header` comment lines. The values of `groove`, `adsr`, `bend`, `vibrato`
+ * and `tempo`, and those of `flowKeys`, are written in flow style; a key `name.*` in `flowKeys` writes each value of
+ * the mapping `name` in flow style.
+ */
+export function scoreText(doc: Record<string, unknown>, header: string[], flowKeys: readonly string[] = []): string {
+  const document = new yaml.Document(doc);
+  yaml.visit(document, {
+    Pair(_key, pair) {
+      const key = isScalar(pair.key) ? pair.key.value : undefined;
+      const flow = (node: unknown): void => {
+        if (isSeq(node)) { node.flow = true; node.items.forEach(flow); } else if (isMap(node)) { node.flow = true; node.items.forEach((item) => flow(item.value)); }
+      };
+      if (flowKeys.includes(`${String(key)}.*`) && isMap(pair.value)) pair.value.items.forEach((item) => flow(item.value));
+      else if (FLOW_KEYS.has(key as string) || flowKeys.includes(key as string)) flow(pair.value);
+    },
+  });
+  return `${header.map((line) => `# ${line}`).join("\n")}\n${document.toString({ lineWidth: 0, flowCollectionPadding: false })}`;
+}
+
+/** Parses and compiles (`true`) or parses and arranges (`"parse"`) a score; a rejection is a GridScoreError with the text. */
+export function checkScore(doc: Record<string, unknown>, text: string, validate: boolean | "parse"): void {
+  if (!validate) return;
+  try { const parsed = parseSidwave(structuredClone(doc)); if (validate === true) compileSidwaveToPrg(parsed); else arrangeSidwave(parsed); } catch (error) {
+    if (error instanceof SidwaveValidationError) throw new GridScoreError(`the imported score is not accepted by SIDWave (${error.message})`, text);
+    throw error;
+  }
 }
 
 const mostCommon = <T>(values: T[]): T | undefined => {
@@ -91,9 +167,14 @@ const mostCommon = <T>(values: T[]): T | undefined => {
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
 };
 
-/** Builds SIDWave 1.3 text from per-voice cells. Sections break at every tempo or metre change and after 4 bars. */
+/**
+ * Builds SIDWave text from per-voice cells. Sections break at every tempo or metre change and after 4 bars. The score
+ * declares 1.3 (or `minVersion`), and 1.6 when a cell has a `set` change or a bar has a frame grid.
+ */
 export function buildGridScore(input: GridScoreInput): string {
   const { bars, voices, grid } = input;
+  const writeSet = setWriter(input.mode, input.speed ?? 1, input.losses);
+  const v16 = bars.some((bar) => bar.frames) || voices.some((voice) => voice.cells.some((cell) => cell.set));
   const starts: number[] = [];
   let total = 0;
   for (const bar of bars) { starts.push(total); total += bar.cells; }
@@ -103,21 +184,22 @@ export function buildGridScore(input: GridScoreInput): string {
   const patternNames: Array<Map<string, string>> = voices.map(() => new Map());
   const patterns: Array<Record<string, unknown>> = voices.map(() => ({}));
   const timeline: Array<Record<string, unknown>> = [];
-  const firstTempo = bars[0]!.tempo;
+  const firstTempo = barTempo(bars[0]!);
+  const tempoKey = (bar: GridBar) => JSON.stringify(barTempo(bar));
   const songSig = bars[0]!.sig;
   let sectionNo = 0;
   let previousCount = 0;
   for (let b = 0; b < bars.length;) {
     const bar = bars[b]!;
     let count = 1;
-    while (b + count < bars.length && count < 4 && bars[b + count]!.sig === bar.sig && bars[b + count]!.tempo === bar.tempo && bars[b + count]!.cells === bar.cells) count++;
+    while (b + count < bars.length && count < 4 && bars[b + count]!.sig === bar.sig && tempoKey(bars[b + count]!) === tempoKey(bar) && bars[b + count]!.cells === bar.cells) count++;
     const first = starts[b]!;
     const last = starts[b + count - 1]! + bars[b + count - 1]!.cells;
     const layers: Record<string, string> = {};
     for (const [i, voice] of voices.entries()) {
       const slice = voice.cells.slice(first, last);
       if (slice.every((cell) => cell.kind === "rest")) { layers[`v${i + 1}`] = "-"; continue; }
-      const encoded = voice.drum ? slice.map((cell) => (cell.kind === "note" ? cell.drum! : ".")).join("") : tokens(slice, levelOf[i]!, instOf[i]);
+      const encoded = voice.drum ? slice.map((cell) => (cell.kind === "note" ? cell.drum! : ".")).join("") : tokens(slice, levelOf[i]!, instOf[i], writeSet);
       const key = JSON.stringify([encoded, count]);
       let name = patternNames[i]!.get(key);
       if (!name) {
@@ -128,7 +210,7 @@ export function buildGridScore(input: GridScoreInput): string {
       layers[`v${i + 1}`] = name;
     }
     b += count;
-    const rest = { ...(bar.sig !== songSig ? { meter: bar.sig } : {}), ...(bar.tempo !== firstTempo ? { tempo: bar.tempo } : {}), layers };
+    const rest = { ...(bar.sig !== songSig ? { meter: bar.sig } : {}), ...(tempoKey(bar) !== JSON.stringify(firstTempo) ? { tempo: barTempo(bar) } : {}), layers };
     const previous = timeline[timeline.length - 1];
     if (input.foldIdentical && previous && JSON.stringify([previousCount, previous.meter, previous.tempo, previous.layers]) === JSON.stringify([count, rest.meter, rest.tempo, layers])) {
       previous.bars = (previous.bars as number) + count;
@@ -144,31 +226,15 @@ export function buildGridScore(input: GridScoreInput): string {
     ...(levelOf[i] !== 15 ? { level: levelOf[i] } : {}), patterns: patterns[i],
   }));
   const doc: Record<string, unknown> = {
-    sidwave: 1.3, title: input.title.slice(0, 80) || "Imported", ...(input.author ? { author: input.author.slice(0, 80) } : {}),
+    sidwave: v16 ? 1.6 : Math.max(1.3, Number(input.minVersion ?? 1.3)), title: input.title.slice(0, 80) || "Imported", ...(input.author ? { author: input.author.slice(0, 80) } : {}),
     tempo: firstTempo, mode: input.mode, ...(songSig === "4/4" ? {} : { meter: songSig === "3/4" ? 3 : songSig }),
     ...(input.speed && input.speed > 1 ? { speed: input.speed } : {}),
     ...(input.sids ? { sids: input.sids } : {}), ...(input.extra ?? {}),
     ...(Object.keys(input.instruments).length ? { instruments: input.instruments } : {}),
     voices: voiceDefs, timeline,
   };
-  const document = new yaml.Document(doc);
-  yaml.visit(document, {
-    Pair(_key, pair) {
-      const key = isScalar(pair.key) ? pair.key.value : undefined;
-      if (key !== "groove" && key !== "adsr" && key !== "bend" && key !== "vibrato") return;
-      const flow = (node: unknown): void => {
-        if (isSeq(node)) { node.flow = true; node.items.forEach(flow); } else if (isMap(node)) { node.flow = true; node.items.forEach((item) => flow(item.value)); }
-      };
-      flow(pair.value);
-    },
-  });
-  const text = `${input.header.map((line) => `# ${line}`).join("\n")}\n${document.toString({ lineWidth: 0, flowCollectionPadding: false })}`;
-  if (input.validate) {
-    try { const parsed = parseSidwave(structuredClone(doc)); if (input.validate === true) compileSidwaveToPrg(parsed); else arrangeSidwave(parsed); } catch (error) {
-      if (error instanceof SidwaveValidationError) throw new GridScoreError(`the imported score is not accepted by SIDWave (${error.message})`, text);
-      throw error;
-    }
-  }
+  const text = scoreText(doc, input.header);
+  checkScore(doc, text, input.validate);
   return text;
 }
 

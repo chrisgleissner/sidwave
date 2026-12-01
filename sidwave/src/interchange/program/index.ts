@@ -8,4 +8,6 @@ export {
   compileInstrument, programFromArrangement, programFromCompiled, programFromScore,
   type CompiledContext, type ProgramFromScoreOptions,
 } from "./fromScore.js";
-export { programToScore, type ProgramToScoreOptions, type ProgramScore } from "./toScore.js";
+export {
+  noteChangeToSet, programToScore, type NoteChangeSet, type ProgramToScoreOptions, type ProgramScore, type SharedTableKind,
+} from "./toScore.js";

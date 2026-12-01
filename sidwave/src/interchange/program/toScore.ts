@@ -6,7 +6,7 @@
 import { midiToNoteName, SIDWAVE_NOTE_RANGE } from "../../sidwave.js";
 import {
   isJump, waveformBits,
-  type FilterStep, type InstrumentProgram, type ProgramLoss, type ProgramVersion, type PulseStep, type TableProgram, type WaveStep,
+  type FilterStep, type InstrumentProgram, type NoteChange, type ProgramLoss, type ProgramVersion, type PulseStep, type TableProgram, type WaveStep,
 } from "./model.js";
 
 /** Options of {@link programToScore}. */
@@ -456,24 +456,72 @@ function sharedTable<S extends { calls: number }>(
   return { use: name, ...(table.start ? { step: offset[table.start] } : {}) };
 }
 
-function registerStep(step: PulseStep | FilterStep, kind: "pulse" | "filter", field: string, w: Writer): Array<Record<string, unknown>> {
+/** The resonance, type, route and voice3_off fields of a filter step or a `set`. */
+function filterFields(f: Partial<FilterStep>, field: string, w: Writer): Record<string, unknown> {
   const fields: Record<string, unknown> = {};
-  if (kind === "filter") {
-    const f = step as FilterStep;
-    if (f.resonance !== undefined) fields.resonance = nibble(f.resonance, `${field}.resonance`, w);
-    if (f.type !== undefined) {
-      const name = FILTER_TYPES[f.type & 0x70];
-      if (name) fields.type = name;
-      else if ((f.type & 0x70) === 0x30) {
-        fields.type = w.need("1.6", `${field}.type`, "the filter type lowpass+bandpass", "lowpass is written") ? "lowpass+bandpass" : "lowpass";
-      } else w.lose("value", `${field}.type`, `filter type ${f.type} has no SIDWave form; the type is left out`);
-    }
-    if (f.route !== undefined && w.need("1.6", `${field}.route`, "filter routing in a filter table (route)", "the routing is left out")) {
-      if (f.route & ~7) w.lose("value", `${field}.route`, `routing mask ${f.route} routes more than channels 1 to 3; the other bits are left out`);
-      fields.route = [1, 2, 3].filter((channel) => f.route! & (1 << (channel - 1)));
-    }
-    if (f.voice3Off !== undefined && w.need("1.6", `${field}.voice3Off`, "voice3_off", "voice 3 stays on")) fields.voice3_off = f.voice3Off;
+  if (f.resonance !== undefined) fields.resonance = nibble(f.resonance, `${field}.resonance`, w);
+  if (f.type !== undefined) {
+    const name = FILTER_TYPES[f.type & 0x70];
+    if (name) fields.type = name;
+    else if ((f.type & 0x70) === 0x30) {
+      fields.type = w.need("1.6", `${field}.type`, "the filter type lowpass+bandpass", "lowpass is written") ? "lowpass+bandpass" : "lowpass";
+    } else w.lose("value", `${field}.type`, `filter type ${f.type} has no SIDWave form; the type is left out`);
   }
+  if (f.route !== undefined && w.need("1.6", `${field}.route`, "filter routing in a filter table (route)", "the routing is left out")) {
+    if (f.route & ~7) w.lose("value", `${field}.route`, `routing mask ${f.route} routes more than channels 1 to 3; the other bits are left out`);
+    fields.route = [1, 2, 3].filter((channel) => f.route! & (1 << (channel - 1)));
+  }
+  if (f.voice3Off !== undefined && w.need("1.6", `${field}.voice3Off`, "voice3_off", "voice 3 stays on")) fields.voice3_off = f.voice3Off;
+  return fields;
+}
+
+/** Result of {@link noteChangeToSet}. */
+export interface NoteChangeSet {
+  /** The `set` mapping of a groove entry `{ note: "~", set }`; undefined when nothing could be written. */
+  set?: Record<string, unknown>;
+  version: ProgramVersion;
+  losses: ProgramLoss[];
+}
+
+/**
+ * Writes a mid-note change as the `set` mapping of a SIDWave 1.6 groove entry. `change.call` is not written: the groove
+ * entry that carries the mapping gives the time. With `maxVersion` below 1.6 the change is left out with a `version`
+ * loss. A semitone slide has no `set` form (a `set` slide is `{ add }` in register units) and is left out with a loss.
+ * Loss fields start with `set`.
+ */
+export function noteChangeToSet(change: NoteChange, options: ProgramToScoreOptions = {}): NoteChangeSet {
+  const w = new Writer(options.maxVersion ?? "1.5", options.speed ?? 1, options.fps ?? 50);
+  if (!w.need("1.6", "set", "a mid-note change (set)", "the change is left out")) return { version: w.version, losses: w.losses };
+  const set: Record<string, unknown> = {};
+  if (change.adsr) set.adsr = change.adsr.map((value, i) => nibble(value, `set.adsr[${i}]`, w));
+  if (change.wave !== undefined) {
+    const wave = stepWaveform(change.wave, "set.wave", w);
+    if (wave !== undefined) set.wave = wave;
+  }
+  if (change.gate !== undefined) set.gate = change.gate;
+  if (change.pulseWidth !== undefined) set.pulse_width = pulseValue(change.pulseWidth, "set.pulseWidth", w, true);
+  const modulation: Record<string, unknown> = {};
+  if (change.vibrato === false) set.vibrato = false;
+  else if (change.vibrato) writeVibrato({ vibrato: change.vibrato } as InstrumentProgram, modulation, w);
+  if (change.slide === false) set.slide = false;
+  else if (change.slide?.kind === "semitone") w.lose("value", "set.slide", "a semitone slide has no set form (set.slide is { add } in register units); it is left out");
+  else if (change.slide) writeSlide({ slide: change.slide } as InstrumentProgram, modulation, w);
+  Object.assign(set, modulation);
+  if (change.table) set[`${change.table.kind}table`] = { use: change.table.table, step: change.table.step };
+  if (change.filter) {
+    if (change.filter.cutoff !== undefined) set.cutoff = cutoffValue(change.filter.cutoff, "set.cutoff", w);
+    Object.assign(set, filterFields(change.filter, "set", w));
+  }
+  if (change.volume !== undefined) set.volume = nibble(change.volume, "set.volume", w);
+  if (!Object.keys(set).length) {
+    w.lose("value", "set", "the change sets no field that SIDWave writes; it is left out");
+    return { version: w.version, losses: w.losses };
+  }
+  return { set, version: w.version, losses: w.losses };
+}
+
+function registerStep(step: PulseStep | FilterStep, kind: "pulse" | "filter", field: string, w: Writer): Array<Record<string, unknown>> {
+  const fields = kind === "filter" ? filterFields(step as FilterStep, field, w) : {};
   if (step.add === undefined) {
     const value = kind === "pulse" ? pulseValue((step as PulseStep).set ?? 0x800, `${field}.set`, w, true) : cutoffValue((step as FilterStep).cutoff ?? 0, `${field}.cutoff`, w);
     return pieces(step.calls, w).map((part) => ({ [kind === "pulse" ? "set" : "cutoff"]: value, ...fields, ...part }));
