@@ -353,7 +353,7 @@ test("a score with speed 2 keeps its note times in GoatTracker, Furnace and SID-
     const result = await convert(bytes, { to, verify: true, inputName: "chiptune_drive.yaml" });
     const m = result.metrics;
     // MIDI keeps the drum hits as drums, so only their pitch differs from the reference; a voice limit of the importer drops 16 notes.
-    if (to === "midi") { assert.equal(m.drumIdentity, 1); assert.ok(m.noteF1 >= 0.92, JSON.stringify(m)); } else assert.equal(m.noteF1PitchOnly, 1, `${to}: ${JSON.stringify(m)}`);
+    if (to === "midi" || to === "goattracker") { assert.equal(m.drumIdentity, 1); assert.ok(m.noteF1 >= 0.92, JSON.stringify(m)); } else assert.equal(m.noteF1PitchOnly, 1, `${to}: ${JSON.stringify(m)}`);
     assert.ok(m.onsetError.maxMs <= 40, `${to}: onset error ${m.onsetError.maxMs} ms`);
     // The song length differs by the padding of the last bar, not by a tempo drift: the last note starts within a frame.
     assert.ok(Math.abs(m.durationSeconds.output - m.durationSeconds.reference) < 0.8, `${to}: ${JSON.stringify(m.durationSeconds)}`);

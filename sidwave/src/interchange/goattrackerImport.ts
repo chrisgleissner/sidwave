@@ -9,6 +9,7 @@ import { maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { InterchangeInputError } from "./errors.js";
 import { GT, GoatTrackerError, parseGoatTracker, patternLength, type GtInstrument, type GtSong } from "./goattracker.js";
 import { buildGridScore, type GridBar, type GridCell, type GridVoice } from "./gridScore.js";
+import { IMPORT_DRUMS } from "./gm.js";
 
 export interface GoatTrackerImportOptions {
   title?: string;
@@ -204,6 +205,7 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
   const usedInstr = new Map<number, number>();
   const pitchRange = new Map<number, { low: number; high: number }>();
   const instrumentNames = new Map<number, string>();
+  const drumOwners = new Map<string, number>();
   const maxMidi = maxSidwaveMidi(mode);
   const voices: GridVoice[] = [];
   const voiceReports: GoatTrackerImportReport["voices"] = [];
@@ -227,12 +229,13 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
         while (pitch < 12) pitch += 12;
         while (pitch > maxMidi) pitch -= 12;
         if (pitch !== original) shifted++;
+        const drum = drumInstrument(song, instr, drumOwners, instrumentNames);
         const name = instrumentName(song, instr, instrumentNames);
         usedInstr.set(instr, (usedInstr.get(instr) ?? 0) + 1);
         const range = pitchRange.get(instr) ?? { low: pitch, high: pitch };
         range.low = Math.min(range.low, pitch); range.high = Math.max(range.high, pitch);
         pitchRange.set(instr, range);
-        cells[r] = { kind: "note", pitch, level: 15, inst: name };
+        cells[r] = drum ? { kind: "note", pitch, level: 15, drum: drum.letter, drumInst: drum.lib } : { kind: "note", pitch, level: 15, inst: name };
         notes++;
         sounding = true;
       } else if (row.note === GT.KEYOFF) sounding = false;
@@ -279,6 +282,23 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
       loop: loops, commands: Object.fromEntries(commands), losses: [...new Set(losses)], warnings,
     },
   };
+}
+
+const DRUM_LETTERS = new Map(Object.values(IMPORT_DRUMS).map((d) => [d.lib, d.letter]));
+
+/**
+ * The library drum an instrument stands for: the instrument is named like one (kick, snare, clap, tom, crash, open_hat,
+ * hat; this is the name the export gives a drum instrument). The first instrument with that name is the drum, so the
+ * score's kit letter plays an instrument named after the drum; another instrument with the same name stays a plain one.
+ */
+function drumInstrument(song: GtSong, number: number, owners: Map<string, number>, names: Map<number, string>): { lib: string; letter: string } | undefined {
+  const lib = slug(song.instruments[number]?.name ?? "");
+  const letter = DRUM_LETTERS.get(lib);
+  if (letter === undefined) return undefined;
+  const owner = owners.get(lib) ?? owners.set(lib, number).get(lib);
+  if (owner !== number) return undefined;
+  names.set(number, lib);
+  return { lib, letter };
 }
 
 function instrumentName(song: GtSong, number: number, names: Map<number, string>): string {

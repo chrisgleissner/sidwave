@@ -215,6 +215,8 @@ Each difference is a typed loss: `wavetable.approximated` (clamped or rounded pi
 
 Round trip: the video score `test/fixtures/goattracker/bridge-tune.yaml` (140 BPM, speed 2) exported and imported with `--speed 2 --hard-restart-adsr 0000` keeps 139.88 BPM and its 10 bars, and the vibrato (as GoatTracker quantises it), filter table, drum wave tables and hard restart of every instrument. Drum identity (the kit) is not read back.
 
+Drum read-back: the export names a drum instrument after the drum (`kick`, `snare`, `clap`, `tom`, `crash`, `open_hat`, `hat`). The import reads the first instrument with one of these names (case and separators ignored) as that drum: its notes become kit hits (a letter in the groove and a top-level `kit` entry that maps the letter to the imported instrument, which keeps its tables), so drum identity survives an export and an import. A second instrument with the same name stays a plain instrument. The pitch of a drum hit is not kept. A real GoatTracker song with an instrument named `Kick` is imported the same way.
+
 ### Differential check against gt2reloc
 
 `test/interchangeGoatTracker.test.mjs` runs `gt2reloc` (upstream 2.77, `GT2RELOC` or `~/.c64bridge/sidwave-standalone/tools/goattracker2-upstream-2.77/linux/gt2reloc`; the tests skip without it) on a hand-authored file of each version (`GTS!`, `GTS2`, `GTS3`, `GTS4`, `GTS5`, built byte by byte in `test/helpers/gtFixtures.mjs`), on the SIDWave export, and on five of the example songs, and compares the PSID with the one compiled from the imported (or original) score. The loader of `gt2reloc` converts the older formats, so each version is also a test of the importer's conversion.
@@ -726,13 +728,13 @@ and `siddump` source is read by reconstruct with a 4 s horizon. The tables are p
 | Source | Target | Note F1, at most 3 voices | Note F1, more than 3 voices | Duration overlap | Voice agreement | Reason |
 |---|---|---|---|---|---|---|
 | goattracker | sidwave | 1.00 | 1.00 | 1.00 | 1.00 | exact round trip |
-| goattracker | midi | 1.00 | 1.00 | 0.77 | 0.93 | the tracker's row grid is read back on the 0.25 beat grid |
-| goattracker | musicxml | 1.00 | 1.00 | 0.77 | 0.93 | the tracker's row grid is read back on the 0.25 beat grid |
+| goattracker | midi | 0.92 | 1.00 | 0.69 | 0.91 | the tracker's row grid is read back on the 0.25 beat grid; the drum hits of the bass voice are read as a drum voice, and the importer drops some notes of the bass and drum parts that share its three voices |
+| goattracker | musicxml | 0.92 | 1.00 | 0.69 | 0.91 | the tracker's row grid is read back on the 0.25 beat grid; the drum hits of the bass voice are read as a drum voice, and the importer drops some notes of the bass and drum parts that share its three voices |
 | goattracker | goattracker | 1.00 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid |
-| goattracker | furnace | 1.00 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid |
-| goattracker | sidwizard | 1.00 | 1.00 | 0.76 | 1.00 | notes and ends move to the row grid |
-| goattracker | cheesecutter | 1.00 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid; three voices; no drums, filter tables or glides |
-| goattracker | sf2 | 1.00 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid; three voices; no drums, filter tables or glides |
+| goattracker | furnace | 0.69 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid; the drum hits of the source are drum hits, which this target keeps as pitched notes |
+| goattracker | sidwizard | 0.69 | 1.00 | 0.76 | 1.00 | notes and ends move to the row grid; the drum hits of the source are drum hits, which this target keeps as pitched notes |
+| goattracker | cheesecutter | 0.69 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid; three voices; no drums, filter tables or glides; the drum hits of the source are drum hits, which this target keeps as pitched notes |
+| goattracker | sf2 | 0.69 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid; three voices; no drums, filter tables or glides; the drum hits of the source are drum hits, which this target keeps as pitched notes |
 <!-- quality:goattracker:end -->
 
 <!-- quality:furnace:start -->

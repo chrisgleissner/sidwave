@@ -4,6 +4,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import yaml from "yaml";
 import crypto from "node:crypto";
+import fs from "node:fs";
 import { parseSidwave } from "../src/sidwave.js";
 import { parseGoatTracker, writeGoatTracker } from "../src/interchange/goattracker.js";
 import { importGoatTracker } from "../src/interchange/goattrackerImport.js";
@@ -105,4 +106,26 @@ test("the output for the existing fixtures with speed and hard-restart ADSR unse
     const text = importGoatTracker(new Uint8Array(make())).yaml;
     assert.equal(crypto.createHash("sha256").update(text).digest("hex").slice(0, 12), expected[magic], `${magic} import changed`);
   }
+});
+
+test("exported drum instruments import as kit hits of an instrument named after the drum", async () => {
+  const { convert } = await import("../src/interchange/convert.js");
+  const text = fs.readFileSync(new URL("./fixtures/goattracker/bridge-tune.yaml", import.meta.url), "utf8");
+  const exported = exportGoatTracker(parseSidwave(text));
+  const doc = yaml.parse(importGoatTracker(exported.bytes, { speed: exported.multiplier, hardRestartAdsr: exported.hardRestartAdsr }).yaml);
+  assert.deepEqual(doc.kit, { k: "kick", s: "snare" });
+  assert.ok(doc.instruments.kick && doc.instruments.snare && doc.instruments.i02_bass);
+  assert.match(JSON.stringify(doc.voices[0].patterns), /"groove":"k ~ A2 A3 s/);
+  const result = await convert(new TextEncoder().encode(text), { to: "goattracker", verify: true });
+  assert.equal(result.metrics.drumIdentity, 1);
+  assert.equal(result.metrics.noteF1, 1);
+});
+
+test("only the first instrument named like a drum is a drum; other instruments stay plain", () => {
+  const song = parseGoatTracker(new Uint8Array(gts()));
+  song.instruments[1].name = "Kick";
+  song.instruments[2].name = "kick";
+  const doc = yaml.parse(importGoatTracker(writeGoatTracker(song)).yaml);
+  assert.deepEqual(doc.kit, { k: "kick" });
+  assert.ok(doc.instruments.kick && Object.keys(doc.instruments).some((n) => /^i02_kick$/.test(n)));
 });

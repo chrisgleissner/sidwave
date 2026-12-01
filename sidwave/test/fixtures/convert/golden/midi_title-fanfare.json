@@ -171,8 +171,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.824,
-    "compared": 1250
+    "agreement": 1,
+    "compared": 1140
    },
    "pulse": {
     "agreement": 1,
@@ -182,11 +182,11 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1250,
+   "calls": 1140,
    "notes": {
-    "matched": 61,
-    "referenceUnmatched": 21,
-    "outputUnmatched": 21
+    "matched": 82,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
    }
   },
   "losses": [
