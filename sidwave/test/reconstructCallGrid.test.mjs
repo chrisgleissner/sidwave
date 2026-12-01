@@ -37,7 +37,9 @@ function onsets(recovered, v = 0) {
   let beat = 0;
   const out = [];
   for (const pattern of sequence) {
-    for (const entry of pattern.groove) {
+    // A compact token string holds one token per row.
+    const groove = (Array.isArray(pattern.groove) ? pattern.groove : [pattern.groove]).flatMap((e) => (typeof e === "string" ? e.split(" ") : [e]));
+    for (const entry of groove) {
       const len = typeof entry === "object" ? entry.len : pattern.length;
       const name = typeof entry === "object" ? entry.note : entry.split("@")[0];
       if (name !== "-" && name !== "~") out.push(Math.round(beat * recovered.callsPerBeat));

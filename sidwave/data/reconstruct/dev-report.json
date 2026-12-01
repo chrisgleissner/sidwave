@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "label": "WP6 call grid (review fixes)",
+  "label": "time-aligned register-state comparison, sparse call grid, compact grooves",
   "note": "Development tunes only. No SID data, no scores. Held-out tunes are not run.",
   "manifestSha256": "a555e5955e28c138177036629f2a56739d4ac8121e19a6e9bbbb1567e879f491",
   "versions": {
-    "code": "57245ff5d3617e4b",
+    "code": "4150755ffff781b8",
     "engine": "1.1.1",
-    "distFiles": 165
+    "distFiles": 180
   },
   "settings": {
     "maxHorizon": 180,
@@ -15,8 +15,8 @@
     "scriptVersion": 4
   },
   "source": {
-    "commit": "dba365fe006813f7cc8847eefed238c88fc9b6c7",
-    "dirty": true
+    "commit": "374e6eaf1413c27e443e5ac6be6ae04412811c06",
+    "dirty": false
   },
   "cacheKeyInputs": {
     "scriptVersion": 4,
@@ -26,7 +26,7 @@
       "verify": "staged",
       "scriptVersion": 4
     },
-    "codeSha256Prefix": "57245ff5d3617e4b",
+    "codeSha256Prefix": "4150755ffff781b8",
     "engine": "1.1.1",
     "key": "sha256(sid sha256, subtune, horizon, settings, versions)"
   },
@@ -52,13 +52,14 @@
       "waveform": 1
     },
     "differingCalls": 76095,
-    "scoreBytes": 2227006,
+    "stateDifferingCalls": 108205,
+    "scoreBytes": 1738330,
     "musicMinutes": 52.3,
     "probeOnly": 24,
     "fullVerifyCpuSecondsPerMusicMinute": null,
     "callZeroFirstDifferences": 6,
-    "reconstructCpuSecondsPerMusicMinute": 2.73,
-    "recoverMsPerMusicMinute": 3285.3
+    "reconstructCpuSecondsPerMusicMinute": 2.46,
+    "recoverMsPerMusicMinute": 608.4
   },
   "tunes": [
     {
@@ -197,6 +198,7 @@
           "playPeriodCycles": 19656,
           "periodSource": "header",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 183,
           "filledRows": 0
         },
@@ -207,23 +209,39 @@
         "patternCount": 45,
         "structure": {
           "blockBars": 2,
-          "bytes": 30903,
+          "bytes": 16843,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 31458
+              "bytes": 27441
             },
             {
               "blockBars": 2,
-              "bytes": 30419
+              "bytes": 25750
             },
             {
               "blockBars": 4,
-              "bytes": 43387
+              "bytes": 36007
             },
             {
               "blockBars": 8,
-              "bytes": 63432
+              "bytes": 50408
+            },
+            {
+              "blockBars": 1,
+              "bytes": 18975
+            },
+            {
+              "blockBars": 2,
+              "bytes": 17434
+            },
+            {
+              "blockBars": 4,
+              "bytes": 19799
+            },
+            {
+              "blockBars": 8,
+              "bytes": 22940
             }
           ]
         },
@@ -303,22 +321,22 @@
           "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
         }
       ],
-      "scoreBytes": 49707,
-      "scoreSha256": "9e6e0c0bb6f8f2514620c199fd9a43e6b501d5c8a25861adf5e610010a738b96",
+      "scoreBytes": 35647,
+      "scoreSha256": "0ac9c23cef5025a6c885d4002d3284ef67691c4d40f4a94b4f2ebcfe8225b85e",
       "compiledBytes": 12108,
       "timing": {
-        "wallSeconds": 19.3,
-        "cpuSeconds": 3.54,
+        "wallSeconds": 2.49,
+        "cpuSeconds": 3.34,
         "phasesMs": {
-          "trace": 17,
-          "ir": 3135,
-          "recover": 4606,
-          "compile": 4627,
-          "retrace": 6257,
+          "trace": 15,
+          "ir": 175,
+          "recover": 615,
+          "compile": 235,
+          "retrace": 1337,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 1.53,
-        "recoverMsPerMusicMinute": 1988.3
+        "reconstructCpuPerMusicMinute": 1.44,
+        "recoverMsPerMusicMinute": 265.7
       },
       "a1": {
         "level": "fail",
@@ -326,9 +344,9 @@
         "windows": 13030,
         "badWindows": 2471,
         "lagMs": 12,
-        "wallSeconds": 12718.9
+        "wallSeconds": 82.4
       },
-      "finishedAt": "2026-11-30T19:01:56.594Z"
+      "finishedAt": "2026-12-01T12:45:23.423Z"
     },
     {
       "path": "MUSICIANS/M/Mythus/Odd_Jam.sid",
@@ -466,6 +484,7 @@
           "playPeriodCycles": 19656,
           "periodSource": "header",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 417,
           "filledRows": 0
         },
@@ -473,26 +492,42 @@
         "noteCount": 2540,
         "phantomNotes": 0,
         "instrumentCount": 63,
-        "patternCount": 119,
+        "patternCount": 120,
         "structure": {
           "blockBars": 1,
-          "bytes": 78488,
+          "bytes": 48977,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 79670
+              "bytes": 53943
             },
             {
               "blockBars": 2,
-              "bytes": 87516
+              "bytes": 57720
             },
             {
               "blockBars": 4,
-              "bytes": 123688
+              "bytes": 75541
             },
             {
               "blockBars": 8,
-              "bytes": 184969
+              "bytes": 101022
+            },
+            {
+              "blockBars": 1,
+              "bytes": 53602
+            },
+            {
+              "blockBars": 2,
+              "bytes": 57608
+            },
+            {
+              "blockBars": 4,
+              "bytes": 75634
+            },
+            {
+              "blockBars": 8,
+              "bytes": 101377
             }
           ]
         },
@@ -540,22 +575,22 @@
           "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
         }
       ],
-      "scoreBytes": 152239,
-      "scoreSha256": "f2baec4332197d83d384d91d0cf840b499802ec88a2d6dc161e7a0bec40242ed",
+      "scoreBytes": 122728,
+      "scoreSha256": "066f21e6003a4cdd387e2b0c6b5028fab144be124fa25cfb1f6bbda67f2fbb75",
       "compiledBytes": 29120,
       "timing": {
-        "wallSeconds": 29.19,
-        "cpuSeconds": 4.91,
+        "wallSeconds": 3.04,
+        "cpuSeconds": 5.01,
         "phasesMs": {
-          "trace": 548,
-          "ir": 296,
-          "recover": 11843,
-          "compile": 6774,
-          "retrace": 4874,
+          "trace": 14,
+          "ir": 235,
+          "recover": 883,
+          "compile": 434,
+          "retrace": 1232,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 1.92,
-        "recoverMsPerMusicMinute": 4637.7
+        "reconstructCpuPerMusicMinute": 1.96,
+        "recoverMsPerMusicMinute": 346
       },
       "a1": {
         "level": "fail",
@@ -563,9 +598,9 @@
         "windows": 14363,
         "badWindows": 10756,
         "lagMs": 0,
-        "wallSeconds": 12775.3
+        "wallSeconds": 85.9
       },
-      "finishedAt": "2026-11-30T19:01:58.808Z"
+      "finishedAt": "2026-12-01T12:45:23.416Z"
     },
     {
       "path": "MUSICIANS/D/Dr_Piotr/Defibrylacja.sid",
@@ -648,7 +683,7 @@
         }
       },
       "fdiffState": {
-        "differingCalls": 7096,
+        "differingCalls": 7098,
         "first": {
           "class": "timing",
           "call": 1,
@@ -659,24 +694,24 @@
         },
         "classes": {
           "pitch": {
-            "differingCalls": 1900,
-            "matchShare": 0.052369
+            "differingCalls": 1901,
+            "matchShare": 0.052343
           },
           "gate": {
             "differingCalls": 432,
-            "matchShare": 0.784539
+            "matchShare": 0.784646
           },
           "waveform": {
             "differingCalls": 555,
-            "matchShare": 0.723192
+            "matchShare": 0.72333
           },
           "pulse": {
-            "differingCalls": 1993,
-            "matchShare": 0.005985
+            "differingCalls": 1994,
+            "matchShare": 0.005982
           },
           "adsr": {
             "differingCalls": 345,
-            "matchShare": 0.82793
+            "matchShare": 0.828016
           },
           "filter": {
             "differingCalls": 0,
@@ -688,7 +723,7 @@
           },
           "timing": {
             "differingCalls": 1871,
-            "matchShare": 0.066833
+            "matchShare": 0.067298
           }
         }
       },
@@ -703,6 +738,7 @@
           "playPeriodCycles": 4914.0003950390865,
           "periodSource": "measured",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 390,
           "filledRows": 0
         },
@@ -713,23 +749,23 @@
         "patternCount": 127,
         "structure": {
           "blockBars": 1,
-          "bytes": 65537,
+          "bytes": 53655,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 66759
+              "bytes": 56362
             },
             {
               "blockBars": 2,
-              "bytes": 73397
+              "bytes": 60133
             },
             {
               "blockBars": 4,
-              "bytes": 84578
+              "bytes": 66504
             },
             {
               "blockBars": 8,
-              "bytes": 93772
+              "bytes": 86747
             }
           ]
         },
@@ -1249,22 +1285,22 @@
           "reason": "481 steps exceed 255"
         }
       ],
-      "scoreBytes": 95644,
-      "scoreSha256": "291023829cc762c0ab915c212e4c52aea32a5e4b86ce96ab5096196b3425692d",
+      "scoreBytes": 83762,
+      "scoreSha256": "fca255d2e7acb075b79f2ad79c47ec65fee92caf11e30200ba5dbc7255d73954",
       "compiledBytes": 17619,
       "timing": {
-        "wallSeconds": 76.14,
-        "cpuSeconds": 10.08,
+        "wallSeconds": 7.11,
+        "cpuSeconds": 8.6,
         "phasesMs": {
-          "trace": 1305,
-          "ir": 6013,
-          "recover": 31431,
-          "compile": 10451,
-          "retrace": 26149,
+          "trace": 66,
+          "ir": 727,
+          "recover": 2641,
+          "compile": 1895,
+          "retrace": 1551,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 3.36,
-        "recoverMsPerMusicMinute": 10476.8
+        "reconstructCpuPerMusicMinute": 2.87,
+        "recoverMsPerMusicMinute": 880.2
       },
       "a1": {
         "level": "fail",
@@ -1272,9 +1308,9 @@
         "windows": 16874,
         "badWindows": 11209,
         "lagMs": 0,
-        "wallSeconds": 431.3
+        "wallSeconds": 115.1
       },
-      "finishedAt": "2026-11-30T19:01:56.587Z"
+      "finishedAt": "2026-12-01T12:45:23.441Z"
     },
     {
       "path": "MUSICIANS/W/Wijnhoven_Joachim/Bomb_Jack_Title_Deluxe_2SID.sid",
@@ -1412,6 +1448,7 @@
           "playPeriodCycles": 19656,
           "periodSource": "header",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 836,
           "filledRows": 0
         },
@@ -1419,26 +1456,42 @@
         "noteCount": 1722,
         "phantomNotes": 0,
         "instrumentCount": 63,
-        "patternCount": 127,
+        "patternCount": 126,
         "structure": {
           "blockBars": 1,
-          "bytes": 69201,
+          "bytes": 46121,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 70661
+              "bytes": 52079
             },
             {
               "blockBars": 2,
-              "bytes": 79956
+              "bytes": 55589
             },
             {
               "blockBars": 4,
-              "bytes": 99503
+              "bytes": 64171
             },
             {
               "blockBars": 8,
-              "bytes": 114572
+              "bytes": 71213
+            },
+            {
+              "blockBars": 1,
+              "bytes": 49518
+            },
+            {
+              "blockBars": 2,
+              "bytes": 51936
+            },
+            {
+              "blockBars": 4,
+              "bytes": 56548
+            },
+            {
+              "blockBars": 8,
+              "bytes": 61869
             }
           ]
         },
@@ -1528,22 +1581,22 @@
           "reason": "the filter state of a routed note cannot be written as a filter table"
         }
       ],
-      "scoreBytes": 69201,
-      "scoreSha256": "eb8a8ac0fccde5be97b59376236f57d1df344be101ae1e618f62f463c36d5ebf",
+      "scoreBytes": 46121,
+      "scoreSha256": "7e242273390a47887fdbfbef5b886338c02d93570245a1be6cc4e18141f3b492",
       "compiledBytes": 13474,
       "timing": {
-        "wallSeconds": 15.06,
-        "cpuSeconds": 3.27,
+        "wallSeconds": 2.44,
+        "cpuSeconds": 2.89,
         "phasesMs": {
           "trace": 18,
-          "ir": 992,
-          "recover": 3035,
-          "compile": 1566,
-          "retrace": 9450,
+          "ir": 315,
+          "recover": 1008,
+          "compile": 231,
+          "retrace": 860,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 3.94,
-        "recoverMsPerMusicMinute": 3657.2
+        "reconstructCpuPerMusicMinute": 3.48,
+        "recoverMsPerMusicMinute": 1214.5
       },
       "a1": {
         "level": "fail",
@@ -1551,9 +1604,9 @@
         "windows": 4667,
         "badWindows": 1556,
         "lagMs": 0,
-        "wallSeconds": 12653.4
+        "wallSeconds": 63.5
       },
-      "finishedAt": "2026-11-30T19:01:58.330Z"
+      "finishedAt": "2026-12-01T12:46:48.601Z"
     },
     {
       "path": "MUSICIANS/N/Nordischsound/Ninjas_Delight.sid",
@@ -1691,6 +1744,7 @@
           "playPeriodCycles": 6551.999754628251,
           "periodSource": "measured",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 414,
           "filledRows": 0
         },
@@ -1701,23 +1755,39 @@
         "patternCount": 93,
         "structure": {
           "blockBars": 1,
-          "bytes": 57670,
+          "bytes": 44913,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 59802
+              "bytes": 48360
             },
             {
               "blockBars": 2,
-              "bytes": 66536
+              "bytes": 49794
             },
             {
               "blockBars": 4,
-              "bytes": 78625
+              "bytes": 57803
             },
             {
               "blockBars": 8,
-              "bytes": 111697
+              "bytes": 74359
+            },
+            {
+              "blockBars": 1,
+              "bytes": 49877
+            },
+            {
+              "blockBars": 2,
+              "bytes": 51615
+            },
+            {
+              "blockBars": 4,
+              "bytes": 60956
+            },
+            {
+              "blockBars": 8,
+              "bytes": 77730
             }
           ]
         },
@@ -2495,22 +2565,22 @@
           "reason": "4 restart calls are not a multiple of speed 3"
         }
       ],
-      "scoreBytes": 122744,
-      "scoreSha256": "e2ee48523bf82de011bb204fcf83eab11f51fb118f35200bc634ca571994be0d",
+      "scoreBytes": 109987,
+      "scoreSha256": "e4f4d3b5b907cfbae7c916ae99aceda70c8e50dd948e1dc192c6d13fede896c4",
       "compiledBytes": 24737,
       "timing": {
-        "wallSeconds": 23.38,
-        "cpuSeconds": 6.22,
+        "wallSeconds": 4.44,
+        "cpuSeconds": 5.44,
         "phasesMs": {
-          "trace": 88,
-          "ir": 2994,
-          "recover": 10138,
-          "compile": 2779,
-          "retrace": 4068,
+          "trace": 70,
+          "ir": 596,
+          "recover": 1375,
+          "compile": 487,
+          "retrace": 1556,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 2.52,
-        "recoverMsPerMusicMinute": 4106.6
+        "reconstructCpuPerMusicMinute": 2.21,
+        "recoverMsPerMusicMinute": 557
       },
       "a1": {
         "level": "fail",
@@ -2518,9 +2588,9 @@
         "windows": 13886,
         "badWindows": 7120,
         "lagMs": -6,
-        "wallSeconds": 274.4
+        "wallSeconds": 91.7
       },
-      "finishedAt": "2026-11-30T22:33:10.379Z"
+      "finishedAt": "2026-12-01T12:46:52.620Z"
     },
     {
       "path": "MUSICIANS/B/Beggerow_Alan/Meet_Me_in_St_Louis.sid",
@@ -2604,36 +2674,35 @@
         }
       },
       "fdiffState": {
-        "differingCalls": 227,
+        "differingCalls": 75,
         "first": {
-          "class": "gate",
-          "call": 1,
+          "class": "timing",
+          "call": 18,
           "timeSeconds": 0.2946103896738817,
-          "voice": 2,
-          "register": 11,
-          "expected": 0,
-          "observed": 1
+          "expected": 10960,
+          "observed": 17097,
+          "detail": "call spacing in cycles"
         },
         "classes": {
           "pitch": {
-            "differingCalls": 64,
-            "matchShare": 0.030303
+            "differingCalls": 0,
+            "matchShare": 1
           },
           "gate": {
-            "differingCalls": 41,
-            "matchShare": 0.378788
+            "differingCalls": 0,
+            "matchShare": 1
           },
           "waveform": {
-            "differingCalls": 19,
-            "matchShare": 0.712121
+            "differingCalls": 0,
+            "matchShare": 1
           },
           "pulse": {
-            "differingCalls": 19,
-            "matchShare": 0.712121
+            "differingCalls": 0,
+            "matchShare": 1
           },
           "adsr": {
-            "differingCalls": 19,
-            "matchShare": 0.712121
+            "differingCalls": 10,
+            "matchShare": 0.983306
           },
           "filter": {
             "differingCalls": 0,
@@ -2645,7 +2714,7 @@
           },
           "timing": {
             "differingCalls": 65,
-            "matchShare": 0.015152
+            "matchShare": 0.891486
           }
         }
       },
@@ -2656,10 +2725,11 @@
         "rows": 8134,
         "callGrid": {
           "speed": 1,
-          "callsPerFrame": 0.14761449267236915,
-          "playPeriodCycles": 115808.41210451069,
+          "callsPerFrame": 1.64533235602289,
+          "playPeriodCycles": 10389.99806782027,
           "periodSource": "measured",
           "retimed": true,
+          "sparse": true,
           "maxOffsetCycles": 8543,
           "filledRows": 6916
         },
@@ -2670,23 +2740,39 @@
         "patternCount": 45,
         "structure": {
           "blockBars": 8,
-          "bytes": 115093,
+          "bytes": 59960,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 128312
+              "bytes": 126272
             },
             {
               "blockBars": 2,
-              "bytes": 119775
+              "bytes": 117853
             },
             {
               "blockBars": 4,
-              "bytes": 114650
+              "bytes": 112722
             },
             {
               "blockBars": 8,
-              "bytes": 111812
+              "bytes": 109884
+            },
+            {
+              "blockBars": 1,
+              "bytes": 78867
+            },
+            {
+              "blockBars": 2,
+              "bytes": 69100
+            },
+            {
+              "blockBars": 4,
+              "bytes": 64759
+            },
+            {
+              "blockBars": 8,
+              "bytes": 63121
             }
           ]
         },
@@ -2701,7 +2787,7 @@
       "unsupported": [
         {
           "kind": "call_rate",
-          "detail": "the player is called 0.148 times per frame, not a whole multiple of the frame rate; the score uses speed 1, each call starts at the nearest free player call (largest offset 8543 cycles), and per-call tables run 577.4 percent faster"
+          "detail": "the player is called 1.645 times per frame, not a whole multiple of the frame rate; the score uses speed 1, it writes on no two calls in a row, so each call that writes starts at the nearest free player call of the score (largest offset 8543 cycles)"
         },
         {
           "kind": "call_timing",
@@ -2709,22 +2795,22 @@
         }
       ],
       "languageExtensions": [],
-      "scoreBytes": 115093,
-      "scoreSha256": "8408b1245bc444607251015ba984af3e5fad39c9fb5d3595b0bae992e3b4c7d4",
+      "scoreBytes": 59960,
+      "scoreSha256": "618ed4e7f5e5251d343bf983dbb295858a137363f2415f6b178eb6d546f87bcf",
       "compiledBytes": 8199,
       "timing": {
-        "wallSeconds": 29.35,
-        "cpuSeconds": 2.73,
+        "wallSeconds": 3.99,
+        "cpuSeconds": 2.95,
         "phasesMs": {
-          "trace": 51,
-          "ir": 184,
-          "recover": 14807,
-          "compile": 3598,
-          "retrace": 10707,
+          "trace": 2,
+          "ir": 40,
+          "recover": 2845,
+          "compile": 306,
+          "retrace": 798,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 1.21,
-        "recoverMsPerMusicMinute": 6533.2
+        "reconstructCpuPerMusicMinute": 1.3,
+        "recoverMsPerMusicMinute": 1255.2
       },
       "a1": {
         "level": "fail",
@@ -2732,9 +2818,9 @@
         "windows": 12747,
         "badWindows": 1119,
         "lagMs": 0,
-        "wallSeconds": 289
+        "wallSeconds": 75.4
       },
-      "finishedAt": "2026-11-30T22:34:18.664Z"
+      "finishedAt": "2026-12-01T12:47:26.776Z"
     },
     {
       "path": "MUSICIANS/H/Hubbard_Rob/Skate_or_Die_intro.sid",
@@ -2872,6 +2958,7 @@
           "playPeriodCycles": 19656.00749641685,
           "periodSource": "measured",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 2096,
           "filledRows": 0
         },
@@ -2882,23 +2969,23 @@
         "patternCount": 78,
         "structure": {
           "blockBars": 1,
-          "bytes": 51117,
+          "bytes": 39999,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 51465
+              "bytes": 41345
             },
             {
               "blockBars": 2,
-              "bytes": 64035
+              "bytes": 44248
             },
             {
               "blockBars": 4,
-              "bytes": 85822
+              "bytes": 50659
             },
             {
               "blockBars": 8,
-              "bytes": 107344
+              "bytes": 59562
             }
           ]
         },
@@ -2956,22 +3043,22 @@
           "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
         }
       ],
-      "scoreBytes": 51219,
-      "scoreSha256": "f37b3968141b8d46f0dce6b4e545806dcbba00d5c8ecbbc2f4fa92efaed2a003",
+      "scoreBytes": 40101,
+      "scoreSha256": "c73d9bfd3d142084c6d94b5e2097ec92b4dc7c08c23a673127a1e6ab477033b4",
       "compiledBytes": 10875,
       "timing": {
-        "wallSeconds": 24.78,
-        "cpuSeconds": 4.74,
+        "wallSeconds": 2.81,
+        "cpuSeconds": 3.95,
         "phasesMs": {
-          "trace": 1098,
-          "ir": 6143,
-          "recover": 7576,
-          "compile": 1230,
-          "retrace": 7432,
+          "trace": 101,
+          "ir": 509,
+          "recover": 765,
+          "compile": 307,
+          "retrace": 1044,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 1.58,
-        "recoverMsPerMusicMinute": 2525.4
+        "reconstructCpuPerMusicMinute": 1.32,
+        "recoverMsPerMusicMinute": 254.9
       },
       "a1": {
         "level": "fail",
@@ -2979,9 +3066,9 @@
         "windows": 16874,
         "badWindows": 15678,
         "lagMs": 16,
-        "wallSeconds": 321.8
+        "wallSeconds": 94.8
       },
-      "finishedAt": "2026-11-30T22:35:27.295Z"
+      "finishedAt": "2026-12-01T12:47:54.750Z"
     },
     {
       "path": "MUSICIANS/T/Toggle/Cheers_and_Tributes.sid",
@@ -3119,6 +3206,7 @@
           "playPeriodCycles": 9826.999245207813,
           "periodSource": "measured",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 1278,
           "filledRows": 0
         },
@@ -3126,26 +3214,42 @@
         "noteCount": 2161,
         "phantomNotes": 0,
         "instrumentCount": 63,
-        "patternCount": 152,
+        "patternCount": 97,
         "structure": {
-          "blockBars": 1,
-          "bytes": 62184,
+          "blockBars": 2,
+          "bytes": 43760,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 63632
+              "bytes": 46569
             },
             {
               "blockBars": 2,
-              "bytes": 67315
+              "bytes": 45183
             },
             {
               "blockBars": 4,
-              "bytes": 87038
+              "bytes": 50480
             },
             {
               "blockBars": 8,
-              "bytes": 118242
+              "bytes": 64475
+            },
+            {
+              "blockBars": 1,
+              "bytes": 47639
+            },
+            {
+              "blockBars": 2,
+              "bytes": 45292
+            },
+            {
+              "blockBars": 4,
+              "bytes": 50031
+            },
+            {
+              "blockBars": 8,
+              "bytes": 62768
             }
           ]
         },
@@ -3305,28 +3409,28 @@
           "reason": "752 steps exceed 255"
         }
       ],
-      "scoreBytes": 124242,
-      "scoreSha256": "2ff25718907016624986f364e6dd9c9af336ab99311015a9a9398622ad4c0bec",
+      "scoreBytes": 105818,
+      "scoreSha256": "04ceac57121c3e977742a52e87569a7a5dbcf39fc8aa08e787653724dd8e31ba",
       "compiledBytes": 24034,
       "timing": {
-        "wallSeconds": 10.73,
-        "cpuSeconds": 5.19,
+        "wallSeconds": 2.98,
+        "cpuSeconds": 5.03,
         "phasesMs": {
-          "trace": 88,
-          "ir": 1089,
-          "recover": 3686,
-          "compile": 1839,
-          "retrace": 2901,
+          "trace": 44,
+          "ir": 390,
+          "recover": 808,
+          "compile": 370,
+          "retrace": 1145,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 1.73,
-        "recoverMsPerMusicMinute": 1228.6
+        "reconstructCpuPerMusicMinute": 1.68,
+        "recoverMsPerMusicMinute": 269.4
       },
       "a1": {
         "status": "error",
         "error": "Invalid SID write at record 1"
       },
-      "finishedAt": "2026-11-30T22:37:23.906Z"
+      "finishedAt": "2026-12-01T12:48:28.995Z"
     },
     {
       "path": "MUSICIANS/Z/Zonzo/Xcellent_part_3.sid",
@@ -3466,6 +3570,7 @@
           "playPeriodCycles": 19655.98349826305,
           "periodSource": "measured",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 373,
           "filledRows": 0
         },
@@ -3569,18 +3674,18 @@
       "scoreSha256": "dfaeaa72ceadbabc9d3c1f067bb82d7229b068d6828f058a3e88a1de5372a4c2",
       "compiledBytes": 15208,
       "timing": {
-        "wallSeconds": 9.54,
-        "cpuSeconds": 3.66,
+        "wallSeconds": 2.12,
+        "cpuSeconds": 3.27,
         "phasesMs": {
-          "trace": 127,
-          "ir": 2211,
-          "recover": 1998,
-          "compile": 630,
-          "retrace": 3649,
+          "trace": 34,
+          "ir": 229,
+          "recover": 460,
+          "compile": 192,
+          "retrace": 975,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 1.22,
-        "recoverMsPerMusicMinute": 665.8
+        "reconstructCpuPerMusicMinute": 1.09,
+        "recoverMsPerMusicMinute": 153.3
       },
       "a1": {
         "level": "fail",
@@ -3588,9 +3693,9 @@
         "windows": 16874,
         "badWindows": 16673,
         "lagMs": -16,
-        "wallSeconds": 229.4
+        "wallSeconds": 83.1
       },
-      "finishedAt": "2026-11-30T22:37:56.925Z"
+      "finishedAt": "2026-12-01T12:48:39.498Z"
     },
     {
       "path": "MUSICIANS/S/SIDwave/Electro_Mechanica.sid",
@@ -3731,6 +3836,7 @@
           "playPeriodCycles": 3275.9999714614682,
           "periodSource": "measured",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 822,
           "filledRows": 4
         },
@@ -3738,26 +3844,42 @@
         "noteCount": 3189,
         "phantomNotes": 0,
         "instrumentCount": 30,
-        "patternCount": 152,
+        "patternCount": 153,
         "structure": {
           "blockBars": 1,
-          "bytes": 68123,
+          "bytes": 40012,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 66692
+              "bytes": 42506
             },
             {
               "blockBars": 2,
-              "bytes": 78892
+              "bytes": 44276
             },
             {
               "blockBars": 4,
-              "bytes": 96051
+              "bytes": 48241
             },
             {
               "blockBars": 8,
-              "bytes": 122198
+              "bytes": 59552
+            },
+            {
+              "blockBars": 1,
+              "bytes": 41437
+            },
+            {
+              "blockBars": 2,
+              "bytes": 43422
+            },
+            {
+              "blockBars": 4,
+              "bytes": 47886
+            },
+            {
+              "blockBars": 8,
+              "bytes": 59135
             }
           ]
         },
@@ -3847,28 +3969,28 @@
           "reason": "299 steps exceed 255"
         }
       ],
-      "scoreBytes": 78261,
-      "scoreSha256": "c5101c15017bef22ece742febb193473461290fe1123320f22bcf274d6f4ff86",
+      "scoreBytes": 50150,
+      "scoreSha256": "ec0f31eb7c402c75814b97c6790d58bea8707f2df9146d76b4379a1e4b8c3bc7",
       "compiledBytes": 15744,
       "timing": {
-        "wallSeconds": 15.44,
-        "cpuSeconds": 7.07,
+        "wallSeconds": 4.23,
+        "cpuSeconds": 6.87,
         "phasesMs": {
-          "trace": 217,
-          "ir": 2714,
-          "recover": 4352,
-          "compile": 2199,
-          "retrace": 5273,
+          "trace": 81,
+          "ir": 677,
+          "recover": 931,
+          "compile": 692,
+          "retrace": 1664,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 2.36,
-        "recoverMsPerMusicMinute": 1450.5
+        "reconstructCpuPerMusicMinute": 2.29,
+        "recoverMsPerMusicMinute": 310.2
       },
       "a1": {
         "status": "not evaluated",
         "reason": "turbo fallback: the score does not run at 1 MHz"
       },
-      "finishedAt": "2026-11-30T22:38:08.875Z"
+      "finishedAt": "2026-12-01T12:48:46.355Z"
     },
     {
       "path": "MUSICIANS/L/Linus/Your_Time_Is_Running_Thin.sid",
@@ -3955,7 +4077,7 @@
         }
       },
       "fdiffState": {
-        "differingCalls": 5,
+        "differingCalls": 20804,
         "first": {
           "class": "pitch",
           "call": 0,
@@ -3967,32 +4089,32 @@
         },
         "classes": {
           "pitch": {
-            "differingCalls": 1,
-            "matchShare": 0
+            "differingCalls": 3981,
+            "matchShare": 0.007479
           },
           "gate": {
-            "differingCalls": 1,
-            "matchShare": 0
+            "differingCalls": 4010,
+            "matchShare": 0.000249
           },
           "waveform": {
-            "differingCalls": 1,
-            "matchShare": 0
+            "differingCalls": 4000,
+            "matchShare": 0.002742
           },
           "pulse": {
-            "differingCalls": 1,
+            "differingCalls": 4011,
             "matchShare": 0
           },
           "adsr": {
-            "differingCalls": 1,
-            "matchShare": 0
+            "differingCalls": 3144,
+            "matchShare": 0.216156
           },
           "filter": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 1656,
+            "matchShare": 0.587135
           },
           "volume": {
-            "differingCalls": 0,
-            "matchShare": 1
+            "differingCalls": 2,
+            "matchShare": 0.999501
           },
           "timing": {
             "differingCalls": 0,
@@ -4011,6 +4133,7 @@
           "playPeriodCycles": 2456.999999795589,
           "periodSource": "measured",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 44,
           "filledRows": 0
         },
@@ -4021,23 +4144,23 @@
         "patternCount": 65,
         "structure": {
           "blockBars": 1,
-          "bytes": 87596,
+          "bytes": 62997,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 86607
+              "bytes": 67285
             },
             {
               "blockBars": 2,
-              "bytes": 102862
+              "bytes": 80881
             },
             {
               "blockBars": 4,
-              "bytes": 143060
+              "bytes": 103438
             },
             {
               "blockBars": 8,
-              "bytes": 133137
+              "bytes": 100863
             }
           ]
         },
@@ -4609,28 +4732,28 @@
           "reason": "the language has no construct for an arbitrary cutoff, resonance, routing, mode or volume sequence"
         }
       ],
-      "scoreBytes": 87705,
-      "scoreSha256": "bb48aa165c9fcd81d2229c41acd9700536003e25b825070513f740b23d101454",
+      "scoreBytes": 63106,
+      "scoreSha256": "0440fa8518ada55db08ac305434eac7373b3e891f8475ac965173a73ddb737d1",
       "compiledBytes": 10846,
       "timing": {
-        "wallSeconds": 10.02,
-        "cpuSeconds": 4.2,
+        "wallSeconds": 2.59,
+        "cpuSeconds": 4.21,
         "phasesMs": {
-          "trace": 94,
-          "ir": 3241,
-          "recover": 3202,
-          "compile": 742,
-          "retrace": 2736,
+          "trace": 67,
+          "ir": 671,
+          "recover": 814,
+          "compile": 272,
+          "retrace": 765,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 4.11,
-        "recoverMsPerMusicMinute": 3134.4
+        "reconstructCpuPerMusicMinute": 4.12,
+        "recoverMsPerMusicMinute": 797
       },
       "a1": {
         "status": "not evaluated",
         "reason": "turbo fallback: the score does not run at 1 MHz"
       },
-      "finishedAt": "2026-11-30T22:38:25.399Z"
+      "finishedAt": "2026-12-01T12:48:50.797Z"
     },
     {
       "path": "MUSICIANS/H/Hancock_John/Die_Hard_2_Die_Harder.sid",
@@ -4714,7 +4837,7 @@
         }
       },
       "fdiffState": {
-        "differingCalls": 507,
+        "differingCalls": 297,
         "first": {
           "class": "pitch",
           "call": 1,
@@ -4726,12 +4849,12 @@
         },
         "classes": {
           "pitch": {
-            "differingCalls": 161,
-            "matchShare": 0.018293
+            "differingCalls": 295,
+            "matchShare": 0.412351
           },
           "gate": {
-            "differingCalls": 90,
-            "matchShare": 0.45122
+            "differingCalls": 0,
+            "matchShare": 1
           },
           "waveform": {
             "differingCalls": 0,
@@ -4742,8 +4865,8 @@
             "matchShare": 1
           },
           "adsr": {
-            "differingCalls": 94,
-            "matchShare": 0.426829
+            "differingCalls": 0,
+            "matchShare": 1
           },
           "filter": {
             "differingCalls": 0,
@@ -4754,8 +4877,8 @@
             "matchShare": 1
           },
           "timing": {
-            "differingCalls": 162,
-            "matchShare": 0.012195
+            "differingCalls": 2,
+            "matchShare": 0.996016
           }
         }
       },
@@ -4770,6 +4893,7 @@
           "playPeriodCycles": 19656,
           "periodSource": "header",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 218,
           "filledRows": 1317
         },
@@ -4780,23 +4904,23 @@
         "patternCount": 12,
         "structure": {
           "blockBars": 8,
-          "bytes": 30999,
+          "bytes": 15270,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 33484
+              "bytes": 18810
             },
             {
               "blockBars": 2,
-              "bytes": 31550
+              "bytes": 18886
             },
             {
               "blockBars": 4,
-              "bytes": 30398
+              "bytes": 18138
             },
             {
               "blockBars": 8,
-              "bytes": 29774
+              "bytes": 17029
             }
           ]
         },
@@ -4838,22 +4962,22 @@
           "reason": "constant frequency registers that are not equal-temperament pitches under any single tuning"
         }
       ],
-      "scoreBytes": 31097,
-      "scoreSha256": "1c389b3d5fd56d81b2dd80de00b8552e388c9858b5fc19799b6e72568b5accb9",
+      "scoreBytes": 15368,
+      "scoreSha256": "026d1ca33dee6b630d90623887914414e5595f7d5aadb301469476d7dc022fba",
       "compiledBytes": 4254,
       "timing": {
-        "wallSeconds": 7.14,
-        "cpuSeconds": 2.52,
+        "wallSeconds": 1.5,
+        "cpuSeconds": 2,
         "phasesMs": {
-          "trace": 5,
-          "ir": 39,
-          "recover": 1466,
-          "compile": 736,
-          "retrace": 4276,
+          "trace": 2,
+          "ir": 20,
+          "recover": 226,
+          "compile": 117,
+          "retrace": 1118,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 3.78,
-        "recoverMsPerMusicMinute": 2198.5
+        "reconstructCpuPerMusicMinute": 3,
+        "recoverMsPerMusicMinute": 338.4
       },
       "a1": {
         "level": "fail",
@@ -4861,9 +4985,9 @@
         "windows": 3749,
         "badWindows": 2590,
         "lagMs": 20,
-        "wallSeconds": 73.8
+        "wallSeconds": 19
       },
-      "finishedAt": "2026-11-30T22:38:36.117Z"
+      "finishedAt": "2026-12-01T12:48:53.647Z"
     },
     {
       "path": "MUSICIANS/D/Dgazz/Icy_Slide.sid",
@@ -5001,6 +5125,7 @@
           "playPeriodCycles": 3931.0000728725913,
           "periodSource": "measured",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 305,
           "filledRows": 0
         },
@@ -5011,23 +5136,39 @@
         "patternCount": 138,
         "structure": {
           "blockBars": 1,
-          "bytes": 128995,
+          "bytes": 89320,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 124882
+              "bytes": 112670
             },
             {
               "blockBars": 2,
-              "bytes": 166668
+              "bytes": 149933
             },
             {
               "blockBars": 4,
-              "bytes": 223620
+              "bytes": 204179
             },
             {
               "blockBars": 8,
-              "bytes": 271903
+              "bytes": 247294
+            },
+            {
+              "blockBars": 1,
+              "bytes": 98635
+            },
+            {
+              "blockBars": 2,
+              "bytes": 133899
+            },
+            {
+              "blockBars": 4,
+              "bytes": 196529
+            },
+            {
+              "blockBars": 8,
+              "bytes": 240054
             }
           ]
         },
@@ -5143,22 +5284,22 @@
           "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
         }
       ],
-      "scoreBytes": 178717,
-      "scoreSha256": "6a56a24232050891c129f3b89aca00a92594cc001a5c7e2f42f15de4e67d95d4",
+      "scoreBytes": 139042,
+      "scoreSha256": "eb6cd19e19ade6b9ec56989a2f89dbb46b862df49c2b217d455f331794abe5b8",
       "compiledBytes": 27738,
       "timing": {
-        "wallSeconds": 40.66,
-        "cpuSeconds": 14.17,
+        "wallSeconds": 8.41,
+        "cpuSeconds": 11.42,
         "phasesMs": {
-          "trace": 219,
-          "ir": 3091,
-          "recover": 12877,
-          "compile": 17253,
-          "retrace": 5598,
+          "trace": 74,
+          "ir": 673,
+          "recover": 2771,
+          "compile": 3259,
+          "retrace": 1428,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 4.72,
-        "recoverMsPerMusicMinute": 4292.5
+        "reconstructCpuPerMusicMinute": 3.81,
+        "recoverMsPerMusicMinute": 923.8
       },
       "a1": {
         "level": "fail",
@@ -5166,9 +5307,9 @@
         "windows": 16874,
         "badWindows": 13412,
         "lagMs": 0,
-        "wallSeconds": 175.6
+        "wallSeconds": 91.8
       },
-      "finishedAt": "2026-11-30T22:39:37.658Z"
+      "finishedAt": "2026-12-01T12:49:14.385Z"
     },
     {
       "path": "MUSICIANS/P/PCH/Music_Dream.sid",
@@ -5308,6 +5449,7 @@
           "playPeriodCycles": 3931.004214111199,
           "periodSource": "measured",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 1462,
           "filledRows": 3
         },
@@ -5318,23 +5460,23 @@
         "patternCount": 121,
         "structure": {
           "blockBars": 2,
-          "bytes": 157855,
+          "bytes": 127114,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 156552
+              "bytes": 129582
             },
             {
               "blockBars": 2,
-              "bytes": 153482
+              "bytes": 129077
             },
             {
               "blockBars": 4,
-              "bytes": 159027
+              "bytes": 137377
             },
             {
               "blockBars": 8,
-              "bytes": 165789
+              "bytes": 149492
             }
           ]
         },
@@ -5804,22 +5946,22 @@
           "reason": "1 restart calls are not a multiple of speed 5"
         }
       ],
-      "scoreBytes": 168990,
-      "scoreSha256": "9b6d625f8322023548436cf7b5abb7d889a65cc0c5432397f0672ebd4d1fd409",
+      "scoreBytes": 138249,
+      "scoreSha256": "c649e41461265a154a0c55d221540579a6b97d2cd40d831e225afefc481152f7",
       "compiledBytes": 20423,
       "timing": {
-        "wallSeconds": 22.92,
-        "cpuSeconds": 8.67,
+        "wallSeconds": 4.99,
+        "cpuSeconds": 7.44,
         "phasesMs": {
-          "trace": 551,
-          "ir": 2578,
-          "recover": 4470,
-          "compile": 8516,
-          "retrace": 5712,
+          "trace": 50,
+          "ir": 379,
+          "recover": 968,
+          "compile": 1868,
+          "retrace": 1495,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 5.05,
-        "recoverMsPerMusicMinute": 2603.8
+        "reconstructCpuPerMusicMinute": 4.33,
+        "recoverMsPerMusicMinute": 563.9
       },
       "a1": {
         "level": "fail",
@@ -5827,9 +5969,9 @@
         "windows": 9655,
         "badWindows": 2919,
         "lagMs": 16,
-        "wallSeconds": 125.9
+        "wallSeconds": 51.5
       },
-      "finishedAt": "2026-11-30T22:39:58.166Z"
+      "finishedAt": "2026-12-01T12:49:32.562Z"
     },
     {
       "path": "DEMOS/UNKNOWN/Music_Shop/At_the_Hop.sid",
@@ -5914,7 +6056,7 @@
         }
       },
       "fdiffState": {
-        "differingCalls": 267,
+        "differingCalls": 3080,
         "first": {
           "class": "pulse",
           "call": 0,
@@ -5926,19 +6068,19 @@
         },
         "classes": {
           "pitch": {
-            "differingCalls": 76,
-            "matchShare": 0.05
+            "differingCalls": 7,
+            "matchShare": 0.997661
           },
           "gate": {
-            "differingCalls": 32,
-            "matchShare": 0.6
+            "differingCalls": 2,
+            "matchShare": 0.999332
           },
           "waveform": {
             "differingCalls": 0,
             "matchShare": 1
           },
           "pulse": {
-            "differingCalls": 80,
+            "differingCalls": 2993,
             "matchShare": 0
           },
           "adsr": {
@@ -5954,8 +6096,8 @@
             "matchShare": 1
           },
           "timing": {
-            "differingCalls": 79,
-            "matchShare": 0.0125
+            "differingCalls": 78,
+            "matchShare": 0.973939
           }
         }
       },
@@ -5970,6 +6112,7 @@
           "playPeriodCycles": 3583.9997241442156,
           "periodSource": "measured",
           "retimed": true,
+          "sparse": false,
           "maxOffsetCycles": 1709,
           "filledRows": 7413
         },
@@ -5980,23 +6123,39 @@
         "patternCount": 61,
         "structure": {
           "blockBars": 1,
-          "bytes": 35073,
+          "bytes": 26271,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 35113
+              "bytes": 26282
             },
             {
               "blockBars": 2,
-              "bytes": 64378
+              "bytes": 39042
             },
             {
               "blockBars": 4,
-              "bytes": 112239
+              "bytes": 53798
             },
             {
               "blockBars": 8,
-              "bytes": 202369
+              "bytes": 77406
+            },
+            {
+              "blockBars": 1,
+              "bytes": 27076
+            },
+            {
+              "blockBars": 2,
+              "bytes": 38503
+            },
+            {
+              "blockBars": 4,
+              "bytes": 56926
+            },
+            {
+              "blockBars": 8,
+              "bytes": 98484
             }
           ]
         },
@@ -6096,22 +6255,22 @@
           "reason": "288 steps exceed 255"
         }
       ],
-      "scoreBytes": 36163,
-      "scoreSha256": "f5411e658bf6798898e6bdd05ac0e08508dd6ce8b9c7a42b12c11f57c7f0f125",
+      "scoreBytes": 27361,
+      "scoreSha256": "e6b443a97be63fa44da04c747e6da8139a76bbeadb7870719e8c3dd3f16e5e1b",
       "compiledBytes": 5476,
       "timing": {
-        "wallSeconds": 9.14,
-        "cpuSeconds": 4.95,
+        "wallSeconds": 3.06,
+        "cpuSeconds": 4.19,
         "phasesMs": {
-          "trace": 14,
-          "ir": 135,
-          "recover": 2908,
-          "compile": 3575,
-          "retrace": 2287,
+          "trace": 3,
+          "ir": 58,
+          "recover": 892,
+          "compile": 693,
+          "retrace": 1308,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 6.06,
-        "recoverMsPerMusicMinute": 3560.8
+        "reconstructCpuPerMusicMinute": 5.13,
+        "recoverMsPerMusicMinute": 1092.8
       },
       "a1": {
         "level": "fail",
@@ -6119,9 +6278,9 @@
         "windows": 4592,
         "badWindows": 4546,
         "lagMs": 24,
-        "wallSeconds": 47.5
+        "wallSeconds": 30.2
       },
-      "finishedAt": "2026-11-30T22:41:15.003Z"
+      "finishedAt": "2026-12-01T12:50:04.963Z"
     },
     {
       "path": "MUSICIANS/B/Bakewell_Dwayne/Experiment_2.sid",
@@ -6259,6 +6418,7 @@
           "playPeriodCycles": 3931.0004304316544,
           "periodSource": "measured",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 800,
           "filledRows": 0
         },
@@ -6269,23 +6429,39 @@
         "patternCount": 102,
         "structure": {
           "blockBars": 1,
-          "bytes": 68819,
+          "bytes": 47506,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 68799
+              "bytes": 50140
             },
             {
               "blockBars": 2,
-              "bytes": 88923
+              "bytes": 61670
             },
             {
               "blockBars": 4,
-              "bytes": 117240
+              "bytes": 79456
             },
             {
               "blockBars": 8,
-              "bytes": 183489
+              "bytes": 129284
+            },
+            {
+              "blockBars": 1,
+              "bytes": 51355
+            },
+            {
+              "blockBars": 2,
+              "bytes": 58282
+            },
+            {
+              "blockBars": 4,
+              "bytes": 71945
+            },
+            {
+              "blockBars": 8,
+              "bytes": 120900
             }
           ]
         },
@@ -6377,22 +6553,22 @@
           "reason": "constant frequency registers that are not equal-temperament pitches under any single tuning"
         }
       ],
-      "scoreBytes": 119212,
-      "scoreSha256": "77e3373341bc92dcb28ddf7401952c55294ab18098f99d85a6343936a30b569d",
+      "scoreBytes": 97899,
+      "scoreSha256": "f4cd71f1350125a7f1b345f9c518a8ecb593dbcbbac766f18666e9aa4359bd82",
       "compiledBytes": 25792,
       "timing": {
-        "wallSeconds": 8.32,
-        "cpuSeconds": 6.61,
+        "wallSeconds": 3.86,
+        "cpuSeconds": 6.64,
         "phasesMs": {
-          "trace": 96,
-          "ir": 1083,
-          "recover": 1777,
-          "compile": 1545,
-          "retrace": 3136,
+          "trace": 88,
+          "ir": 758,
+          "recover": 784,
+          "compile": 393,
+          "retrace": 1558,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 2.2,
-        "recoverMsPerMusicMinute": 592.4
+        "reconstructCpuPerMusicMinute": 2.21,
+        "recoverMsPerMusicMinute": 261.4
       },
       "a1": {
         "level": "fail",
@@ -6400,9 +6576,9 @@
         "windows": 16874,
         "badWindows": 10776,
         "lagMs": -4,
-        "wallSeconds": 162.2
+        "wallSeconds": 94.4
       },
-      "finishedAt": "2026-11-30T22:41:56.126Z"
+      "finishedAt": "2026-12-01T12:50:29.270Z"
     },
     {
       "path": "DEMOS/A-F/City_of_New_Orleans.sid",
@@ -6486,7 +6662,7 @@
         }
       },
       "fdiffState": {
-        "differingCalls": 4202,
+        "differingCalls": 14259,
         "first": {
           "class": "waveform",
           "call": 0,
@@ -6498,36 +6674,36 @@
         },
         "classes": {
           "pitch": {
-            "differingCalls": 644,
-            "matchShare": 0.00155
+            "differingCalls": 1991,
+            "matchShare": 0.336554
           },
           "gate": {
-            "differingCalls": 334,
-            "matchShare": 0.482171
+            "differingCalls": 106,
+            "matchShare": 0.964678
           },
           "waveform": {
-            "differingCalls": 645,
-            "matchShare": 0
+            "differingCalls": 2526,
+            "matchShare": 0.158281
           },
           "pulse": {
-            "differingCalls": 645,
+            "differingCalls": 3001,
             "matchShare": 0
           },
           "adsr": {
-            "differingCalls": 591,
-            "matchShare": 0.083721
+            "differingCalls": 2943,
+            "matchShare": 0.019327
           },
           "filter": {
-            "differingCalls": 598,
-            "matchShare": 0.072868
+            "differingCalls": 636,
+            "matchShare": 0.788071
           },
           "volume": {
-            "differingCalls": 101,
-            "matchShare": 0.843411
+            "differingCalls": 2423,
+            "matchShare": 0.192602
           },
           "timing": {
-            "differingCalls": 644,
-            "matchShare": 0.00155
+            "differingCalls": 633,
+            "matchShare": 0.78907
           }
         }
       },
@@ -6542,6 +6718,7 @@
           "playPeriodCycles": 3584.000015199278,
           "periodSource": "measured",
           "retimed": true,
+          "sparse": false,
           "maxOffsetCycles": 1709,
           "filledRows": 32156
         },
@@ -6552,23 +6729,39 @@
         "patternCount": 162,
         "structure": {
           "blockBars": 1,
-          "bytes": 64254,
+          "bytes": 60747,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 64907
+              "bytes": 62870
             },
             {
               "blockBars": 2,
-              "bytes": 76896
+              "bytes": 71766
             },
             {
               "blockBars": 4,
-              "bytes": 97968
+              "bytes": 79932
             },
             {
               "blockBars": 8,
-              "bytes": 118593
+              "bytes": 110268
+            },
+            {
+              "blockBars": 1,
+              "bytes": 79428
+            },
+            {
+              "blockBars": 2,
+              "bytes": 119870
+            },
+            {
+              "blockBars": 4,
+              "bytes": 151568
+            },
+            {
+              "blockBars": 8,
+              "bytes": 215160
             }
           ]
         },
@@ -6784,22 +6977,22 @@
           "reason": "the language has no construct for an arbitrary cutoff, resonance, routing, mode or volume sequence"
         }
       ],
-      "scoreBytes": 64254,
-      "scoreSha256": "39020a195d7ca9e07546f774cde99758abfd5e68e20a86adf00b6f9ba462afc8",
+      "scoreBytes": 60747,
+      "scoreSha256": "c4a4e6e2a5c44efec43760e0591d6c4a288c73297205a639b6566f0a503fa46e",
       "compiledBytes": 8122,
       "timing": {
-        "wallSeconds": 13.71,
-        "cpuSeconds": 9.8,
+        "wallSeconds": 7.42,
+        "cpuSeconds": 8.86,
         "phasesMs": {
-          "trace": 13,
-          "ir": 206,
-          "recover": 4742,
-          "compile": 6250,
-          "retrace": 1982,
+          "trace": 6,
+          "ir": 151,
+          "recover": 2318,
+          "compile": 3078,
+          "retrace": 1722,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 3.7,
-        "recoverMsPerMusicMinute": 1789.6
+        "reconstructCpuPerMusicMinute": 3.35,
+        "recoverMsPerMusicMinute": 874.7
       },
       "a1": {
         "level": "fail",
@@ -6807,9 +7000,9 @@
         "windows": 14905,
         "badWindows": 14501,
         "lagMs": -20,
-        "wallSeconds": 181.9
+        "wallSeconds": 91.1
       },
-      "finishedAt": "2026-11-30T22:42:11.913Z"
+      "finishedAt": "2026-12-01T12:50:38.487Z"
     },
     {
       "path": "MUSICIANS/S/Sad/Pahos.sid",
@@ -6949,6 +7142,7 @@
           "playPeriodCycles": 3931.0004164659485,
           "periodSource": "measured",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 1205,
           "filledRows": 3
         },
@@ -6959,23 +7153,23 @@
         "patternCount": 140,
         "structure": {
           "blockBars": 1,
-          "bytes": 69567,
+          "bytes": 41548,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 70500
+              "bytes": 43890
             },
             {
               "blockBars": 2,
-              "bytes": 87841
+              "bytes": 47286
             },
             {
               "blockBars": 4,
-              "bytes": 111055
+              "bytes": 54418
             },
             {
               "blockBars": 8,
-              "bytes": 178857
+              "bytes": 77539
             }
           ]
         },
@@ -7147,22 +7341,22 @@
           "reason": "1 restart calls are not a multiple of speed 5"
         }
       ],
-      "scoreBytes": 105685,
-      "scoreSha256": "afbc691a73212c0a1fdec9551ce709920261e9fcd81f6142954e602066174059",
+      "scoreBytes": 77666,
+      "scoreSha256": "556d83e84c2bd3225f9441f85a39ea68602667dfcbdafdb5698a66498f884ca7",
       "compiledBytes": 15333,
       "timing": {
-        "wallSeconds": 11.97,
-        "cpuSeconds": 9.66,
+        "wallSeconds": 8.3,
+        "cpuSeconds": 9.25,
         "phasesMs": {
-          "trace": 106,
-          "ir": 1105,
-          "recover": 4353,
-          "compile": 3932,
-          "retrace": 2085,
+          "trace": 60,
+          "ir": 571,
+          "recover": 3144,
+          "compile": 2807,
+          "retrace": 1561,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 5.18,
-        "recoverMsPerMusicMinute": 2331.7
+        "reconstructCpuPerMusicMinute": 4.96,
+        "recoverMsPerMusicMinute": 1684.3
       },
       "a1": {
         "level": "fail",
@@ -7170,9 +7364,9 @@
         "windows": 10499,
         "badWindows": 2237,
         "lagMs": 16,
-        "wallSeconds": 87.1
+        "wallSeconds": 57.5
       },
-      "finishedAt": "2026-11-30T22:42:27.610Z"
+      "finishedAt": "2026-12-01T12:50:55.101Z"
     },
     {
       "path": "MUSICIANS/Z/Zirias/EX_Beach.sid",
@@ -7312,6 +7506,7 @@
           "playPeriodCycles": 19656,
           "periodSource": "header",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 2,
           "filledRows": 0
         },
@@ -7322,23 +7517,39 @@
         "patternCount": 36,
         "structure": {
           "blockBars": 4,
-          "bytes": 32373,
+          "bytes": 30812,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 34538
+              "bytes": 32473
             },
             {
               "blockBars": 2,
-              "bytes": 34894
+              "bytes": 32163
             },
             {
               "blockBars": 4,
-              "bytes": 33846
+              "bytes": 31807
             },
             {
               "blockBars": 8,
-              "bytes": 33934
+              "bytes": 32546
+            },
+            {
+              "blockBars": 1,
+              "bytes": 33612
+            },
+            {
+              "blockBars": 2,
+              "bytes": 34688
+            },
+            {
+              "blockBars": 4,
+              "bytes": 32883
+            },
+            {
+              "blockBars": 8,
+              "bytes": 34288
             }
           ]
         },
@@ -7428,22 +7639,22 @@
           "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
         }
       ],
-      "scoreBytes": 33960,
-      "scoreSha256": "d1fe570c72542ac10e3a3b01236e109a0212fbbbfc49147fe7b0f0e3b465def9",
+      "scoreBytes": 32399,
+      "scoreSha256": "7a671926ce66d1a1d6eb8b78b2674d3b9c420262d7954d4eaa225af7ac66cadf",
       "compiledBytes": 7575,
       "timing": {
-        "wallSeconds": 2.81,
-        "cpuSeconds": 3.04,
+        "wallSeconds": 1.8,
+        "cpuSeconds": 2.71,
         "phasesMs": {
-          "trace": 42,
-          "ir": 189,
-          "recover": 909,
-          "compile": 244,
-          "retrace": 1301,
+          "trace": 9,
+          "ir": 108,
+          "recover": 425,
+          "compile": 136,
+          "retrace": 1053,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 2.74,
-        "recoverMsPerMusicMinute": 819.5
+        "reconstructCpuPerMusicMinute": 2.44,
+        "recoverMsPerMusicMinute": 382.9
       },
       "a1": {
         "level": "fail",
@@ -7451,9 +7662,9 @@
         "windows": 6238,
         "badWindows": 1295,
         "lagMs": -20,
-        "wallSeconds": 49.5
+        "wallSeconds": 37.2
       },
-      "finishedAt": "2026-11-30T22:43:14.395Z"
+      "finishedAt": "2026-12-01T12:52:01.086Z"
     },
     {
       "path": "MUSICIANS/A/Avory_Sarah_Jane/Soul_Force.sid",
@@ -7593,6 +7804,7 @@
           "playPeriodCycles": 19656,
           "periodSource": "header",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 2,
           "filledRows": 0
         },
@@ -7603,23 +7815,39 @@
         "patternCount": 93,
         "structure": {
           "blockBars": 1,
-          "bytes": 56423,
+          "bytes": 43947,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 59568
+              "bytes": 54994
             },
             {
               "blockBars": 2,
-              "bytes": 63301
+              "bytes": 57784
             },
             {
               "blockBars": 4,
-              "bytes": 73586
+              "bytes": 66186
             },
             {
               "blockBars": 8,
-              "bytes": 74940
+              "bytes": 66814
+            },
+            {
+              "blockBars": 1,
+              "bytes": 46898
+            },
+            {
+              "blockBars": 2,
+              "bytes": 47094
+            },
+            {
+              "blockBars": 4,
+              "bytes": 49805
+            },
+            {
+              "blockBars": 8,
+              "bytes": 50424
             }
           ]
         },
@@ -7743,22 +7971,22 @@
           "reason": "constant frequency registers that are not equal-temperament pitches under any single tuning"
         }
       ],
-      "scoreBytes": 56423,
-      "scoreSha256": "1f0427133b359830550de48776e294bdf0ede4b31eb8c59bee4393cb25e38fa6",
+      "scoreBytes": 43947,
+      "scoreSha256": "7e0eba8026167e862c928957f27f49449a66fb431e92d78be924c320649b3f82",
       "compiledBytes": 9755,
       "timing": {
-        "wallSeconds": 8.79,
-        "cpuSeconds": 3.83,
+        "wallSeconds": 2.28,
+        "cpuSeconds": 3.37,
         "phasesMs": {
-          "trace": 8,
-          "ir": 480,
-          "recover": 6346,
-          "compile": 353,
-          "retrace": 1598,
+          "trace": 5,
+          "ir": 76,
+          "recover": 1429,
+          "compile": 148,
+          "retrace": 622,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 3.43,
-        "recoverMsPerMusicMinute": 5680.4
+        "reconstructCpuPerMusicMinute": 3.02,
+        "recoverMsPerMusicMinute": 1279.2
       },
       "a1": {
         "level": "fail",
@@ -7766,9 +7994,9 @@
         "windows": 6283,
         "badWindows": 3495,
         "lagMs": 0,
-        "wallSeconds": 130.9
+        "wallSeconds": 36
       },
-      "finishedAt": "2026-11-30T22:44:07.323Z"
+      "finishedAt": "2026-12-01T12:52:07.775Z"
     },
     {
       "path": "MUSICIANS/C/Chiummo_Gaetano/A_Walk_in_the_Countryside_3SID.sid",
@@ -7908,6 +8136,7 @@
           "playPeriodCycles": 19656,
           "periodSource": "header",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 421,
           "filledRows": 0
         },
@@ -7915,26 +8144,42 @@
         "noteCount": 4452,
         "phantomNotes": 0,
         "instrumentCount": 34,
-        "patternCount": 312,
+        "patternCount": 184,
         "structure": {
-          "blockBars": 2,
-          "bytes": 96627,
+          "blockBars": 4,
+          "bytes": 60659,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 100595
+              "bytes": 68523
             },
             {
               "blockBars": 2,
-              "bytes": 100365
+              "bytes": 64064
             },
             {
               "blockBars": 4,
-              "bytes": 101043
+              "bytes": 62822
             },
             {
               "blockBars": 8,
-              "bytes": 114622
+              "bytes": 72681
+            },
+            {
+              "blockBars": 1,
+              "bytes": 69435
+            },
+            {
+              "blockBars": 2,
+              "bytes": 69434
+            },
+            {
+              "blockBars": 4,
+              "bytes": 73181
+            },
+            {
+              "blockBars": 8,
+              "bytes": 83423
             }
           ]
         },
@@ -8056,22 +8301,22 @@
           "reason": "the filter state of a routed note cannot be written as a filter table"
         }
       ],
-      "scoreBytes": 96627,
-      "scoreSha256": "b85b04c2bfdcbbd6cec59f2afeba07740c299722f3ec0844a01948436cf69b3b",
+      "scoreBytes": 60659,
+      "scoreSha256": "5e49333df8c004145a44b07978cfdeccffd8f9cd0a45e8d4464cb5e8be1c7ae7",
       "compiledBytes": 29465,
       "timing": {
-        "wallSeconds": 13.77,
-        "cpuSeconds": 7.07,
+        "wallSeconds": 4.16,
+        "cpuSeconds": 6.6,
         "phasesMs": {
-          "trace": 163,
-          "ir": 789,
-          "recover": 10162,
-          "compile": 626,
-          "retrace": 2029,
+          "trace": 39,
+          "ir": 309,
+          "recover": 2482,
+          "compile": 330,
+          "retrace": 993,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 2.36,
-        "recoverMsPerMusicMinute": 3387.3
+        "reconstructCpuPerMusicMinute": 2.2,
+        "recoverMsPerMusicMinute": 827.2
       },
       "a1": {
         "level": "fail",
@@ -8079,9 +8324,9 @@
         "windows": 16874,
         "badWindows": 13388,
         "lagMs": -24,
-        "wallSeconds": 400.7
+        "wallSeconds": 209
       },
-      "finishedAt": "2026-11-30T22:44:07.218Z"
+      "finishedAt": "2026-12-01T12:52:17.220Z"
     },
     {
       "path": "MUSICIANS/P/PRI/Hit_n_Run.sid",
@@ -8164,7 +8409,7 @@
         }
       },
       "fdiffState": {
-        "differingCalls": 8513,
+        "differingCalls": 8516,
         "first": {
           "class": "timing",
           "call": 1,
@@ -8175,24 +8420,24 @@
         },
         "classes": {
           "pitch": {
-            "differingCalls": 1997,
-            "matchShare": 0.002996
+            "differingCalls": 1998,
+            "matchShare": 0.002994
           },
           "gate": {
-            "differingCalls": 1623,
-            "matchShare": 0.189715
+            "differingCalls": 1624,
+            "matchShare": 0.189621
           },
           "waveform": {
-            "differingCalls": 1987,
-            "matchShare": 0.007988
+            "differingCalls": 1988,
+            "matchShare": 0.007984
           },
           "pulse": {
             "differingCalls": 561,
-            "matchShare": 0.71992
+            "matchShare": 0.72006
           },
           "adsr": {
             "differingCalls": 343,
-            "matchShare": 0.828757
+            "matchShare": 0.828842
           },
           "filter": {
             "differingCalls": 0,
@@ -8204,7 +8449,7 @@
           },
           "timing": {
             "differingCalls": 2002,
-            "matchShare": 0.000499
+            "matchShare": 0.000998
           }
         }
       },
@@ -8219,6 +8464,7 @@
           "playPeriodCycles": 4914.00093447578,
           "periodSource": "measured",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 1540,
           "filledRows": 2
         },
@@ -8229,23 +8475,39 @@
         "patternCount": 241,
         "structure": {
           "blockBars": 1,
-          "bytes": 98781,
+          "bytes": 58824,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 99584
+              "bytes": 63776
             },
             {
               "blockBars": 2,
-              "bytes": 110799
+              "bytes": 66363
             },
             {
               "blockBars": 4,
-              "bytes": 124807
+              "bytes": 74314
             },
             {
               "blockBars": 8,
-              "bytes": 131165
+              "bytes": 80820
+            },
+            {
+              "blockBars": 1,
+              "bytes": 62567
+            },
+            {
+              "blockBars": 2,
+              "bytes": 65005
+            },
+            {
+              "blockBars": 4,
+              "bytes": 71938
+            },
+            {
+              "blockBars": 8,
+              "bytes": 79640
             }
           ]
         },
@@ -9757,22 +10019,22 @@
           "reason": "the language has no construct for an arbitrary cutoff, resonance, routing, mode or volume sequence"
         }
       ],
-      "scoreBytes": 98781,
-      "scoreSha256": "038c9d44d533f3b3cfa24b502864a1dcf963ddd40a80747840bad962abcb5f61",
+      "scoreBytes": 58824,
+      "scoreSha256": "8fa7a158ea63cab6ff95b1495cbf494666e6b512277527abf70f93a0e5d89d24",
       "compiledBytes": 13295,
       "timing": {
-        "wallSeconds": 25.73,
-        "cpuSeconds": 6.39,
+        "wallSeconds": 3.27,
+        "cpuSeconds": 5.87,
         "phasesMs": {
-          "trace": 134,
-          "ir": 2406,
-          "recover": 14213,
-          "compile": 762,
-          "retrace": 8219,
+          "trace": 59,
+          "ir": 579,
+          "recover": 1756,
+          "compile": 134,
+          "retrace": 740,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 2.43,
-        "recoverMsPerMusicMinute": 5397.2
+        "reconstructCpuPerMusicMinute": 2.23,
+        "recoverMsPerMusicMinute": 666.8
       },
       "a1": {
         "level": "fail",
@@ -9780,9 +10042,9 @@
         "windows": 14811,
         "badWindows": 14249,
         "lagMs": -12,
-        "wallSeconds": 212.5
+        "wallSeconds": 80.3
       },
-      "finishedAt": "2026-11-30T22:44:49.222Z"
+      "finishedAt": "2026-12-01T12:52:40.321Z"
     },
     {
       "path": "MUSICIANS/A/Avory_Sarah_Jane/Soul_Force.sid",
@@ -9922,6 +10184,7 @@
           "playPeriodCycles": 19656,
           "periodSource": "header",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 1,
           "filledRows": 0
         },
@@ -9929,26 +10192,42 @@
         "noteCount": 645,
         "phantomNotes": 0,
         "instrumentCount": 48,
-        "patternCount": 130,
+        "patternCount": 131,
         "structure": {
           "blockBars": 1,
-          "bytes": 51755,
+          "bytes": 42869,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 55056
+              "bytes": 50769
             },
             {
               "blockBars": 2,
-              "bytes": 57886
+              "bytes": 51982
             },
             {
               "blockBars": 4,
-              "bytes": 61738
+              "bytes": 54845
             },
             {
               "blockBars": 8,
-              "bytes": 63343
+              "bytes": 55666
+            },
+            {
+              "blockBars": 1,
+              "bytes": 45713
+            },
+            {
+              "blockBars": 2,
+              "bytes": 47088
+            },
+            {
+              "blockBars": 4,
+              "bytes": 47394
+            },
+            {
+              "blockBars": 8,
+              "bytes": 47835
             }
           ]
         },
@@ -10088,22 +10367,22 @@
           "reason": "constant frequency registers that are not equal-temperament pitches under any single tuning"
         }
       ],
-      "scoreBytes": 51755,
-      "scoreSha256": "7b6d1769d702526b705ed5c48f0fd64cb635888d57ae7e9996f2bcee9dda8907",
+      "scoreBytes": 42869,
+      "scoreSha256": "f39e9b846e4a8c971f2c5eb92831b0e4b86c949687bdbce74008751cfa9283e5",
       "compiledBytes": 9339,
       "timing": {
-        "wallSeconds": 7.72,
-        "cpuSeconds": 2.58,
+        "wallSeconds": 1.32,
+        "cpuSeconds": 2.14,
         "phasesMs": {
-          "trace": 71,
-          "ir": 1342,
-          "recover": 3725,
-          "compile": 1256,
-          "retrace": 1328,
+          "trace": 6,
+          "ir": 70,
+          "recover": 548,
+          "compile": 121,
+          "retrace": 570,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 1.74,
-        "recoverMsPerMusicMinute": 2511.9
+        "reconstructCpuPerMusicMinute": 1.45,
+        "recoverMsPerMusicMinute": 369.5
       },
       "a1": {
         "level": "fail",
@@ -10111,9 +10390,9 @@
         "windows": 8340,
         "badWindows": 7266,
         "lagMs": 20,
-        "wallSeconds": 130
+        "wallSeconds": 48.4
       },
-      "finishedAt": "2026-11-30T22:45:28.459Z"
+      "finishedAt": "2026-12-01T12:52:46.230Z"
     },
     {
       "path": "MUSICIANS/S/SIDwave/Gnumpf_Espresso.sid",
@@ -10254,6 +10533,7 @@
           "playPeriodCycles": 3275.999934709307,
           "periodSource": "measured",
           "retimed": false,
+          "sparse": false,
           "maxOffsetCycles": 643,
           "filledRows": 4
         },
@@ -10264,23 +10544,39 @@
         "patternCount": 136,
         "structure": {
           "blockBars": 1,
-          "bytes": 70332,
+          "bytes": 56965,
           "alternatives": [
             {
               "blockBars": 1,
-              "bytes": 72192
+              "bytes": 60092
             },
             {
               "blockBars": 2,
-              "bytes": 82722
+              "bytes": 63205
             },
             {
               "blockBars": 4,
-              "bytes": 94967
+              "bytes": 69109
             },
             {
               "blockBars": 8,
-              "bytes": 116745
+              "bytes": 79768
+            },
+            {
+              "blockBars": 1,
+              "bytes": 61219
+            },
+            {
+              "blockBars": 2,
+              "bytes": 63770
+            },
+            {
+              "blockBars": 4,
+              "bytes": 67628
+            },
+            {
+              "blockBars": 8,
+              "bytes": 81969
             }
           ]
         },
@@ -10376,28 +10672,28 @@
           "reason": "frequency registers deviate from the note pitch in a way no vibrato of the language reproduces"
         }
       ],
-      "scoreBytes": 120983,
-      "scoreSha256": "5ef891d5fbc7350f4ddd2a3864e88593caf12166a72f58816b801322dfa2be6e",
+      "scoreBytes": 107616,
+      "scoreSha256": "62eb8e46e62ede1a436f79beb5618ca504ea8b82f5eaaa0fb85c34edd9da4a68",
       "compiledBytes": 25095,
       "timing": {
-        "wallSeconds": 28.35,
-        "cpuSeconds": 7.69,
+        "wallSeconds": 4.4,
+        "cpuSeconds": 6.59,
         "phasesMs": {
-          "trace": 178,
-          "ir": 4198,
-          "recover": 7197,
-          "compile": 6218,
-          "retrace": 9046,
+          "trace": 52,
+          "ir": 534,
+          "recover": 933,
+          "compile": 797,
+          "retrace": 1715,
           "fdiff": 0
         },
-        "reconstructCpuPerMusicMinute": 2.76,
-        "recoverMsPerMusicMinute": 2585.7
+        "reconstructCpuPerMusicMinute": 2.37,
+        "recoverMsPerMusicMinute": 335.2
       },
       "a1": {
         "status": "not evaluated",
         "reason": "turbo fallback: the score does not run at 1 MHz"
       },
-      "finishedAt": "2026-11-30T22:46:27.793Z"
+      "finishedAt": "2026-12-01T12:53:36.135Z"
     }
   ]
 }
