@@ -12601,6 +12601,20 @@
       ],
       "game": "f298a21cf199a131d0095c42a1770a634ed63dcede90df95da4c8bf5cc5f1bd7"
     },
+    "test/compat/inline/sidwave-1.3/inline-1ab189ca6e.yaml": {
+      "version": "1.3",
+      "source": "c689dac099f813c0da1fe04bb209a044bb86f07c1f751919829e8503ed9bf693",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "67e825bd36ade0f91935d40da91452b3bfcabe74ba554f0d67c34d0b118bdad3",
+        "loop": "4f617e38ce707bdb71fac4ccd198a585d889640b9af447b7f9a6addced62e4cd"
+      },
+      "psid": [
+        "b4507fe2ca2669248fce3146f8cf1c28131ef39f6ad72a4e2657d73bdb384b6b"
+      ],
+      "game": "0498f1216a99fc78e742d02549840041af825b0dde43a677a0fbbbcb4c3f8741"
+    },
     "test/compat/inline/sidwave-1.3/inline-1b1095bc17.yaml": {
       "version": "1.3",
       "source": "5ad197d6a769bdf702c03478382888f5684b8691f3de15b92ce09fd252d42b09",
@@ -12932,6 +12946,20 @@
         "18082eac4ee050b88b06d7c4b790d8fa42b9df09f6ed7867c14c8f40a390d52f"
       ],
       "game": "23bd1b2d3e6a044ffa9844220ae95d746b496061a481e89f30eda07ff8cd6dbb"
+    },
+    "test/compat/inline/sidwave-1.3/inline-4332f937ca.yaml": {
+      "version": "1.3",
+      "source": "626e9c767f23a5ab19f2062aead514d42fbe9c750cae133df068b825447b928a",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "0a049ad5c7d2cd7d4feb3e99c605af75481b3aab1d8b95938a6d261f3107a492",
+        "loop": "4719376741fadafc19967d5ffac5001f38472c442990c4f95eb76170332b11b9"
+      },
+      "psid": [
+        "4f28026ddbdcb7e12f61dddeeecd24836ee697db45cbb56e31cdf060331d442e"
+      ],
+      "game": "9a33c10269da32d5937b99cb7ad5fbf746d5ba3fb2edc2c2c3198e313fb8fc99"
     },
     "test/compat/inline/sidwave-1.3/inline-44c1a5092d.yaml": {
       "version": "1.3",
@@ -14310,6 +14338,20 @@
         "dbeaea3c2f9f82d2ff1cd450e8c91cdf96a8af67bb976c9a8c67529daaf89231"
       ],
       "game": "ebe3fbd017fe6b523854486c0d6a2b4680e39dd898eae6f11b91dc6d3292f762"
+    },
+    "test/compat/inline/sidwave-1.3/inline-efc89b887c.yaml": {
+      "version": "1.3",
+      "source": "65a3bb587d38a52e3e75d76f9aa2fe49bf2c68c619a9334c8a914925cd19b300",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "250bbc8cda72159f586472757bddaee875680390a230bf417c0c6d1ab5c6d6dd",
+        "loop": "2be6b9f7227b6bfa47557ac8267b7386d3e13f01a3094f4cf14ec000d09fbb66"
+      },
+      "psid": [
+        "6aae7e61768f7361236a49d159b6211497485246fcee6af45d37f80a4ec3fffa"
+      ],
+      "game": "28df5a0f7300b92bf6cdffad848994da8a7f0d521c9a11b212abcde73b21bba5"
     },
     "test/compat/inline/sidwave-1.3/inline-f003252d5a.yaml": {
       "version": "1.3",
@@ -16020,6 +16062,20 @@
       ],
       "game": "4d38f79cd08ad6b458dec4e9c22daac60ec9b200532591f11ffaf3b513c89377"
     },
+    "test/compat/inline/sidwave-1.5/inline-2ac19d1110.yaml": {
+      "version": "1.5",
+      "source": "999eb391de7f9a6839a5343750f05bc1a3a73a7b53b8c6a026a0a9a9a3051f47",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "7b92df64f6e5b32baea948f3317cbc7b25471006e1ef1ac468f584dd0740e361",
+        "loop": "b94a2b7a4de0c9e307665d75a17417d2244776c116b6c43af3a4b99100bcf20c"
+      },
+      "psid": [
+        "d53c5ada80e4b4a3c3df71487da81bf3ff874a1864995ae09a5e791e3ab21480"
+      ],
+      "game": "596367c9d757148015c2941ac864a5e5e0c30848d781e42d49e19c66d75ac2ea"
+    },
     "test/compat/inline/sidwave-1.5/inline-2d1a88ef77.yaml": {
       "version": "1.5",
       "source": "18cc726726d3e07c1da885e17fd109bdaa54b95c46831b2088a56a293da33705",
@@ -17025,6 +17081,20 @@
         "5307d187a8c096cb2519864dc875cd3b385f5b4888e48f9ba10f7ddcbd4dfc70"
       ],
       "game": "abf8dc096aefbfcd987360a853b04e0a40e0074e8b64554b2b20b2a6eab16be7"
+    },
+    "test/fixtures/goattracker/bridge-tune.yaml": {
+      "version": "1.3",
+      "source": "88297f3af4aab4020aff809b3214ded0989b0d2980c8cdec83550235effb8efa",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "95ab2e32b08001e0906ca7ee9d0d3b8595a7c0a40f9cdce794ed5fe419b3c64c",
+        "loop": "8fe4eff0681a909aa247499529fab10cea86127f1c00327d868b710da7de4a4a"
+      },
+      "psid": [
+        "f8aa9086855f836d26984fab54393c43d11eea081e80e3546a5de24e6bf1768b"
+      ],
+      "game": "9d9e84ca649751d89c4bcf3761666d02187ea954eb9163c1130038dae5165ae2"
     },
     "test/fixtures/reconstruct-regressions/combined-seed2.yaml": {
       "version": "1.4",

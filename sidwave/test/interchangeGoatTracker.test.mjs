@@ -110,7 +110,7 @@ test("GoatTracker export: GTS5 that the parser reads back, with losses listed", 
   assert.equal(song.songs.length, 1);
   assert.equal(song.instruments[1].ad, 0x04);
   assert.equal(song.instruments[1].sr, 0x83);
-  assert.ok(result.losses.some((l) => /Filter|Vibrato|Pulse width modulation/.test(l)));
+  assert.ok(result.losses.some((l) => l.code === "volume.dropped"));
   const back = importGoatTracker(result.bytes);
   const original = exportEvents(doc).voices.map((v) => v.notes.map((n) => n.pitch));
   assert.deepEqual(pitches(back.yaml).filter((p) => p.length), original);

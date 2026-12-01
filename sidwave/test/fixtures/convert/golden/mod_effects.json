@@ -276,8 +276,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.953,
-    "compared": 807
+    "agreement": 0.875,
+    "compared": 850
    },
    "pulse": {
     "agreement": 1,
@@ -287,11 +287,11 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 807,
+   "calls": 850,
    "notes": {
-    "matched": 24,
-    "referenceUnmatched": 0,
-    "outputUnmatched": 0
+    "matched": 23,
+    "referenceUnmatched": 1,
+    "outputUnmatched": 1
    }
   },
   "losses": [
@@ -332,13 +332,6 @@
    },
    {
     "stage": "write",
-    "code": "pitch.written",
-    "severity": "info",
-    "count": 1,
-    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
-   },
-   {
-    "stage": "write",
     "code": "glide.dropped",
     "severity": "lost",
     "count": 3,
@@ -346,31 +339,17 @@
    },
    {
     "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "Vibrato is not exported."
-   },
-   {
-    "stage": "write",
-    "code": "wavetable.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "Wavetable steps of an instrument are not exported (the instrument plays its waveform; arpeggios are kept)."
-   },
-   {
-    "stage": "write",
-    "code": "instrument.simplified",
+    "code": "vibrato.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, ring and sync partners, hard restart settings, level and chip volume changes are not exported; every instrument uses GoatTracker's default hard restart of 2 calls."
+    "message": "A vibrato of ±0.500295 semitones at 2.936985 Hz plays as ±0.5 semitones at 3.13 Hz (GoatTracker vibrato turns after a whole number of calls and moves by a power-of-two fraction of a semitone)."
    },
    {
     "stage": "write",
-    "code": "timing.row-grid",
+    "code": "volume.dropped",
     "severity": "approx",
     "count": 1,
-    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
    }
   ]
  },

@@ -360,7 +360,15 @@ export async function verifyOutput(input: VerifyInput): Promise<ConvertMetrics> 
   if (!target.read || target.readIsApproximate) {
     return { available: false, reason: target.read ? `reading ${target.id} is a reconstruct; use "sidwave verify" to compare compiled tunes` : `${target.id} cannot be read back`, voicesDropped: plan.dropped.length, instruments };
   }
-  const read = await target.read(input.output, { name: `output.${target.id}`, validate: false, ...(input.options.mode ? { mode: input.options.mode } : {}), ...(input.options.grid === undefined ? {} : { grid: input.options.grid }) });
+  // Player settings that the target file does not store (GoatTracker's speed multiplier and hard-restart ADSR) come from the write report.
+  const settings = input.writeReport as { multiplier?: number; hardRestartAdsr?: number; tempo?: { rowsPerBeat?: number } } | undefined;
+  // Only a whole number of rows per beat can be read back; a constant-row fallback (5.333 rows per beat) cannot.
+  const rowsPerBeat = settings?.tempo?.rowsPerBeat;
+  const read = await target.read(input.output, {
+    name: `output.${target.id}`, validate: false, ...(input.options.mode ? { mode: input.options.mode } : {}), ...(input.options.grid === undefined ? {} : { grid: input.options.grid }),
+    ...(settings?.multiplier === undefined ? {} : { speed: settings.multiplier }), ...(settings?.hardRestartAdsr === undefined ? {} : { hardRestartAdsr: settings.hardRestartAdsr }),
+    ...(rowsPerBeat !== undefined && Number.isInteger(rowsPerBeat) ? { rowsPerBeat } : {}),
+  });
   const outputDoc = input.parse(read.yaml);
   // A target that keeps every song of a multi-song score (SIDWave) is read back with the same songs: compare the selected one. A single-song target has song 0.
   const song = input.song ?? 0;

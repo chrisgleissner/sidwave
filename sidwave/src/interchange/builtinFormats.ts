@@ -178,11 +178,11 @@ export const GOATTRACKER: FormatDefinition = {
   magic: (bytes) => (["GTS!", "GTS2", "GTS3", "GTS4", "GTS5"].includes(head(bytes, 4)) ? 1 : 0),
   detection: "the magic GTS!, GTS2, GTS3, GTS4 or GTS5",
   caps: { kind: "tracker", maxVoices: 3, tempo: "grid", instruments: "native", expression: "partial", loop: false, metadata: true },
-  lossSummary: "three channels; no filter, vibrato, slides or pulse modulation on export; notes move to a row grid; import maps commands it knows and reports the rest",
-  read: (bytes, ctx) => fromImport(rangeToUsage(() => importGoatTracker(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }) }))),
+  lossSummary: "three channels; export writes wave, pulse and filter tables, vibrato and hard restart, with row lengths that keep the beat; levels, volume, portamento and the static filter are not written; the speed multiplier and hard-restart ADSR are player settings outside the file; import maps commands it knows and reports the rest",
+  read: (bytes, ctx) => fromImport(rangeToUsage(() => importGoatTracker(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }), ...(ctx.speed === undefined ? {} : { speed: ctx.speed }), ...(ctx.hardRestartAdsr === undefined ? {} : { hardRestartAdsr: ctx.hardRestartAdsr }), ...(ctx.rowsPerBeat === undefined ? {} : { rowsPerBeat: ctx.rowsPerBeat }) }))),
   write: ({ doc, plan }) => {
     const result = rangeToUsage(() => exportGoatTracker(doc, plan.exportOptions));
-    const out = fromExport(result, { report: { ticksPerRow: result.ticksPerRow, rowSeconds: result.ticksPerRow / sidwaveFrameRate(doc.song.mode), rows: result.rows, patterns: result.patterns, instruments: result.instruments, voices: result.voices, maxTimingErrorCalls: result.maxTimingErrorCalls } });
+    const out = fromExport(result, { report: { ticksPerRow: result.ticksPerRow, rowSeconds: result.rowSeconds, tempo: result.tempo, multiplier: result.multiplier, hardRestartAdsr: result.hardRestartAdsr, rows: result.rows, patterns: result.patterns, instruments: result.instruments, voices: result.voices, maxTimingErrorCalls: result.maxTimingErrorCalls } });
     return { bytes: result.bytes, losses: out.losses, report: out.report };
   },
   describe: (bytes) => { const s = parseGoatTracker(bytes); return { version: s.family, magic: s.magic, title: s.name, author: s.author, songs: s.songs.length }; },

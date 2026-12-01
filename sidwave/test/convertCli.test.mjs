@@ -362,5 +362,5 @@ test("a score with speed 2 keeps its note times in GoatTracker, Furnace and SID-
   const swm = await convert(bytes, { to: "sidwizard", inputName: "chiptune_drive.yaml" });
   assert.ok(swm.losses.some((l) => l.code === "rows.one-call"));
   const gt = await convert(bytes, { to: "goattracker", inputName: "chiptune_drive.yaml" });
-  assert.ok(gt.losses.some((l) => l.code === "timing.multispeed" && l.severity === "approx"));
+  assert.ok(gt.losses.some((l) => l.code === "timing.multispeed" && l.severity === "info"));
 });

@@ -131,6 +131,7 @@ jobs:
           set -o pipefail
           node --import tsx/esm --test --test-reporter=spec \
             test/interchangeGoatTracker.test.mjs \
+            test/interchangeGoatTrackerExport.test.mjs \
             test/interchangeCheeseCutter.test.mjs \
             test/interchangeSf2.test.mjs \
             test/interchangeSwm.test.mjs \
