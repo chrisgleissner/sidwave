@@ -18,7 +18,12 @@ export interface ProgramToScoreOptions {
   maxVersion?: ProgramVersion;
   /** `speed` (player calls per frame) of the score the definition goes into; it converts calls to `frames`. Default 1. */
   speed?: number;
+  /** Video frames per second of the score (50 PAL, 60 NTSC); converts a register-unit vibrato period to `rate`. Default 50. */
+  fps?: number;
 }
+
+/** The table kinds of a SIDWave 1.6 `tables` mapping. */
+export type SharedTableKind = "wavetable" | "pulsetable" | "filtertable";
 
 /** Result of {@link programToScore}. */
 export interface ProgramScore {
@@ -27,6 +32,12 @@ export interface ProgramScore {
   /** The lowest SIDWave version (1.2 or later) that parses `def` as it is written. */
   version: ProgramVersion;
   losses: ProgramLoss[];
+  /**
+   * SIDWave 1.6 named tables that `def` references with `{ use, step }`: one entry per shared table of the program
+   * (`TableProgram.sharedName`), keyed by kind and name, to be merged into the score's top-level `tables`. Absent when
+   * the program has no shared table or `maxVersion` is below 1.6.
+   */
+  tables?: Partial<Record<SharedTableKind, Record<string, Record<string, unknown>>>>;
 }
 
 const VERSIONS: readonly ProgramVersion[] = ["1.2", "1.3", "1.4", "1.5", "1.6"];
@@ -43,7 +54,8 @@ const REGISTER_ONE = 0.0002;
 class Writer {
   version: ProgramVersion = "1.2";
   readonly losses: ProgramLoss[] = [];
-  constructor(readonly maxVersion: ProgramVersion, readonly speed: number) {}
+  tables?: ProgramScore["tables"];
+  constructor(readonly maxVersion: ProgramVersion, readonly speed: number, readonly fps: number) {}
 
   /** True when `version` is allowed; raises the needed version. Otherwise records a `version` loss. */
   need(version: ProgramVersion, field: string, what: string, fallback: string): boolean {
@@ -57,20 +69,6 @@ class Writer {
 
   lose(kind: "value" | "timing", field: string, message: string): void {
     this.losses.push({ kind, field, message });
-  }
-
-  /**
-   * SIDWave 1.6 forms. WP13 fills each hook with its 1.6 output when `maxVersion` allows it; until then the hook
-   * records a `version` loss and the caller writes the closest 1.5 form.
-   */
-  v16(field: string, what: string, fallback: string): void {
-    // TODO(WP13): emit the 1.6 form (depth_reg, portamento/slide { add }, route, voice3_off, lowpass+bandpass,
-    // note: hold, jump, tables/use) when this.maxVersion is 1.6, and raise this.version to 1.6.
-    if (this.maxVersion === "1.6") {
-      this.losses.push({ kind: "not-implemented", field, requires: "1.6", message: `${what} needs sidwave: 1.6, which programToScore does not write yet; ${fallback}` });
-    } else {
-      this.losses.push({ kind: "version", field, requires: "1.6", message: `${what} requires sidwave: 1.6; ${fallback}` });
-    }
   }
 
   /** A duration as `{ frames }` when speed divides it into at most 255 frames, else `{ calls }` up to 255; undefined when neither fits. */
@@ -101,13 +99,16 @@ const clamp = (value: number, min: number, max: number): number => Math.min(max,
  * output gives a program equal to the input, provided the score speed is the same and no step lasts more than 255
  * calls that the speed does not divide into at most 255 frames (such a step is split into equal steps).
  *
- * SIDWave 1.6 forms are not written yet: with `maxVersion` 1.5 or lower they give `version` losses, with 1.6 a
- * `not-implemented` loss, and in both cases the closest 1.5 form. WP13 fills these hooks (`Writer.v16`).
+ * SIDWave 1.6 forms (`depth_reg`, `slide: { add }`, `portamento: { add }`, `note: hold`, `lowpass+bandpass`, `route`,
+ * `voice3_off` and shared tables) are written when `maxVersion` is 1.6. Below 1.6 each one gives a `version` loss and
+ * the closest older form. A shared table (`sharedName`) becomes a `{ use, step }` reference plus an entry of `tables`,
+ * and its jump steps are kept. A table that only the instrument uses is always linearised: that plays the same steps
+ * and needs no 1.6 construct.
  */
 export function programToScore(program: InstrumentProgram, options: ProgramToScoreOptions = {}): ProgramScore {
   const speed = options.speed ?? 1;
   if (!Number.isInteger(speed) || speed < 1 || speed > 8) throw new RangeError("speed must be an integer from 1 to 8");
-  const w = new Writer(options.maxVersion ?? "1.5", speed);
+  const w = new Writer(options.maxVersion ?? "1.5", speed, options.fps ?? 50);
   const def: Record<string, unknown> = {};
 
   def.waveform = instrumentWaveform(program.waveform, w);
@@ -137,15 +138,19 @@ export function programToScore(program: InstrumentProgram, options: ProgramToSco
     }
   }
   if (wave) {
-    const table = linearise(wave, "wave", w);
-    if (!table.reset) w.lose("value", "wave.reset", "a SIDWave wavetable restarts at every attack; reset: false is left out");
-    const { steps, loop } = writeSteps(table, "wave", w, (step, field) => waveStep(step, field, w));
-    def.wavetable = steps;
-    if (loop !== undefined) def.loop = loop;
+    if (!wave.reset) w.lose("value", "wave.reset", "a SIDWave wavetable restarts at every attack; reset: false is left out");
+    const write = (step: WaveStep, field: string) => waveStep(step, field, w);
+    const shared = sharedTable(wave, "wave", "wavetable", w, write, (steps, loop) => ({ steps, ...(loop !== undefined ? { loop } : {}) }));
+    if (shared) def.wavetable = shared;
+    else {
+      const { steps, loop } = writeSteps(linearise(wave, "wave", w), "wave", w, write);
+      def.wavetable = steps;
+      if (loop !== undefined) def.loop = loop;
+    }
   }
   if (program.pulse) def.pulsetable = registerTable(program.pulse, "pulse", w);
   if (program.filter) def.filtertable = registerTable(program.filter, "filter", w);
-  return { def, version: w.version, losses: w.losses };
+  return { def, version: w.version, losses: w.losses, ...(w.tables ? { tables: w.tables } : {}) };
 }
 
 function nibble(value: number, field: string, w: Writer): number {
@@ -227,7 +232,18 @@ function writeVibrato(program: InstrumentProgram, def: Record<string, unknown>, 
   const vib = program.vibrato;
   if (!vib) return;
   if (vib.kind === "register") {
-    w.v16("vibrato", "a vibrato in register units (depth_reg)", "the vibrato is left out");
+    if (!w.need("1.6", "vibrato", "a vibrato in register units (depth_reg)", "the vibrato is left out")) return;
+    const depth = clamp(Math.round(vib.depth), 1, 4095);
+    if (depth !== vib.depth) w.lose("value", "vibrato.depth", `a depth of ${vib.depth} register units is outside 1..4095 or not whole; ${depth} is written`);
+    // The compiler derives the quarter period as round(calls per second / (4 x rate)); six decimals recover it exactly.
+    const callsPerSecond = w.fps * w.speed;
+    const rate = Number(clamp(callsPerSecond / (4 * vib.quarterCalls), 0.2, 12).toFixed(6));
+    if (Math.round(callsPerSecond / (4 * rate)) !== vib.quarterCalls) {
+      w.lose("timing", "vibrato.quarterCalls", `a quarter period of ${vib.quarterCalls} calls is outside the rate range 0.2..12 Hz; ${rate} Hz is written`);
+    }
+    const out: Record<string, number> = { depth_reg: depth, rate };
+    if (vib.delayCalls) out.delay = cappedFrames(vib.delayCalls, "vibrato.delayCalls", 0, w);
+    def.vibrato = out;
     return;
   }
   const depth = clamp(vib.depth, 0.03, 6);
@@ -251,7 +267,14 @@ function writeSlide(program: InstrumentProgram, def: Record<string, unknown>, w:
   const slide = program.slide;
   if (!slide) return;
   if (slide.kind === "register") {
-    w.v16("slide", "a slide in register units (slide: { add })", "the slide is left out");
+    if (!w.need("1.6", "slide", "a slide in register units (slide: { add })", "the slide is left out")) return;
+    const add = clamp(Math.round(slide.add), -32768, 32767);
+    if (add === 0) {
+      w.lose("value", "slide.add", `a slide of ${slide.add} register units per frame has no SIDWave form; the slide is left out`);
+      return;
+    }
+    if (add !== slide.add) w.lose("value", "slide.add", `a slide of ${slide.add} register units is outside -32768..32767 or not whole; ${add} is written`);
+    def.slide = { add, ...(slide.wrap ? { wrap: true } : {}) };
     return;
   }
   const depth = clamp(Math.round(slide.semitones), -24, 24);
@@ -267,7 +290,10 @@ function writePortamento(program: InstrumentProgram, def: Record<string, unknown
   const glide = program.portamento;
   if (!glide) return;
   if (glide.kind === "register") {
-    w.v16("portamento", "a portamento in register units (portamento: { add })", "the portamento is left out");
+    if (!w.need("1.6", "portamento", "a portamento in register units (portamento: { add })", "the portamento is left out")) return;
+    const add = clamp(Math.round(glide.add), 1, 65535);
+    if (add !== glide.add) w.lose("value", "portamento.add", `a portamento of ${glide.add} register units is outside 1..65535 or not whole; ${add} is written`);
+    def.portamento = { add };
     return;
   }
   if (glide.calls > 0) def.portamento = cappedFrames(glide.calls, "portamento.calls", 1, w);
@@ -278,11 +304,9 @@ function writePortamento(program: InstrumentProgram, def: Record<string, unknown
  * first step that playback reaches a second time. The result plays the same steps in the same order.
  */
 function linearise<S extends { calls: number }>(table: TableProgram<S>, field: string, w: Writer): TableProgram<S> {
-  const { sharedName, start, loop: written, ...rest } = table;
-  if (sharedName !== undefined) w.v16(`${field}.sharedName`, `the shared table ${JSON.stringify(sharedName)} (tables:)`, "the instrument holds a copy");
+  const { sharedName: _shared, start, loop: written, ...rest } = table;
   const jumps = table.steps.some((step) => isJump(step));
   if (!jumps && !start) return { ...rest, ...(written !== undefined ? { loop: written } : {}) };
-  if (jumps) w.v16(`${field}.steps`, "a jump step", "the table is written in playing order");
   const steps: S[] = [];
   const position = new Map<number, number>();
   let index = start ?? 0;
@@ -358,7 +382,7 @@ function waveStep(step: WaveStep, field: string, w: Writer): Array<Record<string
   if (step.test !== undefined) out.test = step.test;
   let reg = false;
   if (step.pitch === "hold") {
-    w.v16(`${field}.pitch`, "note: hold", "the step plays the note's pitch");
+    if (w.need("1.6", `${field}.pitch`, "note: hold", "the step plays the note's pitch")) out.note = "hold";
   } else if (step.pitch && "reg" in step.pitch) {
     const value = clamp(Math.round(step.pitch.reg), 0, 0xffff);
     if (value !== step.pitch.reg) w.lose("value", `${field}.pitch`, `${step.pitch.reg} is not a 16-bit register value; ${value} is written`);
@@ -381,16 +405,55 @@ function waveStep(step: WaveStep, field: string, w: Writer): Array<Record<string
 }
 
 function registerTable<S extends PulseStep | FilterStep>(table: TableProgram<S>, kind: "pulse" | "filter", w: Writer): Record<string, unknown> {
-  const flat = linearise(table, kind, w);
-  const { steps, loop } = writeSteps(flat, kind, w, (step, field) => registerStep(step, kind, field, w));
-  const out: Record<string, unknown> = { steps };
-  if (loop !== undefined) out.loop = loop;
-  if (!flat.reset) out.reset = false;
-  if (flat.wrap) {
-    if (kind !== "pulse") w.lose("value", `${kind}.wrap`, "only pulse tables wrap; wrap is left out");
-    else if (w.need("1.5", "pulse.wrap", "a wrapping pulse table", "adds clamp to 1..4094")) out.wrap = true;
+  const write = (step: S, field: string) => registerStep(step, kind, field, w);
+  const mapping = (steps: Array<Record<string, unknown>>, loop: number | undefined): Record<string, unknown> => {
+    const out: Record<string, unknown> = { steps };
+    if (loop !== undefined) out.loop = loop;
+    if (!table.reset) out.reset = false;
+    if (table.wrap) {
+      if (kind !== "pulse") w.lose("value", `${kind}.wrap`, "only pulse tables wrap; wrap is left out");
+      else if (w.need("1.5", "pulse.wrap", "a wrapping pulse table", "adds clamp to 1..4094")) out.wrap = true;
+    }
+    return out;
+  };
+  const shared = sharedTable(table, kind, kind === "pulse" ? "pulsetable" : "filtertable", w, write, mapping);
+  if (shared) return shared;
+  const { steps, loop } = writeSteps(linearise(table, kind, w), kind, w, write);
+  return mapping(steps, loop);
+}
+
+/**
+ * A shared table as a SIDWave 1.6 named table: records the table under its name in `w.tables` and returns the
+ * instrument's `{ use, step }` reference. Jump steps are kept, with their targets moved to the written step indices
+ * (a step longer than 255 calls is written as several steps). Undefined when the table is not shared or `maxVersion`
+ * is below 1.6; the caller then writes a linearised copy.
+ */
+function sharedTable<S extends { calls: number }>(
+  table: TableProgram<S>, field: string, kind: SharedTableKind, w: Writer,
+  write: (step: S, field: string) => Array<Record<string, unknown>>,
+  mapping: (steps: Array<Record<string, unknown>>, loop: number | undefined) => Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  const name = table.sharedName;
+  if (name === undefined) return undefined;
+  if (!w.need("1.6", `${field}.sharedName`, `the shared table ${JSON.stringify(name)} (tables:)`, "the instrument holds a copy")) return undefined;
+  const written = table.steps.map((step, i) => (isJump(step) ? undefined : write(step as S, `${field}.steps[${i}]`)));
+  const offset: number[] = [];
+  let count = 0;
+  for (const [i, pieces] of written.entries()) {
+    offset[i] = count;
+    count += pieces ? pieces.length : 1;
   }
-  return out;
+  const steps = table.steps.flatMap((step, i) => {
+    if (!isJump(step)) return written[i]!;
+    if (!Number.isInteger(step.jump) || step.jump < 0 || step.jump >= table.steps.length) {
+      w.lose("value", `${field}.steps[${i}]`, `a jump to step ${step.jump} is past the last step; the table ends there`);
+      return [];
+    }
+    return [{ jump: offset[step.jump]! }];
+  });
+  const loop = table.loop === undefined ? undefined : offset[table.loop];
+  ((w.tables ??= {})[kind] ??= {})[name] = mapping(steps, loop);
+  return { use: name, ...(table.start ? { step: offset[table.start] } : {}) };
 }
 
 function registerStep(step: PulseStep | FilterStep, kind: "pulse" | "filter", field: string, w: Writer): Array<Record<string, unknown>> {
@@ -402,12 +465,14 @@ function registerStep(step: PulseStep | FilterStep, kind: "pulse" | "filter", fi
       const name = FILTER_TYPES[f.type & 0x70];
       if (name) fields.type = name;
       else if ((f.type & 0x70) === 0x30) {
-        w.v16(`${field}.type`, "the filter type lowpass+bandpass", "lowpass is written");
-        fields.type = "lowpass";
+        fields.type = w.need("1.6", `${field}.type`, "the filter type lowpass+bandpass", "lowpass is written") ? "lowpass+bandpass" : "lowpass";
       } else w.lose("value", `${field}.type`, `filter type ${f.type} has no SIDWave form; the type is left out`);
     }
-    if (f.route !== undefined) w.v16(`${field}.route`, "filter routing in a filter table (route)", "the routing is left out");
-    if (f.voice3Off !== undefined) w.v16(`${field}.voice3Off`, "voice3_off", "voice 3 stays on");
+    if (f.route !== undefined && w.need("1.6", `${field}.route`, "filter routing in a filter table (route)", "the routing is left out")) {
+      if (f.route & ~7) w.lose("value", `${field}.route`, `routing mask ${f.route} routes more than channels 1 to 3; the other bits are left out`);
+      fields.route = [1, 2, 3].filter((channel) => f.route! & (1 << (channel - 1)));
+    }
+    if (f.voice3Off !== undefined && w.need("1.6", `${field}.voice3Off`, "voice3_off", "voice 3 stays on")) fields.voice3_off = f.voice3Off;
   }
   if (step.add === undefined) {
     const value = kind === "pulse" ? pulseValue((step as PulseStep).set ?? 0x800, `${field}.set`, w, true) : cutoffValue((step as FilterStep).cutoff ?? 0, `${field}.cutoff`, w);

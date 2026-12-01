@@ -479,31 +479,88 @@ test("maxVersion forces older forms and reports typed version losses", () => {
   scoreWith("x", out.def, out.version, 1); // the fallback parses as 1.2
 });
 
-test("SIDWave 1.6 forms fall back to 1.5 with typed losses; with maxVersion 1.6 they are not implemented yet (WP13)", () => {
+const V16_PROGRAM = {
+  ...BASE, waveform: "saw",
+  vibrato: { kind: "register", depth: 40, quarterCalls: 3, delayCalls: 4 },
+  slide: { kind: "register", add: -24, wrap: false },
+  portamento: { kind: "register", add: 30 },
+  wave: { steps: [{ gate: true, pitch: "hold", calls: 1 }, { gate: true, pitch: { rel: 12 }, calls: 2 }, { jump: 1 }], reset: true, sharedName: "body" },
+  filter: { steps: [{ cutoff: 900, type: 0x30, route: 3, voice3Off: true, calls: 1 }], reset: true },
+};
+
+test("SIDWave 1.6 forms fall back to 1.5 with typed version losses", () => {
+  const out = programToScore(V16_PROGRAM, { maxVersion: "1.5" });
+  assert.equal(out.version, "1.2");
+  assert.equal(out.tables, undefined);
+  assert.ok(out.losses.every((l) => l.kind === "version" && l.requires === "1.6"), JSON.stringify(out.losses));
+  // The jump of the copied table is linearised, which plays the same; it is no loss.
+  assert.deepEqual(out.losses.map((l) => l.field), [
+    "vibrato", "slide", "portamento", "wave.sharedName", "wave.steps[0].pitch",
+    "filter.steps[0].type", "filter.steps[0].route", "filter.steps[0].voice3Off",
+  ]);
+  assert.equal(out.def.vibrato, undefined);
+  assert.equal(out.def.slide, undefined);
+  assert.equal(out.def.portamento, undefined);
+  // The jump back to step 1 becomes the loop.
+  assert.deepEqual(out.def.wavetable, [{ frames: 1 }, { note: "+12", frames: 2 }]);
+  assert.equal(out.def.loop, 1);
+  assert.deepEqual(out.def.filtertable, { steps: [{ cutoff: 900, type: "lowpass", frames: 1 }] });
+});
+
+test("with maxVersion 1.6 the 1.6 forms are written without losses and compile to the same program", () => {
+  const out = programToScore(V16_PROGRAM, { maxVersion: "1.6" });
+  assert.equal(out.version, "1.6");
+  assert.deepEqual(out.losses, []);
+  // 50 calls per second / (4 x 3 calls) = 4.166667 Hz, which the compiler rounds back to a quarter of 3 calls.
+  assert.deepEqual(out.def.vibrato, { depth_reg: 40, rate: 4.166667, delay: 4 });
+  assert.deepEqual(out.def.slide, { add: -24 });
+  assert.deepEqual(out.def.portamento, { add: 30 });
+  assert.deepEqual(out.def.wavetable, { use: "body" });
+  assert.deepEqual(out.tables, { wavetable: { body: { steps: [{ note: "hold", frames: 1 }, { note: "+12", frames: 2 }, { jump: 1 }] } } });
+  assert.deepEqual(out.def.filtertable, { steps: [{ cutoff: 900, type: "lowpass+bandpass", route: [1, 2], voice3_off: true, frames: 1 }] });
+  const doc = score({
+    sidwave: "1.6", tempo: 120, tables: out.tables, instruments: { x: out.def },
+    voices: [{ id: 1, instrument: "x", patterns: { a: { length: 1, groove: ["C4"] } } }],
+    timeline: [{ bars: 1, layers: { v1: "a" } }],
+  });
+  // The compiled instrument has the register-unit vibrato and slide of the program, and the linearised named table:
+  // the jump back to step 1 becomes the loop.
+  const inst = compileInstrument(doc, "x");
+  assert.deepEqual([inst.vibRegDepth, inst.vibRegQuarter, inst.vibDelay, inst.slideAdd, inst.waveloop], [40, 3, 4, -24, 1]);
+  assert.deepEqual(inst.wavetable.map((step) => step.note), ["hold", "+12"]);
+  assert.equal(programFromScore(doc, "x").filter.steps[0].type, 0x30);
+});
+
+test("a shared table with a start step, a long step and a jump maps the jump and the start to the written steps", () => {
   const program = {
-    ...BASE, waveform: "saw",
-    vibrato: { kind: "register", depth: 40, quarterCalls: 3, delayCalls: 0 },
-    slide: { kind: "register", add: -24, wrap: false },
-    portamento: { kind: "register", add: 30 },
-    wave: { steps: [{ gate: true, pitch: "hold", calls: 1 }, { gate: true, pitch: { rel: 12 }, calls: 2 }, { jump: 1 }], reset: true, sharedName: "body" },
-    filter: { steps: [{ cutoff: 900, type: 0x30, route: 3, voice3Off: true, calls: 1 }], reset: true },
+    ...BASE,
+    pulse: { steps: [{ set: 100, calls: 600 }, { add: 5, calls: 4 }, { jump: 1 }, { jump: 9 }], reset: true, sharedName: "pw", start: 1, wrap: true },
   };
-  for (const [maxVersion, kind] of [["1.5", "version"], ["1.6", "not-implemented"]]) {
-    const out = programToScore(program, { maxVersion });
-    assert.equal(out.version, "1.2");
-    assert.ok(out.losses.every((l) => l.kind === kind && l.requires === "1.6"), JSON.stringify(out.losses));
-    assert.deepEqual(out.losses.map((l) => l.field), [
-      "vibrato", "slide", "portamento", "wave.sharedName", "wave.steps", "wave.steps[0].pitch",
-      "filter.steps[0].type", "filter.steps[0].route", "filter.steps[0].voice3Off",
-    ]);
-    assert.equal(out.def.vibrato, undefined);
-    assert.equal(out.def.slide, undefined);
-    assert.equal(out.def.portamento, undefined);
-    // The jump back to step 1 becomes the loop.
-    assert.deepEqual(out.def.wavetable, [{ frames: 1 }, { note: "+12", frames: 2 }]);
-    assert.equal(out.def.loop, 1);
-    assert.deepEqual(out.def.filtertable, { steps: [{ cutoff: 900, type: "lowpass", frames: 1 }] });
-  }
+  const out = programToScore(program, { maxVersion: "1.6" });
+  // The 600-call step is written as three steps, so step 1 is written step 3.
+  assert.deepEqual(out.def.pulsetable, { use: "pw", step: 3 });
+  assert.deepEqual(out.tables.pulsetable.pw, {
+    steps: [{ set: 100, frames: 255 }, { set: 100, frames: 255 }, { set: 100, frames: 90 }, { add: 5, frames: 4 }, { jump: 3 }], wrap: true,
+  });
+  assert.deepEqual(out.losses.map((l) => [l.kind, l.field]), [["value", "pulse.steps[3]"]]);
+});
+
+test("register-unit modulation outside the SIDWave ranges is clamped with value and timing losses", () => {
+  const out = programToScore({
+    ...BASE,
+    vibrato: { kind: "register", depth: 5000, quarterCalls: 200, delayCalls: 0 },
+    slide: { kind: "register", add: 0.2, wrap: true },
+    portamento: { kind: "register", add: 70000 },
+    filter: { steps: [{ cutoff: 10, route: 0x0c, calls: 1 }], reset: true },
+  }, { maxVersion: "1.6", fps: 60 });
+  assert.deepEqual(out.def.vibrato, { depth_reg: 4095, rate: 0.2 });
+  assert.equal(out.def.slide, undefined);
+  assert.deepEqual(out.def.portamento, { add: 65535 });
+  assert.deepEqual(out.def.filtertable.steps[0].route, [3]);
+  assert.deepEqual(out.losses.map((l) => [l.kind, l.field]), [
+    ["value", "vibrato.depth"], ["timing", "vibrato.quarterCalls"], ["value", "slide.add"], ["value", "portamento.add"], ["value", "filter.steps[0].route"],
+  ]);
+  assert.deepEqual(programToScore({ ...BASE, slide: { kind: "register", add: 7, wrap: true } }, { maxVersion: "1.6" }).def.slide, { add: 7, wrap: true });
 });
 
 test("jump steps and a start step play the same after linearisation, and the result round-trips", () => {
