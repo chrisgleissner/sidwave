@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { assertionFailures, behaviourPaths, selectTests } from "../../../scripts/revert-proof.mjs";
+import { assertionFailures, behaviourPaths, onlyVersionChanged, selectTests } from "../../../scripts/revert-proof.mjs";
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "scripts", "revert-proof.mjs");
 
@@ -14,6 +14,25 @@ test("source, data, scripts and package.json files are behaviour-bearing; tests,
   assert.deepEqual(behaviourPaths(["sidwave/src/a/b.ts", "sidwave/src/c.ts", "sidwave/data/sound/x.json", "sidwave/scripts/y.mjs", "sidwave/package.json", "package.json", "6502-toolkit/src/z.ts"]),
     ["6502-toolkit/src", "package.json", "sidwave/data", "sidwave/package.json", "sidwave/scripts", "sidwave/src"]);
   assert.deepEqual(behaviourPaths(["sidwave/test/a.test.mjs", "sidwave/test/fixtures/x.yaml", "doc/x.md", "sidwave/README.md", "scripts/revert-proof.mjs", ".github/workflows/ci.yaml", "sidwave/doc/a.md"]), []);
+});
+
+test("a version-only package.json change is exempt; any other package.json change is behaviour-bearing", () => {
+  const before = JSON.stringify({ name: "p", version: "0.9.1", dependencies: { a: "^1.0.0" } });
+  const bump = JSON.stringify({ version: "0.10.0", dependencies: { a: "^1.0.0" }, name: "p" });
+  const dep = JSON.stringify({ name: "p", version: "0.10.0", dependencies: { a: "^2.0.0" } });
+  assert.equal(onlyVersionChanged(before, bump), true);
+  assert.equal(onlyVersionChanged(before, dep), false);
+  assert.equal(onlyVersionChanged(before, "not json"), false);
+  const decide = (a, b) => (file) => file === "sidwave/package.json" && onlyVersionChanged(a, b);
+  assert.deepEqual(behaviourPaths(["sidwave/package.json", "package-lock.json"], decide(before, bump)), []);
+  assert.deepEqual(behaviourPaths(["sidwave/package.json"], decide(before, dep)), ["sidwave/package.json"]);
+  assert.deepEqual(behaviourPaths(["package.json"], () => true), []);
+});
+
+test("Markdown below data is exempt; other files below data stay behaviour-bearing", () => {
+  assert.deepEqual(behaviourPaths(["sidwave/data/sound/sidwave.md", "sidwave/data/x/README.md"]), []);
+  assert.deepEqual(behaviourPaths(["sidwave/data/sound/sidwave.md", "sidwave/data/sound/x.json"]), ["sidwave/data"]);
+  assert.deepEqual(behaviourPaths(["sidwave/data/compose/profiles.md", "sidwave/data/y.yaml"]), ["sidwave/data"]);
 });
 
 test("only assertion failures are counted in TAP output; timeouts, load errors and failing parents are not", () => {
