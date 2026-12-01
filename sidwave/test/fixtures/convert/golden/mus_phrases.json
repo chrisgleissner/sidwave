@@ -495,18 +495,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.947,
-    "compared": 643
+    "agreement": 0.953,
+    "compared": 641
    },
    "pulse": {
-    "agreement": 0.995,
-    "compared": 643
+    "agreement": 0.992,
+    "compared": 641
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 643,
+   "calls": 641,
    "notes": {
     "matched": 29,
     "referenceUnmatched": 0,
@@ -562,6 +562,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 2,
+    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 2 row lengths (2, 3 frames) with the mean 2.5 frames per row."
    }
   ]
  },

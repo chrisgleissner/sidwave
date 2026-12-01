@@ -201,7 +201,7 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   for (const v of voices) for (const n of v.notes) frames.push(frameOf(n.on.time), frameOf(n.off.time));
   frames.push(frameOf(score.durationSeconds));
   const errorOf = (tf: number): number => { let m = 0; for (const f of frames) m = Math.max(m, Math.abs(f - tf * Math.round(f / tf))); return m; };
-  const grid = planRowGrid(score, frames, { minRow: 3, maxRow: 12, maxChain: 100, frameRate });
+  const grid = planRowGrid(score, frames, { minRow: 3, minListRow: 2, listSearch: true, maxRow: 12, maxChain: 100, frameRate });
   const rowFrames = grid.rowFrames, best = grid.error, chain = grid.chain;
   // Bar starts in frames (for the cut points of sequences below).
   const barStarts = barStartFrames(score, frameRate);

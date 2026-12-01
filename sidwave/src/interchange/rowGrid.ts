@@ -13,6 +13,10 @@ export interface RowGridOptions {
   maxRow: number;
   /** Longest repeating list of row lengths the format holds. */
   maxChain: number;
+  /** Shortest single row of a repeating list, when it may be shorter than `minRow` (a list with a mean of at least this length). Default: `minRow`. */
+  minListRow?: number;
+  /** Try every list of 2 or 3 row lengths when the score's tempo changes and no list from the bar tempo fits (SID Factory II, whose songs use uneven lists). */
+  listSearch?: boolean;
   /** Frames per second of the video standard (the player runs once per frame). */
   frameRate: number;
 }
@@ -64,6 +68,7 @@ const beatFrames = (bpm: number, frameRate: number): number => (60 / bpm) * fram
  */
 export function planRowGrid(score: ExportedScore, frames: number[], options: RowGridOptions): RowGrid {
   const { minRow, maxRow, maxChain, frameRate } = options;
+  const minListRow = options.minListRow ?? minRow;
   const durationFrames = Math.round(score.durationSeconds * frameRate);
   const errorOf = (t: number): number => { let m = 0; for (const f of frames) m = Math.max(m, Math.abs(f - t * Math.round(f / t))); return m; };
   const bpm = score.tempoMap[0]?.bpm ?? 120;
@@ -85,31 +90,40 @@ export function planRowGrid(score: ExportedScore, frames: number[], options: Row
   }
 
   const barStarts = barStartFrames(score, frameRate);
+  const candidates: RowGrid[] = [];
+  // A looser tolerance on the mean is tried only when no list at the first tolerance places every note on a row line.
+  for (const tolerance of [0.003, 0.0075]) {
+  if (candidates.length) break;
   if (barStarts.length >= 2) {
     const barFrames = barStarts[1]! - barStarts[0]!;
-    for (const rowsPerBar of [16, 8, 32, 12, 24, 4, 64, 6, 48]) {
+    for (const rowsPerBar of [16, 8, 32, 12, 24, 4, 64, 6, 48, 20, 10, 40]) {
       const f = barFrames / rowsPerBar;
-      if (f < minRow || f > maxRow) continue;
+      if (f < minListRow || f > maxRow) continue;
       // The importers read the tempo of a bar from the frames its rows take, so a bar of `rowsPerBar` rows should last as long
       // as the bar: every list length is scored by how far its bars (over its whole cycle) are from the true bar length.
       let best: { d: number; m: number; starts: number[]; error: number; deviation: number } | undefined;
       for (let d = 1; d <= maxChain; d++) {
         const m = Math.round(f * d);
-        if (Math.abs(f * d - m) > 0.003 * f * d + 1e-9 || (d > 1 && m % d === 0)) continue;
-        const starts = Array.from({ length: Math.ceil(durationFrames / (m / d)) + rowsPerBar + 2 }, (_, k) => Math.round((k * m) / d));
-        let error = 0;
-        for (const fr of frames) {
-          let lo = 0, hi = starts.length - 1;
-          while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid]! < fr) lo = mid + 1; else hi = mid; }
-          error = Math.max(error, Math.min(Math.abs(starts[lo]! - fr), lo > 0 ? Math.abs(starts[lo - 1]! - fr) : Infinity));
-        }
+        if (Math.abs(f * d - m) > tolerance * f * d + 1e-9 || (d > 1 && m % d === 0)) continue;
+        const startsOf = (): number[] => Array.from({ length: Math.ceil(durationFrames / (m / d)) + rowsPerBar + 2 }, (_, k) => Math.round((k * m) / d));
+        const errorOfStarts = (starts: number[]): number => {
+          let e = 0;
+          for (const fr of frames) {
+            let lo = 0, hi = starts.length - 1;
+            while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid]! < fr) lo = mid + 1; else hi = mid; }
+            e = Math.max(e, Math.min(Math.abs(starts[lo]! - fr), lo > 0 ? Math.abs(starts[lo - 1]! - fr) : Infinity));
+          }
+          return e;
+        };
+        const starts = startsOf();
+        const error = errorOfStarts(starts);
         if (error > 1) continue;
-        if (starts.slice(1, d + 1).some((x, k) => x - starts[k]! < minRow || x - starts[k]! > maxRow)) continue;
+        if (starts.slice(1, d + 1).some((x, k) => x - starts[k]! < minListRow || x - starts[k]! > maxRow)) continue;
         let deviation = 0;
         for (let bar = 0; bar < d && (bar + 1) * rowsPerBar < starts.length; bar++) deviation = Math.max(deviation, Math.abs(starts[(bar + 1) * rowsPerBar]! - starts[bar * rowsPerBar]! - barFrames) / barFrames);
         if (!best || deviation < best.deviation - 1e-4) best = { d, m, starts, error, deviation };
       }
-      if (!best || best.deviation > 0.006) continue;
+      if (!best || best.deviation > 2 * tolerance) continue;
       const { d, m, starts, error } = best;
       const chain = Array.from({ length: d }, (_, k) => starts[k + 1]! - starts[k]!);
       const rowOf = (frame: number): number => {
@@ -119,8 +133,60 @@ export function planRowGrid(score: ExportedScore, frames: number[], options: Row
       };
       const end = rowOf(durationFrames);
       const totalRows = Math.max(1, end + (starts[end]! < durationFrames - 1 ? 1 : 0));
-      return { chain, rowFrames: m / d, error, starts, totalRows, rowOf };
+      candidates.push({ chain, rowFrames: m / d, error, starts, totalRows, rowOf });
+      // The first rows-per-bar value that gives a list within one frame is used.
+      break;
     }
   }
+  }
+  // A score whose tempo changes from bar to bar (read from a song with an uneven row list) has no list whose mean matches every bar.
+  // Every list of 2 or 3 row lengths is then tried; the one with the smallest timing error (within one frame) wins over the bar tempo.
+  if (options.listSearch && score.tempoMap.length > 1 && !candidates.some((c) => c.error === 0)) {
+    const lowest = options.minListRow ?? minRow;
+    const sortedFrames = [...frames].sort((a, b) => a - b);
+    // How far a list is from a whole number of rows per beat at the mean tempo of the score (0 when its mean row divides the mean beat).
+    const meanBeat = (60 * frameRate) / (score.tempoMap.reduce((a, b) => a + b.bpm, 0) / score.tempoMap.length);
+    const tempoMiss = (g: RowGrid): number => Math.min(...[1, 2, 3, 4, 5, 6, 8].map((r) => Math.abs((r * g.rowFrames) / meanBeat - 1)));
+    const scan = (list: number[]): RowGrid | undefined => {
+      const d = list.length;
+      const mean = list.reduce((a, b) => a + b, 0) / d;
+      const within = (limit: number, subset: number[]): { starts: number[]; error: number } => {
+        const starts = [0];
+        const n = Math.ceil(limit / mean) + 4;
+        for (let k = 0; k < n; k++) starts.push(starts[k]! + list[k % d]!);
+        let error = 0;
+        for (const fr of subset) {
+          let lo = 0, hi = starts.length - 1;
+          while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid]! < fr) lo = mid + 1; else hi = mid; }
+          error = Math.max(error, Math.min(Math.abs(starts[lo]! - fr), lo > 0 ? Math.abs(starts[lo - 1]! - fr) : Infinity));
+          if (error > 1) break;
+        }
+        return { starts, error };
+      };
+      // A cheap test on the first 64 note times rejects almost every list before the whole song is laid out.
+      if (within(sortedFrames[Math.min(63, sortedFrames.length - 1)] ?? 0, sortedFrames.slice(0, 64)).error > 1) return undefined;
+      const { starts, error } = within(durationFrames, frames);
+      if (error > 1) return undefined;
+      const rowOf = (frame: number): number => {
+        let lo = 0, hi = starts.length - 1;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid]! < frame) lo = mid + 1; else hi = mid; }
+        return lo > 0 && frame - starts[lo - 1]! <= starts[lo]! - frame ? lo - 1 : lo;
+      };
+      const end = rowOf(durationFrames);
+      return { chain: list, rowFrames: mean, error, starts, totalRows: Math.max(1, end + (starts[end]! < durationFrames - 1 ? 1 : 0)), rowOf };
+    };
+    search: for (let d = 2; d <= Math.min(3, maxChain); d++) {
+      const walk = (list: number[]): RowGrid | undefined => {
+        if (list.length === d) { if (!list.every((v) => v === list[0])) { const r = scan(list); if (r && (!bestList || r.error < bestList.error || (r.error === bestList.error && tempoMiss(r) < tempoMiss(bestList)))) bestList = r; } return undefined; }
+        for (let v = lowest; v <= maxRow; v++) walk([...list, v]);
+        return undefined;
+      };
+      let bestList: RowGrid | undefined;
+      walk([]);
+      if (bestList) { candidates.unshift(bestList); break search; }
+    }
+  }
+  // The first list of the smallest timing error wins.
+  if (candidates.length) return candidates.reduce((a, b) => (b.error < a.error ? b : a));
   return constant(fallback.t, fallback.error);
 }

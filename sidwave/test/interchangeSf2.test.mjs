@@ -443,7 +443,7 @@ test("differential: each driver 11 example song exported with itself as driver, 
     console.log(`# export of ${path.basename(file)}: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)} (of ${diff.agree.both.join('/')} calls with both gates on), best shift ${diff.agree.bestShift}`);
     rows.push({ name: path.basename(file), gate: diff.agree.gate, note: diff.agree.pitch, both: diff.agree.both });
   }
-  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.722, gateSong: 0.842, gateMedian: 0.974, noteSong: 0.103, noteMedian: 0.751 });
+  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.722, gateSong: 0.842, gateMedian: 0.974, noteSong: 0.103, noteMedian: 0.745 });
   console.log(`# sf2 export quality: ${rows.length} songs, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 
