@@ -182,8 +182,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.982,
-    "compared": 1800
+    "agreement": 1,
+    "compared": 1784
    },
    "pulse": {
     "agreement": 1,
@@ -193,7 +193,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1800,
+   "calls": 1784,
    "notes": {
     "matched": 47,
     "referenceUnmatched": 0,
@@ -213,7 +213,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Filter, pulse width modulation, vibrato, slides, level and chip volume changes, wavetable steps (arpeggio is kept as a macro) and the hard restart settings are not exported."
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
    },
    {
     "stage": "write",
@@ -221,6 +221,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 1,
+    "message": "The module runs at 50.667 ticks per second (the frame rate is 50.125) so that a row of 10 ticks has the length of a sixteenth note at the score's tempo; macro values are one per tick."
    }
   ]
  },
@@ -305,8 +312,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.982,
-    "compared": 1800
+    "agreement": 0.992,
+    "compared": 1793
    },
    "pulse": {
     "agreement": 1,
@@ -316,7 +323,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1800,
+   "calls": 1793,
    "notes": {
     "matched": 47,
     "referenceUnmatched": 0,
@@ -336,7 +343,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
    },
    {
     "stage": "write",
@@ -344,6 +351,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 9,
+    "message": "The beat is not a whole number of rows of whole frames: the song uses a speed list of 9 row lengths (10, 10, 10, 10, 9, 10, 10, 10, 10 frames) with the mean 9.889 frames per row."
    }
   ]
  },
@@ -352,8 +366,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.982,
-    "compared": 1800
+    "agreement": 0.99,
+    "compared": 1795
    },
    "pulse": {
     "agreement": 1,
@@ -363,7 +377,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1800,
+   "calls": 1795,
    "notes": {
     "matched": 47,
     "referenceUnmatched": 0,
@@ -390,7 +404,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
    },
    {
     "stage": "write",
@@ -398,6 +412,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 28,
+    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 28 row lengths (10, 10, 10, 10, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 9, 10, 10, 10, 10, 10, 10, 10, 10, 9, 10, 10, 10, 10 frames) with the mean 9.893 frames per row."
    }
   ]
  },
@@ -406,8 +427,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.982,
-    "compared": 1800
+    "agreement": 0.991,
+    "compared": 1793
    },
    "pulse": {
     "agreement": 1,
@@ -417,7 +438,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1800,
+   "calls": 1793,
    "notes": {
     "matched": 47,
     "referenceUnmatched": 0,
@@ -427,10 +448,10 @@
   "losses": [
    {
     "stage": "write",
-    "code": "rows.one-call",
+    "code": "tempo.quantised",
     "severity": "info",
-    "count": 1,
-    "message": "Rows are one player call long (note starts and ends fall on odd calls): the module is correct but large and uses the fastest tempo."
+    "count": 9,
+    "message": "The beat is not a whole number of rows of whole player calls: the module has a tempo program of 9 row lengths (10, 10, 10, 10, 9, 10, 10, 10, 10 calls) with the mean 9.889 calls per row."
    },
    {
     "stage": "write",

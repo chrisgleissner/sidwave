@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
 import { execFileSync } from "node:child_process";
-import { parseSwm, parseSwi, writeSwm, writeSwi, encodePatternRows, SwmError, SWM_MAX_BYTES } from "../src/interchange/swm.js";
+import { instrumentTables, parseSwm, parseSwi, writeSwm, writeSwi, encodePatternRows, SwmError, SWM_MAX_BYTES } from "../src/interchange/swm.js";
 import { importSwm, importSwi } from "../src/interchange/swmImport.js";
 import { exportSwm, exportSwi } from "../src/interchange/swmExport.js";
 import { exportEvents } from "../src/interchange/events.js";
@@ -245,12 +245,15 @@ test("export: a score with drums, a fourth voice and instrument tables reports w
   const text = r.report.losses.join("\n");
   assert.match(text, /Drum voices/);
   assert.match(text, /vibrato/);
-  assert.match(text, /wavetable/);
+  assert.doesNotMatch(text, /wavetable/, "the bass wavetable is written");
+  const bass = parseSwm(r.bytes).instruments.find((i) => i.name === "BASS");
+  assert.deepEqual(instrumentTables(bass.data).wf.map((row) => row.b), [0, 12], "the two steps of the bass wavetable");
   assert.deepEqual(r.report.tracks.length, 2);
   assert.ok(parseSwm(r.bytes).instruments.length >= 2);
   const swi = exportSwi(doc, "lead");
   assert.equal(parseSwi(swi.bytes).instrument.name, "LEAD");
-  assert.ok(swi.losses.some((l) => /vibrato/.test(l)));
+  assert.ok(!swi.losses.some((l) => /vibrato/.test(l)), "the vibrato is written");
+  assert.notEqual(parseSwi(swi.bytes).instrument.data[5], 0);
   assert.throws(() => exportSwi(doc, "nope"), SwmError);
 });
 

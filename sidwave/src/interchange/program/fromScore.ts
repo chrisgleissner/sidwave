@@ -183,8 +183,10 @@ export function programFromCompiled(inst: Instrument, ctx: CompiledContext): Ins
   if (pulse) program.pulse = pulse as TableProgram<PulseStep>;
   const filter = registerTable(inst.filtertable, def?.filtertable, true, ctx);
   if (filter) program.filter = filter as TableProgram<FilterStep>;
-  if (inst.vibRate) program.vibrato = vibratoOf(inst, def?.vibrato, factor, ctx.callRate);
-  if (inst.slideSemis) program.slide = { kind: "semitone", semitones: inst.slideSemis, calls: inst.slideSpeed };
+  if (inst.vibRegDepth && inst.vibRegQuarter) program.vibrato = { kind: "register", depth: inst.vibRegDepth, quarterCalls: inst.vibRegQuarter, delayCalls: inst.vibDelay };
+  else if (inst.vibRate) program.vibrato = vibratoOf(inst, def?.vibrato, factor, ctx.callRate);
+  if (inst.slideAdd) program.slide = { kind: "register", add: inst.slideAdd, wrap: inst.slideWrap === true };
+  else if (inst.slideSemis) program.slide = { kind: "semitone", semitones: inst.slideSemis, calls: inst.slideSpeed };
   if (def?.portamento) program.portamento = { kind: "calls", calls: ctx.modern ? Math.min(255, def.portamento * ctx.speed) : def.portamento };
   if (inst.arp.length) program.arpeggio = { offsets: [...inst.arp], callsPerStep: inst.arpSpeed };
   if (def?.legato === true) program.legato = true;

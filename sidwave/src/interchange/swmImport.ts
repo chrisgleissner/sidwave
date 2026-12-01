@@ -63,7 +63,7 @@ function tempoPrograms(table: Uint8Array): number[][] {
 interface Instr { id: string; yaml: Record<string, unknown>; octave: number; approximated: string[] }
 
 /** Maps one SID-Wizard instrument to a SIDWave instrument; what does not map is listed in `approximated`. */
-export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | "NTSC", degrade = 0): Instr {
+export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | "NTSC", degrade = 0, callRate = mode === "PAL" ? 985_248 / 19_656 : 1_022_727 / 17_095): Instr {
   const d = ins.data;
   const approximated: string[] = [];
   const t = instrumentTables(d, `instrument ${id}`);
@@ -108,9 +108,11 @@ export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | 
     const at = new Map<number, number>();
     for (const [i, r] of pw.entries()) {
       at.set(d[10]! + i * 3, pulse.length);
-      if (r.a & 0x80) pulse.push({ set: clamp(((r.a & 0x0f) << 8) | r.b, 1, 4094), frames: 1 });
-      else if (r.a === 0xfe) { const target = at.get(r.b); if (target !== undefined) pwLoop = target; break; }
-      else if (r.a >= 1 && r.a <= 0x7f && signed(r.b) !== 0) pulse.push({ add: signed(r.b), frames: r.a });
+      // The player (player.asm, SETPWID) reads $FE as a jump before $80 to $FD as a set; a sweep row of `a` cycles adds on `a` calls and
+      // takes one more call to advance to the next row.
+      if (r.a === 0xfe) { const target = at.get(r.b); if (target !== undefined) pwLoop = target; break; }
+      else if (r.a & 0x80) pulse.push({ set: clamp(((r.a & 0x0f) << 8) | r.b, 1, 4094), frames: 1 });
+      else if (r.a <= 0x7f) pulse.push({ add: signed(r.b), frames: r.a + 1 });
     }
     if (pulse.length) {
       const f = pulse[0]!;
@@ -127,9 +129,9 @@ export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | 
     const at = new Map<number, number>();
     for (const [i, r] of ft.entries()) {
       at.set(d[11]! + i * 3, steps2.length);
-      if (r.a & 0x80) { const type = FILTER_TYPES[(r.a >> 4) & 7]; steps2.push({ cutoff: clamp(r.b << 3, 0, 2047), resonance: r.a & 15, ...(type ? { type } : {}), frames: 1 }); }
-      else if (r.a === 0xfe) { const target = at.get(r.b); if (target !== undefined) fLoop = target; break; }
-      else if (r.a >= 1 && r.a <= 0x7f && signed(r.b) !== 0) steps2.push({ add: clamp(signed(r.b) * 8, -2048, 2047), frames: r.a });
+      if (r.a === 0xfe) { const target = at.get(r.b); if (target !== undefined) fLoop = target; break; }
+      else if (r.a & 0x80) { const type = FILTER_TYPES[(r.a >> 4) & 7]; steps2.push({ cutoff: clamp(r.b << 3, 0, 2047), resonance: r.a & 15, ...(type ? { type } : {}), frames: 1 }); }
+      else if (r.a <= 0x7f) steps2.push({ add: clamp(signed(r.b) * 8, -2048, 2047), frames: r.a + 1 });
     }
     if (steps2.length) out.filtertable = { steps: steps2.slice(0, 255), ...(fLoop !== undefined && fLoop < steps2.length ? { loop: fLoop } : {}) };
     approximated.push("filter table cutoff steps are scaled from the high byte (8 units per step); keyboard tracking and the filter switch are not imported");
@@ -138,7 +140,17 @@ export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | 
   const ctrl = d[0]!;
   const timer = ctrl & 3;
   out.hard_restart = timer === 0 ? { frames: 0 } : { frames: timer, adsr: [d[1]! >> 4, d[1]! & 15, d[2]! >> 4, d[2]! & 15], ...(ctrl & 8 ? { test: true } : {}) };
-  if (d[5]! !== 0) approximated.push("instrument vibrato is not imported");
+  // Vibrato (player.asm, SETVIBR and SETFMOD): the high nibble of byte 5 is the amplitude, the low nibble the rate (a period of 2 x rate calls);
+  // byte 6 is the delay in calls. Each call adds the frequency of the note `4 x amplitude - 96` semitones from the played note, for half a
+  // period, so the swing is `2^((4 x amplitude - 96) / 12) x rate / 2` of the note frequency on each side, whatever the note.
+  const vibRate = d[5]! & 15, vibAmp = d[5]! >> 4;
+  if (vibRate !== 0 && vibAmp !== 0) {
+    const swing = 2 ** ((4 * vibAmp - 96) / 12) * vibRate / 2;
+    const depth = Math.max(0.03, Math.min(6, Math.round(12 * Math.log2(1 + swing) * 1000) / 1000));
+    const rate = Math.max(0.2, Math.min(12, Math.round((callRate / (2 * vibRate)) * 1000) / 1000));
+    out.vibrato = { depth, rate, ...((d[6]! & 0x7f) > 0 ? { delay: d[6]! & 0x7f } : {}) };
+    if ((d[0]! & 0x30) !== 0) approximated.push("the vibrato type of the instrument (increasing, down or up oriented) is read as a normal vibrato");
+  }
   if (d[8]! > 1) approximated.push("default chord is not imported");
   void mode;
   return { id, yaml: out, octave: signed(d[9]!), approximated: [...new Set(approximated)] };
@@ -182,7 +194,8 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
   const seqs = Array.from({ length: tracksPerSubtune }, (_, t) => m.sequences[(subtune - 1) * per + t] ?? Uint8Array.of(0xfe, 1));
   const tempos: Tempo[] = seqs.map(() => ({ entries: [...base], idx: 0 }));
   const durations = new Set<number>();
-  const insConv = m.instruments.map((ins, i) => convertInstrument(ins, `i${i + 1}`, mode));
+  let durationSum = 0, durationCount = 0;
+  const insConv = m.instruments.map((ins, i) => convertInstrument(ins, `i${i + 1}`, mode, 0, callRate));
 
   const results: TrackResult[] = [];
   // Per-track state, advanced in order of call time.
@@ -250,6 +263,7 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
     const entry = tm.entries[Math.min(tm.idx, tm.entries.length - 1)]!;
     const dur = Math.max(1, entry & 0x7f);
     durations.add(dur);
+    durationSum += dur; durationCount++;
     tm.idx = entry & 0x80 ? 0 : Math.min(tm.idx + 1, tm.entries.length - 1);
     s.time += dur;
     s.row++;
@@ -264,13 +278,17 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
   const minCalls = 3 * m.speed;
   let k = 1;
   while (g * k < minCalls) k++;
-  const cellCalls = g * k;
+  // Rows of different lengths whose shortest is a playable note (a funk tempo or tempo program, such as the 5 and 6 call rows that
+  // give 140 BPM): the grid cell is their mean, which keeps the tempo; every row start then lies within a call of a cell line.
+  const meanRow = durationCount ? durationSum / durationCount : g;
+  const meanGrid = durations.size > 1 && Math.min(...durations) >= minCalls && meanRow >= minCalls;
+  const cellCalls = meanGrid ? meanRow : g * k;
   const framesPerBeatBase = 60 * callRate;
   let cellBeats = 0.25;
   for (const candidate of [0.25, 0.125, 0.0625, 0.5, 1, 2]) { const bpm = framesPerBeatBase * candidate / cellCalls; if (bpm >= 60 && bpm <= 200) { cellBeats = candidate; break; } }
   let bpm = framesPerBeatBase * cellBeats / cellCalls;
   if (bpm < 30 || bpm > 220) { warnings.push(`the tempo ${bpm.toFixed(1)} BPM is outside SIDWave's 30 to 220 and was clamped`); bpm = clamp(bpm, 30, 220); }
-  if (k > 1) lose(`rows are 1 to ${[...durations].sort((a, b) => a - b)[0]} calls long; SIDWave needs at least 3 frames per note, so ${k} grid steps of ${g} calls are merged and note starts are moved to the merged grid`);
+  if (k > 1 && !meanGrid) lose(`rows are 1 to ${[...durations].sort((a, b) => a - b)[0]} calls long; SIDWave needs at least 3 frames per note, so ${k} grid steps of ${g} calls are merged and note starts are moved to the merged grid`);
   const alternates = durations.size > 1;
 
   const end = Math.max(...results.map((r) => r.end), 0);
@@ -312,7 +330,7 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
     const ins = m.instruments[n - 1];
     if (!ins) continue;
     for (let degrade = 0; degrade <= 3; degrade++) {
-      const candidate = convertInstrument(ins, `i${n}`, mode, degrade);
+      const candidate = convertInstrument(ins, `i${n}`, mode, degrade, callRate);
       if (instrumentFits(candidate.yaml, topPitch.get(n)!, mode)) {
         if (degrade > 0) { candidate.approximated.push(["", "relative pitch steps of the waveform table are dropped", "all pitch steps of the waveform table are dropped", "the waveform table is dropped"][degrade]! + " because they leave the SID's playable range at the highest note played with this instrument"); insConv[n - 1] = candidate; }
         break;

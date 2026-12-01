@@ -13071,6 +13071,20 @@
       ],
       "game": "88f5e0f74e01ec74206aa1aff8f70daa9c76f7a2e02ca702e428bc4f7e5ab1bb"
     },
+    "test/compat/inline/sidwave-1.3/inline-4c7cbaba79.yaml": {
+      "version": "1.3",
+      "source": "1b4a0d6d760f2f4f08c23c884cf65d7c2df4257f680bfee90d8cece5d169b11b",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "7c16df5a52f68d0db212f351e9a958527197c317494866591046608c47561b21",
+        "loop": "788b40684e278253186012a3f44fee5469ff306993f67fbc68544a5bdc18593b"
+      },
+      "psid": [
+        "79780ceddf4433513395ec79cb21860e7d259d36776b916c470a1db94c91128f"
+      ],
+      "game": "e5d1813605846747699bd1b2f7b58f56cf3093dec8a393ca15f3cd1c70729c24"
+    },
     "test/compat/inline/sidwave-1.3/inline-4efc26b39b.yaml": {
       "version": "1.3",
       "source": "2989f0d807fa142625b46871032b5539578f80b4b3c8b0700a7b6f8117b70e84",
@@ -13921,6 +13935,20 @@
       "psid": null,
       "game": null
     },
+    "test/compat/inline/sidwave-1.3/inline-b02525439f.yaml": {
+      "version": "1.3",
+      "source": "b02841462b80bf8e6e7fea6b6c968da8838240507af91a63bbc5755865acae09",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "256b84562e4869c33b365dea543aba1179f2c7afe79dc5bf9ad3322b762e5ac1",
+        "loop": "b7834ba65f268b125eb3fcacdf7d78e783c9fbae66703de649a7468c0c6bc9f2"
+      },
+      "psid": [
+        "32964176f3976c7c158751aa3cbbd078a7225bdffc6446123a6b8f10df821e62"
+      ],
+      "game": "06631c57a189b5a9ec7cb5bcd7be8006b19ef14cd6e52b1055de6cabd06ae3a5"
+    },
     "test/compat/inline/sidwave-1.3/inline-b6ca0764c1.yaml": {
       "version": "1.3",
       "source": "6ba61d30305e9b8364d5636ae911be74488a2ebd18976a037aa3306596b57649",
@@ -14002,6 +14030,20 @@
         "79c4dcd3f808a06a98cd9e2e433f2f3e9e64f0e81a4865c023325688d797e869"
       ],
       "game": "3ee3aeed8433640136104920f5e9cc6c69b4699d8dbc3e9e5ab4706706c7e2b1"
+    },
+    "test/compat/inline/sidwave-1.3/inline-be8988d067.yaml": {
+      "version": "1.3",
+      "source": "59d6ea0fd491a09146ba70f648c1146cb0dd163d430200d9d8a87e4418585397",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "2460522c1b6627c696a744fa74f90ee27a86a22f30f6a05cbaf517d6ccabcd37",
+        "loop": "b493f6d08e9ee9baa90ae254150aed7c9aa6912faf95b7cb29416010090e525d"
+      },
+      "psid": [
+        "6cdbb3aa61aff8dcf8370cd083d8ff3295722e1028754bd336419e023ce91d1f"
+      ],
+      "game": "08756eac50456af739c9071129b9fd4d5c1f3e3d23e383515e5108c4f09c453f"
     },
     "test/compat/inline/sidwave-1.3/inline-c602869097.yaml": {
       "version": "1.3",
@@ -14240,6 +14282,20 @@
         "aaa91620296222bb27168f82f6242cf147248f7cebd39d02547642c8aa2314aa"
       ],
       "game": "5c76594a98211cc6d43024c3929537c17d8a6794dbbb07ccfbf3582634ca7896"
+    },
+    "test/compat/inline/sidwave-1.3/inline-dfbe2e0e50.yaml": {
+      "version": "1.3",
+      "source": "0a21398667bc0540efc65606e7e6457fb15a0070dc9c64590fa23befaf0742fb",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "96969f8bfa4588d6103d0c3e87c27a9c4e922cb9189a2f9e8be935b8dc7430a1",
+        "loop": "1c36b06ab946a39e2a8b287d7e6561e47a66e1b590bb1da84bdd4524d7c844a6"
+      },
+      "psid": [
+        "551dc8c9116bab4b451d91e2f3761c6f5e8165ccd80cddae34b62b44d92a20d7"
+      ],
+      "game": "e8c10a83ea07b1f838bb2772822432687d00b7a609ce0daf25cdd4551ec05fca"
     },
     "test/compat/inline/sidwave-1.3/inline-e0d9bb7449.yaml": {
       "version": "1.3",
@@ -16827,6 +16883,20 @@
         "afaa9a5e07d15faf49c1cc38d6272f4919b9c7e4aa52911d470325fba2ec5c7c"
       ],
       "game": "646bcee129c480a8336de5fd67aa729ce278691efe763346b95158de18a34499"
+    },
+    "test/compat/inline/sidwave-1.6/inline-8c6ea675c2.yaml": {
+      "version": "1.6",
+      "source": "44c889171c1e9882b02d162769935aba01f6df8914db3e71bf7d1a87b79ab919",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "2d638b659870eb72a4657553f693d1a732e7dfaaadbe05410e59fd06a2c964bf",
+        "loop": "1a0f7f7b203f57062bb0054d9399c383213f6a0f6f452c0487178c9bdcfee80e"
+      },
+      "psid": [
+        "aca8e03482d5cdc342f9b26aee92ab8c8cf3167d83c4100ec83b863968f27a27"
+      ],
+      "game": "a52cdee6983fb444dcd4edc9dd8288aa672e97cfa0cc170f4832836c3309c365"
     },
     "test/compat/spec-blocks/repo-readme-d9ebe6dcdb.yaml": {
       "version": "1.3",
