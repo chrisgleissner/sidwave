@@ -92,10 +92,11 @@ export function planRowGrid(score: ExportedScore, frames: number[], options: Row
   const barStarts = barStartFrames(score, frameRate);
   const candidates: RowGrid[] = [];
   // A looser tolerance on the mean is tried only when no list at the first tolerance places every note on a row line.
-  for (const tolerance of [0.003, 0.0075]) {
+  for (const tolerance of options.listSearch ? [0.003, 0.0075, 0.015] : [0.003, 0.0075]) {
   if (candidates.length) break;
   if (barStarts.length >= 2) {
-    const barFrames = barStarts[1]! - barStarts[0]!;
+    // With `listSearch` the mean bar length is used: a score that was read from a song with an uneven row list has bars of slightly different lengths.
+    const barFrames = options.listSearch ? (barStarts[barStarts.length - 1]! - barStarts[0]!) / (barStarts.length - 1) : barStarts[1]! - barStarts[0]!;
     for (const rowsPerBar of [16, 8, 32, 12, 24, 4, 64, 6, 48, 20, 10, 40]) {
       const f = barFrames / rowsPerBar;
       if (f < minListRow || f > maxRow) continue;
@@ -115,17 +116,46 @@ export function planRowGrid(score: ExportedScore, frames: number[], options: Row
           }
           return e;
         };
-        const starts = startsOf();
-        const error = errorOfStarts(starts);
-        if (error > 1) continue;
+        let starts = startsOf();
+        let error = errorOfStarts(starts);
+        // With `listSearch`, a short list (up to 4 lengths) with a rounded start pattern that misses a note is replaced by the list of the same
+        // sum with the smallest timing error: a song can use an uneven list such as 3, 2, 3, 3.
+        if (options.listSearch && error > 0 && d > 1 && d <= 4) {
+          const startsOfChain = (c: number[]): number[] => {
+            const out = [0];
+            const n = Math.ceil(durationFrames / (m / d)) + rowsPerBar + 2;
+            for (let k = 0; k < n; k++) out.push(out[k]! + c[k % d]!);
+            return out;
+          };
+          const walk = (c: number[], left: number): void => {
+            if (error === 0) return;
+            if (c.length === d - 1) {
+              if (left < minListRow || left > maxRow) return;
+              const candidate = startsOfChain([...c, left]), e = errorOfStarts(candidate);
+              if (e < error) { starts = candidate; error = e; }
+              return;
+            }
+            for (let v = minListRow; v <= maxRow && v <= left; v++) walk([...c, v], left - v);
+          };
+          walk([], m);
+        }
+        if (error > (options.listSearch ? 2 : 1)) continue;
+        // A row shorter than `minRow` holds no note of its own: such a list is used only when it places every note on a row line.
+        if (error > 0 && starts.slice(1, d + 1).some((x, k) => x - starts[k]! < minRow)) continue;
         if (starts.slice(1, d + 1).some((x, k) => x - starts[k]! < minListRow || x - starts[k]! > maxRow)) continue;
         let deviation = 0;
         for (let bar = 0; bar < d && (bar + 1) * rowsPerBar < starts.length; bar++) deviation = Math.max(deviation, Math.abs(starts[(bar + 1) * rowsPerBar]! - starts[bar * rowsPerBar]! - barFrames) / barFrames);
-        if (!best || deviation < best.deviation - 1e-4) best = { d, m, starts, error, deviation };
+        const better = options.listSearch && best ? error < best.error || (error === best.error && deviation < best.deviation - 1e-4) : !best || deviation < best.deviation - 1e-4;
+        if (better) best = { d, m, starts, error, deviation };
       }
       if (!best || best.deviation > 2 * tolerance) continue;
       const { d, m, starts, error } = best;
       const chain = Array.from({ length: d }, (_, k) => starts[k + 1]! - starts[k]!);
+      // The importers read bars of 4 x (the first of 4, 2, 8, 1 rows per beat that gives 30 to 220 BPM) rows; a list planned for another number of rows per bar would be read at another tempo.
+      if (options.listSearch) {
+        const rpb = [4, 2, 8, 1].find((r) => (60 * frameRate) / (r * Math.min(...chain)) <= 220 && (60 * frameRate) / (r * Math.max(...chain)) >= 30);
+        if (rpb !== undefined && rpb * 4 !== rowsPerBar) continue;
+      }
       const rowOf = (frame: number): number => {
         let lo = 0, hi = starts.length - 1;
         while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid]! < frame) lo = mid + 1; else hi = mid; }
@@ -141,7 +171,7 @@ export function planRowGrid(score: ExportedScore, frames: number[], options: Row
   }
   // A score whose tempo changes from bar to bar (read from a song with an uneven row list) has no list whose mean matches every bar.
   // Every list of 2 or 3 row lengths is then tried; the one with the smallest timing error (within one frame) wins over the bar tempo.
-  if (options.listSearch && score.tempoMap.length > 1 && !candidates.some((c) => c.error === 0)) {
+  if (options.listSearch && score.tempoMap.length > 1 && candidates.length === 0) {
     const lowest = options.minListRow ?? minRow;
     const sortedFrames = [...frames].sort((a, b) => a - b);
     // How far a list is from a whole number of rows per beat at the mean tempo of the score (0 when its mean row divides the mean beat).
@@ -189,4 +219,17 @@ export function planRowGrid(score: ExportedScore, frames: number[], options: Row
   // The first list of the smallest timing error wins.
   if (candidates.length) return candidates.reduce((a, b) => (b.error < a.error ? b : a));
   return constant(fallback.t, fallback.error);
+}
+
+/**
+ * True when an importer that reads bars of 4 x (the first of 4, 2, 8, 1 rows per beat that gives 30 to 220 BPM) rows gets the mean beat of the
+ * score back from the grid to 1 %.
+ */
+export function gridKeepsTempo(score: ExportedScore, grid: RowGrid, frameRate: number): boolean {
+  const barStarts = barStartFrames(score, frameRate);
+  if (barStarts.length < 2) return true;
+  const beat = (barStarts[barStarts.length - 1]! - barStarts[0]!) / (barStarts.length - 1) / 4;
+  const lo = Math.min(...grid.chain), hi = Math.max(...grid.chain);
+  const rows = [4, 2, 8, 1].find((r) => (60 * frameRate) / (r * lo) <= 220 && (60 * frameRate) / (r * hi) >= 30);
+  return rows !== undefined && Math.abs((rows * grid.rowFrames) / beat - 1) <= 0.01;
 }

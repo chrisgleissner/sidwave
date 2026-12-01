@@ -507,18 +507,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.997,
-    "compared": 1123
+    "agreement": 0.996,
+    "compared": 1125
    },
    "pulse": {
     "agreement": 1,
-    "compared": 369
+    "compared": 370
    },
    "cutoff": {
-    "agreement": 0.997,
-    "compared": 369
+    "agreement": 0.995,
+    "compared": 370
    },
-   "calls": 1123,
+   "calls": 1125,
    "notes": {
     "matched": 40,
     "referenceUnmatched": 0,
@@ -586,8 +586,8 @@
     "stage": "write",
     "code": "tempo.quantised",
     "severity": "info",
-    "count": 4,
-    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 4 row lengths (6, 7, 6, 6 frames) with the mean 6.25 frames per row."
+    "count": 34,
+    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 34 row lengths (6, 7, 6, 6, 6, 7, 6, 6, 6, 7, 6, 6, 6, 7, 6, 6, 7, 6, 6, 6, 7, 6, 6, 6, 7, 6, 6, 6, 7, 6, 6, 6, 7, 6 frames) with the mean 6.265 frames per row."
    }
   ]
  },
@@ -631,10 +631,10 @@
    },
    {
     "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
+    "code": "bend.approximated",
+    "severity": "approx",
     "count": 1,
-    "message": "Instrument sweep_lead: vibrato is not exported."
+    "message": "1 vibrato(s) are written with the depth and rate rounded to the two nibbles of the instrument (a vibrato in register units is converted at middle C; a fade is not kept; the delay is at most 127 calls)."
    },
    {
     "stage": "write",

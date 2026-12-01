@@ -63,7 +63,7 @@ function tempoPrograms(table: Uint8Array): number[][] {
 interface Instr { id: string; yaml: Record<string, unknown>; octave: number; approximated: string[] }
 
 /** Maps one SID-Wizard instrument to a SIDWave instrument; what does not map is listed in `approximated`. */
-export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | "NTSC", degrade = 0): Instr {
+export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | "NTSC", degrade = 0, callRate = mode === "PAL" ? 985_248 / 19_656 : 1_022_727 / 17_095): Instr {
   const d = ins.data;
   const approximated: string[] = [];
   const t = instrumentTables(d, `instrument ${id}`);
@@ -140,7 +140,17 @@ export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | 
   const ctrl = d[0]!;
   const timer = ctrl & 3;
   out.hard_restart = timer === 0 ? { frames: 0 } : { frames: timer, adsr: [d[1]! >> 4, d[1]! & 15, d[2]! >> 4, d[2]! & 15], ...(ctrl & 8 ? { test: true } : {}) };
-  if (d[5]! !== 0) approximated.push("instrument vibrato is not imported");
+  // Vibrato (player.asm, SETVIBR and SETFMOD): the high nibble of byte 5 is the amplitude, the low nibble the rate (a period of 2 x rate calls);
+  // byte 6 is the delay in calls. Each call adds the frequency of the note `4 x amplitude - 96` semitones from the played note, for half a
+  // period, so the swing is `2^((4 x amplitude - 96) / 12) x rate / 2` of the note frequency on each side, whatever the note.
+  const vibRate = d[5]! & 15, vibAmp = d[5]! >> 4;
+  if (vibRate !== 0 && vibAmp !== 0) {
+    const swing = 2 ** ((4 * vibAmp - 96) / 12) * vibRate / 2;
+    const depth = Math.max(0.03, Math.min(6, Math.round(12 * Math.log2(1 + swing) * 1000) / 1000));
+    const rate = Math.max(0.2, Math.min(12, Math.round((callRate / (2 * vibRate)) * 1000) / 1000));
+    out.vibrato = { depth, rate, ...((d[6]! & 0x7f) > 0 ? { delay: d[6]! & 0x7f } : {}) };
+    if ((d[0]! & 0x30) !== 0) approximated.push("the vibrato type of the instrument (increasing, down or up oriented) is read as a normal vibrato");
+  }
   if (d[8]! > 1) approximated.push("default chord is not imported");
   void mode;
   return { id, yaml: out, octave: signed(d[9]!), approximated: [...new Set(approximated)] };
@@ -185,7 +195,7 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
   const tempos: Tempo[] = seqs.map(() => ({ entries: [...base], idx: 0 }));
   const durations = new Set<number>();
   let durationSum = 0, durationCount = 0;
-  const insConv = m.instruments.map((ins, i) => convertInstrument(ins, `i${i + 1}`, mode));
+  const insConv = m.instruments.map((ins, i) => convertInstrument(ins, `i${i + 1}`, mode, 0, callRate));
 
   const results: TrackResult[] = [];
   // Per-track state, advanced in order of call time.
@@ -320,7 +330,7 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
     const ins = m.instruments[n - 1];
     if (!ins) continue;
     for (let degrade = 0; degrade <= 3; degrade++) {
-      const candidate = convertInstrument(ins, `i${n}`, mode, degrade);
+      const candidate = convertInstrument(ins, `i${n}`, mode, degrade, callRate);
       if (instrumentFits(candidate.yaml, topPitch.get(n)!, mode)) {
         if (degrade > 0) { candidate.approximated.push(["", "relative pitch steps of the waveform table are dropped", "all pitch steps of the waveform table are dropped", "the waveform table is dropped"][degrade]! + " because they leave the SID's playable range at the highest note played with this instrument"); insConv[n - 1] = candidate; }
         break;

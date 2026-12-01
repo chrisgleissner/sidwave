@@ -10,8 +10,8 @@ import type { ParsedSidwave } from "../sidwave.js";
 import { exportEvents, type EventExportOptions, type ExportedNote } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
 import { LossCode, loss } from "./loss.js";
-import { filterTable, perCall, programOf as instrumentProgram, pulseTable, uniqueLosses, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
-import { barStartFrames, planRowGrid } from "./rowGrid.js";
+import { filterTable, perCall, programOf as instrumentProgram, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
+import { barStartFrames, gridKeepsTempo, planRowGrid } from "./rowGrid.js";
 import type { FilterStep, InstrumentProgram, PulseStep } from "./program/model.js";
 import { SF2, Sf2Error, orderListAddress, packSequence, parseSf2, requireDriver11Layout, sequenceAddress, setCell, tableOf, writeSf2, type Sf2Event } from "./sf2.js";
 import { SEMITONE_STEP, driver11Tables } from "./sf2Import.js";
@@ -201,7 +201,12 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   for (const v of voices) for (const n of v.notes) frames.push(frameOf(n.on.time), frameOf(n.off.time));
   frames.push(frameOf(score.durationSeconds));
   const errorOf = (tf: number): number => { let m = 0; for (const f of frames) m = Math.max(m, Math.abs(f - tf * Math.round(f / tf))); return m; };
-  const grid = planRowGrid(score, frames, { minRow: 3, minListRow: 2, listSearch: true, maxRow: 12, maxChain: 100, frameRate });
+  // Songs of the driver use tempo lists with 2-frame rows (such as 3, 2, 3, 3) and uneven lists (3, 3, 5). Such a list is used only when it
+  // places the notes more exactly than the best grid of rows of at least 3 frames; otherwise the 3-frame grid keeps notes longer.
+  const plain = planRowGrid(score, frames, { minRow: 3, maxRow: 12, maxChain: 100, frameRate });
+  const short = plain.error > 0 || score.tempoMap.length > 1 ? planRowGrid(score, frames, { minRow: 3, minListRow: 2, listSearch: true, maxRow: 12, maxChain: 100, frameRate }) : plain;
+  // A score with a tempo per bar (read from a song with an uneven list) keeps its tempo only with a list, even when a constant grid is as exact.
+  const grid = short.error < plain.error || (score.tempoMap.length > 1 && short.chain.length > 1 && short.error <= plain.error && !gridKeepsTempo(score, plain, frameRate) && gridKeepsTempo(score, short, frameRate)) ? short : plain;
   const rowFrames = grid.rowFrames, best = grid.error, chain = grid.chain;
   // Bar starts in frames (for the cut points of sequences below).
   const barStarts = barStartFrames(score, frameRate);
@@ -263,7 +268,7 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   const instMap = new Map<string, number>();
   const waveStarts = new Map<string, number>();
   let wlen = 0, plen = 1, flen = 0, commandRows = 0, arpLength = 0, commandsDropped = 0;
-  let usedFilter = 0, usedSlide = 0, filterDropped = 0, stepsApproximated = 0, jumpsDropped = 0;
+  let usedFilter = 0, usedSlide = 0, slidesWritten = 0, filterDropped = 0, stepsApproximated = 0, jumpsDropped = 0;
   const pulseStarts = new Map<string, number>(), filterStarts = new Map<string, number>();
   // The voices that play each instrument are the channels of its filter program.
   const filterMask = new Map<number, number>();
@@ -332,7 +337,8 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
     } else if (inst?.filterRoute.filtered) usedFilter++;
     const ti = t.instr!;
     setCell(song, ti, id, 0, ad); setCell(song, ti, id, 1, sr); setCell(song, ti, id, 2, flags); setCell(song, ti, id, 3, filterRow); setCell(song, ti, id, 4, pulseRow); setCell(song, ti, id, 5, start);
-    if (inst?.slide) usedSlide++;
+    if (inst?.slide && !(waveSteps(inst)?.slide && programs.has(inst.index))) usedSlide++;
+    else if (inst?.slide) slidesWritten++;
     return id;
   };
   // Commands: a row of the command table per distinct (type, XX, YY); arpeggios also take rows of the arpeggio table.
@@ -414,7 +420,7 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
       if (effects) {
         const wanted: Array<() => number | undefined> = [];
         if (arp) wanted.push(() => arpCommand(arp));
-        if (inst?.vibrato?.kind === "semitone") { const vib = inst.vibrato; wanted.push(() => vibratoCommand({ depthSemitones: vib.depth, rateHz: vib.rateHz })); } else if (inst?.vibrato) vibratoRegister++;
+        if (inst?.vibrato) { const vib = vibratoInSemitones(inst.vibrato, fps, original); if (inst.vibrato.kind === "register") vibratoRegister++; wanted.push(() => vibratoCommand({ depthSemitones: vib.depth, rateHz: vib.rateHz })); }
         if (localAdsr) wanted.push(() => commandFor(8, (localAdsr[0] << 4) | localAdsr[1], (localAdsr[2] << 4) | localAdsr[3]));
         for (const make of wanted) {
           if (command === undefined) { command = make(); if (command !== undefined) continue; }
@@ -445,8 +451,9 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   if (filterDropped) losses.push(loss(LossCode.FILTER_DROPPED, "lost", `${filterDropped} filter table(s) do not fit the filter table of the driver and are not exported.`, { count: filterDropped }));
   if (!effects) losses.push(loss(LossCode.COMMAND_DROPPED, "lost", "Arpeggio, vibrato and local ADSR commands are not exported: with them the score needs more sequences than the driver holds."));
   if (commandsDropped) losses.push(loss(LossCode.COMMAND_DROPPED, "lost", `${commandsDropped} effect command(s) (arpeggio, vibrato or local ADSR) were dropped: a row holds one command, or the command or arpeggio table is full.`, { count: commandsDropped }));
-  if (vibratoRegister) losses.push(loss(LossCode.VIBRATO_DROPPED, "lost", `${vibratoRegister} note(s) have a vibrato in register units (SIDWave 1.6), which the driver's vibrato command cannot hold.`, { count: vibratoRegister }));
+  if (vibratoRegister) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${vibratoRegister} note(s) have a vibrato in register units (SIDWave 1.6 depth_reg); it is converted to semitones at the pitch of the note for the driver's vibrato command.`, { count: vibratoRegister }));
   if (effects && clampedArps.size) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${clampedArps.size} arpeggio(s) have offsets below the note or above 111 semitones, which the driver's arpeggio table cannot hold; those steps are limited to the range.`, { count: clampedArps.size }));
+  if (slidesWritten) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${slidesWritten} slide(s) are written as wave table steps of whole semitones.`, { count: slidesWritten }));
   if (usedSlide) losses.push(loss(LossCode.SLIDE_DROPPED, "lost", "Instrument slides are not exported.", { count: usedSlide }));
   if (tooLong || droppedPrograms.size) losses.push(loss(LossCode.WAVETABLE_DROPPED, "lost", `The wavetable steps of ${tooLong + droppedPrograms.size} instrument(s) do not fit the driver's ${t.instr.rows} instruments or ${t.wave.rows} wave table rows; those instruments play their plain waveform.`, { count: tooLong + droppedPrograms.size }));
   if (waveApprox) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${waveApprox} wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch.`, { count: waveApprox }));

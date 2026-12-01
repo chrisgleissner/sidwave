@@ -591,8 +591,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.977,
-    "compared": 174
+    "agreement": 0.646,
+    "compared": 209
    },
    "pulse": {
     "agreement": 1,
@@ -602,11 +602,11 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 174,
+   "calls": 209,
    "notes": {
-    "matched": 6,
-    "referenceUnmatched": 0,
-    "outputUnmatched": 0
+    "matched": 5,
+    "referenceUnmatched": 1,
+    "outputUnmatched": 1
    }
   },
   "losses": [
@@ -663,8 +663,8 @@
     "stage": "write",
     "code": "tempo.quantised",
     "severity": "info",
-    "count": 3,
-    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 3 row lengths (3, 2, 3 frames) with the mean 2.667 frames per row."
+    "count": 5,
+    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 5 row lengths (3, 3, 4, 3, 3 frames) with the mean 3.2 frames per row."
    }
   ]
  },

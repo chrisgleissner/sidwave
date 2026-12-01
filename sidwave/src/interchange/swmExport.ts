@@ -9,10 +9,10 @@
 import type { ParsedSidwave } from "../sidwave.js";
 import { InterchangeLimitError } from "./errors.js";
 import { exportEvents, type ExportedInstrument, type ExportedScore, type ExportedWaveStep } from "./events.js";
-import { filterTable, perCall, programOf, pulseTable, uniqueLosses, waveSteps, type ExportLoss, type FlatTable } from "./exportPrograms.js";
+import { filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable } from "./exportPrograms.js";
 import { LossCode, loss } from "./loss.js";
 import { planRowGrid } from "./rowGrid.js";
-import type { FilterStep, InstrumentProgram, PulseStep } from "./program/model.js";
+import type { FilterStep, InstrumentProgram, ProgramVibrato, PulseStep } from "./program/model.js";
 import { SWM_WRITE_MAX_INSTRUMENTS, SWM_WRITE_MAX_PATTERNS, defaultSwmHeader, SwmError, SWM_NOTEFX, writeSwm, writeSwi, type SwmInstrument, type SwmModule, type SwmPattern, type SwmRow } from "./swm.js";
 
 export interface SwmExportOptions {
@@ -52,12 +52,32 @@ export interface SwmInstrumentNotes {
   steps: number;
   /** Pulse or filter tables left out because the instrument would exceed the 255 bytes its table pointers address. */
   tablesDropped: number;
+  /** Instruments with a vibrato; its depth and rate are rounded to nibbles. */
+  vibratoApprox?: number;
+  /** Slides written as wave table pitch steps of whole semitones. */
+  slideApprox?: number;
   /** Jump steps inside a table. */
   jumps: number;
 }
 
 /** Table rows of one instrument: `a`, `b`, `c` per row. */
 type Rows = number[][];
+
+/**
+ * Instrument bytes 5 and 6: the vibrato (amplitude in the high nibble, rate in the low nibble) and its delay in calls. The player adds a step of
+ * the frequency of the note `4 x amplitude - 96` semitones from the played note on each call, `2 x rate` calls per period, so the swing is
+ * about `2^((4 x amplitude - 96) / 12) x rate / 2` of the note frequency on each side and does not depend on the note. The amplitude is
+ * chosen for the depth of the vibrato; a fade is not kept.
+ */
+function swmVibrato(vibrato: ProgramVibrato | undefined, callRate: number, notes: SwmInstrumentNotes): { control: number; delay: number } {
+  if (!vibrato) return { control: 0, delay: 0 };
+  const v = vibratoInSemitones(vibrato, callRate);
+  const rate = Math.max(1, Math.min(15, Math.round(callRate / (2 * Math.max(0.05, v.rateHz)))));
+  const ratio = Math.max(1e-6, (2 ** (v.depth / 12) - 1) * 2 / rate);
+  const amplitude = Math.max(1, Math.min(15, Math.round((12 * Math.log2(ratio) + 96) / 4)));
+  notes.vibratoApprox = (notes.vibratoApprox ?? 0) + 1;
+  return { control: (amplitude << 4) | rate, delay: Math.min(0x7f, Math.max(0, Math.round(v.delayCalls))) };
+}
 
 /** Wave table rows: one row per step followed by delay rows (`a` of 1 to 15 calls), and a jump (`$FE`) to loop. */
 function waveRows(program: InstrumentProgram, notes: SwmInstrumentNotes): Rows {
@@ -66,6 +86,7 @@ function waveRows(program: InstrumentProgram, notes: SwmInstrumentNotes): Rows {
   const plain = [(base | (program.ring ? 4 : 0) | (program.sync ? 2 : 0)) | 1, 0, 0];
   if (!flat) return [plain];
   notes.wave += flat.approximated;
+  if (flat.slide) notes.slideApprox = (notes.slideApprox ?? 0) + 1;
   const rows: Rows = [];
   const startOf: number[] = [];
   for (const step of flat.steps as ExportedWaveStep[]) {
@@ -165,7 +186,7 @@ function filterRows(table: FlatTable<FilterStep>, mask: number, tableAt: number,
  * The SWM instrument for a score instrument: waveform, ADSR, the wave, pulse and filter tables of its program, and the first-frame test
  * waveform and hard restart as in the editor's default.
  */
-export function swmInstrumentFor(inst: ExportedInstrument, name: string, options: { notes?: SwmInstrumentNotes; /** Voices that play the instrument (bit 0 is the first track); the filter table routes them. */ mask?: number } = {}): SwmInstrument {
+export function swmInstrumentFor(inst: ExportedInstrument, name: string, options: { callRate?: number; notes?: SwmInstrumentNotes; /** Voices that play the instrument (bit 0 is the first track); the filter table routes them. */ mask?: number } = {}): SwmInstrument {
   const notes = options.notes ?? { wave: 0, steps: 0, tablesDropped: 0, jumps: 0 };
   const program = programOf(inst);
   let wave = waveBitsOf(program.waveform);
@@ -173,6 +194,7 @@ export function swmInstrumentFor(inst: ExportedInstrument, name: string, options
   if (program.ring) wave |= 4;
   if (program.sync) wave |= 2;
   const wfRows = waveRows(program, notes);
+  const vib = swmVibrato(program.vibrato, options.callRate ?? 50, notes);
   const flatPulse = pulseTable(program), flatFilter = filterTable(program);
   const pulseAt = 16 + wfRows.length * 3 + 1;
   let pwRows: Rows = [];
@@ -193,7 +215,7 @@ export function swmInstrumentFor(inst: ExportedInstrument, name: string, options
   const pw = pwRows.length ? flat(pwRows) : [0xff];
   const ft = ftRows.length ? flat(ftRows) : [];
   const data = new Uint8Array(16 + wf.length + pw.length + ft.length);
-  data.set([0x1a, 0x0f, 0x00, (program.adsr[0] << 4) | program.adsr[1], (program.adsr[2] << 4) | program.adsr[3], 0, 0, 0, 1, 0, 16 + wf.length, 16 + wf.length + pw.length, 0, 0, 0, 0x09], 0);
+  data.set([0x1a, 0x0f, 0x00, (program.adsr[0] << 4) | program.adsr[1], (program.adsr[2] << 4) | program.adsr[3], vib.control, vib.delay, 0, 1, 0, 16 + wf.length, 16 + wf.length + pw.length, 0, 0, 0, 0x09], 0);
   data.set(wf, 16);
   data.set(pw, 16 + wf.length);
   data.set(ft, 16 + wf.length + pw.length);
@@ -241,7 +263,9 @@ export function exportSwm(doc: ParsedSidwave, options: SwmExportOptions = {}): S
   const segs = segmentsOf();
   const tooShort = segs.some((x) => x.callsPerRow < 3 * speed || x.callsPerRow > 127);
   const error = Math.max(...segs.map((x) => Math.abs((4 * x.callsPerRow) / ((60 / x.bpm) * ev.callRate) - 1)));
-  if (!tooShort && error <= 0.0035) {
+  // A score with tempo changes is folded into one tempo: the importer reads the row lengths of a module as one mean tempo, so tempo-change
+  // effects would not read back as the tempo changes of the score (the module would be longer or shorter than the score).
+  if (!tooShort && error <= 0.0035 && segs.length === 1) {
       const segments: Grid["segments"] = [];
       let row = 0;
       segs.forEach((x, i) => {
@@ -296,16 +320,17 @@ export function exportSwm(doc: ParsedSidwave, options: SwmExportOptions = {}): S
     const label = src.name ?? `inst ${instruments.length + 1}`;
     const name = label.replace(/^lib:/, "").replace(/_/g, " ");
     const program = programOf(src);
-    if (program.vibrato) unexpressible.set(`${label}: vibrato`, LossCode.VIBRATO_DROPPED);
     if (program.arpeggio) unexpressible.set(`${label}: arpeggio`, LossCode.COMMAND_DROPPED);
-    if (program.slide) unexpressible.set(`${label}: slide`, LossCode.SLIDE_DROPPED);
+    if (program.slide && !waveSteps(program)?.slide) unexpressible.set(`${label}: slide`, LossCode.SLIDE_DROPPED);
     if (program.filterRoute.filtered && !program.filter) unexpressible.set(`${label}: filter`, LossCode.FILTER_DROPPED);
-    instruments.push(swmInstrumentFor(src, name, { notes, mask: voiceMask.get(n.instrument) ?? 1 }));
+    instruments.push(swmInstrumentFor(src, name, { callRate: ev.callRate, notes, mask: voiceMask.get(n.instrument) ?? 1 }));
     instrumentIndex.set(n.instrument, instruments.length);
     instReport.push({ number: instruments.length, name: instruments[instruments.length - 1]!.name, scoreInstrument: n.instrument });
   }
   for (const [u, code] of unexpressible) losses.push(loss(code, "lost", `Instrument ${u} is not exported.`));
   if (notes.wave) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${notes.wave} wavetable step(s) use a register pitch, a hold, a glide or a loop beyond the first 16 table rows, which the instrument's wave table cannot hold; they play the note's pitch or end without the loop.`, { count: notes.wave }));
+  if (notes.vibratoApprox) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${notes.vibratoApprox} vibrato(s) are written with the depth and rate rounded to the two nibbles of the instrument (a vibrato in register units is converted at middle C; a fade is not kept; the delay is at most 127 calls).`, { count: notes.vibratoApprox }));
+  if (notes.slideApprox) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${notes.slideApprox} slide(s) are written as wave table pitch steps of whole semitones (a slide in register units is written for a note near middle C and held after 24 semitones).`, { count: notes.slideApprox }));
   if (notes.steps) losses.push(loss(LossCode.PULSE_MODULATION, "approx", `${notes.steps} pulse or filter step(s) are rounded: an add per call is a whole number of register units (pulse) or of eight cutoff units (filter), a cadence is averaged, and a held value takes the table rows of the player.`, { count: notes.steps }));
   if (notes.tablesDropped) losses.push(loss(LossCode.PULSE_MODULATION, "lost", `${notes.tablesDropped} pulse or filter table(s) do not fit the 255 bytes an instrument can address and are not exported.`, { count: notes.tablesDropped }));
   if (notes.jumps) losses.push(loss(LossCode.PULSE_MODULATION, "lost", `${notes.jumps} jump step(s) inside a pulse or filter table are not exported; only a jump at the end (a loop) is.`, { count: notes.jumps }));
@@ -397,7 +422,7 @@ export function exportSwi(doc: ParsedSidwave, which: string | number, options: {
   if (!src) throw new SwmError(`the score has no instrument "${which}"; instruments used by notes: ${ev.instruments.map((i) => i.name ?? `#${i.index}`).join(", ") || "none"}`);
   const losses: string[] = [];
   const program = programOf(src);
-  if (program.vibrato) losses.push("vibrato"); if (program.arpeggio) losses.push("arpeggio"); if (program.slide) losses.push("slide");
+  if (program.arpeggio) losses.push("arpeggio"); if (program.slide && !waveSteps(program)?.slide) losses.push("slide");
   if (program.filterRoute.filtered && !program.filter) losses.push("filter");
   return { bytes: writeSwi(swmInstrumentFor(src, (src.name ?? "inst").replace(/^lib:/, "").replace(/_/g, " "))), losses: losses.map((l) => `${l} is not exported`) };
 }

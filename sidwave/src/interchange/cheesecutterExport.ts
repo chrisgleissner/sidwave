@@ -10,7 +10,7 @@ import type { ParsedSidwave } from "../sidwave.js";
 import { exportEvents, type EventExportOptions, type ExportedInstrument, type ExportedNote, type ExportedWaveStep } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
 import { LossCode, loss } from "./loss.js";
-import { filterTable, perCall, programOf, pulseTable, uniqueLosses, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
+import { filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
 import { planRowGrid } from "./rowGrid.js";
 import type { FilterStep, InstrumentProgram, ProgramVibrato, PulseStep } from "./program/model.js";
 import { CT, CheeseCutterError, emptyOrderList, parseCheeseCutter, tableAt, writeCheeseCutter, type CtSong } from "./cheesecutter.js";
@@ -318,8 +318,8 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
   let commandRows = 1;
   const callRate = frameRate * multiplier;
   /** Command table row of a vibrato (type 2): the second byte has the feel (0), the third the frequency in its high nibble (calls per half period - 1) and the depth divider in its low nibble. */
-  const vibratoCommand = (vibrato: ProgramVibrato): number | undefined => {
-    if (vibrato.kind !== "semitone") return undefined;
+  const vibratoCommand = (source: ProgramVibrato, midi: number): number | undefined => {
+    const vibrato = vibratoInSemitones(source, callRate, midi);
     const frq = Math.max(1, Math.min(16, Math.round(callRate / (2 * Math.max(0.05, vibrato.rateHz)))));
     const amp = Math.max(0, Math.min(15, Math.round(Math.log2(frq / Math.max(0.01, vibrato.depth))) - 1));
     const lo = ((frq - 1) << 4) | amp;
@@ -420,7 +420,8 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
     instTable[6 * CT.INSTRUMENTS + id] = 0;
     instTable[7 * CT.INSTRUMENTS + id] = start;
     names[id] = (inst?.name ?? `inst ${note.instrument}`).replace(/^lib:/, "").slice(0, 31);
-    if (program?.slide) usedSlide++;
+    if (program?.slide && !(flatWave?.slide && wprogram && !flatWave.steps.some((step) => (step.offset ?? 0) < 0))) usedSlide++;
+    else if (program?.slide) slidesWritten++;
     return id;
   };
 
@@ -428,7 +429,7 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
   const maxMidi = 12 + 0x5e;
   interface Row { note: number; instrument: number; tied?: boolean; command?: number }
   const grids: Row[][] = [];
-  let shifted = 0, glides = 0, dropped = 0, vibratoDelayed = 0, vibratoUnwritten = 0;
+  let shifted = 0, glides = 0, dropped = 0, vibratoDelayed = 0, vibratoUnwritten = 0, vibratoRegister = 0, slidesWritten = 0;
   for (const voice of voices) {
     const rows: Row[] = Array.from({ length: totalRows0 }, () => ({ note: 0, instrument: -1 }));
     const notes = [...voice.notes].sort((a, b) => a.on.tick - b.on.tick || a.id - b.id);
@@ -456,9 +457,9 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
       const source = exported.get(note.instrument);
       const vibrato = source ? programOf(source).vibrato : undefined;
       if (vibrato) {
-        const command = vibratoCommand(vibrato);
+        const command = vibratoCommand(vibrato, original);
         if (command === undefined) vibratoUnwritten++;
-        else { rows[row]!.command = command; vibratoNotes++; if (vibrato.delayCalls > 0) vibratoDelayed++; }
+        else { rows[row]!.command = command; vibratoNotes++; if (vibrato.delayCalls > 0) vibratoDelayed++; if (vibrato.kind === "register") vibratoRegister++; }
       }
     }
     grids.push(rows);
@@ -470,9 +471,11 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
   if (usedFilter) losses.push(loss(LossCode.FILTER_DROPPED, "lost", "Filter routing of instruments without a filter table is not exported.", { count: usedFilter }));
   if (filterDropped) losses.push(loss(LossCode.FILTER_DROPPED, "lost", `${filterDropped} filter table(s) do not fit the 63 entries of the filter program and are not exported.`, { count: filterDropped }));
   if (vibratoDelayed) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${vibratoDelayed} vibrato(s) start after a delay in the score; the command table has no delay, so they start with the note.`, { count: vibratoDelayed }));
-  if (vibratoUnwritten) losses.push(loss(LossCode.VIBRATO_DROPPED, "lost", `${vibratoUnwritten} vibrato(s) cannot be written (the command table is full or the vibrato is in register units) and are not exported.`, { count: vibratoUnwritten }));
+  if (vibratoUnwritten) losses.push(loss(LossCode.VIBRATO_DROPPED, "lost", `${vibratoUnwritten} vibrato(s) cannot be written (the command table is full) and are not exported.`, { count: vibratoUnwritten }));
+  if (vibratoRegister) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${vibratoRegister} vibrato(s) in register units (SIDWave 1.6 depth_reg) are converted to semitones at the pitch of each note.`, { count: vibratoRegister }));
   if (vibratoNotes) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", "Vibrato fade is not kept; a vibrato is one command per note with the depth and rate rounded to the steps of the command table.", { count: vibratoNotes }));
-  if (usedSlide) losses.push(loss(LossCode.SLIDE_DROPPED, "lost", "Instrument slides are not exported.", { count: usedSlide }));
+  if (slidesWritten) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${slidesWritten} slide(s) are written as wave table steps of whole semitones.`, { count: slidesWritten }));
+  if (usedSlide) losses.push(loss(LossCode.SLIDE_DROPPED, "lost", "Instrument slides are not exported (a CheeseCutter wave table adds semitones only upwards, so only a slide that starts above the note, or a slide in register units, is written as wave steps).", { count: usedSlide }));
   if (wavetableDropped) losses.push(loss(LossCode.WAVETABLE_DROPPED, "lost", `${wavetableDropped} wavetable program(s) do not fit the wave table and are exported as their waveform.`, { count: wavetableDropped }));
   if (wavePitchApprox) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${wavePitchApprox} wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch.`, { count: wavePitchApprox }));
   if (negativeOffsets) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${negativeOffsets} instrument(s) with wavetable or arpeggio offsets below the note: a CheeseCutter wave table adds only upwards, so those steps play the note itself.`, { count: negativeOffsets }));

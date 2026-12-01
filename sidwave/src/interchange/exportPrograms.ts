@@ -6,7 +6,7 @@
 
 import type { ExportedInstrument, ExportedWaveStep } from "./events.js";
 import { lossText, type TypedLoss } from "./loss.js";
-import { isJump, waveformBits, type FilterStep, type InstrumentProgram, type PulseStep, type TableProgram, type WaveStep } from "./program/model.js";
+import { isJump, waveformBits, type FilterStep, type InstrumentProgram, type ProgramVibrato, type PulseStep, type TableProgram, type WaveStep } from "./program/model.js";
 
 /** The program of an instrument; a minimal one (waveform, ADSR, pulse width, vibrato and routing) when it could not be read. */
 export function programOf(inst: ExportedInstrument): InstrumentProgram {
@@ -68,12 +68,14 @@ export interface FlatWave {
   loop?: number;
   /** Steps whose pitch cannot be written as an offset or absolute note (`reg`, `hold`) or that glide (`slideTo`). */
   approximated: number;
+  /** Set when the steps carry the instrument's slide: `exact` for a slide in whole semitones, `approx` for a slide in register units. */
+  slide?: "exact" | "approx";
 }
 
 /** The wave program in the step form the wave table writers use. Undefined when the instrument has no wave program. */
 export function waveSteps(program: InstrumentProgram): FlatWave | undefined {
   const flat = flatTable<WaveStep>(program.wave);
-  if (!flat) return undefined;
+  if (!flat) return slideSteps(program);
   let approximated = 0;
   const steps = flat.steps.map((step): ExportedWaveStep => {
     const out: ExportedWaveStep = { gate: step.gate, calls: step.calls };
@@ -103,4 +105,51 @@ export type ExportLoss = string | TypedLoss;
 export function uniqueLosses(losses: readonly ExportLoss[]): ExportLoss[] {
   const seen = new Set<string>();
   return losses.filter((entry) => { const key = lossText(entry); if (seen.has(key)) return false; seen.add(key); return true; });
+}
+
+/** Semitone steps within which a slide in register units is written. */
+const SLIDE_RANGE = 24;
+
+/**
+ * The slide of an instrument without a wave program as wave steps with a pitch offset: a slide in semitones starts `semitones` below the
+ * note and reaches it after `calls` (SIDWave `slide: { depth, speed }`), one step per semitone. A slide in register units (SIDWave 1.6
+ * `slide: { add }`) adds `add` to the frequency register on every call; its pitch change depends on the note, so it is written for a
+ * note near C4 and held after 24 semitones. Undefined when there is no slide, or when the slide has no steps.
+ */
+function slideSteps(program: InstrumentProgram): FlatWave | undefined {
+  const slide = program.slide;
+  if (!slide) return undefined;
+  const steps: ExportedWaveStep[] = [];
+  if (slide.kind === "semitone") {
+    const distance = Math.abs(Math.round(slide.semitones));
+    if (distance === 0 || slide.calls < 1) return undefined;
+    const direction = Math.sign(slide.semitones);
+    const per = Math.max(1, Math.round(slide.calls / distance));
+    for (let k = 0; k < distance; k++) steps.push({ gate: true, offset: -direction * (distance - k), calls: per });
+    steps.push({ gate: true, calls: 1 });
+    return { steps, loop: steps.length - 1, approximated: 0, slide: "exact" };
+  }
+  const referenceRegister = (261.6256 * 16_777_216) / 985_248;
+  const semitonesPerCall = 12 * Math.log2((referenceRegister + Math.abs(slide.add)) / referenceRegister);
+  if (slide.add === 0 || semitonesPerCall <= 0) return undefined;
+  const callsPerSemitone = Math.max(1, Math.round(1 / semitonesPerCall));
+  const direction = Math.sign(slide.add);
+  const stepCount = Math.min(SLIDE_RANGE, Math.max(1, Math.round(255 / callsPerSemitone)));
+  steps.push({ gate: true, calls: callsPerSemitone });
+  for (let k = 1; k <= stepCount; k++) steps.push({ gate: true, offset: direction * k, calls: callsPerSemitone });
+  return { steps, loop: steps.length - 1, approximated: 0, slide: "approx" };
+}
+
+/** A vibrato in semitones and hertz, the form the tracker formats hold. */
+export interface SemitoneVibrato { depth: number; rateHz: number; delayCalls: number; fadeCalls?: number }
+
+/**
+ * The vibrato in semitones. A vibrato in register units (SIDWave 1.6 `depth_reg`) swings the frequency register by +-`depth` with a quarter period
+ * of `quarterCalls`; its depth in semitones depends on the note, so it is computed at `midi` (middle C when the format applies one vibrato
+ * to every note, as SID-Wizard does with a pitch-compensated amplitude).
+ */
+export function vibratoInSemitones(vibrato: ProgramVibrato, callRate: number, midi = 60): SemitoneVibrato {
+  if (vibrato.kind === "semitone") return { depth: vibrato.depth, rateHz: vibrato.rateHz, delayCalls: vibrato.delayCalls, ...(vibrato.fadeCalls ? { fadeCalls: vibrato.fadeCalls } : {}) };
+  const register = (440 * 2 ** ((midi - 69) / 12) * 16_777_216) / 985_248;
+  return { depth: 12 * Math.log2(1 + vibrato.depth / register), rateHz: callRate / (4 * Math.max(1, vibrato.quarterCalls)), delayCalls: vibrato.delayCalls };
 }

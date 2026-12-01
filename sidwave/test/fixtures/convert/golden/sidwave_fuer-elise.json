@@ -386,8 +386,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.992,
-    "compared": 1793
+    "agreement": 0.99,
+    "compared": 1795
    },
    "pulse": {
     "agreement": 1,
@@ -397,7 +397,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1793,
+   "calls": 1795,
    "notes": {
     "matched": 47,
     "referenceUnmatched": 0,
@@ -444,8 +444,8 @@
     "stage": "write",
     "code": "tempo.quantised",
     "severity": "info",
-    "count": 9,
-    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 9 row lengths (10, 10, 10, 10, 9, 10, 10, 10, 10 frames) with the mean 9.889 frames per row."
+    "count": 28,
+    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 28 row lengths (10, 10, 10, 10, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 9, 10, 10, 10, 10, 10, 10, 10, 10, 9, 10, 10, 10, 10 frames) with the mean 9.893 frames per row."
    }
   ]
  },

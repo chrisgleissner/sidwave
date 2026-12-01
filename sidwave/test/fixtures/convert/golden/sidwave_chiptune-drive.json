@@ -589,10 +589,10 @@
    },
    {
     "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
+    "code": "bend.approximated",
+    "severity": "approx",
     "count": 2,
-    "message": "Instrument lib:lead_pwm: vibrato is not exported. | Instrument lib:sync_lead: vibrato is not exported."
+    "message": "2 vibrato(s) are written with the depth and rate rounded to the two nibbles of the instrument (a vibrato in register units is converted at middle C; a fade is not kept; the delay is at most 127 calls)."
    },
    {
     "stage": "write",

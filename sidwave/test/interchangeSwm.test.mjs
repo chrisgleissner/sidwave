@@ -252,7 +252,8 @@ test("export: a score with drums, a fourth voice and instrument tables reports w
   assert.ok(parseSwm(r.bytes).instruments.length >= 2);
   const swi = exportSwi(doc, "lead");
   assert.equal(parseSwi(swi.bytes).instrument.name, "LEAD");
-  assert.ok(swi.losses.some((l) => /vibrato/.test(l)));
+  assert.ok(!swi.losses.some((l) => /vibrato/.test(l)), "the vibrato is written");
+  assert.notEqual(parseSwi(swi.bytes).instrument.data[5], 0);
   assert.throws(() => exportSwi(doc, "nope"), SwmError);
 });
 

@@ -623,7 +623,7 @@
     "code": "tempo.quantised",
     "severity": "info",
     "count": 2,
-    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 2 row lengths (4, 3 frames) with the mean 3.5 frames per row."
+    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 2 row lengths (3, 4 frames) with the mean 3.5 frames per row."
    }
   ]
  },

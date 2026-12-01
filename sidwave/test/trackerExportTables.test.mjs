@@ -177,7 +177,7 @@ test("SID-Wizard: wave steps with pitch and gate, long steps as delay rows, and 
   assert.equal(imported.loop, 1);
 });
 
-test("SID-Wizard: a tempo change becomes a tempo effect and the module reads back both tempos", () => {
+test("SID-Wizard: a tempo change is folded into one tempo and reported, because the importer reads one mean tempo", () => {
   const text = yaml.stringify({
     sidwave: 1.3, title: "Change", tempo: 125.3114,
     instruments: { a: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 2048 } },
@@ -185,12 +185,9 @@ test("SID-Wizard: a tempo change becomes a tempo effect and the module reads bac
     timeline: [{ section: "one", bars: 2, layers: { v1: "p" } }, { section: "two", bars: 2, tempo: 150.3737, layers: { v1: "p" } }],
   });
   const result = exportSwm(parseSidwave(text));
-  assert.equal(result.report.tempo.length, 2);
-  assert.deepEqual(result.report.tempo.map((t) => t.callsPerRow), [6, 5]);
   const module = parseSwm(result.bytes);
-  const effects = module.patterns.flatMap((p) => p.rows.filter((r) => r.fx === 0x10));
-  assert.deepEqual(effects.map((r) => r.value), [5]);
-  assert.ok(result.report.losses.some((l) => isTypedLoss(l) && l.code === "tempo.quantised"));
+  assert.equal(module.patterns.flatMap((p) => p.rows.filter((r) => r.fx === 0x10)).length, 0);
+  assert.ok(result.report.losses.some((l) => isTypedLoss(l) && l.code === "tempo.folded"));
 });
 
 test("SID-Wizard: a beat of 21.48 frames is written as a tempo program that the importer averages", () => {

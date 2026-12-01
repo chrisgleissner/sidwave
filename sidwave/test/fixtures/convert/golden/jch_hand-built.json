@@ -724,18 +724,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.941,
-    "compared": 254
+    "agreement": 0.907,
+    "compared": 259
    },
    "pulse": {
-    "agreement": 0.992,
-    "compared": 132
+    "agreement": 0.978,
+    "compared": 135
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 254,
+   "calls": 259,
    "notes": {
     "matched": 24,
     "referenceUnmatched": 0,
@@ -824,8 +824,8 @@
     "stage": "write",
     "code": "tempo.quantised",
     "severity": "info",
-    "count": 2,
-    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 2 row lengths (2, 3 frames) with the mean 2.5 frames per row."
+    "count": 4,
+    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 4 row lengths (4, 4, 3, 4 frames) with the mean 3.75 frames per row."
    }
   ]
  },
@@ -911,10 +911,10 @@
    },
    {
     "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
+    "code": "bend.approximated",
+    "severity": "approx",
     "count": 1,
-    "message": "Instrument i00: vibrato is not exported."
+    "message": "1 vibrato(s) are written with the depth and rate rounded to the two nibbles of the instrument (a vibrato in register units is converted at middle C; a fade is not kept; the delay is at most 127 calls)."
    },
    {
     "stage": "write",

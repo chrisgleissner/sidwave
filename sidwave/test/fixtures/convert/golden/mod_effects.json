@@ -705,7 +705,7 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.961,
+    "agreement": 0.963,
     "compared": 802
    },
    "pulse": {
@@ -800,13 +800,6 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.quantised",
-    "severity": "info",
-    "count": 2,
-    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 2 row lengths (2, 3 frames) with the mean 2.5 frames per row."
    }
   ]
  },
@@ -815,8 +808,8 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.937,
-    "compared": 810
+    "agreement": 0.963,
+    "compared": 802
    },
    "pulse": {
     "agreement": 1,
@@ -826,7 +819,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 810,
+   "calls": 802,
    "notes": {
     "matched": 24,
     "referenceUnmatched": 0,
@@ -878,17 +871,31 @@
    },
    {
     "stage": "write",
-    "code": "tempo.quantised",
+    "code": "rows.one-call",
     "severity": "info",
-    "count": 2,
-    "message": "2 tempo change(s) are written as tempo effects on the first track."
+    "count": 1,
+    "message": "Rows are one player call long (note starts and ends fall on odd calls): the module is correct but large and uses the fastest tempo."
    },
    {
     "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
+    "code": "tempo.folded",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 tempo changes are not exported; the module has one tempo (the beat is not a whole number of rows and the note times do not fit a finer grid)."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "approx",
     "count": 1,
-    "message": "Instrument s01_sine_lead: vibrato is not exported."
+    "message": "The tempo of the score does not fit a row of a whole number of player calls with every note start on a row line, so the module's rows follow the note times and its tempo differs from the score's."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato(s) are written with the depth and rate rounded to the two nibbles of the instrument (a vibrato in register units is converted at middle C; a fade is not kept; the delay is at most 127 calls)."
    },
    {
     "stage": "write",

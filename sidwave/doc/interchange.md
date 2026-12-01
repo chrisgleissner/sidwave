@@ -771,7 +771,7 @@ and `siddump` source is read by reconstruct with a 4 s horizon. The tables are p
 | mod | musicxml | 1.00 | 1.00 | 0.95 | 1.00 | the tracker's row grid is read back on the 0.25 beat grid |
 | mod | goattracker | 0.55 | 0.55 | 0.90 | 1.00 | a MOD note rate that the GoatTracker row length (3 to 12 calls) cannot hold moves notes; notes and ends move to the row grid |
 | mod | furnace | 0.55 | 0.55 | 0.90 | 1.00 | notes and ends move to the row grid |
-| mod | sidwizard | 0.70 | 0.70 | 0.85 | 1.00 | notes and ends move to the row grid; tempo changes are written as tempo effects, which the importer reads back as one mean tempo |
+| mod | sidwizard | 0.70 | 0.70 | 0.90 | 1.00 | notes and ends move to the row grid |
 | mod | cheesecutter | 0.55 | 0.55 | 0.90 | 1.00 | drum identity is lost (no drum channel: hits become pitched notes); notes and ends move to the row grid; three voices; no drums, filter tables or glides |
 | mod | sf2 | 0.55 | 0.55 | 0.90 | 1.00 | drum identity is lost (no drum channel: hits become pitched notes); notes and ends move to the row grid; three voices; no drums, filter tables or glides |
 <!-- quality:mod:end -->

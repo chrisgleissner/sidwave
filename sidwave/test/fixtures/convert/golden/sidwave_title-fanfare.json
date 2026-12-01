@@ -643,17 +643,17 @@
    },
    {
     "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
-    "count": 4,
-    "message": "Instrument trumpet: vibrato is not exported. | Instrument trumpet_ring: vibrato is not exported. | Instrument trumpet2: vibrato is not exported. | Instrument trumpet2_ring: vibrato is not exported."
-   },
-   {
-    "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
     "count": 3,
     "message": "Instrument trumpet2: filter is not exported. | Instrument trumpet2_ring: filter is not exported. | The SID filter settings of the score are not exported."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 4,
+    "message": "4 vibrato(s) are written with the depth and rate rounded to the two nibbles of the instrument (a vibrato in register units is converted at middle C; a fade is not kept; the delay is at most 127 calls)."
    },
    {
     "stage": "write",

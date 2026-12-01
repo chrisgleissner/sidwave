@@ -481,6 +481,16 @@ for (const sids of [2, 3, 4]) {
 }
 
 // ---- real-song round trip ------------------------------------------------------------------------------------------
+test("round trip of a song with the tempo list 4, 4, 6: the tempo and the length of the song are kept", { skip: !haveSongs ? reason : undefined, timeout: 120_000 }, () => {
+  const file = listSf2(MUSIC).find((f) => path.basename(f) === "Laxity - Nowhere.sf2");
+  assert.ok(file, "the example song is missing");
+  const bytes = fs.readFileSync(file);
+  const first = importSf2(bytes);
+  const back = importSf2(exportSf2(parseSidwave(first.yaml), { driver: bytes }).bytes);
+  const before = exportEvents(parseSidwave(first.yaml)), after = exportEvents(parseSidwave(back.yaml));
+  // The mean tempo is what the song length depends on: 150 BPM (a list of 2, 3 frames read at 8 rows per beat) made the song 8 % longer.
+  assert.ok(Math.abs(after.durationSeconds / before.durationSeconds - 1) < 0.005, `${before.durationSeconds} s against ${after.durationSeconds} s`);
+});
 test("round trip on the example songs: import, export with the original as driver, import again keeps every note", { skip: !haveSongs ? reason : undefined, timeout: 600_000 }, () => {
   let songs = 0, notes = 0, matched = 0;
   for (const file of listSf2(MUSIC).sort()) {

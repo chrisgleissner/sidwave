@@ -8,7 +8,7 @@ import { sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { exportEvents, type EventExportOptions, type ExportedNote } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
 import { CHIP_C64_6581, writeFurnace, type FurWriteInstrument, type FurWriteMacro, type FurWriteSong } from "./furnace.js";
-import { filterTable, perCall, programOf, pulseTable, uniqueLosses, waveSteps, type ExportLoss, type FlatTable } from "./exportPrograms.js";
+import { filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable } from "./exportPrograms.js";
 import { LossCode, loss } from "./loss.js";
 import { waveformBits, type FilterStep, type InstrumentProgram, type ProgramVibrato, type PulseStep } from "./program/model.js";
 
@@ -59,8 +59,8 @@ function macroOf(code: number, perCallValues: number[], loopCall: number | undef
 }
 
 /** Furnace vibrato effect 04xy: x is the speed (a phase step of x/64 of a cycle per tick) and y the depth in sixteenths of a semitone. */
-function vibratoEffect(vibrato: ProgramVibrato, tickRate: number): number | undefined {
-  if (vibrato.kind !== "semitone") return undefined;
+function vibratoEffect(source: ProgramVibrato, tickRate: number, callRate: number, midi: number): number | undefined {
+  const vibrato = vibratoInSemitones(source, callRate, midi);
   const speed = Math.max(1, Math.min(15, Math.round((vibrato.rateHz * 64) / tickRate)));
   const depth = Math.max(1, Math.min(15, Math.round(vibrato.depth * 16)));
   return (speed << 4) | depth;
@@ -104,7 +104,7 @@ export function exportFurnace(doc: ParsedSidwave, options: EventExportOptions = 
   const exported = new Map(score.instruments.map((i): [number, InstrumentProgram & { name?: string }] => [i.index, { ...programOf(i), ...(i.name === undefined ? {} : { name: i.name }) }]));
   const instMap = new Map<string, number>();
   const instruments: FurWriteInstrument[] = [];
-  const count = { filterRouteOnly: 0, slides: 0, gateOff: 0, wavePitch: 0, rounded: 0, jumps: 0, vibratoRegister: 0, vibratoDelay: 0, vibrato: 0 };
+  const count = { filterRouteOnly: 0, slides: 0, gateOff: 0, wavePitch: 0, rounded: 0, jumps: 0, vibratoRegister: 0, vibratoDelay: 0, vibrato: 0, slidesWritten: 0 };
   const instrumentFor = (note: ExportedNote): number => {
     const key = `${note.instrument}:${note.percussion ? note.drum ?? "" : ""}`;
     let id = instMap.get(key);
@@ -164,7 +164,7 @@ export function exportFurnace(doc: ParsedSidwave, options: EventExportOptions = 
         cutoffRes = ((sim.values[0] ?? 0) & 0xfff) | ((resonance & 15) << 12);
         macros.push(macroOf(MACRO.cutoff, sim.values, filter.loop === undefined ? undefined : sim.startOf[filter.loop], ticksPerCall, 2));
       } else if (inst.filterRoute.filtered) count.filterRouteOnly++;
-      if (inst.slide) count.slides++;
+      if (inst.slide && !wave?.slide) count.slides++; else if (inst.slide) count.slidesWritten++;
     }
     instruments.push({
       name: (inst?.name ?? `inst ${note.instrument}`).replace(/^lib:/, "").slice(0, 40), flags1, flags2,
@@ -189,8 +189,8 @@ export function exportFurnace(doc: ParsedSidwave, options: EventExportOptions = 
       if (data[row]!.note >= 0) { warnings.push(`Two notes fall on row ${row}; the later one is dropped.`); continue; }
       const ins = instrumentFor(note);
       const vibrato = exported.get(note.instrument)?.vibrato;
-      const effect = vibrato ? vibratoEffect(vibrato, tickRate) : undefined;
-      if (vibrato && effect === undefined) count.vibratoRegister++;
+      const effect = vibrato ? vibratoEffect(vibrato, tickRate, score.callRate, note.pitch) : undefined;
+      if (vibrato?.kind === "register") count.vibratoRegister++;
       if (effect !== undefined) { count.vibrato++; if (vibrato!.delayCalls > 0) count.vibratoDelay++; }
       data[row] = { note: pitch + 48, ins, vol: -1, ...(effect === undefined ? {} : { fx: [0x04, effect] as [number, number] }) };
       const next = notes[i + 1];
@@ -203,8 +203,9 @@ export function exportFurnace(doc: ParsedSidwave, options: EventExportOptions = 
   while (channelRows.length < 3) channelRows.push(Array.from({ length: rows }, () => ({ note: -1, ins: -1, vol: -1 })));
   if (shifted) losses.push(loss(LossCode.PITCH_OCTAVE, "approx", `${shifted} notes were moved down by octaves to fit the Furnace note range.`, { count: shifted }));
   if (count.filterRouteOnly) losses.push(loss(LossCode.FILTER_DROPPED, "lost", "Filter routing of instruments without a filter table is not exported.", { count: count.filterRouteOnly }));
+  if (count.slidesWritten) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${count.slidesWritten} slide(s) are written as pitch macro steps of whole semitones.`, { count: count.slidesWritten }));
   if (count.slides) losses.push(loss(LossCode.SLIDE_DROPPED, "lost", "Instrument slides are not exported.", { count: count.slides }));
-  if (count.vibratoRegister) losses.push(loss(LossCode.VIBRATO_DROPPED, "lost", `${count.vibratoRegister} note(s) have a vibrato in register units (SIDWave 1.6), which the vibrato effect cannot hold.`, { count: count.vibratoRegister }));
+  if (count.vibratoRegister) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${count.vibratoRegister} note(s) have a vibrato in register units (SIDWave 1.6 depth_reg); it is converted to semitones at the pitch of the note for the vibrato effect.`, { count: count.vibratoRegister }));
   if (count.vibratoDelay) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${count.vibratoDelay} vibrato(s) start after a delay in the score; the vibrato effect starts with the note.`, { count: count.vibratoDelay }));
   if (count.vibrato) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", "Vibrato fade is not kept; the vibrato effect (04xy) has the speed and depth rounded to 15 steps each.", { count: count.vibrato }));
   if (count.gateOff) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${count.gateOff} wavetable step(s) switch the gate off, which a waveform macro cannot do; the gate follows the note.`, { count: count.gateOff }));
