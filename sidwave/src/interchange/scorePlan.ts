@@ -25,6 +25,11 @@ export interface TargetCaps {
    * drops), `none` writes plain notes, so the plan reports them when the score uses them.
    */
   expression: "exact" | "partial" | "none";
+  /**
+   * False when the target has no drum concept: a drum hit is a pitched note on an instrument. The conversion then reads a
+   * tracker source with its drum instruments as pitched notes, as the target keeps them. Default true.
+   */
+  drumHits?: boolean;
   /** The target stores a loop point. */
   loop: boolean;
   /** The target stores the title and the author. */

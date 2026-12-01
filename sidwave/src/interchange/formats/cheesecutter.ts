@@ -16,7 +16,7 @@ export const CHEESECUTTER: FormatDefinition = {
   id: "cheesecutter", name: "CheeseCutter 2.x song", extensions: [".ct"], aliases: ["ct"], songs: true,
   magic: (bytes) => (bytes.length > 3 && bytes[0] === 0x43 && bytes[1] === 0x43 && bytes[2] === 0x32 ? 1 : 0),
   detection: "the magic CC2 followed by a zlib stream",
-  caps: { kind: "tracker", maxVoices: 3, tempo: "grid", instruments: "native", expression: "none", loop: true, metadata: true },
+  caps: { kind: "tracker", maxVoices: 3, tempo: "grid", instruments: "native", expression: "none", drumHits: false, loop: true, metadata: true },
   lossSummary: "write needs --driver (a .ct file or the player binary); up to three voices, no drums, glides or filter tables; import: stereo (2-SID) songs are not supported yet",
   // `ctx.validate` is not passed on: the importer finds from its own score check which parts SIDWave cannot hold and imports
   // again without them, so without the check it could return a score that SIDWave rejects.

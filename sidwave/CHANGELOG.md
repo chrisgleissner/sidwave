@@ -4,6 +4,10 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Added
+
+- GoatTracker import reads instruments named like a library drum (`kick`, `snare`, `clap`, `tom`, `crash`, `open_hat`, `hat`) as drums: their notes become kit hits of the imported instrument, so an exported drum part keeps its drum identity (`convert --verify` drum identity 1 for the video score). Closes #60.
+
 ### Changed
 
 - GoatTracker export builds each instrument from its compiled instrument program: wavetable (waveforms, relative and absolute notes, delays, loops, slides per semitone), pulse table, filter table, speed-table vibrato with its delay, and the hard restart as gate timer and first wave. Identical tables are stored once. What GoatTracker cannot hold is reported with typed losses. See `doc/interchange.md`.

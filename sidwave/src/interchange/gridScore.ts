@@ -21,6 +21,11 @@ export interface GridCell {
   pitch?: number;
   /** One-letter kit key (see IMPORT_DRUMS) of a drum hit; only in a voice with `drum: true`. */
   drum?: string;
+  /**
+   * A kit hit inside a pitched voice: `drum` is the kit letter and `drumInst` the instrument the letter plays (a library
+   * drum or an instrument of the score). The groove holds the letter and the score a top-level `kit` entry.
+   */
+  drumInst?: string;
   /** SIDWave level 1..15 for this note; the voice's most common level is the voice level. */
   level?: number;
   /** Instrument name for this note; the voice's most common instrument is the voice default. */
@@ -115,6 +120,7 @@ export function tokens(cells: GridCell[], voiceLevel: number, voiceInst: string 
     if (cell.kind === "rest") return "-";
     const set = cell.set && writeSet ? writeSet(cell.set) : undefined;
     if (cell.kind === "tie") return set ? { note: "~", set } : "~";
+    if (cell.drum !== undefined && cell.drumInst !== undefined) return cell.drum;
     const name = midiToNoteName(cell.pitch!);
     const level = cell.level !== undefined && cell.level !== voiceLevel ? cell.level : undefined;
     const inst = cell.inst !== undefined && cell.inst !== voiceInst ? cell.inst : undefined;
@@ -185,6 +191,8 @@ export function buildGridScore(input: GridScoreInput): string {
   for (const bar of bars) { starts.push(total); total += bar.cells; }
   const levelOf = voices.map((v) => mostCommon(v.cells.filter((c) => c.kind === "note" && c.level !== undefined).map((c) => c.level!)) ?? 15);
   const instOf = voices.map((v) => mostCommon(v.cells.filter((c) => c.kind === "note" && c.inst !== undefined).map((c) => c.inst!)));
+  const inlineKit: Record<string, string> = {};
+  for (const v of voices) if (!v.drum) for (const c of v.cells) if (c.drum !== undefined && c.drumInst !== undefined) inlineKit[c.drum] = c.drumInst;
   const kitOf = voices.map((v) => [...new Set(v.cells.filter((c) => c.drum).map((c) => c.drum!))].sort());
   const patternNames: Array<Map<string, string>> = voices.map(() => new Map());
   const patterns: Array<Record<string, unknown>> = voices.map(() => ({}));
@@ -234,7 +242,7 @@ export function buildGridScore(input: GridScoreInput): string {
     sidwave: v16 ? 1.6 : Math.max(1.3, Number(input.minVersion ?? 1.3)), title: input.title.slice(0, 80) || "Imported", ...(input.author ? { author: input.author.slice(0, 80) } : {}),
     tempo: firstTempo, mode: input.mode, ...(songSig === "4/4" ? {} : { meter: songSig === "3/4" ? 3 : songSig }),
     ...(input.speed && input.speed > 1 ? { speed: input.speed } : {}),
-    ...(input.sids ? { sids: input.sids } : {}), ...(input.extra ?? {}),
+    ...(input.sids ? { sids: input.sids } : {}), ...(Object.keys(inlineKit).length ? { kit: inlineKit } : {}), ...(input.extra ?? {}),
     ...(Object.keys(input.instruments).length ? { instruments: input.instruments } : {}),
     voices: voiceDefs, timeline,
   };
