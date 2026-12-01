@@ -172,9 +172,9 @@ Input bounds: 256 KiB per file (the largest file GoatTracker writes is about 125
 
 ### Import
 
-`sidwave import tune.sng -o tune.yaml [--song n] [--mode PAL|NTSC] [--speed 1-4] [--hard-restart-adsr <hex>]`
+`sidwave import tune.sng -o tune.yaml [--song n] [--mode PAL|NTSC] [--speed 1-4] [--hard-restart-adsr <hex>] [--rows-per-beat 1-32]`
 
-`--speed` is the multispeed factor the song was relocated with (`gt2reloc -S`); the score then has `speed` calls per frame and the tables keep their per-call timing. `--hard-restart-adsr` is the global hard-restart ADSR (`gt2reloc -A`, default `0F00`).
+`--speed` is the multispeed factor the song was relocated with (`gt2reloc -S`); the score then has `speed` calls per frame and the tables keep their per-call timing. `--hard-restart-adsr` is the global hard-restart ADSR (`gt2reloc -A`, default `0F00`). `--rows-per-beat` is the number of pattern rows per beat the song was written with (the export reports it as `tempo.rowsPerBeat`; `convert --verify` passes it). Without it the importer takes the first of 4, 2, 8 and 1 rows per beat on which every complete bar plays between 30 and 220 BPM, so an export at 8 rows per beat and a slow tempo imports at double tempo unless the option is given. A filter table parameter row takes no player call of its own, and a table loop returns to the row it names (a pulse loop to the first modulation step does not set the width again; a filter loop target repeats its parameter row). Gate timer bit 6 is read as `legato: true`.
 
 | GoatTracker | SIDWave |
 | --- | --- |

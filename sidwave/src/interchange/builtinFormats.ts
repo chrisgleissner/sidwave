@@ -179,7 +179,7 @@ export const GOATTRACKER: FormatDefinition = {
   detection: "the magic GTS!, GTS2, GTS3, GTS4 or GTS5",
   caps: { kind: "tracker", maxVoices: 3, tempo: "grid", instruments: "native", expression: "partial", loop: false, metadata: true },
   lossSummary: "three channels; export writes wave, pulse and filter tables, vibrato and hard restart, with row lengths that keep the beat; levels, volume, portamento and the static filter are not written; the speed multiplier and hard-restart ADSR are player settings outside the file; import maps commands it knows and reports the rest",
-  read: (bytes, ctx) => fromImport(rangeToUsage(() => importGoatTracker(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }), ...(ctx.speed === undefined ? {} : { speed: ctx.speed }), ...(ctx.hardRestartAdsr === undefined ? {} : { hardRestartAdsr: ctx.hardRestartAdsr }) }))),
+  read: (bytes, ctx) => fromImport(rangeToUsage(() => importGoatTracker(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }), ...(ctx.speed === undefined ? {} : { speed: ctx.speed }), ...(ctx.hardRestartAdsr === undefined ? {} : { hardRestartAdsr: ctx.hardRestartAdsr }), ...(ctx.rowsPerBeat === undefined ? {} : { rowsPerBeat: ctx.rowsPerBeat }) }))),
   write: ({ doc, plan }) => {
     const result = rangeToUsage(() => exportGoatTracker(doc, plan.exportOptions));
     const out = fromExport(result, { report: { ticksPerRow: result.ticksPerRow, rowSeconds: result.rowSeconds, tempo: result.tempo, multiplier: result.multiplier, hardRestartAdsr: result.hardRestartAdsr, rows: result.rows, patterns: result.patterns, instruments: result.instruments, voices: result.voices, maxTimingErrorCalls: result.maxTimingErrorCalls } });

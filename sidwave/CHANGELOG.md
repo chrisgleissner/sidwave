@@ -11,6 +11,7 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ### Added
 
+- `sidwave import song.sng --rows-per-beat <n>` (library option `rowsPerBeat`), passed by `convert --verify` from the export report. GoatTracker import reads gate timer bit 6 as `legato`, keeps noise in a first-frame waveform, gives a hold row after a modulation step its own step (`add: 0`) and a wavetable jump target its own step, and reports steps longer than 255 frames.
 - `sidwave import song.sng --speed <n> --hard-restart-adsr <hex>` (library options `speed` and `hardRestartAdsr` of `importGoatTracker`) read a song made for the multispeed player and with a hard-restart ADSR other than `0F00`. `convert --verify` passes both from the export.
 
 ## 0.10.0 - 2026-12-01

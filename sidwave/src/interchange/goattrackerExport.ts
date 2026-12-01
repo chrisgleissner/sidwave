@@ -75,6 +75,10 @@ class Table {
    * Adds a program and returns the 1-based position of its first row. A jump row (left 0xFF) names its target as the
    * 1-based row of the same program, or 0 to stop.
    */
+  /** True when the program is stored already or fits the free rows. */
+  fits(rows: Row[]): boolean {
+    return this.seen.has(rows.map(([a, b]) => `${a},${b}`).join(" ")) || this.length + rows.length <= GT.MAX_TABLELEN;
+  }
   add(rows: Row[]): number {
     const key = rows.map(([a, b]) => `${a},${b}`).join(" ");
     const known = this.seen.get(key);
@@ -200,14 +204,17 @@ function pulseRows(p: InstrumentProgram, lose: LossSink): Row[] | undefined {
     if (!table.reset) lose(LossCode.PULSE_APPROXIMATED, "approx", "GoatTracker restarts the pulse table at every note; a table that keeps running across notes (reset: false) restarts.");
     if (table.wrap) lose(LossCode.PULSE_APPROXIMATED, "approx", "GoatTracker pulse modulation wraps at the 16-bit pulse value; a SIDWave wrap of the 12-bit value can differ.");
     for (const [index, step] of table.steps.entries()) {
-      starts.push(rows.length);
-      if (isJump(step)) { jumps.push([rows.length, step.jump]); rows.push([0xff, 0]); continue; }
+      if (isJump(step)) { starts.push(rows.length); jumps.push([rows.length, step.jump]); rows.push([0xff, 0]); continue; }
       const s = step as PulseStep;
       if (s.set !== undefined) {
+        starts.push(rows.length);
         rows.push(set(s.set));
         add(rows, s.calls - 1, 0);
       } else {
+        // The first modulation step starts from the instrument's pulse width, set by a row before it. A loop or jump
+        // to this step names the row after that set row, so the width is not reset on every pass.
         if (index === 0) rows.push(set(p.pulseWidth));
+        starts.push(rows.length);
         add(rows, s.calls - (index === 0 ? 1 : 0), speedOf((s.add ?? 0) / (s.cadence ?? 1)));
       }
     }
@@ -238,12 +245,15 @@ function filterRows(table: TableProgram<FilterStep>, baseMask: number, lose: Los
   const jumps: Array<[number, number]> = [];
   let type = 0x10, resonance = 0, route = baseMask;
   let first = true;
+  // A step that a loop or jump returns to starts with its own parameter row: the type, resonance and routing may
+  // have been changed by the steps after it.
+  const targets = new Set<number>([...(table.loop === undefined ? [] : [table.loop]), ...table.steps.flatMap((s) => (isJump(s) ? [s.jump] : []))]);
   if (!table.reset) lose(LossCode.FILTER_APPROXIMATED, "approx", "GoatTracker restarts the filter table at every note of the instrument; a table that keeps running across notes (reset: false) restarts.");
-  for (const step of table.steps) {
+  for (const [stepIndex, step] of table.steps.entries()) {
     starts.push(rows.length);
     if (isJump(step)) { jumps.push([rows.length, step.jump]); rows.push([0xff, 0]); continue; }
     if (step.voice3Off) lose(LossCode.FILTER_APPROXIMATED, "approx", "A filter step that mutes voice 3 (voice3_off) has no GoatTracker filter-table form; voice 3 keeps playing.");
-    const changed = first || (step.type !== undefined && step.type !== type) || (step.resonance !== undefined && step.resonance !== resonance) || (step.route !== undefined && step.route !== route);
+    const changed = first || targets.has(stepIndex) || (step.type !== undefined && step.type !== type) || (step.resonance !== undefined && step.resonance !== resonance) || (step.route !== undefined && step.route !== route);
     type = step.type ?? type; resonance = step.resonance ?? resonance; route = step.route ?? route;
     let calls = step.calls;
     if (changed) rows.push([0x80 | (type & 0x70), ((resonance & 0x0f) << 4) | (route & 0x0f)]);
@@ -253,7 +263,9 @@ function filterRows(table: TableProgram<FilterStep>, baseMask: number, lose: Los
       calls -= 1;
       for (const t of timed(calls, 127)) rows.push([t, 0]);
     } else {
-      if (changed) calls -= 1;
+      // A parameter row takes no player call of its own: the modulation row after it runs in the same call (measured
+      // with gt2reloc: the cutoff of the timbre fixture agrees with the compiled score at 0.92 with this timing, 0.66 with
+      // one call for the parameter row).
       const perCall = (step.add ?? 0) / (step.cadence ?? 1) / 8;
       const speed = clamp(roundAway(perCall), -128, 127);
       if (speed !== perCall) lose(LossCode.FILTER_APPROXIMATED, "approx", "GoatTracker moves the cutoff in steps of 8 register units per call; a filter modulation speed in between is rounded.");
@@ -307,6 +319,17 @@ function fallbackProgram(inst: ExportedInstrument | undefined, multiplier: numbe
 
 /** Exports one song of a score as GTS5. See doc/interchange.md for the mapping and losses. */
 export function exportGoatTracker(doc: ParsedSidwave, options: EventExportOptions = {}): GoatTrackerExportResult {
+  // When the wave tables of all instruments do not fit the 255 rows, the instruments with the longest wavetables are
+  // simplified first (limit on the rows of one wavetable), then more of them, until the song fits.
+  for (const waveRowLimit of [Infinity, 64, 32, 16, 8, 4, 0]) {
+    try { return exportGoatTrackerWith(doc, options, waveRowLimit); } catch (error) {
+      if (!(error instanceof InterchangeLimitError) || !/wave tables/.test(error.message) || waveRowLimit === 0) throw error;
+    }
+  }
+  throw new InterchangeLimitError("unreachable");
+}
+
+function exportGoatTrackerWith(doc: ParsedSidwave, options: EventExportOptions, waveRowLimit: number): GoatTrackerExportResult {
   const score = exportEvents(doc, options);
   // The event export describes what its note stream leaves out; this exporter writes filter and pulse tables, vibrato
   // and wavetables itself and reports its own losses for them.
@@ -416,7 +439,12 @@ export function exportGoatTracker(doc: ParsedSidwave, options: EventExportOption
     out.ad = (p.adsr[0] << 4) | p.adsr[1];
     out.sr = (p.adsr[2] << 4) | p.adsr[3];
     out.name = (p.name ?? inst?.name ?? `inst ${note.instrument}`).replace(/^lib:/, "").slice(0, GT.MAX_INSTRNAMELEN - 1);
-    const wave = waveRows(p, lose, score.mode);
+    let wave = waveRows(p, lose, score.mode);
+    if (wave.rows.length > waveRowLimit || !tables[GT.WTBL].fits(wave.rows)) {
+      // The wavetable steps do not fit the remaining 255 rows: the instrument keeps its waveform and plays the note.
+      lose(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "The wavetables of the instruments do not fit the 255 rows of a GoatTracker table; the instruments with the longest wavetables play their waveform on the note, without wavetable steps.");
+      wave = waveRows({ ...p, wave: undefined, arpeggio: undefined, slide: undefined }, () => undefined, score.mode);
+    }
     out.ptr[GT.WTBL] = tables[GT.WTBL].add(wave.rows) + wave.start;
     const pulse = pulseRows(p, lose);
     if (pulse) out.ptr[GT.PTBL] = tables[GT.PTBL].add(pulse);

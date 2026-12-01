@@ -14,6 +14,7 @@ import { importGoatTracker } from "../src/interchange/goattrackerImport.js";
 import { exportGoatTracker, gtVibrato, GT_DEFAULT_HARD_RESTART_ADSR } from "../src/interchange/goattrackerExport.js";
 import { waveformBits } from "../src/interchange/program/index.js";
 import { runCli } from "../src/cli.js";
+import { skipUnless } from "./helpers/differentialTools.mjs";
 import { haveGt2reloc, haveEngine, gt2reloc, compileScoreToSid, irOf, agreement, GT2RELOC } from "./helpers/trackerDifferential.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -173,8 +174,9 @@ test("pulse, filter and speed tables of the timbre fixture are GoatTracker table
   const [lead, bass, pad] = [1, 2, 3].map((i) => song.instruments[i]);
   // set 0.25 (1024), +28 for 15 calls, -28 for 15 calls, loop to the second step.
   assert.deepEqual(tableRows(song, 1, lead.ptr[1]), [[0x84, 0x00], [15, 28], [15, 256 - 28], [0xff, lead.ptr[1] + 1]]);
+  // The loop target (the second step) starts with its own parameter row, which takes no call of its own (measured with gt2reloc).
   // low-pass, resonance 10, routed to channel 2; cutoff 300 (rounded down to 296), ±60 per frame for 8 calls (±7.5 units of 8, rounded away from zero).
-  assert.deepEqual(tableRows(song, 2, bass.ptr[2]), [[0x90, 0xa2], [0x00, 37], [8, 8], [8, 256 - 8], [0xff, bass.ptr[2] + 2]]);
+  assert.deepEqual(tableRows(song, 2, bass.ptr[2]), [[0x90, 0xa2], [0x00, 37], [0x90, 0xa2], [8, 8], [8, 256 - 8], [0xff, bass.ptr[2] + 2]]);
   assert.deepEqual([lead.vibdelay, song.ltable[3][lead.ptr[3] - 1] & 0x80], [8, 0x80]);
   assert.equal(pad.ptr[1], 0, "a triangle instrument has no pulse table");
   assert.equal(pad.ptr[0], 1 + tableRows(song, 0, 1).length + tableRows(song, 0, bass.ptr[0]).length, "each different wave table is stored once");
@@ -237,7 +239,7 @@ test("program forms without a GoatTracker equivalent are approximated with typed
   assert.deepEqual(tableRows(song, 1, a.ptr[1]).slice(0, 3), [[0x88, 0x00], [2, 127], [0x88, 0x00]]);
   // High-pass, resonance 4, channel 1; cutoff 512 for 2 calls; the routing change to channels 1 and 2 takes one call,
   // then +12 per call (1.5 units of 8, rounded to 2) for the other 2 calls; jump to the start.
-  assert.deepEqual(tableRows(song, 2, a.ptr[2]), [[0xc0, 0x41], [0x00, 64], [1, 0], [0xc0, 0x43], [2, 2], [0xff, a.ptr[2]]]);
+  assert.deepEqual(tableRows(song, 2, a.ptr[2]), [[0xc0, 0x41], [0x00, 64], [1, 0], [0xc0, 0x43], [3, 2], [0xff, a.ptr[2]]]);
   assert.deepEqual([a.gatetimer, a.firstwave, a.vibdelay], [5, 0x01, 255]);
   const b = song.instruments[2];
   assert.deepEqual([b.gatetimer & 0x40, b.firstwave], [0x40, 0xff]);
@@ -267,15 +269,28 @@ test("sidwave import reads --speed and --hard-restart-adsr for GoatTracker songs
     assert.deepEqual(back.byName.get("kick").hardRestart.adsr, [0, 0, 0, 0]);
     assert.equal((await run("import", "v.sng", "--hard-restart-adsr", "xyz")).code, 2);
     assert.equal((await run("import", "v.sng", "--speed", "9")).code, 2);
+    assert.equal((await run("import", "v.sng", "--rows-per-beat", "99")).code, 2);
+    const eighths = yaml.stringify({
+      sidwave: 1.3, title: "T", tempo: 60, instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
+      voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.125, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }],
+      timeline: [{ section: "one", bars: 2, layers: { v1: "a" } }],
+    });
+    fs.writeFileSync(path.join(dir, "e.yaml"), eighths);
+    assert.equal((await run("export", "e.yaml", "-o", "e.sng")).code, 0);
+    const tempoOf = async (...extra) => { assert.equal((await run("import", "e.sng", "-o", "e2.yaml", ...extra)).code, 0); return Number(fs.readFileSync(path.join(dir, "e2.yaml"), "utf8").match(/^tempo: (.*)$/m)[1]); };
+    assert.ok(Math.abs((await tempoOf("--rows-per-beat", "8")) - 60) < 0.5);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-const reason = !haveGt2reloc() ? `gt2reloc not found at ${GT2RELOC}` : !(await haveEngine()) ? "libsidplayfp-wasm not available" : undefined;
+const reason = skipUnless("GT2RELOC", haveGt2reloc(), `gt2reloc not found at ${GT2RELOC}`) || skipUnless([], await haveEngine(), "libsidplayfp-wasm not available");
 
 // GoatTracker writes the first-frame waveform with the gate on the row's first call and sets the pitch from the
 // wavetable one call later; the gate is compared at the row start (6 x multiplier calls of the player's start row plus
 // one) and the pitch one call later.
-for (const [name, text] of [["video score", VIDEO], ["timbre fixture", TIMBRE]]) {
+// The funk-tempo row of the first row and the one-call-later start of the first row are checked with a constant tempo, a
+// funk tempo and a speed multiplier of 2; the filter cutoff of the timbre fixture checks the table timing (a parameter row
+// takes no call of its own, and the filter table runs one call after the wavetable).
+for (const [name, text] of [["video score", VIDEO], ["timbre fixture", TIMBRE], ["constant tempo", song16(125.3112)], ["funk tempo", song16(115.672)], ["speed 2", song16(140, { speed: 2 })]]) {
   test(`differential: gt2reloc of the exported ${name} against the compiled score`, { skip: reason }, async () => {
     const result = exportGoatTracker(parseSidwave(text));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-gtx-"));
@@ -289,6 +304,11 @@ for (const [name, text] of [["video score", VIDEO], ["timbre fixture", TIMBRE]])
       for (let v = 0; v < voices; v++) {
         assert.ok(gate[v] >= 0.95, `${name} voice ${v + 1}: gate ${gate[v]}`);
         assert.ok(note[v] >= 0.9, `${name} voice ${v + 1}: note ${note[v]}`);
+      }
+      if (name === "timbre fixture") {
+        let same = 0, total = 0;
+        for (let i = 14; i < 230; i++) { total++; if (Math.abs(ref.calls[i].sids[0].regs[22] - out.calls[i + shift + 2].sids[0].regs[22]) <= 8) same++; }
+        assert.ok(same / total >= 0.85, `cutoff agreement ${same / total}`);
       }
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
@@ -310,4 +330,40 @@ test("SIDWave 1.6 scores export with typed losses, and 255 instruments stop with
     assert.ok(result.losses.every((l) => typeof l.code === "string"), name);
   }
   assert.throws(() => exportGoatTracker(parseSidwave(fs.readFileSync(path.join(dir, "many_instruments.yaml"), "utf8"))), (e) => e.name === "InterchangeLimitError" && /more than 63 instruments/.test(e.message));
+});
+
+test("convert --verify reads an export at 8 rows per beat back at its own tempo", async () => {
+  const { convert } = await import("../src/interchange/convert.js");
+  const text = yaml.stringify({
+    sidwave: 1.3, title: "T", tempo: 60, instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
+    voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.125, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }],
+    timeline: [{ section: "one", bars: 2, layers: { v1: "a" } }],
+  });
+  const { getFormat } = await import("../src/interchange/registry.js");
+  const format = getFormat("goattracker");
+  const read = format.read;
+  let context;
+  format.read = (bytes, ctx) => { context = ctx; return read(bytes, ctx); };
+  let result;
+  try { result = await convert(new TextEncoder().encode(text), { to: "goattracker", verify: true }); } finally { format.read = read; }
+  // The reader gets the rows per beat of the export, so the read-back score has the tempo of the source (60 BPM), not 120.
+  assert.deepEqual([context.rowsPerBeat, context.speed], [8, 1]);
+  assert.equal(result.metrics.noteF1, 1);
+  assert.ok(Math.abs(result.metrics.durationSeconds.output - result.metrics.durationSeconds.reference) < 0.1, JSON.stringify(result.metrics.durationSeconds));
+  assert.throws(() => importGoatTracker(exportGoatTracker(parseSidwave(text)).bytes, { rowsPerBeat: 0 }), /rowsPerBeat/);
+});
+
+test("wavetables that do not fit the 255 rows are simplified, longest first, with a typed loss", () => {
+  const instruments = {};
+  const names = "abcdefgh".split("");
+  names.forEach((n, i) => { instruments[n] = { waveform: "pulse", adsr: [0, 4, 8, 3], wavetable: [{ note: "C4", slide_to: `C${5 + (i % 2)}`, frames: 40 + i }, { note: "C4" }] }; });
+  const text = yaml.stringify({
+    sidwave: 1.5, title: "T", tempo: 125.3112, instruments,
+    voices: [{ id: 1, instrument: "a", patterns: { p: { length: 0.25, bars: 1, groove: names.concat(names).map((n) => `C4@${n}`).join(" ") } } }],
+    timeline: [{ section: "one", bars: 4, layers: { v1: "p" } }],
+  });
+  const result = exportGoatTracker(parseSidwave(text));
+  assert.ok(result.losses.some((l) => l.code === "instrument.simplified" && /do not fit the 255 rows/.test(l.message)));
+  const song = parseGoatTracker(result.bytes);
+  assert.ok(song.ltable[0].some((v) => v !== 0));
 });

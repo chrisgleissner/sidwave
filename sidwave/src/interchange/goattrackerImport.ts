@@ -25,6 +25,11 @@ export interface GoatTrackerImportOptions {
   speed?: number;
   /** The hard-restart ADSR the song is played with (GoatTracker `-A`), as `$ADSR`. Default 0x0F00. */
   hardRestartAdsr?: number;
+  /**
+   * Pattern rows per beat the song was written with (1 to 32). The file does not store it. Default: the first of 4, 2, 8
+   * and 1 on which every complete bar plays between 30 and 220 BPM.
+   */
+  rowsPerBeat?: number;
 }
 
 export interface GoatTrackerImportReport {
@@ -169,8 +174,13 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
     return true;
   };
   let rowsPerBeat = 4;
-  for (const candidate of [4, 2, 8, 1]) {
-    if (barMeansFit(candidate)) { rowsPerBeat = candidate; break; }
+  if (options.rowsPerBeat !== undefined) {
+    if (!Number.isInteger(options.rowsPerBeat) || options.rowsPerBeat < 1 || options.rowsPerBeat > 32) throw new RangeError("rowsPerBeat must be an integer from 1 to 32");
+    rowsPerBeat = options.rowsPerBeat;
+  } else {
+    for (const candidate of [4, 2, 8, 1]) {
+      if (barMeansFit(candidate)) { rowsPerBeat = candidate; break; }
+    }
   }
   const barRows = 4 * rowsPerBeat;
   const barCount = Math.ceil(totalRows / barRows);
@@ -297,10 +307,16 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
   const { fps, speed, hrAdsr } = player;
   const inst: GtInstrument = song.instruments[number]!;
   const notes: string[] = [];
+  let tooLong = 0;
+  /** A step lasts at most 255 frames; a longer one is counted and reported. */
+  const dur = (step: Record<string, unknown>, calls: number, always?: boolean): Record<string, unknown> => {
+    if (calls > 255 * speed) tooLong++;
+    return duration(step, calls, speed, always);
+  };
   const def: Record<string, unknown> = { adsr: [inst.ad >> 4, inst.ad & 15, inst.sr >> 4, inst.sr & 15] };
   const wl = song.ltable[GT.WTBL]!, wr = song.rtable[GT.WTBL]!;
   // First-frame values 0x00, 0xFE and 0xFF keep the waveform; they name none.
-  const first = wavePart(inst.firstwave >= 0xfe ? 0 : inst.firstwave & 0x7f);
+  const first = wavePart(inst.firstwave >= 0xfe ? 0 : inst.firstwave);
   let baseWave: string | undefined = first.name;
   // Wavetable.
   if (inst.ptr[GT.WTBL]) {
@@ -309,6 +325,8 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
     const indexOf = new Map<number, number>();
     let lastNote: string | undefined;
     let commandSteps = 0, lossyNoise = 0, outside = 0, clampedOffsets = 0;
+    // The row the table's jump names: it keeps its own step, so a loop does not replay the step before it.
+    const jumpTarget = seg.hasJump && wr[seg.end] ? wr[seg.end]! - 1 : -1;
     for (let k = seg.first; k < seg.end; k++) {
       const left = wl[k]!, right = wr[k]!;
       let noteSpec: string | undefined = lastNote;
@@ -324,17 +342,18 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
           noteSpec = midiToNoteName(Math.min(maxMidi, absolute));
         }
       }
-      if (left <= 0x0f && right === 0x80 && steps.length) {
+      if (left <= 0x0f && right === 0x80 && steps.length && k !== jumpTarget) {
         // A delay row that keeps waveform and pitch lengthens the step before it by its delay plus its own call.
         steps[steps.length - 1]!.frames = (steps[steps.length - 1]!.frames as number) + left + 1;
         indexOf.set(k, steps.length - 1);
       } else if (left <= 0x0f) {
         const delay = left;
+        const target = steps.length;
         if (delay > 0) {
-          if (steps.length) steps[steps.length - 1]!.frames = (steps[steps.length - 1]!.frames as number) + delay;
+          if (steps.length && k !== jumpTarget) steps[steps.length - 1]!.frames = (steps[steps.length - 1]!.frames as number) + delay;
           else steps.push({ frames: delay });
         }
-        indexOf.set(k, steps.length);
+        indexOf.set(k, k === jumpTarget ? target : steps.length);
         steps.push({ ...(noteSpec ? { note: noteSpec } : {}), frames: 1 });
         lastNote = noteSpec;
       } else if (left >= 0xf0 && left <= 0xfe) {
@@ -359,7 +378,7 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
     if (clampedOffsets) notes.push(`${clampedOffsets} wavetable pitch offset(s) would leave the playable range for the notes this song plays on the instrument (${midiToNoteName(range.low)} to ${midiToNoteName(range.high)}); they are limited to the range.`);
     if (steps.length === 0) notes.push("the wavetable is empty.");
     else {
-      for (const step of steps) Object.assign(step, duration(step, step.frames as number, speed, true));
+      for (const step of steps) Object.assign(step, dur(step, step.frames as number, true));
       def.wavetable = steps;
       if (seg.hasJump && wr[seg.end]) {
         const target = wr[seg.end]! - 1;
@@ -379,8 +398,9 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
     const indexOf = new Map<number, number>();
     const calls: number[] = [];
     for (let k = seg.first; k < seg.end; k++) {
-      // A modulation row of speed 0 directly after a step only holds it: it lengthens that step.
-      if (pl[k]! > 0 && pl[k]! < 0x80 && pr[k] === 0 && steps.length) { calls[calls.length - 1]! += pl[k]!; indexOf.set(k, steps.length - 1); continue; }
+      // A modulation row of speed 0 directly after a set step only holds it: it lengthens that step. After a modulation
+      // step it is a step of its own (`add: 0`), so the modulation does not continue through the hold.
+      if (pl[k]! > 0 && pl[k]! < 0x80 && pr[k] === 0 && steps.length && typeof steps[steps.length - 1]!.set === "number") { calls[calls.length - 1]! += pl[k]!; indexOf.set(k, steps.length - 1); continue; }
       indexOf.set(k, steps.length);
       if (pl[k]! >= 0x80) {
         const value = ((pl[k]! & 0x0f) << 8) | pr[k]!;
@@ -388,7 +408,7 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
         calls.push(1);
       } else if (pl[k]! > 0) { steps.push({ add: signed8(pr[k]!) }); calls.push(pl[k]!); }
     }
-    steps.forEach((step, i) => Object.assign(step, duration(step, lastHolds(steps, i, seg.hasJump && pr[seg.end]) ? speed : calls[i]!, speed)));
+    steps.forEach((step, i) => Object.assign(step, dur(step, lastHolds(steps, i, seg.hasJump && pr[seg.end]) ? speed : calls[i]!)));
     if (steps.length) {
       const target = seg.hasJump && pr[seg.end] ? pr[seg.end]! - 1 : -1;
       const loop = indexOf.get(target);
@@ -407,8 +427,11 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
     let cutoff = 0, resonance = 8, type = "lowpass";
     let routedOther = false;
     const calls: number[] = [];
+    // A parameter row takes no call of its own when no cutoff row follows it: the next step carries its type and
+    // resonance (gt2reloc differential: the next row runs in the same player call).
+    let pending: Record<string, unknown> | undefined;
     for (let k = seg.first; k < seg.end; k++) {
-      if (fl[k]! > 0 && fl[k]! < 0x80 && fr[k] === 0 && steps.length) { calls[calls.length - 1]! += fl[k]!; indexOf.set(k, steps.length - 1); continue; }
+      if (!pending && fl[k]! > 0 && fl[k]! < 0x80 && fr[k] === 0 && steps.length && typeof steps[steps.length - 1]!.cutoff === "number") { calls[calls.length - 1]! += fl[k]!; indexOf.set(k, steps.length - 1); continue; }
       indexOf.set(k, steps.length);
       calls.push(fl[k]! > 0 && fl[k]! < 0x80 ? fl[k]! : 1);
       if (fl[k]! >= 0x80) {
@@ -418,12 +441,14 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
         if ((fr[k]! & 7) !== 0 && (fr[k]! & 7) !== 1 && (fr[k]! & 7) !== 2 && (fr[k]! & 7) !== 4) routedOther = true;
         let step: Record<string, unknown>;
         if (k + 1 < seg.end && fl[k + 1] === 0x00) { cutoff = fr[k + 1]! << 3; indexOf.set(k + 1, steps.length); step = { cutoff, resonance, type }; k++; }
-        else step = { cutoff, resonance, type };
+        else { pending = { resonance, type }; calls.pop(); continue; }
         steps.push(step);
-      } else if (fl[k]! === 0x00) { cutoff = fr[k]! << 3; steps.push({ cutoff, resonance, type }); }
-      else steps.push({ add: signed8(fr[k]!) * 8 });
+      } else if (fl[k]! === 0x00) { cutoff = fr[k]! << 3; steps.push({ ...pending, cutoff, resonance, type }); pending = undefined; }
+      else { steps.push({ ...pending, add: signed8(fr[k]!) * 8 }); pending = undefined; }
     }
-    steps.forEach((step, i) => Object.assign(step, duration(step, lastHolds(steps, i, seg.hasJump && fr[seg.end]) ? speed : calls[i]!, speed)));
+    // Parameters at the end of a table, or before a jump: a step that keeps the running cutoff.
+    if (pending) { steps.push({ add: 0, ...pending }); calls.push(1); }
+    steps.forEach((step, i) => Object.assign(step, dur(step, lastHolds(steps, i, seg.hasJump && fr[seg.end]) ? speed : calls[i]!)));
     if (steps.length) {
       const target = seg.hasJump && fr[seg.end] ? fr[seg.end]! - 1 : -1;
       const loop = indexOf.get(target);
@@ -447,6 +472,7 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
   }
   // Hard restart: the gate timer is its length in calls; a first-frame waveform with TEST is a restart with TEST.
   const g = inst.gatetimer & 0x3f;
+  if (inst.gatetimer & 0x40) def.legato = true;
   if (inst.gatetimer & 0x80) def.hard_restart = { frames: 0 };
   else if (g > 0) {
     const frames = Math.max(1, Math.round(g / speed));
@@ -454,6 +480,7 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
     const test = inst.firstwave < 0xfe && (inst.firstwave & 0x08) !== 0;
     def.hard_restart = { frames, adsr: [hrAdsr >> 12, (hrAdsr >> 8) & 15, (hrAdsr >> 4) & 15, hrAdsr & 15], ...(test ? { test: true } : {}) };
   }
+  if (tooLong) notes.push(`${tooLong} table step(s) last more than 255 frames, which is the longest SIDWave step; they are limited to 255 frames.`);
   return { def, notes };
 }
 

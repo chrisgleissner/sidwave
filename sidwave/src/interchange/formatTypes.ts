@@ -21,6 +21,8 @@ export interface ReadContext {
   speed?: number;
   /** GoatTracker: the hard-restart ADSR the file is played with (`-A`, default 0x0F00). */
   hardRestartAdsr?: number;
+  /** GoatTracker: the pattern rows per beat the song was written with (the file does not store it). */
+  rowsPerBeat?: number;
   /** Compile an import to prove that SIDWave accepts it. Default true. */
   validate?: boolean;
   /** Horizon of a reconstruct in seconds. */
