@@ -30,6 +30,7 @@ function sandbox() {
   return { dir, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
+import { alignSamples } from "../src/verify/index.ts";
 import { createLibsidplayfpEngine } from "../src/engine/libsidplayfp.ts";
 /** Placeholder ROM images are not runnable, so the engine renders without them; the command still hashes and checks them. */
 const ignoreRoms = (emulation) => {
@@ -154,7 +155,8 @@ test("render and trace refuse bad options, over-budget runs and overwriting the 
       ["render", "a.yaml", "--progress=1"], ["render", "a.yaml", "--seconds"], ["render", "a.yaml", "--strict"], ["render", "a.yaml", "-o", "a.yaml"],
       ["trace"], ["trace", "a.yaml", "--format", "xml"], ["trace", "a.yaml", "--json"], ["trace", "a.yaml", "--rate", "48000"], ["trace", "a.yaml", "-o", "a.yaml"],
       ["verify"], ["verify", "a.yaml"], ["verify", "a.yaml", "b.yaml", "--level", "T9"], ["verify", "a.yaml", "b.yaml", "--rate", "48000"], ["verify", "a.yaml", "b.yaml", "--model", "8580"], ["verify", "a.yaml", "b.yaml", "-o", "x"],
-      ["verify", "a.yaml", "b.yaml", "--tolerance-cycles", "-1"], ["verify", "a.yaml", "b.yaml", "--tolerance-cycles", "1.5"]]) {
+      ["verify", "a.yaml", "b.yaml", "--tolerance-cycles", "-1"], ["verify", "a.yaml", "b.yaml", "--tolerance-cycles", "1.5"],
+      ["verify", "a.yaml", "b.yaml", "--align-calls", "1.5"], ["verify", "a.yaml", "b.yaml", "--align-calls", "2000"], ["render", "a.yaml", "--align-calls", "1"], ["trace", "a.yaml", "--align-calls", "1"]]) {
       const result = await run(dir, args);
       assert.equal(result.code, EXIT_USAGE, args.join(" "));
       if (!args.includes("--json")) assert.match(result.err, /^sidwave: /);
@@ -231,6 +233,36 @@ test("verify: identical scores reach T0, a changed note fails T0 and T1 with the
     const tolerant = await run(dir, ["verify", "a.yaml", "a.yaml", "--seconds", "1", "--level", "T1", "--tolerance-cycles", "10"]);
     assert.equal(tolerant.code, EXIT_OK);
   } finally { done(); }
+});
+
+test("verify --align-calls shifts the candidate render before A1 and defaults to 0", async () => {
+  const { dir, done } = sandbox();
+  try {
+    const rules = rulesFile(dir);
+    const roms = romDir(dir);
+    const base = ["verify", "a.yaml", "a.yaml", "--seconds", "1", "--a1-rules", rules, "--roms", roms, "--json"];
+    const plain = JSON.parse((await run(dir, base, { createEngine: ignoreRoms })).out);
+    const zero = JSON.parse((await run(dir, [...base, "--align-calls", "0"], { createEngine: ignoreRoms })).out);
+    assert.deepEqual(zero.result.a1, plain.result.a1);
+    assert.equal(plain.result.a1.badWindows, 0);
+    for (const calls of ["7", "-7"]) {
+      const shifted = JSON.parse((await run(dir, [...base, "--align-calls", calls], { createEngine: ignoreRoms })).out);
+      assert.ok(shifted.result.a1.badWindows > 0, `--align-calls ${calls} changes the candidate`);
+    }
+  } finally { done(); }
+});
+
+test("alignSamples delays or advances by whole player calls and keeps the length", () => {
+  const s = Int16Array.from({ length: 20000 }, (_, i) => i + 1);
+  assert.equal(alignSamples(s, 0, "PAL"), s);
+  const shift = Math.round((3 * 19656 / 985248) * 48000);
+  const late = alignSamples(s, 3, "PAL");
+  assert.equal(late.length, s.length);
+  assert.deepEqual([late[0], late[shift - 1], late[shift]], [0, 0, 1]);
+  const early = alignSamples(s, -3, "PAL");
+  assert.deepEqual([early[0], early[s.length - shift - 1], early[s.length - 1]], [shift + 1, s.length, 0]);
+  assert.ok(alignSamples(s, 1, "NTSC")[Math.round((17095 / 1022727) * 48000)] === 1);
+  assert.equal(alignSamples(s, 1000, "PAL").every((x) => x === 0), true);
 });
 
 test("verify A0 and A1: identical tunes reach T0, A1 evaluates under a rule file and reports why it cannot", async () => {

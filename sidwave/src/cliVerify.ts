@@ -31,24 +31,25 @@ export interface RunFlags {
   clock?: SidClock;
   roms?: string;
   a1Rules?: string;
+  alignCalls?: number;
   songlengths?: string;
 }
 
 const FLAGS: Record<string, keyof RunFlags> = {
   "--song": "song", "--seconds": "seconds", "--level": "level", "--tolerance-cycles": "toleranceCycles", "--progress": "progress",
   "--max-seconds": "maxSeconds", "--max-records": "maxRecords", "--max-bytes": "maxBytes", "--rate": "rate", "--sample-rate": "rate", "--emulation": "engine", "--stems": "stems", "--model": "model",
-  "--engine": "engine", "--clock": "clock", "--roms": "roms", "--a1-rules": "a1Rules", "--songlengths": "songlengths",
+  "--engine": "engine", "--clock": "clock", "--roms": "roms", "--a1-rules": "a1Rules", "--align-calls": "alignCalls", "--songlengths": "songlengths",
 };
 
 export function flagName(key: string): string {
   return Object.entries(FLAGS).find(([, value]) => value === key)?.[0] ?? `--${key}`;
 }
 
-function number(flag: string, text: string, rule: { integer?: boolean; min: number; exclusiveMin?: boolean }): number {
+function number(flag: string, text: string, rule: { integer?: boolean; min: number; max?: number; exclusiveMin?: boolean }): number {
   const value = Number(text);
   const bad = text.trim() === "" || !Number.isFinite(value) || (rule.integer && !Number.isInteger(value))
-    || (rule.exclusiveMin ? value <= rule.min : value < rule.min);
-  if (bad) throw new UsageError(`${flag} must be ${rule.integer ? "an integer" : "a number"} ${rule.exclusiveMin ? "above" : "of at least"} ${rule.min}, not "${text}"`);
+    || (rule.exclusiveMin ? value <= rule.min : value < rule.min) || (rule.max !== undefined && value > rule.max);
+  if (bad) throw new UsageError(`${flag} must be ${rule.integer ? "an integer" : "a number"} ${rule.exclusiveMin ? "above" : "of at least"} ${rule.min}${rule.max === undefined ? "" : ` and at most ${rule.max}`}, not "${text}"`);
   return value;
 }
 
@@ -72,6 +73,7 @@ export function takeRunFlag(flags: RunFlags, arg: string, inline: string | undef
     case "song": flags.song = number(arg, text, { integer: true, min: 1 }); break;
     case "seconds": flags.seconds = number(arg, text, { min: 0, exclusiveMin: true }); break;
     case "toleranceCycles": flags.toleranceCycles = number(arg, text, { integer: true, min: 0 }); break;
+    case "alignCalls": flags.alignCalls = number(arg, text, { integer: true, min: -1000, max: 1000 }); break;
     case "maxSeconds": flags.maxSeconds = number(arg, text, { min: 0, exclusiveMin: true }); break;
     case "maxRecords": flags.maxRecords = number(arg, text, { integer: true, min: 0 }); break;
     case "maxBytes": flags.maxBytes = number(arg, text, { integer: true, min: 1 }); break;
@@ -104,7 +106,8 @@ export const RUN_HELP = {
 `,
   options: `  Run options (verify, render, trace): --progress (progress on standard error), --max-seconds <s>,
                       --max-records <n>, --max-bytes <n> (input and output size), --roms <dir> (kernal.rom, basic.rom,
-                      chargen.rom), --model 6581|8580, --clock PAL|NTSC, --songlengths <file>, --a1-rules <file>.
+                      chargen.rom), --model 6581|8580, --clock PAL|NTSC, --songlengths <file>, --a1-rules <file>,
+                      --align-calls <n> (verify only: delay the candidate render by n player calls before A1; default 0).
                       Ctrl-C (SIGINT) aborts the run with exit code 5.
 `,
 };
@@ -236,6 +239,7 @@ async function verifyCommand(io: CliIo, options: CommandOptions): Promise<number
     ...(run.clock ? { clock: run.clock } : {}),
     ...(rom ? { roms: rom.roms } : {}),
     ...(rules ? { rules } : {}),
+    ...(run.alignCalls ? { alignCalls: run.alignCalls } : {}),
   });
   io.out(options.json ? `${JSON.stringify(envelope("verify", report.verdict === "pass", { result: report }), null, 2)}\n` : `${formatVerify(report)}\n`);
   return report.verdict === "pass" ? EXIT_OK : EXIT_FAILED;
@@ -248,7 +252,7 @@ function singleInput(options: CommandOptions, command: string): string {
 
 async function renderCommand(io: CliIo, options: CommandOptions): Promise<number> {
   common("render", options, { output: true, force: !!options.run.stems });
-  reject(options, "render", ["level", "toleranceCycles", "maxRecords", "a1Rules"]);
+  reject(options, "render", ["level", "toleranceCycles", "maxRecords", "a1Rules", "alignCalls"]);
   const file = singleInput(options, "render");
   const run = options.run;
   if (run.stems) {
@@ -285,7 +289,7 @@ async function renderCommand(io: CliIo, options: CommandOptions): Promise<number
 
 async function traceCommand(io: CliIo, options: CommandOptions): Promise<number> {
   common("trace", options, { output: true, format: true });
-  reject(options, "trace", ["level", "toleranceCycles", "a1Rules", "rate", "model", "engine", "stems"]);
+  reject(options, "trace", ["level", "toleranceCycles", "a1Rules", "alignCalls", "rate", "model", "engine", "stems"]);
   const file = singleInput(options, "trace");
   const run = options.run;
   const format = options.format === undefined ? "csv" : oneOf("--format", options.format, ["csv", "jsonl"] as const) as TraceFormat;

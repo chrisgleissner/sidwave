@@ -74,17 +74,18 @@ export async function irOf(sid, seconds) {
 }
 
 /** Runs the ladder through the command line; returns the levels and the A1 status. */
-export async function ladder(dir, refName, candName, seconds) {
+export async function ladder(dir, refName, candName, seconds, alignCalls = 0) {
   const out = [];
   const args = ["verify", refName, candName, "--seconds", String(seconds), "--json"];
   if (fs.existsSync(ROMS)) args.push("--roms", ROMS);
+  if (alignCalls) args.push("--align-calls", String(alignCalls));
   await runCli(args, { cwd: dir, out: (t) => out.push(t), err: () => {}, outBytes: () => {} });
   const result = JSON.parse(out.join("")).result;
   return { levels: result.levels, a1: result.a1, level: result.level };
 }
 
 /** Compares a reference PSID with a candidate PSID: ladder, per-call agreement and F-diff class match shares. */
-export async function compareSids(ref, cand, seconds = 6, shift = 0) {
+export async function compareSids(ref, cand, seconds = 6, shift = 0, { alignA1 = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-diff-"));
   try {
     fs.writeFileSync(path.join(dir, "ref.sid"), ref);
@@ -93,7 +94,7 @@ export async function compareSids(ref, cand, seconds = 6, shift = 0) {
     const agree = agreement(a, b, shift);
     // shift s: candidate call i + s matches reference call i
     const fd = fdiff(a, b, { alignExpected: Math.max(0, -agree.shift), alignObserved: Math.max(0, agree.shift) });
-    return { ladder: await ladder(dir, "ref.sid", "cand.sid", seconds), agree, fdiffClasses: Object.fromEntries(Object.entries(fd.classes).map(([k, c]) => [k, Math.round(c.matchShare * 1000) / 1000])), calls: [a.calls.length, b.calls.length] };
+    return { ladder: await ladder(dir, "ref.sid", "cand.sid", seconds, alignA1 ? -shift : 0), agree, fdiffClasses: Object.fromEntries(Object.entries(fd.classes).map(([k, c]) => [k, Math.round(c.matchShare * 1000) / 1000])), calls: [a.calls.length, b.calls.length] };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -103,7 +104,7 @@ export async function differential({ sng, yamlText, seconds = 6 }) {
   try {
     fs.writeFileSync(path.join(dir, "song.sng"), sng);
     const ref = gt2reloc(path.join(dir, "song.sng"), path.join(dir, "ref.sid"));
-    return await compareSids(ref, compileScoreToSid(yamlText), seconds, -GT_STARTUP_CALLS);
+    return await compareSids(ref, compileScoreToSid(yamlText), seconds, -GT_STARTUP_CALLS, { alignA1: true });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -113,6 +114,6 @@ export async function differentialExport({ sng, yamlText, seconds = 6 }) {
   try {
     fs.writeFileSync(path.join(dir, "song.sng"), sng);
     const cand = gt2reloc(path.join(dir, "song.sng"), path.join(dir, "cand.sid"));
-    return await compareSids(compileScoreToSid(yamlText), cand, seconds, GT_STARTUP_CALLS);
+    return await compareSids(compileScoreToSid(yamlText), cand, seconds, GT_STARTUP_CALLS, { alignA1: true });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
