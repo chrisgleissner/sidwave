@@ -250,7 +250,7 @@ test("--max-version 1.5 flattens per-voice order lists and reports typed version
   assert.equal(out.layout, "flat");
   assert.equal(out.version, "1.3");
   assert.match(out.yaml, /^sidwave: 1.3$/m);
-  assert.match(out.yaml, /^tempo: 137$/m);
+  assert.match(out.yaml, /^tempo: 136\.7033$/m);
   assert.ok(out.losses.every((l) => l.kind === "version" && l.requires === "1.6"), JSON.stringify(out.losses));
   assert.deepEqual(out.losses.map((l) => l.field), ["instruments.bass.slide", "patterns.03[1].set", "tempo", "voices[1].tempo", "tracks"]);
   assert.match(out.losses.at(-1).message, /written out for 4 bars/);

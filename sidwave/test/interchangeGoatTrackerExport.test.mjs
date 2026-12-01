@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSidwave } from "../src/sidwave.js";
+import { sidwaveFrameRate } from "../src/sidwaveCompiler.js";
 import { exportEvents } from "../src/interchange/events.js";
 import { parseGoatTracker } from "../src/interchange/goattracker.js";
 import { importGoatTracker } from "../src/interchange/goattrackerImport.js";
@@ -30,6 +31,12 @@ const tableRows = (song, table, start) => {
   const out = [];
   for (let k = start - 1; k < 255; k++) { out.push([song.ltable[table][k], song.rtable[table][k]]); if (song.ltable[table][k] === 0xff) break; }
   return out;
+};
+/** The mean BPM of an imported score's tempo: a frame grid (`tempo: { frames, row }`) at the PAL frame rate, or a number. */
+const importedBpm = (text) => {
+  const { tempo } = yaml.parse(text);
+  if (typeof tempo === "number") return tempo;
+  return (60 * sidwaveFrameRate("PAL") * (tempo.row ?? 0.25)) / (tempo.frames.reduce((a, b) => a + b, 0) / tempo.frames.length);
 };
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 
@@ -125,14 +132,14 @@ test("row lengths follow the score's calls: one tempo command, funk tempo, or a 
   song = parseGoatTracker(funk.bytes);
   assert.equal(song.patterns[0][2], 0x0e);
   assert.deepEqual([song.ltable[3][song.patterns[0][3] - 1], song.rtable[3][song.patterns[0][3] - 1]].sort(), [6, 7]);
-  assert.ok(Math.abs(Number(importGoatTracker(funk.bytes).yaml.match(/^tempo: (.*)$/m)[1]) - 115.672) < 0.01);
+  assert.ok(Math.abs(importedBpm(importGoatTracker(funk.bytes).yaml) - 115.672) < 0.01);
   for (const speed of [1, 2, 3]) {
     const result = exportGoatTracker(parseSidwave(song16(140, { speed })));
     assert.equal(result.multiplier, speed);
     assert.ok(result.tempo.commands > 1 && result.tempo.max - result.tempo.min === 1);
     assert.ok(Math.abs(result.tempo.bpm - 140) < 0.5, `speed ${speed}: ${result.tempo.bpm}`);
     const back = importGoatTracker(result.bytes, { speed });
-    assert.ok(Math.abs(Number(back.yaml.match(/^tempo: (.*)$/m)[1]) - 140) < 0.5);
+    assert.ok(Math.abs(importedBpm(back.yaml) - 140) < 0.5);
     assert.equal(back.report.bars, 4);
   }
   // A grid that only fits 8 rows per beat, and onsets that fit no grid.
@@ -277,7 +284,7 @@ test("sidwave import reads --speed and --hard-restart-adsr for GoatTracker songs
     });
     fs.writeFileSync(path.join(dir, "e.yaml"), eighths);
     assert.equal((await run("export", "e.yaml", "-o", "e.sng")).code, 0);
-    const tempoOf = async (...extra) => { assert.equal((await run("import", "e.sng", "-o", "e2.yaml", ...extra)).code, 0); return Number(fs.readFileSync(path.join(dir, "e2.yaml"), "utf8").match(/^tempo: (.*)$/m)[1]); };
+    const tempoOf = async (...extra) => { assert.equal((await run("import", "e.sng", "-o", "e2.yaml", ...extra)).code, 0); return importedBpm(fs.readFileSync(path.join(dir, "e2.yaml"), "utf8")); };
     assert.ok(Math.abs((await tempoOf("--rows-per-beat", "8")) - 60) < 0.5);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
