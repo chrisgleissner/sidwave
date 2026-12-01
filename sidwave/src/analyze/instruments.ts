@@ -19,6 +19,14 @@ import { compileSidwaveBytes, confinedReadOptions } from "../sidwaveOps.js";
 import { md5, restrictIrToVoice, sha256 } from "./common.js";
 import { parseSidFile } from "../sidFile.js";
 
+/** The instrument a note token of a compact token string names after `@`. */
+const TOKEN_INSTRUMENT = /@([^\s@!,()|]+)/g;
+
+/** The entries of a groove: a compact token string (SIDWave 1.2 and later) or a list of entries and token strings. */
+function grooveEntries(groove: unknown): unknown[] {
+  return Array.isArray(groove) ? groove : typeof groove === "string" ? [groove] : [];
+}
+
 export const INSTRUMENT_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export interface ExtractOptions {
@@ -113,8 +121,12 @@ function usage(doc: Record<string, unknown>): Map<string, { voices: Set<number>;
     touch(voice.instrument, id, false);
     if (isMap(voice.patterns)) {
       for (const pattern of Object.values(voice.patterns)) {
-        if (!isMap(pattern) || !Array.isArray(pattern.groove)) continue;
-        for (const entry of pattern.groove) if (isMap(entry)) touch(entry.inst, id, true);
+        if (!isMap(pattern)) continue;
+        for (const entry of grooveEntries(pattern.groove)) {
+          if (isMap(entry)) touch(entry.inst, id, true);
+          // A note token names its instrument after `@` (compact token strings, SIDWave 1.2 and later).
+          else if (typeof entry === "string") for (const m of entry.matchAll(TOKEN_INSTRUMENT)) if (m[1] !== "arp") touch(m[1], id, true);
+        }
       }
     }
   });
@@ -292,7 +304,14 @@ export function replaceWithImports(source: string, instruments: string[], librar
   doc.imports = [...(Array.isArray(doc.imports) ? doc.imports : []), { as: namespace, from: libraryFile }];
   for (const voice of doc.voices ?? []) {
     voice.instrument = rename(voice.instrument);
-    for (const pattern of Object.values<any>(voice.patterns ?? {})) for (const entry of pattern.groove ?? []) if (entry && typeof entry === "object") entry.inst = rename(entry.inst);
+    for (const pattern of Object.values<any>(voice.patterns ?? {})) {
+      const renameTokens = (text: string) => text.replace(TOKEN_INSTRUMENT, (all, name: string) => (names.has(name) ? `@${namespace}.${name}` : all));
+      if (typeof pattern.groove === "string") pattern.groove = renameTokens(pattern.groove);
+      else if (Array.isArray(pattern.groove)) {
+        pattern.groove = pattern.groove.map((entry: unknown) => (typeof entry === "string" ? renameTokens(entry) : entry));
+        for (const entry of pattern.groove) if (entry && typeof entry === "object") entry.inst = rename(entry.inst);
+      }
+    }
   }
   return YAML.stringify(doc);
 }

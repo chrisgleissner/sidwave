@@ -127,17 +127,23 @@ export function modelOfScoreText(text: string): ScoreModel {
       for (const token of spec.trim().split(/\s+/)) {
         const m = /^([A-Za-z_][A-Za-z0-9_]*)(?:\*(\d+))?$/.exec(token);
         const pattern = m ? voice.patterns?.[m[1]!] : undefined;
-        if (!m || !pattern || !Array.isArray(pattern.groove)) continue;
+        if (!m || !pattern || (!Array.isArray(pattern.groove) && typeof pattern.groove !== "string")) continue;
+        // A string holds compact tokens (SIDWave 1.2 and later): one token per row, `~` continues the note before it.
+        const groove: unknown[] = (Array.isArray(pattern.groove) ? pattern.groove : [pattern.groove])
+          .flatMap((entry: unknown) => (typeof entry === "string" ? entry.trim().split(/\s+/) : [entry]));
         for (let pass = 0; pass < Number(m[2] ?? 1); pass++) {
           const length = Number(pattern.length ?? 1);
-          for (const entry of pattern.groove) {
-            const name = typeof entry === "string" ? entry : entry?.note;
+          let last: NoteEvent | undefined;
+          for (const entry of groove as any[]) {
+            const name = typeof entry === "string" ? entry.split("@")[0] : entry?.note;
             const duration = typeof entry === "object" && entry?.len !== undefined ? Number(entry.len) : length;
             if (at >= endBeat - 1e-9) break;
             const midi = typeof name === "string" ? noteNameToMidi(name) : undefined;
             if (midi !== undefined) {
-              notes.push({ voice: v + 1, start: Math.round(at * framesPerBeat), end: Math.round(Math.min(at + duration, endBeat) * framesPerBeat), midi, inst: 0, percussion, section: index });
-            }
+              last = { voice: v + 1, start: Math.round(at * framesPerBeat), end: Math.round(Math.min(at + duration, endBeat) * framesPerBeat), midi, inst: 0, percussion, section: index };
+              notes.push(last);
+            } else if (name === "~" && last) last.end = Math.round(Math.min(at + duration, endBeat) * framesPerBeat);
+            else last = undefined;
             at += duration;
           }
         }
