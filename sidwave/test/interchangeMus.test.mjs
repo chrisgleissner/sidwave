@@ -5,7 +5,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import path from "node:path";
 import { parseMus, looksLikeMus, decodeWord, MusError } from "../src/interchange/sidplayerMus.js";
-import { importMus, musNotes, musNoteDetails } from "../src/interchange/musImport.js";
+import { importMus, musNotes, musNoteDetails, musVibrato, musPortamentoRate, musFilterSweep } from "../src/interchange/musImport.js";
 import { InterchangeUsageError } from "../src/interchange/errors.js";
 import { GridScoreError } from "../src/interchange/gridScore.js";
 import { isTypedLoss, lossesFromText } from "../src/interchange/loss.js";
@@ -179,7 +179,7 @@ test("import: instruments carry envelope, waveform, pulse width, ring and sync; 
 
 test("import: vibrato, portamento, legato from ties and transposition", () => {
   const r = importMus(file("expression.mus"));
-  assert.match(r.yaml, /vibrato: \{depth: 2, rate: 7\.5\}/);
+  assert.match(r.yaml, /vibrato: \{depth: 1\.24, rate: 1\.88\}/); // VDP 40, VRT 8 on middle C: +-320 register units, period 32 jiffies
   assert.match(r.yaml, /legato: true, portamento: \d+/);
   assert.match(r.yaml, /\{note: G3, legato: true\}/);
   assert.equal(r.report.voices[0].vibrato, 1);
@@ -195,9 +195,9 @@ test("import: the filter becomes a filter table; unsupported commands are typed 
   assert.match(r.yaml, /type: all/);
   const by = Object.fromEntries(r.losses.map((l) => [l.code, l]));
   assert.equal(by["mus.command.approx"].severity, "approx");
-  assert.match(by["mus.command.approx"].message, /F-C \(2\), F-M \(3\), FLT \(1\), RES \(1\)/);
+  assert.match(by["mus.command.approx"].message, /F-C \(2\), F-M \(3\), F-S \(1\), FLT \(1\), RES \(1\)/);
   assert.equal(by["mus.command.dropped"].severity, "lost");
-  for (const name of ["3-O", "AUT", "DST", "F-S", "F-X", "HLD", "LFO", "MAX", "P-S", "P&V", "PNT", "PVD", "PVR", "RDN", "RTP", "RUP", "SCA", "SRC"]) assert.match(by["mus.command.dropped"].message, new RegExp(`${name.replace("&", "&")} \\(1\\)`));
+  for (const name of ["3-O", "AUT", "DST", "F-X", "HLD", "LFO", "MAX", "P-S", "P&V", "PNT", "PVD", "PVR", "RDN", "RTP", "RUP", "SCA", "SRC"]) assert.match(by["mus.command.dropped"].message, new RegExp(`${name.replace("&", "&")} \\(1\\)`));
   assert.equal(by["mus.markers.ignored"].severity, "info");
   assert.equal(by["mus.structure.ignored"].severity, "lost");
   assert.ok(r.losses.every((l) => isTypedLoss(l) && l.code.startsWith("mus.")), "every loss is typed with a mus.* code");
@@ -282,7 +282,7 @@ test("import: tempo outside the SIDWave range, octave shifts, merged notes and t
 
 test("import: a vibrato that SIDWave rejects is dropped with a loss and the notes stay", () => {
   // A#7 is the highest note that SIDWave plays; a vibrato of 6 semitones on it would leave the SID frequency range.
-  const words = [cmd.tem(144), cmd.wav(1), cmd.vdp(127), cmd.vrt(10), note("A#7", "q"), note("C4", "q")];
+  const words = [cmd.tem(144), cmd.wav(1), cmd.vdp(255), cmd.vrt(255), note("A#7", "q"), note("C4", "q")];
   const r = importMus(body([words, [], []]));
   const dropped = r.losses.find((l) => l.code === "mus.feature.dropped");
   assert.ok(dropped, JSON.stringify(r.losses.map((l) => l.code)));
@@ -455,6 +455,9 @@ async function pinnedFiles() {
 }
 
 /** Songs of the lock file: a MUS file, with its STR file appended when there is one (the combined layout that libsidplayfp accepts). */
+// Songs pinned for the portamento measurement only: their glides start from the previous pitch, which these two tests do not model.
+const GLIDE_SONGS = new Set(["A_Brown/Glass_Onion.mus"]);
+
 function pinnedSongs(files) {
   return lock.files.filter((f) => f.name.endsWith(".mus")).map((f) => {
     const mus = files.get(f.name), str = files.get(f.name.replace(/\.mus$/, ".str"));
@@ -501,7 +504,7 @@ const ONSET = 0.08; // the Sidplayer starts 35 ms after the trace origin; a jiff
 
 test("real CGSC songs: the notes, pitches, envelopes and waveforms of the importer equal the reference", { skip: pinnedSkip, timeout: 600_000 }, async () => {
   const files = await pinnedFiles();
-  const songs = pinnedSongs(files);
+  const songs = pinnedSongs(files).filter((s) => !GLIDE_SONGS.has(s.name));
   assert.ok(songs.length >= 10);
   let totals = { ref: 0, mine: 0, hit: 0, pitch: 0, pitchChecked: 0, envelope: 0, envelopeChecked: 0, wave: 0, pulseWidth: 0 };
   for (const song of songs) {
@@ -536,7 +539,7 @@ test("real CGSC songs: the notes, pitches, envelopes and waveforms of the import
 
 test("real CGSC songs: the compiled import plays the notes of the reference (F1 on onsets and pitch)", { skip: pinnedSkip, timeout: 600_000 }, async () => {
   const files = await pinnedFiles();
-  for (const song of pinnedSongs(files)) {
+  for (const song of pinnedSongs(files).filter((s) => !GLIDE_SONGS.has(s.name))) {
     const ref = (await referenceNotes(song.bytes, WINDOW)).filter((n) => n.time < WINDOW - 0.5);
     const result = await convert(song.bytes, { to: "events", inputName: "song.mus" });
     const out = JSON.parse(Buffer.from(result.output).toString()).voices.flatMap((v) => v.notes.map((n) => ({ pitch: n.pitch, time: n.on.time, voice: v.index })))
@@ -552,4 +555,170 @@ test("real CGSC songs: the compiled import plays the notes of the reference (F1 
     console.log(`# ${song.name}: compiled import F1 ${f1.toFixed(3)} (${hit} of ${ref.length} reference notes, ${out.length} notes played)`);
     assert.ok(f1 >= 0.85, `${song.name}: F1 ${f1}`);
   }
+});
+
+// ---- ground truth: vibrato, portamento and filter units against libsidplayfp ---------------------------------------------
+// The tests below measure what the original player does to the registers of a voice, note by note, and compare it with the
+// SIDWave values that the importer derives from the same VDP/VRT, POR and FM/RES/FC values. The measured quantities are
+// physical (semitones, Hz, Hz per second), so they do not depend on the clock of the mode that the import targets.
+// The player starts 35 ms after the trace origin; TRACE_DELAY converts note times of the importer to trace times.
+const TRACE_DELAY = 0.035;
+
+/** Per voice, the frequency register after every group of writes (the low and high byte are written a few cycles apart), and the filter registers over time. */
+async function registerTraces(bytes, seconds) {
+  const { createLibsidplayfpEngine } = await import("../src/engine/libsidplayfp.js");
+  const trace = await createLibsidplayfpEngine({ emulation: "sidlite" }).trace({ sid: bytes, seconds });
+  const rec = trace.records, shadow = new Map(), freq = new Map(), filter = [];
+  const regs = new Array(4).fill(0);
+  for (let i = 0; i < trace.count; i++) {
+    const chip = rec[i * 4], address = rec[i * 4 + 1], value = rec[i * 4 + 2], t = (rec[i * 4 + 3] - trace.originCycle) / CLOCK;
+    if (address >= 21) { if (chip === 0) { regs[address - 21] = value; const last = filter[filter.length - 1]; if (last && t - last.t < 0.001) { last.regs = [...regs]; last.t = t; } else filter.push({ t, regs: [...regs] }); } continue; }
+    const voice = chip * 3 + Math.floor(address / 7), register = address % 7;
+    if (register > 1) continue;
+    const r = shadow.get(voice) ?? shadow.set(voice, [0, 0]).get(voice);
+    r[register] = value;
+    const list = freq.get(voice) ?? freq.set(voice, []).get(voice);
+    const reg = r[0] | (r[1] << 8);
+    // Writes less than a millisecond apart belong to one update of the player: keep the last register value of the group.
+    if (list.length && t - list[list.length - 1].t < 0.001) { list[list.length - 1].reg = reg; list[list.length - 1].t = t; } else list.push({ t, reg });
+  }
+  return { freq, filter };
+}
+
+const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+const songNamed = (songs, name) => songs.find((s) => s.name === name) ?? assert.fail(`${name} is not in the lock file`);
+
+test("real CGSC songs: vibrato depth and rate of the import equal those of libsidplayfp, note by note", { skip: pinnedSkip, timeout: 600_000 }, async () => {
+  const songs = pinnedSongs(await pinnedFiles());
+  const names = ["Andy_Clements/Babe.mus", "Andy_Clements/Imperial_March.mus", "Bill_Bastian/Pine_Apple_Rag.mus", "A_Brown/Send_in_the_Clowns.mus"];
+  let checked = 0;
+  for (const name of names) {
+    const song = songNamed(songs, name);
+    const { freq } = await registerTraces(song.bytes, WINDOW);
+    let n = 0, depthWorst = 0, rateWorst = 0;
+    for (const m of musNoteDetails(song.bytes)) {
+      if (!m.vibrato || m.end - m.time < 0.7 || m.end > WINDOW - 0.3) continue;
+      // The first 0.3 s are left out: the swing builds up from the note start.
+      const v = (freq.get(m.voice) ?? []).filter((p) => p.t >= m.time + TRACE_DELAY + 0.3 && p.t <= m.end + TRACE_DELAY - 0.02).map((p) => p.reg);
+      if (v.length < 8) continue;
+      const hi = Math.max(...v), lo = Math.min(...v), centre = (hi + lo) / 2;
+      const depth = 12 * Math.log2(hi / centre);
+      // Half periods: jiffies between the turning points of the triangle.
+      const turns = [];
+      for (let i = 1; i < v.length - 1; i++) if ((v[i] - v[i - 1]) * (v[i + 1] - v[i]) < 0 || ((v[i] === hi || v[i] === lo) && v[i] !== v[i - 1] && v[i] !== v[i + 1])) turns.push(i);
+      const half = median(turns.slice(1).map((t, i) => t - turns[i]));
+      const rate = 60 / (2 * half);
+      const expected = musVibrato(m.vdp, m.vrt, m.pitch);
+      depthWorst = Math.max(depthWorst, Math.abs(depth - expected.depth) / expected.depth);
+      // VRT 1 is a rate of 15 Hz, above the SIDWave maximum of 12 Hz: the import clamps it.
+      if (m.vrt > 1) rateWorst = Math.max(rateWorst, Math.abs(rate - expected.rate) / expected.rate);
+      n++;
+    }
+    console.log(`# ${name}: ${n} vibrato notes, worst depth error ${(100 * depthWorst).toFixed(2)} %, worst rate error ${(100 * rateWorst).toFixed(2)} %`);
+    assert.ok(n >= 3, `${name}: only ${n} vibrato notes measured`);
+    assert.ok(depthWorst <= 0.05, `${name}: depth error ${depthWorst}`);
+    assert.ok(rateWorst <= 0.1, `${name}: rate error ${rateWorst}`);
+    checked += n;
+  }
+  assert.ok(checked >= 30);
+});
+
+test("real CGSC songs: portamento speed of the import equals that of libsidplayfp, note by note", { skip: pinnedSkip, timeout: 600_000 }, async () => {
+  const songs = pinnedSongs(await pinnedFiles());
+  let checked = 0;
+  for (const name of ["A_Brown/Hang_Fire.mus", "A_Brown/Glass_Onion.mus"]) {
+    const song = songNamed(songs, name);
+    const { freq } = await registerTraces(song.bytes, WINDOW);
+    let n = 0, worst = 0;
+    for (const m of musNoteDetails(song.bytes)) {
+      if (!(m.portamento > 0) || m.time > WINDOW - 1) continue;
+      const v = (freq.get(m.voice) ?? []).filter((p) => p.t >= m.time + TRACE_DELAY && p.t <= m.end + TRACE_DELAY).map((p) => p.reg);
+      // A glide is a run of equal steps in one direction (the last step is shorter: it ends on the target).
+      const steps = v.slice(1).map((r, i) => r - v[i]);
+      const run = [];
+      for (let i = 0; i + 1 < steps.length; i++) if (steps[i] !== 0 && Math.sign(steps[i]) === Math.sign(steps[i + 1]) && Math.abs(Math.abs(steps[i]) - m.portamento) <= 1) run.push(Math.abs(steps[i]));
+      if (run.length < 2) continue;
+      const perJiffy = median(run);
+      // Hz per second of the register slide; the SIDWave rate is in register units of the mode per video frame.
+      const measured = (perJiffy * 60 * SIDPLAYER_CLOCK) / 16777216;
+      for (const [mode, clock, fps] of [["PAL", 985248, 50.125], ["NTSC", 1022727, 59.826]]) {
+        const imported = (musPortamentoRate(m.portamento, mode) * fps * clock) / 16777216;
+        worst = Math.max(worst, Math.abs(imported - measured) / measured);
+      }
+      n++;
+    }
+    console.log(`# ${name}: ${n} glides measured, worst speed error ${(100 * worst).toFixed(2)} %`);
+    assert.ok(n >= 1, `${name}: no glide measured`);
+    assert.ok(worst <= 0.01, `${name}: speed error ${worst}`);
+    checked += n;
+  }
+  assert.ok(checked >= 2);
+});
+
+test("real CGSC songs: filter cutoff, resonance and type of the import equal the registers of libsidplayfp, note by note", { skip: pinnedSkip, timeout: 600_000 }, async () => {
+  const songs = pinnedSongs(await pinnedFiles());
+  const bitsOf = { lowpass: 1, bandpass: 2, "lowpass+bandpass": 3, highpass: 4, "lowpass+highpass": 5, "bandpass+highpass": 6, all: 7 };
+  let checked = 0;
+  // Songs without the FS command: a filter sweep moves the cutoff every jiffy, and the importer keeps one static cutoff per note (listed as a limitation).
+  for (const name of ["A_Brown/Send_in_the_Clowns.mus", "Beatriz_Woods/Music_Box_Dancer.mus"]) {
+    const song = songNamed(songs, name);
+    const { filter } = await registerTraces(song.bytes, WINDOW);
+    let n = 0, cutoff = 0, resonance = 0, type = 0, routed = 0;
+    for (const m of musNoteDetails(song.bytes)) {
+      if (!m.filter || m.time > WINDOW - 1) continue;
+      // The registers 60 ms into the note; the filter commands of the note come before its first jiffy.
+      let r;
+      for (const w of filter) { if (w.t > m.time + TRACE_DELAY + 0.06) break; r = w.regs; }
+      if (!r) continue;
+      n++;
+      if (((r[0] & 7) | (r[1] << 3)) === m.filter.cutoff) cutoff++;
+      if (r[2] >> 4 === m.filter.resonance) resonance++;
+      if ((r[2] >> (m.voice % 3)) & 1) routed++;
+      const bits = (r[3] >> 4) & 7;
+      if (bits === bitsOf[m.filter.type]) type++;
+    }
+    console.log(`# ${name}: ${n} filtered notes, cutoff ${cutoff}, resonance ${resonance}, type ${type}, routed ${routed}`);
+    assert.ok(n >= 10, `${name}: only ${n} filtered notes`);
+    assert.ok(cutoff / n >= 0.97, `${name}: cutoff ${cutoff}/${n}`);
+    assert.ok(resonance / n >= 0.97, `${name}: resonance ${resonance}/${n}`);
+    assert.ok(type / n >= 0.97, `${name}: type ${type}/${n}`);
+    assert.ok(routed / n >= 0.97, `${name}: routing ${routed}/${n}`);
+    checked += n;
+  }
+  assert.ok(checked >= 100);
+});
+
+test("real CGSC songs: filter sweep (FS) of the import equals the cutoff steps of libsidplayfp, note by note", { skip: pinnedSkip, timeout: 600_000 }, async () => {
+  const song = songNamed(pinnedSongs(await pinnedFiles()), "A_Brown/Close_Encounters_of_the_Third_Kind.mus");
+  const { filter } = await registerTraces(song.bytes, WINDOW);
+  let n = 0, worst = 0;
+  for (const m of musNoteDetails(song.bytes)) {
+    if (!m.filter || m.filter.fs === 0 || m.time > WINDOW - 1) continue;
+    const cutoffs = [];
+    for (const w of filter) {
+      if (w.t < m.time + TRACE_DELAY || w.t > m.end + TRACE_DELAY) continue;
+      const c = (w.regs[0] & 7) | (w.regs[1] << 3);
+      if (cutoffs.length === 0 || cutoffs[cutoffs.length - 1] !== c) cutoffs.push(c);
+    }
+    // The cutoff is an 11-bit counter: the player adds FS every jiffy and wraps around at 0 and 2048 (SIDWave clamps instead).
+    const deltas = cutoffs.slice(1).map((c, i) => { const d = (((c - cutoffs[i]) % 2048) + 2048) % 2048; return d > 1024 ? d - 2048 : d; });
+    const steps = deltas.filter((d) => d === m.filter.fs).length;
+    if (steps < 3) continue;
+    // Cutoff units per second of the sweep: the player (60 jiffies) and the import (video frames of the mode).
+    for (const [mode, fps] of [["PAL", 50.125], ["NTSC", 59.826]]) worst = Math.max(worst, Math.abs(musFilterSweep(m.filter.fs, mode) * fps - m.filter.fs * 60) / Math.abs(m.filter.fs * 60));
+    n++;
+  }
+  console.log(`# Close_Encounters_of_the_Third_Kind: ${n} swept notes, worst sweep speed error ${(100 * worst).toFixed(2)} %`);
+  assert.ok(n >= 5, `only ${n} swept notes measured`);
+  assert.ok(worst <= 0.01, `sweep speed error ${worst}`);
+});
+
+test("real CGSC songs: only songs that use filter mode 3 are imported as SIDWave 1.6", { skip: pinnedSkip, timeout: 600_000 }, async () => {
+  const songs = pinnedSongs(await pinnedFiles());
+  const yamlOf = (name) => importMus(songNamed(songs, name).bytes, { validate: true }).yaml;
+  const clowns = yamlOf("A_Brown/Send_in_the_Clowns.mus");
+  assert.match(clowns, /^sidwave: 1\.6$/m);
+  assert.match(clowns, /type: lowpass\+bandpass/);
+  assert.match(yamlOf("Beatriz_Woods/Music_Box_Dancer.mus"), /^sidwave: 1\.3$/m);
+  assert.match(yamlOf("A_Brown/Close_Encounters_of_the_Third_Kind.mus"), /add: -?\d+/);
 });
