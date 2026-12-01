@@ -9,9 +9,12 @@
  *
  * 1. Lists the files that HEAD changed against `git merge-base <ref> HEAD`.
  * 2. Behaviour-bearing files are the files below <package>/src, <package>/data and <package>/scripts, the package.json
- *    of each package and the package.json of the repository. When none changed, nothing can be reverted and the command
- *    succeeds. Everything else is exempt: tests, test fixtures, documentation (*.md, doc/), the repository scripts below
- *    scripts/, and .github/. A pull request that changes only exempt files therefore needs no proof, and a change to
+ *    of each package and the package.json of the repository. A package.json counts only when a field other than
+ *    "version" changed (parsed JSON of the merge-base compared with HEAD), so a version bump alone is exempt.
+ *    Markdown files (*.md) are exempt everywhere, also below <package>/data (the language specification is there); other
+ *    files below data, such as JSON, YAML and library files, stay behaviour-bearing. When none changed, nothing can be
+ *    reverted and the command succeeds. Everything else is exempt: tests, test fixtures, documentation (*.md, doc/), the
+ *    repository scripts below scripts/, and .github/. A pull request that changes only exempt files therefore needs no proof, and a change to
  *    scripts/ at the repository root (for example this file) is reviewed by hand.
  * 3. Otherwise it selects the test files (<package>/test/**\/*.test.mjs) that the pull request added or modified. When
  *    there are none, the command fails.
@@ -35,13 +38,36 @@ import { fileURLToPath } from "node:url";
 export const PACKAGES = ["sidwave", "6502-toolkit"];
 const REVERT_DIRS = ["src", "data", "scripts"];
 
-/** The paths (relative to the repository) that a change to `files` makes behaviour-bearing: directories and package.json files. */
-export function behaviourPaths(files) {
+/** True when two package.json texts differ only in the "version" field. */
+export function onlyVersionChanged(before, after) {
+  try {
+    const a = JSON.parse(before);
+    const b = JSON.parse(after);
+    delete a.version;
+    delete b.version;
+    return JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
+  } catch {
+    return false;
+  }
+}
+
+function sortKeys(value) {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map((k) => [k, sortKeys(value[k])]));
+  return value;
+}
+
+/**
+ * The paths (relative to the repository) that a change to `files` makes behaviour-bearing: directories and package.json
+ * files. `versionOnly(file)` tells whether a changed package.json differs only in its version; such a file is exempt.
+ */
+export function behaviourPaths(files, versionOnly = () => false) {
   const paths = new Set();
   for (const file of files) {
-    if (file === "package.json") paths.add(file);
+    if (file === "package.json" && !versionOnly(file)) paths.add(file);
     for (const pkg of PACKAGES) {
-      if (file === `${pkg}/package.json`) paths.add(file);
+      if (file === `${pkg}/package.json` && !versionOnly(file)) paths.add(file);
+      if (file.endsWith(".md")) continue;
       for (const dir of REVERT_DIRS) if (file.startsWith(`${pkg}/${dir}/`)) paths.add(`${pkg}/${dir}`);
     }
   }
@@ -106,7 +132,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const mergeBase = git(["merge-base", base, "HEAD"], root).trim();
   // Added, copied, modified and renamed files; a deleted file is reported by its directory through the other files.
   const files = git(["diff", "--name-only", mergeBase, "HEAD"], root).split("\n").filter(Boolean);
-  const reverted = behaviourPaths(files);
+  const show = (ref, file) => spawnSync("git", ["show", `${ref}:${file}`], { cwd: root, encoding: "utf8" });
+  const versionOnly = (file) => {
+    const before = show(mergeBase, file);
+    const after = show("HEAD", file);
+    return before.status === 0 && after.status === 0 && onlyVersionChanged(before.stdout, after.stdout);
+  };
+  const reverted = behaviourPaths(files, versionOnly);
   if (reverted.length === 0) {
     console.log("revert-proof: no behaviour-bearing file changed; there is nothing to revert");
     process.exit(0);
