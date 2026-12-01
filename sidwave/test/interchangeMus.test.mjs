@@ -5,7 +5,10 @@ import os from "node:os";
 import crypto from "node:crypto";
 import path from "node:path";
 import { parseMus, looksLikeMus, decodeWord, MusError } from "../src/interchange/sidplayerMus.js";
-import { importMus, musNotes, musNoteDetails, musVibrato, musPortamentoRate, musFilterSweep } from "../src/interchange/musImport.js";
+import * as musImport from "../src/interchange/musImport.js";
+const { importMus, musNotes, musNoteDetails } = musImport;
+// Looked up at call time, so that the tests also load (and fail by assertion) against sources without these functions.
+const musVibrato = (...a) => musImport.musVibrato(...a), musPortamentoRate = (...a) => musImport.musPortamentoRate(...a), musFilterSweep = (...a) => musImport.musFilterSweep(...a);
 import { InterchangeUsageError } from "../src/interchange/errors.js";
 import { GridScoreError } from "../src/interchange/gridScore.js";
 import { isTypedLoss, lossesFromText } from "../src/interchange/loss.js";
@@ -414,8 +417,9 @@ test("CGSC: 200 random files import without untyped errors", { skip: skipUnless(
   const files = walk(CGSC).sort();
   let seed = 12345;
   const next = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed; };
+  // The low bits of this generator have a short period; the high bits reach every file also when there are only a few.
   const picked = new Set();
-  while (picked.size < Math.min(200, files.length)) picked.add(files[next() % files.length]);
+  while (picked.size < Math.min(200, files.length)) picked.add(files[(next() >>> 8) % files.length]);
   let ok = 0, refused = 0;
   for (const p of picked) {
     const sibling = [".str", ".STR"].map((e) => p.replace(/\.mus$/i, e)).find((q) => fs.existsSync(q));
@@ -721,4 +725,16 @@ test("real CGSC songs: only songs that use filter mode 3 are imported as SIDWave
   assert.match(clowns, /type: lowpass\+bandpass/);
   assert.match(yamlOf("Beatriz_Woods/Music_Box_Dancer.mus"), /^sidwave: 1\.3$/m);
   assert.match(yamlOf("A_Brown/Close_Encounters_of_the_Third_Kind.mus"), /add: -?\d+/);
+});
+
+test("units: vibrato, portamento and filter sweep conversions follow the measured player behaviour", () => {
+  // VDP 12, VRT 3 on C5 (register 8583 in the Sidplayer table): +-36 register units, one period of 12 jiffies.
+  const v = musVibrato(12, 3, 72);
+  assert.ok(Math.abs(v.depth - 12 * Math.log2(1 + 36 / 8583.2)) < 1e-3, `depth ${v.depth}`);
+  assert.equal(v.rate, 5);
+  // POR 700: 700 Sidplayer register units per jiffy; in PAL video frames (50.125 Hz) that is 700 x 1022727/985248 x 60/50.125.
+  assert.ok(Math.abs(musPortamentoRate(700, "PAL") - 700 * (1022727 / 985248) * (60 / 50.125)) < 0.5);
+  assert.ok(Math.abs(musPortamentoRate(700, "NTSC") - 700 * (60 / 59.826)) < 0.5);
+  // FS -75: 75 cutoff units per jiffy.
+  assert.ok(Math.abs(musFilterSweep(-75, "PAL") - -75 * (60 / 50.125)) <= 0.5);
 });
