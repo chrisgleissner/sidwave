@@ -1422,10 +1422,19 @@ Every 1.6 construct is rejected in an older document with an error that names th
 `$.tables: tables requires sidwave: 1.6; the document declares sidwave: 1.5`. Error messages for documents below 1.6
 are otherwise unchanged.
 
-**Status.** The parser and the schema accept and validate every construct below. The compiler compiles named tables,
-references and jumps, the filter extensions, the frame-grid tempo, more than 63 instruments, `set`, register-unit
-modulation, `note: hold` and `tracks`; the player sections of these constructs give their measured cycle and byte costs.
-Every 1.6 construct compiles.
+**What is new in 1.6.** Each item has its own section below with a reproducer, the design, an example and the player cost.
+
+- `set` on a tie or legato note changes ADSR, waveform, pulse width, vibrato or filter in the middle of a note.
+- Named `tables`, `{ use, step }` references and `jump` steps share and chain wave, pulse and filter tables.
+- Filter type `lowpass+bandpass`, per-step filter `route` and `voice3_off`.
+- Register-unit modulation: `vibrato.depth_reg`, `portamento: { add }` and `slide: { add, wrap }`.
+- Exact frame-grid tempo `tempo: { frames, row }`.
+- `tracks:`, one order list, loop point and tempo per voice.
+- Wavetable step `note: hold`.
+- Up to 255 instruments instead of 63.
+
+**Status.** The parser, the schema and the compiler accept and compile every construct below, and the player sections
+give their measured cycle and byte costs.
 
 The extensions close the gaps that stop SIDWave from representing what GoatTracker 2, SID Factory II, CheeseCutter,
 SID-Wizard, JCH NewPlayer, DMC, NinjaTracker and Hubbard- or Galway-style drivers express. Each construct extends an
