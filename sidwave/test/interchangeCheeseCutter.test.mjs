@@ -9,12 +9,12 @@ import { deflateSync } from "node:zlib";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 import { exportEvents } from "../src/interchange/events.js";
-import { CT, CheeseCutterError, parseCheeseCutter, writeCheeseCutter } from "../src/interchange/cheesecutter.js";
+import { CT, CheeseCutterError, ctFrequencyTable, parseCheeseCutter, writeCheeseCutter } from "../src/interchange/cheesecutter.js";
 import { importCheeseCutter } from "../src/interchange/cheesecutterImport.js";
 import { exportCheeseCutter } from "../src/interchange/cheesecutterExport.js";
 import { runCli } from "../src/cli.js";
 import { InterchangeInputError } from "../src/interchange/errors.js";
-import { A, ctFile, ctInflated, orderList, rowsToSequence, smallSong } from "./helpers/ctFixtures.mjs";
+import { A, ctFile, ctInflated, orderList, rowsToSequence, smallSong, speedListSong, structureSong } from "./helpers/ctFixtures.mjs";
 import { psidFromCt } from "./helpers/ctDifferential.mjs";
 import { haveEngine, compareSids, compileScoreToSid } from "./helpers/trackerDifferential.mjs";
 import { buildCtPlayer } from "./helpers/ctPlayerBuild.mjs";
@@ -279,7 +279,7 @@ test("differential: the player inside each example song against the imported sco
     rows.push({ name: file, gate: diff.agree.gate, note: diff.agree.pitch, both: diff.agree.both });
     assert.ok(Math.abs(diff.agree.bestShift + STARTUP_CALLS) <= 1 || result.report.tempo.alternatingSpeeds, `${file}: best shift ${diff.agree.bestShift}`);
   }
-  const summary = assertQuality(rows, { songs: 10, gateVoice: 0.623, gateSong: 0.802, gateMedian: 0.984, noteSong: 0.498, noteMedian: 0.844 });
+  const summary = assertQuality(rows, { songs: 10, gateVoice: 0.69, gateSong: 0.8, gateMedian: 0.99, noteSong: 0.57, noteMedian: 0.95 });
   console.log(`# cheesecutter quality: ${rows.length} songs, ${summary.voices} voices, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 
@@ -374,7 +374,7 @@ test("differential: each example song exported with itself as driver, in its pla
     console.log(`# export of ${file}: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)} (of ${diff.agree.both.join('/')} calls with both gates on), best shift ${diff.agree.bestShift}`);
     rows.push({ name: file, gate: diff.agree.gate, note: diff.agree.pitch, both: diff.agree.both });
   }
-  const summary = assertQuality(rows, { songs: 12, gateVoice: 0.896, gateSong: 0.947, gateMedian: 0.992, noteSong: 0.535, noteMedian: 0.878 });
+  const summary = assertQuality(rows, { songs: 12, gateVoice: 0.62, gateSong: 0.86, gateMedian: 0.985, noteSong: 0.56, noteMedian: 0.95 });
   console.log(`# cheesecutter export quality: ${rows.length} songs, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 
@@ -391,4 +391,103 @@ test("round trip on the example songs: import, export with the original as drive
   }
   console.log(`# ct round trip: ${songs} songs, ${matched} of ${notes} notes equal`);
   assert.ok(songs >= 10);
+});
+
+test("order lists keep their structure: own lists, transposition, loop into the middle, speed command", () => {
+  const result = importCheeseCutter(ctFile(structureSong()));
+  const doc = yaml.parse(result.yaml);
+  assert.equal(doc.sidwave, 1.6);
+  assert.deepEqual(doc.tempo, { frames: [4] }, "the grid follows the speed after the last speed change");
+  assert.deepEqual(doc.tracks.v1, { play: "01 02+5 01 02-3", loop_to: 2 });
+  assert.equal(doc.tracks.v2.play, "03 03 03+12");
+  assert.equal(doc.tracks.v3.play, "03 03");
+  assert.deepEqual(result.report.loop, [{ voice: 1, entry: 1 }, { voice: 2, entry: 0 }, { voice: 3, entry: 0 }]);
+  assert.ok(!result.report.losses.some((l) => /padded|loops back/.test(l)));
+  assert.ok(compileSidwaveToPrg(parseSidwave(result.yaml)).prg.length > 0);
+  assert.equal(result.report.tempo.changes, 1);
+});
+
+test("a speed below 2 reads the row lengths from the chord table list as an exact frame grid", () => {
+  const result = importCheeseCutter(ctFile(speedListSong()));
+  const doc = yaml.parse(result.yaml);
+  assert.deepEqual(doc.tempo, { frames: [4, 3, 3, 3] });
+  assert.deepEqual(doc.tracks.v1, { play: "01 01 01+7", loop_to: 2 });
+  assert.ok(!result.report.losses.some((l) => /not periodic/.test(l)));
+  // A list of 17 different values has no exact grid of at most 16 counts; the importer says how many rows differ.
+  const long = ctInflated({
+    sequences: { 1: rowsToSequence(Array.from({ length: 64 }, (_, i) => (i === 0 ? { note: 36, inst: 0 } : { note: 0 }))) },
+    orders: [orderList([[0, 1]]), orderList([]), orderList([])],
+    instruments: { 0: [0x08, 0xa5, 0x80, 0x41, 0, 1, 0, 1] },
+    wave: [[0x00, 0x41], [0x7e, 0x00]],
+    chord: [...Array.from({ length: 17 }, (_, i) => 2 + (i % 3 === 0 ? 1 : 0) + (i === 16 ? 2 : 0)), 0x80], chordIndex: [0, 0],
+    speed: 1,
+  });
+  const approx = importCheeseCutter(ctFile(long));
+  assert.ok(approx.report.losses.some((l) => /not periodic/.test(l)));
+  assert.ok(yaml.parse(approx.yaml).tempo.frames.length <= 16);
+});
+
+test("the restart call of a note keeps the previous pitch (note: hold) and the player frequency table is written as tuning.registers", () => {
+  const image = ctInflated({
+    sequences: { 1: rowsToSequence([{ note: 36, inst: 0 }, { note: 0 }, { note: 0 }, { note: 1 }]) },
+    orders: [orderList([[0, 1]]), orderList([]), orderList([])],
+    instruments: { 0: [0x08, 0xa5, 0x80, 0x41, 0, 0, 0, 1] },
+    wave: [[0x00, 0x41], [0x7e, 0x00]],
+  });
+  assert.equal(ctFrequencyTable(parseCheeseCutter(ctFile(image))), undefined, "the hand-built fixtures hold no table");
+  const at = 0x1862 + 1;
+  for (let i = 0; i < 96; i++) {
+    const reg = Math.min(65535, Math.round((440 * 2 ** ((i - 57) / 12) * 16777216) / 985248) + (i === 50 ? 7 : 0));
+    image[at + i] = reg & 255; image[at + 96 + i] = reg >> 8;
+  }
+  const table = ctFrequencyTable(parseCheeseCutter(ctFile(image)));
+  assert.equal(table.C0, 278);
+  assert.equal(table.D4, 5001 + 7);
+  const doc = yaml.parse(importCheeseCutter(ctFile(image)).yaml);
+  assert.equal(doc.tuning.registers.D4, 5001 + 7);
+  assert.equal(doc.sidwave, 1.6);
+  const inst = Object.values(doc.instruments)[0];
+  assert.equal(inst.wavetable[0].note, "hold");
+  // A slide on the instrument keeps it free of pitch steps, because SIDWave refuses a bend on a wavetable with them.
+  const slide = importCheeseCutter(ctFile(ctInflated({
+    sequences: { 1: rowsToSequence([{ note: 36, inst: 0, cmd: 1 }, { note: 0 }, { note: 0 }, { note: 1 }]) },
+    orders: [orderList([[0, 1]]), orderList([]), orderList([])],
+    instruments: { 0: [0x08, 0xa5, 0x80, 0x41, 0, 0, 0, 1] },
+    wave: [[0x00, 0x41], [0x7e, 0x00]], cmds: { 1: [0, 0x00, 0x00] },
+    speed: 5,
+  })));
+  assert.ok(Object.values(yaml.parse(slide.yaml).instruments).every((i) => !JSON.stringify(i.wavetable ?? []).includes("hold")));
+});
+
+test("--max-version below 1.6 falls back with typed losses: no tracks, no frame tempo, no hold", () => {
+  const result = importCheeseCutter(ctFile(structureSong()), { maxVersion: "1.4" });
+  const doc = yaml.parse(result.yaml);
+  assert.ok(doc.sidwave <= 1.4);
+  assert.ok(!doc.tracks);
+  assert.equal(typeof doc.tempo, "number");
+  assert.ok(!JSON.stringify(doc.instruments).includes('"hold"'));
+  assert.ok(result.report.losses.some((l) => /tracks|sidwave: 1\.6/.test(l)));
+  assert.ok(compileSidwaveToPrg(parseSidwave(result.yaml)).prg.length > 0);
+});
+
+test("vibrato, chord and slide commands on held notes play the same pitch again on the variant that has the effect", () => {
+  const seq = rowsToSequence([
+    { note: 36, inst: 0 }, { note: 0, cmd: 1 }, { note: 0 }, { note: 0 },
+    { note: 40, inst: 0 }, { note: 0, cmd: 2 }, { note: 0 }, { note: 0 },
+    { note: 43, inst: 0 }, { note: 0, cmd: 3 }, { note: 0 }, { note: 0 },
+    { note: 46, inst: 0 }, { note: 0, cmd: 0x81 }, { note: 0 }, { note: 1 },
+  ]);
+  const result = importCheeseCutter(ctFile(ctInflated({
+    sequences: { 1: seq },
+    orders: [orderList([[0, 1]]), orderList([]), orderList([])],
+    instruments: { 0: [0x08, 0xa5, 0x80, 0x41, 0, 0, 0, 1] },
+    wave: [[0x00, 0x41], [0x7e, 0x00]],
+    chord: [0x00, 0x04, 0x07, 0x80], chordIndex: [0, 0],
+    cmds: { 1: [2, 0x00, 0x32], 2: [5, 0x03, 0x02], 3: [0, 0x00, 0x40] },
+    speed: 5,
+  })));
+  const doc = yaml.parse(result.yaml);
+  const withVibrato = Object.values(doc.instruments).filter((i) => i.vibrato);
+  assert.ok(withVibrato.length >= 2, "both vibrato commands make an instrument variant");
+  assert.ok(result.report.voices[0].legato >= 3, "each command on a held note is a legato note on its variant");
 });

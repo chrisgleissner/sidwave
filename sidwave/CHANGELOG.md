@@ -10,6 +10,8 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ### Changed
 
+- SID Factory II and CheeseCutter import build the score through `trackerSongToScore`. Each order list entry stays an entry (a shared pattern per sequence and entry state, with its transposition), each voice keeps its own list and loop point (`tracks`, or a `timeline` when the voices share one structure), and the tempo is an exact frame grid (`tempo: { frames }`, at most 16 counts) instead of a mean BPM per bar. A score that needs SIDWave 1.6 declares it; with `--max-version` below 1.6 the structure is written out, the tempo becomes a BPM, and the report lists the losses. The report no longer lists padded tracks, a loop that is not at the start, or a mean tempo. The first frame of a note is a `note: hold` wavetable step (except for SF2 instruments with an arpeggio, and instruments that a slide bends), and the frequency table stored in the SID Factory II driver or the CheeseCutter player is written as `tuning.registers`.
+
 - GoatTracker export builds each instrument from its compiled instrument program: wavetable (waveforms, relative and absolute notes, delays, loops, slides per semitone), pulse table, filter table, speed-table vibrato with its delay, and the hard restart as gate timer and first wave. Identical tables are stored once. What GoatTracker cannot hold is reported with typed losses. See `doc/interchange.md`.
 - GoatTracker export chooses rows per beat and gives every row the number of player calls that keeps the beat length, with funk tempo or tempo commands where the row length changes: a 140 BPM score plays at 139.88 BPM instead of 125.31 BPM. The result reports `tempo`, the speed `multiplier` and the global `hardRestartAdsr`.
 

@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// CheeseCutter 2.x import: a .ct song becomes a SIDWave 1.3 score plus a report. The decoding follows the behaviour of
+// CheeseCutter 2.x import: a .ct song becomes a SIDWave score (version 1.6, or lower with `maxVersion`) plus a report. The decoding follows the behaviour of
 // CheeseCutter's player (src/c64/player_v4.acme, GPL-2.0): the order lists, the sequence byte stream, the instrument
 // table, the wave, pulse and filter programs. No code is copied; the rules below were derived by reading the player.
 
 import { midiToNoteName } from "../sidwave.js";
 import { maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
-import { CT, CheeseCutterError, parseCheeseCutter, subtuneCount, type CtSong } from "./cheesecutter.js";
-import { buildGridScore, ignoredInstrumentChanges, needsCompile, resolveMotion, type GridBar, type GridCell, type GridVoice } from "./gridScore.js";
+import { CT, CheeseCutterError, ctFrequencyTable, parseCheeseCutter, subtuneCount, type CtSong } from "./cheesecutter.js";
+import { ignoredInstrumentChanges, needsCompile, resolveMotion, type GridCell, type GridVoice } from "./gridScore.js";
+import { bestFrameGrid, trackerSongToScore, type TrackerOrderEntry, type TrackerRow, type TrackerTempo, type TrackerVoice } from "./trackerScore.js";
 
 export interface CheeseCutterImportOptions {
   title?: string;
   /** Subtune, 1-based. Default 1. */
   song?: number;
   mode?: "PAL" | "NTSC";
+  /** The highest SIDWave version the score may declare (default 1.6). Below 1.6 the structure and tempo fall back with typed losses. */
+  maxVersion?: "1.3" | "1.4" | "1.5" | "1.6";
   validate?: boolean;
   /** Longest import in ticks per voice. Default 100,000. */
   maxRows?: number;
@@ -91,7 +94,8 @@ export function decodeSequence(image: Uint8Array, start: number, state: { durati
   return rows;
 }
 
-interface Walked { rows: CtRow[]; sequences: number; loopEntry: number }
+interface WalkedEntry { sequence: number; trans: number; from: number; to: number }
+interface Walked { rows: CtRow[]; sequences: number; loopEntry: number; entries: WalkedEntry[] }
 
 /** Expands the first pass of one order list into rows. */
 function walkOrderList(song: CtSong, list: Uint8Array, maxRows: number, voice: number): Walked {
@@ -100,6 +104,7 @@ function walkOrderList(song: CtSong, list: Uint8Array, maxRows: number, voice: n
   const state = { duration: 0, instrument: 0 };
   const rows: CtRow[] = [];
   let trans = 0, sequences = 0, loopEntry = -1, ticks = 0;
+  const entries: WalkedEntry[] = [];
   for (let i = 0; i < MAX_ENTRIES; i++) {
     const t = list[i * 2]!, n = list[i * 2 + 1]!;
     if (t >= 0xf0) { loopEntry = Math.min(MAX_ENTRIES - 1, (((t & 7) << 8) | n) >> 1); break; }
@@ -109,10 +114,11 @@ function walkOrderList(song: CtSong, list: Uint8Array, maxRows: number, voice: n
     const before = rows.length;
     decodeSequence(image, at, state, rows, trans);
     sequences++;
+    entries.push({ sequence: n, trans, from: before, to: rows.length });
     for (let k = before; k < rows.length; k++) ticks += rows[k]!.ticks;
     if (ticks > maxRows) throw new CheeseCutterError(`the song has more than ${maxRows} ticks in voice ${voice + 1}`);
   }
-  return { rows, sequences, loopEntry };
+  return { rows, sequences, loopEntry, entries };
 }
 
 const wavePart = (wave: number): { name?: string; ring: boolean; sync: boolean; test: boolean; gate: boolean; lossy: boolean } => {
@@ -124,13 +130,8 @@ const wavePart = (wave: number): { name?: string; ring: boolean; sync: boolean; 
 };
 const FILTER_TYPES: Record<number, string> = { 0x10: "lowpass", 0x20: "bandpass", 0x40: "highpass", 0x50: "lowpass+highpass", 0x60: "bandpass+highpass", 0x70: "all", 0x30: "lowpass" };
 
-/*
- * TODO (SIDWave 1.5): the driver's own frequency table can be written as `tuning.registers`, and the first frame of a note (the
- * previous pitch while the restart waveform is written) as a wavetable `reg` step. Both would remove the two largest remaining
- * note disagreements. Until then the importers write the equal-tempered pitch and skip the first frame.
- */
-/** Per-instrument conversion, shared with the tests. */
-export function convertCtInstrument(song: CtSong, number: number, multiplier: number, range: { low: number; high: number }, maxMidi: number, chordStart?: number, vibrato?: { depth: number; rate: number }): { def: Record<string, unknown>; notes: string[] } {
+/** Per-instrument conversion, shared with the tests. With `firstFrameHold` (SIDWave 1.6) the restart call keeps the frequency of the previous note (`note: hold`), as the player does. */
+export function convertCtInstrument(song: CtSong, number: number, multiplier: number, range: { low: number; high: number }, maxMidi: number, chordStart?: number, vibrato?: { depth: number; rate: number }, firstFrameHold = false): { def: Record<string, unknown>; notes: string[] } {
   const O = CT.OFS, image = song.image;
   const inst = song.pointers[O.instrumentTable]!;
   const byte = (column: number): number => image[inst + column * CT.INSTRUMENTS + number]!;
@@ -142,7 +143,7 @@ export function convertCtInstrument(song: CtSong, number: number, multiplier: nu
   const frames = (calls: number): Record<string, number> => (m === 1 ? { frames: Math.min(255, calls) } : calls % m === 0 ? { frames: Math.min(255, calls / m) } : { calls: Math.min(255, calls) });
 
   // Wave table: simulate the player's wave program call by call, then merge equal runs.
-  interface Frame { trans: number; wave: number; chord: number }
+  interface Frame { trans: number; wave: number; chord: number; hold?: boolean }
   const wavetime = hrByte & 0x0f;
   const calls: Frame[] = [];
   const seen = new Map<number, number>();
@@ -150,7 +151,7 @@ export function convertCtInstrument(song: CtSong, number: number, multiplier: nu
   let chordPos = chordStart === undefined ? -1 : chordStart, chordValue = 0;
   let pos = wavePtr, cnt = 0, trans = 0, wave = 0, loopStart = -1;
   // Unless the restart type is soft ($40), the first call of a note writes the restart waveform and skips the wave program.
-  if ((hrByte & 0xc0) !== 0x40) calls.push({ trans: 0, wave: hrWave | 1, chord: 0 });
+  if ((hrByte & 0xc0) !== 0x40) calls.push({ trans: 0, wave: hrWave | 1, chord: 0, ...(firstFrameHold ? { hold: true } : {}) });
   for (let i = 0; i < 4096; i++) {
     const stateKey = (((pos << 8) | (cnt & 0xff)) * 256 + ((chordPos + 1) & 0xff)) * 256 + (chordValue & 0xff);
     if (seen.has(stateKey)) { loopStart = seen.get(stateKey)!; break; }
@@ -179,21 +180,22 @@ export function convertCtInstrument(song: CtSong, number: number, multiplier: nu
   const hasWave = true;
   let baseWave: string | undefined;
   if (hasWave) {
-    interface Run { trans: number; wave: number; chord: number; calls: number }
+    interface Run { trans: number; wave: number; chord: number; hold?: boolean; calls: number }
     const runs: Run[] = [];
     const runStart: number[] = [];
     const boundary = loopStart;
     calls.forEach((c, i) => {
       const last = runs[runs.length - 1];
-      if (last && last.trans === c.trans && last.wave === c.wave && last.chord === c.chord && i !== boundary && last.calls < 255) last.calls++;
-      else { runs.push({ trans: c.trans, wave: c.wave, chord: c.chord, calls: 1 }); }
+      if (last && last.trans === c.trans && last.wave === c.wave && last.chord === c.chord && last.hold === c.hold && i !== boundary && last.calls < 255) last.calls++;
+      else { runs.push({ trans: c.trans, wave: c.wave, chord: c.chord, ...(c.hold ? { hold: true } : {}), calls: 1 }); }
       runStart[i] = runs.length - 1;
     });
     let commandSteps = 0, lossyNoise = 0, clamped = 0;
     const steps: Array<Record<string, unknown>> = [];
     for (const r of runs) {
       let noteSpec: string | undefined;
-      if (r.trans >= 0x80) {
+      if (r.hold) noteSpec = "hold";
+      else if (r.trans >= 0x80) {
         const absolute = 12 + (r.trans & 0x7f);
         if (absolute > maxMidi) clamped++;
         noteSpec = midiToNoteName(Math.min(maxMidi, absolute));
@@ -319,7 +321,6 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
 
   const walked = song.orderLists[songNumber - 1]!.map((list, v) => walkOrderList(song, list, maxRows, v));
   const loops = walked.flatMap((w, v) => (w.loopEntry >= 0 ? [{ voice: v + 1, entry: w.loopEntry }] : []));
-  if (loops.some((l) => l.entry !== 0)) losses.push("A voice loops back to an order list position other than the start; SIDWave loops the whole timeline, so the intro plays again on each pass.");
 
   // Ticks: each row starts at the tick after the previous row ends, per voice.
   interface Placed { tick: number; row: CtRow }
@@ -328,7 +329,6 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   const totalTicks = Math.max(...lengths);
   if (totalTicks === 0) throw new CheeseCutterError("the song has no rows");
   if (totalTicks > maxRows) throw new CheeseCutterError(`the song has more than ${maxRows} ticks`);
-  if (new Set(lengths).size > 1) losses.push(`The voices have ${lengths.join(", ")} ticks in their first pass; shorter voices are padded with rests.`);
 
   // Speed per tick: the song speed, changed by speed commands ($F1..$FF); a speed below 2 reads the speed list from the chord table.
   const chord = song.pointers[CT.OFS.chordNotes]!;
@@ -358,38 +358,29 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
     }
     framesPerTick.push(tickCalls());
   }
-  if (alternating) losses.push("The song uses a speed below 2, which takes the row length from the chord table list; rows keep their individual lengths but the bar tempo is the nearest constant value per bar.");
+  // The row clock as exact frame counts: the shortest repeating prefix of the per-tick frame list (every tick when the list
+  // does not repeat, which is the case after speed changes). Each pattern is entered with this grid running on.
   let minT = Infinity, maxT = 0;
   for (const f of framesPerTick) { if (f < minT) minT = f; if (f > maxT) maxT = f; }
-  const bpmOf = (f: number, rpb: number): number => 60 * fps / (rpb * f);
-  let rowsPerBeat = 4;
-  for (const candidate of [4, 2, 8, 1]) if (bpmOf(minT, candidate) <= 220 && bpmOf(maxT, candidate) >= 30) { rowsPerBeat = candidate; break; }
-  const barRows = 4 * rowsPerBeat;
-  const barCount = Math.ceil(totalTicks / barRows);
+  // After the last speed change the row length is the one the song plays most of the time; the grid follows it when that part is a quarter of the song or more.
+  const lastChange = changeTicks.length ? changeTicks[changeTicks.length - 1]! : 0;
+  const grid = bestFrameGrid(totalTicks - lastChange >= totalTicks / 4 ? framesPerTick.slice(lastChange) : framesPerTick);
+  const rowsPerBeat = 4;
+  const rowTempo: TrackerTempo = { framesPerRow: grid.frames, rowBeats: 1 / rowsPerBeat };
+  const framesOfRow = (k: number): number => rowTempo.framesPerRow[k % rowTempo.framesPerRow.length]!;
+  if (grid.mismatches) losses.push(`The row length is not periodic with at most 16 values (speed changes or a long speed list); ${grid.mismatches} of ${framesPerTick.length} rows differ from the frame grid of ${grid.frames.join(", ")} and start a few frames off.`);
+  const barCount = Math.ceil(totalTicks / (4 * rowsPerBeat));
   if (barCount > 2048) throw new CheeseCutterError(`the song has ${barCount} bars; the limit is 2048`);
-  const totalCells = barCount * barRows;
-  const bars: GridBar[] = [];
-  let clamped = 0, notAtBar = 0;
-  for (const t of changeTicks) if (t % barRows !== 0) notAtBar++;
-  for (let b = 0; b < barCount; b++) {
-    // The bar takes the mean row length of its ticks, so alternating speeds average out instead of following the first row.
-    let sum = 0, n = 0;
-    for (let t = b * barRows; t < Math.min(totalTicks, (b + 1) * barRows); t++) { sum += framesPerTick[t]!; n++; }
-    const raw = bpmOf(n ? sum / n : framesPerTick[totalTicks - 1]!, rowsPerBeat);
-    const bpm = Math.round(Math.max(30, Math.min(220, raw)) * 10000) / 10000;
-    if (bpm !== Math.round(raw * 10000) / 10000) clamped++;
-    bars.push({ cells: barRows, sig: "4/4", tempo: bpm });
-  }
-  if (notAtBar) losses.push(`${notAtBar} speed change(s) are not on a bar line (${barRows} rows); SIDWave changes tempo at bar lines, so the rows in between keep the earlier row length.`);
-  if (clamped) losses.push(`${clamped} bar(s) have a row length outside the SIDWave tempo range of 30 to 220 BPM and are clamped.`);
+  const clamped = 0, notAtBar = changeTicks.filter((tk) => tk % (4 * rowsPerBeat) !== 0).length;
+  const maxVersion = options.maxVersion ?? "1.6";
 
   // Notes.
   const maxMidi = maxSidwaveMidi(mode);
   // An instrument is converted once per chord it is played with, because the chord table changes the wave program's pitches.
-  interface Variant { inst: number; chord?: number; vib?: { depth: number; rate: number }; uses: number; name: string; low: number; high: number }
+  interface Variant { inst: number; chord?: number; vib?: { depth: number; rate: number }; uses: number; name: string; low: number; high: number; slides?: boolean }
   const variants = new Map<string, Variant>();
   const chordIndexAt = song.pointers[CT.OFS.chordStarts]!;
-  const variantOf = (inst: number, chord: number | undefined, vib: { depth: number; rate: number } | undefined, pitch: number): Variant => {
+  const variantOf = (inst: number, chord: number | undefined, vib: { depth: number; rate: number } | undefined, pitch: number, slides = false): Variant => {
     const key = `${inst}:${chord ?? ""}:${vib ? `${vib.depth}/${vib.rate}` : ""}`;
     let v = variants.get(key);
     if (!v) {
@@ -398,17 +389,14 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
       v = { inst, ...(chord === undefined ? {} : { chord }), ...(vib ? { vib } : {}), uses: 0, name: `i${String(inst).padStart(2, "0")}${base ? `_${base}` : ""}${suffix}`, low: pitch, high: pitch };
       variants.set(key, v);
     }
-    v.uses++; v.low = Math.min(v.low, pitch); v.high = Math.max(v.high, pitch);
+    v.uses++; if (slides) v.slides = true; v.low = Math.min(v.low, pitch); v.high = Math.max(v.high, pitch);
     return v;
   };
-  const voices: GridVoice[] = [];
   const voiceReports: CheeseCutterImportReport["voices"] = [];
   const O = CT.OFS;
   const cmdTable = song.pointers[O.commandTable]!;
   const callRate = fps * m;
   // Video frames from the start to each tick, for the length of a slide.
-  const frameStart: number[] = [0];
-  for (const f of framesPerTick) frameStart.push(frameStart[frameStart.length - 1]! + f);
   /** Speeds of slides and portamento are per player call; a frame has `m` calls. */
   const cmdParams = (cmd: number): { hi: number; lo: number } => ({ hi: image(cmdTable + 0x40 + cmd), lo: image(cmdTable + 0x80 + cmd) });
   const regOf = (midi: number): number => (440 * 2 ** ((midi - 69) / 12) * 16777216) / (mode === "PAL" ? 985248 : 1022727);
@@ -425,83 +413,119 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   };
   const useVibrato = options.vibrato !== false;
   const useChords = options.chords !== false;
+  // One pattern per distinct (sequence, transposition if the notes had to be moved by octaves, rows). The rows of a
+  // sequence depend on the state that the voice carries into it, so a sequence entered in another state is another pattern.
+  const patterns: Record<string, TrackerRow[]> = {};
+  const patternNames = new Map<string, string>();
+  const versionsOf = new Map<number, number>();
+  const trackerVoices: TrackerVoice[] = [];
   for (let v = 0; v < 3; v++) {
-    const cells: GridCell[] = Array.from({ length: totalCells }, () => ({ kind: "rest" as const }));
+    const w = walked[v]!;
+    const order: TrackerOrderEntry[] = [];
+    const entryStart: number[] = [];
     let sounding = false, lastPitch = -1, notes = 0, shifted = 0, legatoNotes = 0;
     let chord: number | undefined, vib: { depth: number; rate: number } | undefined, lastInstrument = 0;
     let slide: number | undefined, porta: number | undefined;
-    /** Slide or portamento of the note started at `pitch`; resolved to SIDWave `bend` and `portamento` when the grid is final. */
-    const motion = (_tick: number, pitch: number, from: number): Partial<GridCell> => {
-      if (porta !== undefined && from >= 0 && from !== pitch) return { portaRate: porta, portaFrom: from };
-      if (slide !== undefined) return { slideRate: slide };
-      return {};
-    };
-    const setMotion = (type: number, row: CtRow): void => {
-      const { hi, lo } = cmdParams(row.cmd);
-      if (type === 0 || type === 1) { slide = (type === 0 ? 1 : -1) * ((hi << 8) | lo) * m; porta = undefined; }
-      else if (type === 7) { porta = (((hi & 15) << 8) | lo) * m; slide = undefined; }
-      else if (type === 8) { porta = undefined; slide = undefined; }
-      // The player holds one effect at a time, so a vibrato also ends a slide and a portamento.
-      if (type === 2 || type === 5) { slide = undefined; porta = undefined; }
-    };
-    const emit = (pitch: number, instrument: number): Variant => {
-      const start = chord === undefined ? undefined : song.image[chordIndexAt + chord]!;
-      return variantOf(instrument, start === undefined || start >= 0x80 ? undefined : start, vib, pitch);
-    };
-    for (const { tick, row } of placed[v]!) {
-      const cmd1 = row.cmd !== 0 && row.cmd < 0x40 ? image(cmdTable + row.cmd) : -1;
-      if (row.cmd !== 0) {
-        if (row.cmd < 0x40) { if (!(useVibrato && (cmd1 === 2 || cmd1 === 5)) && !(cmd1 === 0 || cmd1 === 1 || cmd1 === 7 || cmd1 === 8)) count(COMMAND_NAMES[cmd1] ?? `command ${cmd1}`); }
-        else if (row.cmd < 0x60) count("set pulse pointer");
-        else if (row.cmd < 0x80) count("set filter pointer");
-        else if (row.cmd < 0xa0) { if (!useChords || row.note === 1 || row.note === 2 || (row.note === 0 && !sounding)) count("chord on a row without a sounding note"); }
-        else if (row.cmd < 0xb0) count("set attack");
-        else if (row.cmd < 0xc0) count("set decay");
-        else if (row.cmd < 0xd0) count("set sustain");
-        else if (row.cmd < 0xe0) count("set release");
-        else if (row.cmd < 0xf0) count("main volume");
-        else if ((row.cmd & 15) === 0) count("sync");
-      }
-      const tickEnd = Math.min(totalCells, tick + row.ticks);
-      if (tick >= totalCells) break;
-      const chordCmd = useChords && row.cmd >= 0x80 && row.cmd < 0xa0;
-      if (row.note >= 3) {
-        slide = undefined;
-        if (!row.tied) { chord = undefined; vib = undefined; }
-        if (chordCmd) chord = row.cmd & 0x1f;
-        let pitch = 12 + row.note + row.trans;
-        const original = pitch;
-        while (pitch < 12) pitch += 12;
-        while (pitch > maxMidi) pitch -= 12;
-        if (pitch !== original) shifted++;
-        if (cmd1 >= 0) { if (useVibrato && (cmd1 === 2 || cmd1 === 5)) vib = vibratoOf(row.cmd, pitch); else if (cmd1 <= 1 || cmd1 === 7 || cmd1 === 8) vib = undefined; }
-        if (cmd1 >= 0) setMotion(cmd1, row);
-        const moving = porta !== undefined || slide !== undefined;
-        if (row.tied && sounding && pitch === lastPitch && !chordCmd && cmd1 < 0) cells[tick] = { kind: "tie" };
-        else {
-          const legato = row.tied && sounding;
-          if (legato) legatoNotes++;
-          cells[tick] = { kind: "note", pitch, level: 15, inst: emit(pitch, row.instrument).name, ...(legato ? { legato: true } : {}), ...(moving ? motion(tick, pitch, lastPitch) : {}) };
-          notes++;
+    for (const entry of w.entries) {
+      entryStart.push(order.length);
+      const entryRows = w.rows.slice(entry.from, entry.to);
+      const length = entryRows.reduce((n, r) => n + r.ticks, 0);
+      if (length === 0) continue;
+      const trans = entry.trans;
+      const folded = entryRows.some((r) => r.note >= 3 && (12 + r.note + trans < 12 || 12 + r.note + trans > maxMidi));
+      /** Pitches in a pattern are relative to the transposition of its order entry, so a portamento start is too. */
+      const rel = folded ? 0 : trans;
+      const cells: TrackerRow[] = Array.from({ length }, () => ({ kind: "rest" as const }));
+      /** Slide or portamento of the note started at `pitch`; resolved to SIDWave `bend` and `portamento` when the pattern is final. */
+      const motion = (pitch: number, from: number): Partial<GridCell> => {
+        if (porta !== undefined && from >= 0 && from !== pitch) return { portaRate: porta, portaFrom: from - rel };
+        if (slide !== undefined) return { slideRate: slide };
+        return {};
+      };
+      const setMotion = (type: number, row: CtRow): void => {
+        const { hi, lo } = cmdParams(row.cmd);
+        if (type === 0 || type === 1) { slide = (type === 0 ? 1 : -1) * ((hi << 8) | lo) * m; porta = undefined; }
+        else if (type === 7) { porta = (((hi & 15) << 8) | lo) * m; slide = undefined; }
+        else if (type === 8) { porta = undefined; slide = undefined; }
+        // The player holds one effect at a time, so a vibrato also ends a slide and a portamento.
+        if (type === 2 || type === 5) { slide = undefined; porta = undefined; }
+      };
+      const emit = (pitch: number, instrument: number, slides = false): Variant => {
+        const start = chord === undefined ? undefined : song.image[chordIndexAt + chord]!;
+        return variantOf(instrument, start === undefined || start >= 0x80 ? undefined : start, vib, pitch, slides);
+      };
+      let tick = 0;
+      for (const row of entryRows) {
+        const at = tick;
+        tick += row.ticks;
+        const cmd1 = row.cmd !== 0 && row.cmd < 0x40 ? image(cmdTable + row.cmd) : -1;
+        if (row.cmd !== 0) {
+          if (row.cmd < 0x40) { if (!(useVibrato && (cmd1 === 2 || cmd1 === 5)) && !(cmd1 === 0 || cmd1 === 1 || cmd1 === 7 || cmd1 === 8)) count(COMMAND_NAMES[cmd1] ?? `command ${cmd1}`); }
+          else if (row.cmd < 0x60) count("set pulse pointer");
+          else if (row.cmd < 0x80) count("set filter pointer");
+          else if (row.cmd < 0xa0) { if (!useChords || row.note === 1 || row.note === 2 || (row.note === 0 && !sounding)) count("chord on a row without a sounding note"); }
+          else if (row.cmd < 0xb0) count("set attack");
+          else if (row.cmd < 0xc0) count("set decay");
+          else if (row.cmd < 0xd0) count("set sustain");
+          else if (row.cmd < 0xe0) count("set release");
+          else if (row.cmd < 0xf0) count("main volume");
+          else if ((row.cmd & 15) === 0) count("sync");
         }
-        sounding = true; lastPitch = pitch; lastInstrument = row.instrument;
-      } else if (row.note === 1) sounding = false;
-      else if (row.note === 0 && sounding && lastPitch >= 0 && (chordCmd || (cmd1 >= 0 && ((useVibrato && (cmd1 === 2 || cmd1 === 5)) || cmd1 <= 1 || cmd1 === 7 || cmd1 === 8)))) {
-        // A command on a hold row changes the running note: play the same pitch again without a new attack, on the variant that has the effect.
-        const before = `${chord}:${vib?.depth}:${vib?.rate}`;
-        if (chordCmd) chord = row.cmd & 0x1f;
-        if (cmd1 >= 0) { if (useVibrato && (cmd1 === 2 || cmd1 === 5)) vib = vibratoOf(row.cmd, lastPitch); else vib = undefined; }
-        if (cmd1 === 0 || cmd1 === 1 || cmd1 === 7 || cmd1 === 8 || (useVibrato && (cmd1 === 2 || cmd1 === 5))) setMotion(cmd1, row);
-        const hold: Partial<GridCell> = cmd1 === 0 || cmd1 === 1 ? motion(tick, lastPitch, -1) : {};
-        if (before !== `${chord}:${vib?.depth}:${vib?.rate}` || hold.slideRate !== undefined) {
-          cells[tick] = { kind: "note", pitch: lastPitch, level: 15, inst: emit(lastPitch, lastInstrument).name, legato: true, ...hold };
-          legatoNotes++;
-        } else cells[tick] = { kind: "tie" };
-      } else if (row.note === 2) { if (!sounding) count("gate on without a note"); } else if (sounding) cells[tick] = { kind: "tie" };
-      for (let t = tick + 1; t < tickEnd; t++) if (sounding) cells[t] = { kind: "tie" };
+        const tickEnd = Math.min(length, tick);
+        const chordCmd = useChords && row.cmd >= 0x80 && row.cmd < 0xa0;
+        if (row.note >= 3) {
+          slide = undefined;
+          if (!row.tied) { chord = undefined; vib = undefined; }
+          if (chordCmd) chord = row.cmd & 0x1f;
+          let pitch = 12 + row.note + trans;
+          const original = pitch;
+          while (pitch < 12) pitch += 12;
+          while (pitch > maxMidi) pitch -= 12;
+          if (pitch !== original) shifted++;
+          if (cmd1 >= 0) { if (useVibrato && (cmd1 === 2 || cmd1 === 5)) vib = vibratoOf(row.cmd, pitch); else if (cmd1 <= 1 || cmd1 === 7 || cmd1 === 8) vib = undefined; }
+          if (cmd1 >= 0) setMotion(cmd1, row);
+          const moving = porta !== undefined || slide !== undefined;
+          if (row.tied && sounding && pitch === lastPitch && !chordCmd && cmd1 < 0) cells[at] = { kind: "tie" };
+          else {
+            const legato = row.tied && sounding;
+            if (legato) legatoNotes++;
+            cells[at] = { kind: "note", pitch: pitch - rel, level: 15, inst: emit(pitch, row.instrument, slide !== undefined).name, ...(legato ? { legato: true } : {}), ...(moving ? motion(pitch, lastPitch) : {}) };
+            notes++;
+          }
+          sounding = true; lastPitch = pitch; lastInstrument = row.instrument;
+        } else if (row.note === 1) sounding = false;
+        else if (row.note === 0 && sounding && lastPitch >= 0 && (chordCmd || (cmd1 >= 0 && ((useVibrato && (cmd1 === 2 || cmd1 === 5)) || cmd1 <= 1 || cmd1 === 7 || cmd1 === 8)))) {
+          // A command on a hold row changes the running note: play the same pitch again without a new attack, on the variant that has the effect.
+          const before = `${chord}:${vib?.depth}:${vib?.rate}`;
+          if (chordCmd) chord = row.cmd & 0x1f;
+          if (cmd1 >= 0) { if (useVibrato && (cmd1 === 2 || cmd1 === 5)) vib = vibratoOf(row.cmd, lastPitch); else vib = undefined; }
+          if (cmd1 === 0 || cmd1 === 1 || cmd1 === 7 || cmd1 === 8 || (useVibrato && (cmd1 === 2 || cmd1 === 5))) setMotion(cmd1, row);
+          const hold: Partial<GridCell> = cmd1 === 0 || cmd1 === 1 ? motion(lastPitch, -1) : {};
+          if (before !== `${chord}:${vib?.depth}:${vib?.rate}` || hold.slideRate !== undefined) {
+            cells[at] = { kind: "note", pitch: lastPitch - rel, level: 15, inst: emit(lastPitch, lastInstrument, hold.slideRate !== undefined).name, legato: true, ...hold };
+            legatoNotes++;
+          } else cells[at] = { kind: "tie" };
+        } else if (row.note === 2) { if (!sounding) count("gate on without a note"); } else if (sounding) cells[at] = { kind: "tie" };
+        for (let t = at + 1; t < tickEnd; t++) if (sounding) cells[t] = { kind: "tie" };
+      }
+      const key = `${entry.sequence}|${folded ? trans : ""}|${JSON.stringify(cells)}`;
+      let name = patternNames.get(key);
+      if (name === undefined) {
+        const n = versionsOf.get(entry.sequence) ?? 0;
+        versionsOf.set(entry.sequence, n + 1);
+        name = `${entry.sequence.toString(16).padStart(2, "0")}${n ? `_${n}` : ""}`;
+        patternNames.set(key, name);
+        patterns[name] = cells;
+      }
+      order.push({ pattern: name, transpose: folded ? 0 : trans, repeat: 1 });
     }
-    voices.push({ name: `Voice ${v + 1}`, cells });
-    voiceReports.push({ id: v + 1, sequences: walked[v]!.sequences, notes, octaveShifted: shifted, legato: legatoNotes });
+    if (order.length === 0) {
+      patterns.rest ??= [{ kind: "rest" }, { kind: "rest" }, { kind: "rest" }, { kind: "rest" }];
+      order.push({ pattern: "rest", transpose: 0, repeat: 1 });
+    }
+    const target = w.loopEntry >= 0 && w.loopEntry < entryStart.length ? entryStart[w.loopEntry]! : 0;
+    trackerVoices.push({ name: `Voice ${v + 1}`, order, loopTo: Math.min(target, order.length - 1) });
+    voiceReports.push({ id: v + 1, sequences: w.sequences, notes, octaveShifted: shifted, legato: legatoNotes });
   }
   const shiftedTotal = voiceReports.reduce((n, v) => n + v.octaveShifted, 0);
   if (shiftedTotal) losses.push(`${shiftedTotal} notes are outside the SIDWave range and were moved by octaves.`);
@@ -516,7 +540,7 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   let overLimit = variants.size > MAX_VARIANTS;
   for (const v of overLimit ? [] : [...variants.values()].sort((a, b) => a.inst - b.inst || (a.chord ?? -1) - (b.chord ?? -1))) {
     if (v.inst >= CT.INSTRUMENTS) throw new CheeseCutterError(`instrument ${v.inst} is above the limit of ${CT.INSTRUMENTS - 1}`);
-    const converted = convertCtInstrument(song, v.inst, m, { low: v.low, high: v.high }, maxMidi, v.chord, v.vib);
+    const converted = convertCtInstrument(song, v.inst, m, { low: v.low, high: v.high }, maxMidi, v.chord, v.vib, maxVersion === "1.6" && !v.slides);
     const json = JSON.stringify(converted.def);
     const same = byContent.get(json);
     if (same !== undefined) { renames.set(v.name, same); continue; }
@@ -536,20 +560,34 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   }
   losses.push("The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated.");
 
-  if (renames.size) for (const voice of voices) for (const cell of voice.cells) if (cell.inst && renames.has(cell.inst)) cell.inst = renames.get(cell.inst)!;
-  const resolved = resolveMotion(voices, frameStart, defs, mode, maxMidi);
-  const ignored = ignoredInstrumentChanges(voices);
+  if (renames.size) for (const rows of Object.values(patterns)) for (const cell of rows) if (cell.inst && renames.has(cell.inst)) cell.inst = renames.get(cell.inst)!;
+  let ignored = 0, pitchedBends = 0, tooSmall = 0;
+  for (const rows of Object.values(patterns)) {
+    const frameStart: number[] = [0];
+    rows.forEach((_, k) => frameStart.push(frameStart[k]! + framesOfRow(k)));
+    const asVoice: GridVoice[] = [{ name: "pattern", cells: rows }];
+    const resolved = resolveMotion(asVoice, frameStart, defs, mode, maxMidi);
+    pitchedBends += resolved.pitchedBends; tooSmall += resolved.tooSmall;
+    ignored += ignoredInstrumentChanges(asVoice);
+  }
   if (ignored) losses.push(`${ignored} change(s) of chord or vibrato on a continuing note are not heard: a SIDWave legato note keeps its instrument.`);
-  if (resolved.pitchedBends) losses.push(`${resolved.pitchedBends} slide(s) are not imported because SIDWave cannot bend a note of an instrument whose wavetable sets pitches.`);
-  if (resolved.tooSmall) losses.push(`${resolved.tooSmall} slide(s) move the pitch by less than half a semitone and are not imported.`);
+  if (pitchedBends) losses.push(`${pitchedBends} slide(s) are not imported because SIDWave cannot bend a note of an instrument whose wavetable sets pitches.`);
+  if (tooSmall) losses.push(`${tooSmall} slide(s) move the pitch by less than half a semitone and are not imported.`);
   const title = options.title ?? (song.title || "Imported CheeseCutter song");
+  const tuning = maxVersion >= "1.5" ? ctFrequencyTable(song) : undefined;
+  const needs = maxVersion === "1.6" && Object.values(defs).some((d) => JSON.stringify(d.wavetable ?? []).includes('"hold"')) ? "1.6" : tuning ? "1.5" : "1.3";
   let yaml: string;
-  try { yaml = buildGridScore({
-    title, ...(song.author ? { author: song.author } : {}), mode, grid: 1 / rowsPerBeat, bars, voices, instruments: defs,
-    header: [`Imported from a CheeseCutter 2.x song file (revision ${song.version}) by SIDWave.`, `One grid cell is one sequence row (${rowsPerBeat} rows per beat); see the import report for what was approximated or dropped.`,
-      ...(song.release ? [`Release text of the source: ${song.release}`] : [])],
-    validate: options.validate === false ? false : needsCompile(voices, defs) ? true : "parse", ...(m > 1 ? { speed: Math.min(4, m) } : {}),
-  }); } catch (error) {
+  try {
+    const built = trackerSongToScore({ tempo: rowTempo, ...(m > 1 ? { speed: Math.min(4, m) } : {}), voices: trackerVoices, patterns }, {
+      title, ...(song.author ? { author: song.author } : {}), mode, maxVersion, rawInstruments: defs, rawVersion: needs,
+      header: [`Imported from a CheeseCutter 2.x song file (revision ${song.version}) by SIDWave.`, `One pattern row is one sequence row (${rowsPerBeat} rows per beat); see the import report for what was approximated or dropped.`,
+        ...(song.release ? [`Release text of the source: ${song.release}`] : [])],
+      validate: options.validate === false ? false : needsCompile([{ name: "all", cells: Object.values(patterns).flat() }], defs) ? true : "parse",
+      ...(tuning ? { extra: { tuning: { registers: tuning } } } : {}),
+    });
+    yaml = built.yaml;
+    for (const loss of built.losses) losses.push(loss.message);
+  } catch (error) {
     if (error instanceof Error && /exceeds 255 steps/.test(error.message) && options.chords !== false && [...variants.values()].some((v) => v.chord !== undefined)) {
       const again = importCheeseCutter(bytes, { ...options, chords: false });
       again.report.losses.unshift("Chord commands are not imported: the chord variants of the instruments exceed the 255 wavetable steps SIDWave allows in one score.");

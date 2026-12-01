@@ -9,6 +9,7 @@
 // (src/ct/base.d, GPL-2.0, no code copied). The image holds a copy of the player; this module never ships one. Exports
 // take the player from a file the user supplies (see cheesecutterExport.ts).
 
+import { midiToNoteName } from "../sidwave.js";
 import { deflateSync, inflateSync } from "node:zlib";
 import { InterchangeInputError } from "./errors.js";
 
@@ -162,4 +163,19 @@ export function emptyOrderList(): Uint8Array {
   b[0] = 0xa0; b[1] = 0x00;
   for (let i = 2; i < b.length; i += 2) { b[i] = 0xf0; b[i + 1] = 0x00; }
   return b;
+}
+
+/**
+ * The frequency table of the player stored in the file, as SIDWave `tuning.registers` (note name C0 to B7 to the 16-bit
+ * register value), or undefined when the table does not look like one. The pointer of the file addresses the entry before
+ * C0; the low bytes of 96 entries are followed by the 96 high bytes, and the entries rise by a semitone ratio.
+ */
+export function ctFrequencyTable(song: Pick<CtSong, "pointers" | "image">): Record<string, number> | undefined {
+  const a = song.pointers[CT.OFS.frequencyTable]! + 1;
+  if (a + 192 > song.image.length) return undefined;
+  const value = (i: number): number => song.image[a + i]! | (song.image[a + 96 + i]! << 8);
+  for (let i = 0; i < 89; i++) { const r = value(i + 1) / value(i); if (!(r > 1.03 && r < 1.09)) return undefined; }
+  const rising: number[] = [];
+  for (let i = 0; i < 96 && (i === 0 || value(i) > rising[i - 1]!); i++) rising.push(value(i));
+  return Object.fromEntries(rising.map((v, i) => [midiToNoteName(12 + i), v]));
 }
