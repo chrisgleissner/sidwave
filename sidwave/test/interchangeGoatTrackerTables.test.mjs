@@ -121,11 +121,49 @@ test("exported drum instruments import as kit hits of an instrument named after 
   assert.equal(result.metrics.noteF1, 1);
 });
 
-test("only the first instrument named like a drum is a drum; other instruments stay plain", () => {
-  const song = parseGoatTracker(new Uint8Array(gts()));
-  song.instruments[1].name = "Kick";
-  song.instruments[2].name = "kick";
-  const doc = yaml.parse(importGoatTracker(writeGoatTracker(song)).yaml);
+/** A one-voice score; `instruments` are extra instruments, `groove` plays them. */
+const scoreText = (instruments, groove, kit) => yaml.stringify({
+  sidwave: 1.5, title: "T", tempo: 120, ...(kit ? { kit } : {}), instruments,
+  voices: [{ id: 1, instrument: Object.keys(instruments)[0], patterns: { a: { length: 0.25, bars: 1, groove } } }],
+  timeline: [{ section: "one", bars: 1, layers: { v1: "a" } }],
+});
+const roundTrip = (text) => {
+  const exported = exportGoatTracker(parseSidwave(text));
+  return yaml.parse(importGoatTracker(exported.bytes).yaml);
+};
+const PITCHED_KICK = { waveform: "pulse", adsr: [0, 4, 8, 3] };
+const DRUM_SHAPED_KICK = { waveform: "triangle", adsr: [0, 4, 0, 0], wavetable: [{ note: "A5", frames: 1 }, { note: "A3", frames: 1 }, { gate: false, note: "A2" }] };
+
+test("a pitched instrument called kick stays a pitched instrument", () => {
+  const doc = roundTrip(scoreText({ kick: PITCHED_KICK }, "C3 E3 G3 E3 C3 E3 G3 E3 C3 E3 G3 E3 C3 E3 G3 E3"));
+  assert.equal(doc.kit, undefined);
+  assert.ok(Object.keys(doc.instruments).some((n) => /kick/.test(n)));
+  assert.match(JSON.stringify(doc.voices[0].patterns), /C3/);
+});
+
+test("an instrument with the drum wavetable that is played at more than one pitch keeps its notes", () => {
+  const groove = "C3 E3 G3 E3 C3 E3 G3 E3 C3 E3 G3 E3 C3 E3 G3 E3";
+  const doc = roundTrip(scoreText({ kick: DRUM_SHAPED_KICK }, groove));
+  assert.equal(doc.kit, undefined);
+  assert.match(JSON.stringify(doc.voices[0].patterns), /E3/);
+  // The same instrument at one pitch is a drum; the import can be told not to read drums.
+  const one = scoreText({ kick: DRUM_SHAPED_KICK }, "C3 - - - C3 - - - C3 - - - C3 - - -");
+  assert.deepEqual(roundTrip(one).kit, { k: "kick" });
+  const exported = exportGoatTracker(parseSidwave(one));
+  assert.equal(yaml.parse(importGoatTracker(exported.bytes, { drumHits: false }).yaml).kit, undefined);
+});
+
+test("only the first instrument named like a drum is a drum; a second one stays plain", () => {
+  const doc = roundTrip(scoreText({ kick: DRUM_SHAPED_KICK, kick2: { ...DRUM_SHAPED_KICK, adsr: [0, 5, 0, 0] } }, "C3 - - - C3@kick2 - - - C3 - - - C3@kick2 - - -"));
   assert.deepEqual(doc.kit, { k: "kick" });
-  assert.ok(doc.instruments.kick && Object.keys(doc.instruments).some((n) => /^i02_kick$/.test(n)));
+});
+
+test("a conversion to a tracker that has no drum concept reads the drum instruments as pitched notes", async () => {
+  const { convert } = await import("../src/interchange/convert.js");
+  const text = fs.readFileSync(new URL("./fixtures/goattracker/bridge-tune.yaml", import.meta.url), "utf8");
+  const sng = exportGoatTracker(parseSidwave(text)).bytes;
+  const toFurnace = await convert(sng, { to: "furnace", inputName: "bridge.sng", verify: true });
+  assert.equal(toFurnace.metrics.noteF1PitchOnly, 1);
+  const toSidwave = await convert(sng, { to: "sidwave", inputName: "bridge.sng" });
+  assert.match(new TextDecoder().decode(toSidwave.output), /^kit:/m);
 });

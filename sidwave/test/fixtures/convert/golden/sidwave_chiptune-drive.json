@@ -190,22 +190,22 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.977,
-    "compared": 2622
+    "agreement": 0.77,
+    "compared": 2929
    },
    "pulse": {
-    "agreement": 0.886,
-    "compared": 1864
+    "agreement": 0.858,
+    "compared": 1892
    },
    "cutoff": {
     "agreement": 0.982,
     "compared": 336
    },
-   "calls": 2622,
+   "calls": 2929,
    "notes": {
-    "matched": 118,
-    "referenceUnmatched": 0,
-    "outputUnmatched": 0
+    "matched": 82,
+    "referenceUnmatched": 36,
+    "outputUnmatched": 36
    }
   },
   "losses": [
