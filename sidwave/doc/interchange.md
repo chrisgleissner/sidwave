@@ -728,13 +728,13 @@ and `siddump` source is read by reconstruct with a 4 s horizon. The tables are p
 | Source | Target | Note F1, at most 3 voices | Note F1, more than 3 voices | Duration overlap | Voice agreement | Reason |
 |---|---|---|---|---|---|---|
 | goattracker | sidwave | 1.00 | 1.00 | 1.00 | 1.00 | exact round trip |
-| goattracker | midi | 0.92 | 1.00 | 0.69 | 0.91 | the tracker's row grid is read back on the 0.25 beat grid; the drum hits of the bass voice are read as a drum voice, and the importer drops some notes of the bass and drum parts that share its three voices |
-| goattracker | musicxml | 0.92 | 1.00 | 0.69 | 0.91 | the tracker's row grid is read back on the 0.25 beat grid; the drum hits of the bass voice are read as a drum voice, and the importer drops some notes of the bass and drum parts that share its three voices |
+| goattracker | midi | 1.00 | 1.00 | 0.77 | 0.93 | the tracker's row grid is read back on the 0.25 beat grid |
+| goattracker | musicxml | 1.00 | 1.00 | 0.77 | 0.93 | the tracker's row grid is read back on the 0.25 beat grid |
 | goattracker | goattracker | 1.00 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid |
-| goattracker | furnace | 0.69 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid; the drum hits of the source are drum hits, which this target keeps as pitched notes |
-| goattracker | sidwizard | 0.69 | 1.00 | 0.76 | 1.00 | notes and ends move to the row grid; the drum hits of the source are drum hits, which this target keeps as pitched notes |
-| goattracker | cheesecutter | 0.69 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid; three voices; no drums, filter tables or glides; the drum hits of the source are drum hits, which this target keeps as pitched notes |
-| goattracker | sf2 | 0.69 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid; three voices; no drums, filter tables or glides; the drum hits of the source are drum hits, which this target keeps as pitched notes |
+| goattracker | furnace | 1.00 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid |
+| goattracker | sidwizard | 1.00 | 1.00 | 0.76 | 1.00 | notes and ends move to the row grid |
+| goattracker | cheesecutter | 1.00 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid; three voices; no drums, filter tables or glides |
+| goattracker | sf2 | 1.00 | 1.00 | 0.87 | 1.00 | notes and ends move to the row grid; three voices; no drums, filter tables or glides |
 <!-- quality:goattracker:end -->
 
 <!-- quality:furnace:start -->

@@ -154,6 +154,7 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
     ...(options.grid === undefined ? {} : { grid: options.grid }), ...(options.voices === undefined ? {} : { voices: options.voices }), ...(options.sids === undefined ? {} : { sids: options.sids }),
     ...(options.mode ? { mode: options.mode } : {}), ...(options.title === undefined ? {} : { title: options.title }),
     ...(options.seconds === undefined ? {} : { seconds: options.seconds }), ...(options.maxVersion ? { maxVersion: options.maxVersion } : {}),
+    ...(target.caps.drumHits === false ? { drumHits: false } : {}),
     ...(options.createEngine ? { createEngine: options.createEngine } : {}), ...(options.signal ? { signal: options.signal } : {}), notice,
   });
   const readMs = now() - readStart;

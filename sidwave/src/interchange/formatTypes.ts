@@ -28,6 +28,8 @@ export interface ReadContext {
   hardRestartAdsr?: number;
   /** GoatTracker: the pattern rows per beat the song was written with (the file does not store it). */
   rowsPerBeat?: number;
+  /** False when the target has no drum concept: a tracker source then reads its drum instruments as pitched notes. */
+  drumHits?: boolean;
   /** Compile an import to prove that SIDWave accepts it. Default true. */
   validate?: boolean;
   /** Horizon of a reconstruct in seconds. */

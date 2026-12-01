@@ -26,6 +26,8 @@ export interface GoatTrackerImportOptions {
   speed?: number;
   /** The hard-restart ADSR the song is played with (GoatTracker `-A`), as `$ADSR`. Default 0x0F00. */
   hardRestartAdsr?: number;
+  /** Read instruments that look like the exported library drums as drum hits (default true). */
+  drumHits?: boolean;
   /**
    * Pattern rows per beat the song was written with (1 to 32). The file does not store it. Default: the first of 4, 2, 8
    * and 1 on which every complete bar plays between 30 and 220 BPM.
@@ -206,6 +208,7 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
   const pitchRange = new Map<number, { low: number; high: number }>();
   const instrumentNames = new Map<number, string>();
   const drumOwners = new Map<string, number>();
+  const cellInstrument = new Map<GridCell, number>();
   const maxMidi = maxSidwaveMidi(mode);
   const voices: GridVoice[] = [];
   const voiceReports: GoatTrackerImportReport["voices"] = [];
@@ -229,13 +232,13 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
         while (pitch < 12) pitch += 12;
         while (pitch > maxMidi) pitch -= 12;
         if (pitch !== original) shifted++;
-        const drum = drumInstrument(song, instr, drumOwners, instrumentNames);
         const name = instrumentName(song, instr, instrumentNames);
         usedInstr.set(instr, (usedInstr.get(instr) ?? 0) + 1);
         const range = pitchRange.get(instr) ?? { low: pitch, high: pitch };
         range.low = Math.min(range.low, pitch); range.high = Math.max(range.high, pitch);
         pitchRange.set(instr, range);
-        cells[r] = drum ? { kind: "note", pitch, level: 15, drum: drum.letter, drumInst: drum.lib } : { kind: "note", pitch, level: 15, inst: name };
+        cells[r] = { kind: "note", pitch, level: 15, inst: name };
+        cellInstrument.set(cells[r], instr);
         notes++;
         sounding = true;
       } else if (row.note === GT.KEYOFF) sounding = false;
@@ -243,6 +246,17 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
     }
     voices.push({ name: `Channel ${c + 1}`, cells });
     voiceReports.push({ id: c + 1, channel: c + 1, notes, octaveShifted: shifted, retriggeredTonePortamento: toneporta });
+  }
+  // Drum hits: an instrument with a drum's name and the drum signature that is played at one pitch only.
+  if (options.drumHits !== false) {
+    for (const [number, range] of pitchRange) {
+      if (range.low !== range.high) continue;
+      const drum = drumInstrument(song, number, drumOwners, instrumentNames);
+      if (!drum) continue;
+      for (const voice of voices) for (const cell of voice.cells) {
+        if (cellInstrument.get(cell) === number) { delete cell.inst; cell.drum = drum.letter; cell.drumInst = drum.lib; }
+      }
+    }
   }
   // Ties only make sense after a note: a tie at the start of a channel (before any note) is a rest.
   const shiftedTotal = voiceReports.reduce((n, v) => n + v.octaveShifted, 0);
@@ -287,14 +301,26 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
 const DRUM_LETTERS = new Map(Object.values(IMPORT_DRUMS).map((d) => [d.lib, d.letter]));
 
 /**
+ * The wavetable the export writes for a library drum: it starts with a row that sets an absolute pitch and ends with a
+ * jump to 0 (stop). A pitched instrument that happens to be called "Kick" starts with the played note (0x00) or an offset.
+ */
+function hasDrumSignature(song: GtSong, number: number): boolean {
+  const start = song.instruments[number]?.ptr[GT.WTBL];
+  if (!start) return false;
+  const seg = segment(song.ltable[GT.WTBL]!, start);
+  const first = song.rtable[GT.WTBL]![seg.first]!;
+  return seg.hasJump && song.rtable[GT.WTBL]![seg.end] === 0 && first > 0x80 && first < 0xe0;
+}
+
+/**
  * The library drum an instrument stands for: the instrument is named like one (kick, snare, clap, tom, crash, open_hat,
- * hat; this is the name the export gives a drum instrument). The first instrument with that name is the drum, so the
+ * hat; this is the name the export gives a drum instrument) and has the wavetable signature above. The first instrument with that name is the drum, so the
  * score's kit letter plays an instrument named after the drum; another instrument with the same name stays a plain one.
  */
 function drumInstrument(song: GtSong, number: number, owners: Map<string, number>, names: Map<number, string>): { lib: string; letter: string } | undefined {
   const lib = slug(song.instruments[number]?.name ?? "");
   const letter = DRUM_LETTERS.get(lib);
-  if (letter === undefined) return undefined;
+  if (letter === undefined || !hasDrumSignature(song, number)) return undefined;
   const owner = owners.get(lib) ?? owners.set(lib, number).get(lib);
   if (owner !== number) return undefined;
   names.set(number, lib);

@@ -16,7 +16,7 @@ export const SID_FACTORY_II: FormatDefinition = {
   id: "sf2", name: "SID Factory II song", extensions: [".sf2"], aliases: ["sidfactory2", "sid-factory-ii"], songs: true,
   magic: (bytes) => (bytes.length > 8 && bytes[2] === 0x37 && bytes[3] === 0x13 ? 0.9 : 0),
   detection: "a PRG whose first two bytes after the load address are the id 0x1337",
-  caps: { kind: "tracker", maxVoices: 12, tempo: "grid", instruments: "native", expression: "none", loop: true, metadata: false },
+  caps: { kind: "tracker", maxVoices: 12, tempo: "grid", instruments: "native", expression: "none", drumHits: false, loop: true, metadata: false },
   lossSummary: "write needs --driver (an .sf2 file or a driver 11 PRG); no drums, filter tables or glides; import: driver 11 only",
   // `ctx.validate` is not passed on: the importer finds from its own score check which parts SIDWave cannot hold and imports
   // again without them, so without the check it could return a score that SIDWave rejects.
