@@ -148,3 +148,10 @@ test("Furnace import below 1.6 leaves the mid-note change out with a loss", () =
   assert.doesNotMatch(r.yaml, /set: \{cutoff/);
   assert.ok(r.report.losses.some((l) => /needs sidwave 1\.6|need sidwave 1\.6/.test(l)));
 });
+
+test("JCH image with a speed command stays on one timeline and says why", async () => {
+  const { handBuilt } = await import("./helpers/jchKit.mjs");
+  const r = importJch(handBuilt());
+  assert.equal(r.report.layout, "flat");
+  assert.ok(r.report.losses.some((l) => /speed command\(s\) change the tempo of all voices at once/.test(l)));
+});

@@ -267,6 +267,7 @@ export function importJch(bytes: Uint8Array, options: JchImportOptions = {}): Jc
     const value = speed >= 2 ? speed : (groove.length ? groove[g++ % groove.length]! : 2);
     rowFrames.push(Math.max(1, value + 1));
   }
+  if (changes) losses.push(`${changes} speed command(s) change the tempo of all voices at once; per-voice tracks cannot express that, so the voices are written out on one timeline and keep no loops.`);
   if (grooved) losses.push("A groove (alternating row lengths) is played with the mean row length of its bar.");
   const rowSeconds = rowFrames.map((f) => f / fps);
   const rpb = chooseRowsPerBeat(rowSeconds);
