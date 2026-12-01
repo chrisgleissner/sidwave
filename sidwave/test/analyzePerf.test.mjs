@@ -46,12 +46,21 @@ test("CPU time of the trace operations: 36,000 calls (12 minutes of a 50 Hz tune
   console.log(`CPU time for 36,000 calls (us): ${JSON.stringify(results)}`);
 });
 
+// The fastest of several runs. One run can include a major garbage collection: restrictIrToVoice allocates a
+// register array per call and SID, and on Node 20 a single collection during the large run took about 150 ms, 40 times
+// the 4 ms of the small run. A collection does not repeat in every run, so the minimum measures the operation itself.
+function minTime(fn, runs = 5) {
+  let best = Infinity;
+  for (let i = 0; i < runs; i++) best = Math.min(best, time(fn));
+  return best;
+}
+
 test("the trace operations scale about linearly: four times the calls takes at most ten times the CPU time", () => {
   const small = tune(9_000);
   const large = tune(36_000);
   for (const [name, fn] of [["irFingerprint", (ir) => irFingerprint(ir)], ["traceVoiceFacts", (ir) => traceVoiceFacts(ir)], ["techniquesFromIr", (ir) => techniquesFromIr(ir)], ["restrictIrToVoice", (ir) => restrictIrToVoice(ir, 1)]]) {
-    const a = time(() => fn(small));
-    const b = time(() => fn(large));
+    const a = minTime(() => fn(small));
+    const b = minTime(() => fn(large));
     assert.ok(b < Math.max(a, 15_000) * 10, `${name}: ${a} us for 9,000 calls, ${b} us for 36,000 (linear would be about 4x)`);
   }
 });
