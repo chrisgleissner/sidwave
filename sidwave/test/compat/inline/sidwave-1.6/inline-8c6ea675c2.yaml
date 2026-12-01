@@ -1,0 +1,9 @@
+sidwave: "1.6"
+title: T
+tempo: { frames: [3, 3, 5] }
+instruments:
+  lead: { waveform: saw, adsr: [0, 4, 12, 3] }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { length: 1, groove: "C4 E4 G4 C5 C4 E4 G4 C5" } } }
+timeline:
+  - { section: Main, bars: 4, layers: { v1: a } }

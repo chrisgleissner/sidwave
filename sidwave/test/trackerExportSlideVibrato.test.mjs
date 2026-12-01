@@ -102,3 +102,21 @@ ${tempos.replace(/S(\d)/g, "T$1")}
   assert.ok(mean, "the tempo is read back");
   assert.ok(Math.abs(Number(mean[1]) / 160.4 - 1) < 0.03, `read back as ${mean[1]} BPM`);
 });
+
+test("a document with a frame grid is exported with its own row lengths by SID Factory II and CheeseCutter", () => {
+  const doc = parseSidwave(`sidwave: "1.6"
+title: T
+tempo: { frames: [3, 3, 5] }
+instruments:
+  lead: { waveform: saw, adsr: [0, 4, 12, 3] }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { length: 1, groove: "C4 E4 G4 C5 C4 E4 G4 C5" } } }
+timeline:
+  - { section: Main, bars: 4, layers: { v1: a } }
+`);
+  const sf2 = exportSf2(doc, { driver: smallSf2() });
+  assert.ok(Math.abs(sf2.framesPerRow - 11 / 3) < 1e-9, `${sf2.framesPerRow} frames per row`);
+  assert.equal(sf2.maxTimingErrorFrames, 0);
+  const ct = exportCheeseCutter(doc, { driver: ctFile(smallSong()) });
+  assert.ok(Math.abs(ct.framesPerRow - 11 / 3) < 1e-9, `${ct.framesPerRow} frames per row`);
+});

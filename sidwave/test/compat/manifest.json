@@ -16884,6 +16884,20 @@
       ],
       "game": "646bcee129c480a8336de5fd67aa729ce278691efe763346b95158de18a34499"
     },
+    "test/compat/inline/sidwave-1.6/inline-8c6ea675c2.yaml": {
+      "version": "1.6",
+      "source": "44c889171c1e9882b02d162769935aba01f6df8914db3e71bf7d1a87b79ab919",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "2d638b659870eb72a4657553f693d1a732e7dfaaadbe05410e59fd06a2c964bf",
+        "loop": "1a0f7f7b203f57062bb0054d9399c383213f6a0f6f452c0487178c9bdcfee80e"
+      },
+      "psid": [
+        "aca8e03482d5cdc342f9b26aee92ab8c8cf3167d83c4100ec83b863968f27a27"
+      ],
+      "game": "a52cdee6983fb444dcd4edc9dd8288aa672e97cfa0cc170f4832836c3309c365"
+    },
     "test/compat/spec-blocks/repo-readme-d9ebe6dcdb.yaml": {
       "version": "1.3",
       "source": "d9ebe6dcdbcae3fb04c36f6d869f7706a331fe3d804409fc7aa247a465b01005",
