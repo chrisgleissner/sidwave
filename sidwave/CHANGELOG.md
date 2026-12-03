@@ -10,6 +10,7 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ### Changed
 
+- Specification (`data/sound/sidwave.md`) corrections: motif chord symbols (`C6`, `C7`, `C9` are notes, not chords; unknown words are ignored only in 1.0 and 1.1), the unmeasured unison lag figures removed, digi NMI cycle counts attributed to the emulator, zero-page use with several SIDs, effect `freq` range on PAL, song tempo and speed limits, the effect cost table row, `player.init`, library and import versions up to 1.6, the cycle budget and completion limits, the example guide, and the location of repository-only paths.
 - GoatTracker export builds each instrument from its compiled instrument program: wavetable (waveforms, relative and absolute notes, delays, loops, slides per semitone), pulse table, filter table, speed-table vibrato with its delay, and the hard restart as gate timer and first wave. Identical tables are stored once. What GoatTracker cannot hold is reported with typed losses. See `doc/interchange.md`.
 - GoatTracker export chooses rows per beat and gives every row the number of player calls that keeps the beat length, with funk tempo or tempo commands where the row length changes: a 140 BPM score plays at 139.88 BPM instead of 125.31 BPM. The result reports `tempo`, the speed `multiplier` and the global `hardRestartAdsr`.
 
