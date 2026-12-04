@@ -4,20 +4,30 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 0.11.0 - 2026-12-04
+
+Before 1.0.0, a minor version may contain breaking changes. This release has one: the parser now rejects a non-boolean `accented`, `glide` or `legato` (see "Changed"). No SIDWave language version is added. The compiled bytes of committed scores are unchanged.
+
 ### Added
 
-- GoatTracker import reads instruments named like a library drum (`kick`, `snare`, `clap`, `tom`, `crash`, `open_hat`, `hat`) as drums: their notes become kit hits of the imported instrument, so an exported drum part keeps its drum identity (`convert --verify` drum identity 1 for the video score). Closes #60.
+- Tracker song structure on import. `trackerSongToScore` (`src/interchange/trackerScore.ts`) turns per-voice order lists of shared patterns, with transpose, repeat, loop point and row tempo, into a score in the lowest SIDWave version that expresses the song (`timeline` when all voices share one order structure, otherwise `tracks`). `programToScore` writes the SIDWave 1.6 forms, grid cells accept a `set` change, and `sidwave convert --max-version` limits the version of the result (#79).
+- SID-Wizard, JCH and Furnace import use that builder. SID-Wizard and JCH keep order lists, transposition, loops and tempo programs with the 1.6 frame-grid tempo. SID-Wizard imports ADSR, waveform, cutoff and main-volume effects; Furnace imports waveform, pulse width, cutoff, resonance and vibrato effects (#85).
+- `sidwave verify --align-calls <n>` (library option `alignCalls`) delays the candidate render by `n` player calls before the audio comparison, to compensate the start-up latency of a reference player (#78).
+- GoatTracker import reads instruments named like a library drum (`kick`, `snare`, `clap`, `tom`, `crash`, `open_hat`, `hat`) as drums, so their notes become kit hits (#82).
+- GoatTracker import options `--rows-per-beat`, `--speed` and `--hard-restart-adsr` (library options `rowsPerBeat`, `speed`, `hardRestartAdsr`). `convert --verify` passes them from the export. Import reads gate timer bit 6 as `legato` and reports steps longer than 255 frames (#57).
+- Release workflow creates a GitHub Release for each published tag, with release notes for the earlier tags (#76).
 
 ### Changed
 
-- Specification (`data/sound/sidwave.md`) corrections: motif chord symbols (`C6`, `C7`, `C9` are notes, not chords; unknown words are ignored only in 1.0 and 1.1), the unmeasured unison lag figures removed, digi NMI cycle counts attributed to the emulator, zero-page use with several SIDs, effect `freq` range on PAL, song tempo and speed limits, the effect cost table row, `player.init`, library and import versions up to 1.6, the cycle budget and completion limits, the example guide, and the location of repository-only paths.
-- GoatTracker export builds each instrument from its compiled instrument program: wavetable (waveforms, relative and absolute notes, delays, loops, slides per semitone), pulse table, filter table, speed-table vibrato with its delay, and the hard restart as gate timer and first wave. Identical tables are stored once. What GoatTracker cannot hold is reported with typed losses. See `doc/interchange.md`.
-- GoatTracker export chooses rows per beat and gives every row the number of player calls that keeps the beat length, with funk tempo or tempo commands where the row length changes: a 140 BPM score plays at 139.88 BPM instead of 125.31 BPM. The result reports `tempo`, the speed `multiplier` and the global `hardRestartAdsr`.
+- GoatTracker export builds each instrument from its compiled instrument program: wavetable, pulse table, filter table, speed-table vibrato and hard restart. Identical tables are stored once, and unrepresentable features are reported as typed losses. Rows are chosen per beat and each row gets the number of player calls that keeps the beat length, so a 140 BPM score plays at 139.88 BPM instead of 125.31 BPM. The result reports `tempo`, `multiplier` and `hardRestartAdsr` (#57).
+- Compute! Sidplayer (MUS) import converts vibrato, portamento and filter sweep with units measured against libsidplayfp register traces, and imports filter mode 3 as `lowpass+bandpass`. A score that uses it is declared `sidwave: 1.6`; other MUS imports stay 1.3 (#81).
+- `sidwave reconstruct` compares register state by time instead of by call index, measures the play period of players that write on only some calls, and writes recovered grooves as compact token strings. 0 of 24 development tunes are register-state exact (#86).
+- Parser: `accented`, `glide` and `legato` on groove entries must be booleans, as the schema already required. Previously only `legato` on note entries was checked and other values were interpreted by truthiness. No committed score used a non-boolean value (#77).
+- Specification corrections in `data/sound/sidwave.md` found by a fact check: chord symbols in motifs, unison lag figures, digi NMI cycle counts, zero-page use with several SIDs, effect `freq` range, tempo and speed limits, library and import versions, and other statements (#87).
 
-### Added
+### Fixed
 
-- `sidwave import song.sng --rows-per-beat <n>` (library option `rowsPerBeat`), passed by `convert --verify` from the export report. GoatTracker import reads gate timer bit 6 as `legato`, keeps noise in a first-frame waveform, gives a hold row after a modulation step its own step (`add: 0`) and a wavetable jump target its own step, and reports steps longer than 255 frames.
-- `sidwave import song.sng --speed <n> --hard-restart-adsr <hex>` (library options `speed` and `hardRestartAdsr` of `importGoatTracker`) read a song made for the multispeed player and with a hard-restart ADSR other than `0F00`. `convert --verify` passes both from the export.
+- The linear-scaling timing test of `restrictIrToVoice` compares the fastest of five runs per size, so a single garbage collection pause cannot fail it (#76).
 
 ## 0.10.0 - 2026-12-01
 
