@@ -263,7 +263,7 @@ git tag sidwave@0.9.0
 git push origin sidwave@0.9.0
 ```
 
-`.github/workflows/release.yaml` runs only for these tags. It builds, runs the Node and Bun tests and the consumer checks, and publishes the package with `npm publish --provenance --access public`, using the repository secret `NPM_TOKEN`. Pushes to branches and pull requests do not start it. Before tagging, move the "Unreleased" changelog entries under the new version.
+`.github/workflows/release.yaml` runs only for these tags. It builds, runs the Node and Bun tests and the consumer checks, and publishes the package with `npm publish --provenance --access public` through npm trusted publishing (OIDC): no npm token is stored in the repository. Each package (`sidwave`, `6502-toolkit`) needs a trusted publisher on npmjs.com for this repository and the workflow file `release.yaml`. Pushes to branches and pull requests do not start it. Before tagging, move the "Unreleased" changelog entries under the new version.
 
 When a `sidwave` release finalises a new SIDWave language version, raise the version in `sidwave/test/compat/frozen-through.txt` to it in the release pull request (for example from `1.5` to `1.6`). From then on, the compatibility manifest entries of that version and of all earlier versions are frozen: `compat-update` and the `compat-guard` CI job refuse to change them. The file may rise but not fall. Entries of later versions can still be rewritten with `node --import tsx/esm scripts/compat-update.mjs --allow-version <version>` in `sidwave/`.
 
