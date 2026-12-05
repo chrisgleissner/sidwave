@@ -3247,19 +3247,14 @@ ft_ramp_done:
   rts
 ` : "";
   // Only a score with a filter table on a chip without an owner needs the shared routine; other scores keep their bytes.
+  // A chip without filter.owner (for example the SID of a unison or echo follower) keeps the newest-voice routine.
+  const sharedGuard = unownedTables ? [
+    "  cpx #$FF", "  bne ft_owned", "  lda g_ftactive", "  bne ft_shared_go", "  jmp gl_regular", "ft_shared_go:", "  jmp ft_shared", "ft_owned:",
+  ].map((line) => `${line}\n`).join("") : "";
   const owner = `ft_globals:
   ldy chip_index
   ldx chip_owner,y
-${unownedTables ? `  cpx #$FF
-  bne ft_owned
-  ; A chip without filter.owner (for example the SID of a unison or echo follower) keeps the newest-voice routine.
-  lda g_ftactive
-  bne ft_shared_go
-  jmp gl_regular
-ft_shared_go:
-  jmp ft_shared
-ft_owned:
-` : ""}  lda vbit,x
+${sharedGuard}  lda vbit,x
   and g_ftactive
   beq ft_hold
   jsr ft_tick
