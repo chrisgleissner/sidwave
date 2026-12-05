@@ -4,6 +4,10 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Fixed
+
+- A voice with a filter table on a SID without `filter.owner` (for example the unison or echo copy of a voice whose SID is the filter owner) made the player run the owner filter routine with voice index $FF. Table updates then wrote 255 bytes past the voice state arrays, into the voice streams, so other voices played wrong notes, wrong ADSR values or ran away. A SID without an owner now keeps the newest-voice filter routine (`ft_shared`) as in scores without any owner. The player code changes only for a score that has a `filter.owner` and also a voice with a filter table on a SID without an owner. Centre mirror SIDs do not count. All committed scores compile to the same bytes as before.
+
 ## 0.11.0 - 2026-12-04
 
 Before 1.0.0, a minor version may contain breaking changes. This release has one: the parser now rejects a non-boolean `accented`, `glide` or `legato` (see "Changed"). No SIDWave language version is added. The compiled bytes of committed scores are unchanged.

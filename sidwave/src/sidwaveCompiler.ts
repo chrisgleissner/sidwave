@@ -413,6 +413,7 @@ function prepareSongs(doc: ParsedSidwave, { loop = true, compress = true, song =
     return {
       ...chip,
       hasFilterTable: own.some((c) => c.hasFilterTable),
+      playsFilterTable: own.some((c) => c.playsFilterTable),
       hasFilterMod: own.some((c) => c.hasFilterMod),
       hasOffset: own.some((c) => c.hasOffset),
       filter: { ...chip.filter, used: own.some((c) => c.filter.used), stepFixed: Math.max(...own.map((c) => c.filter.stepFixed)) },
@@ -1197,6 +1198,8 @@ export interface ChipArrangement {
   volume: number;
   filter: Arrangement["filter"];
   hasFilterTable: boolean;
+  /** A voice of this chip that is not a centre mirror (which copies its source's register writes) plays an instrument with a filter table. */
+  playsFilterTable?: boolean;
   hasFilterMod: boolean;
   /** filter.owner: global voice slot and static routing bits ($D417 low nibble) of this chip. */
   owner?: number;
@@ -1452,6 +1455,8 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
         volume: sid.volume,
         filter: part.filter,
         hasFilterTable: part.voices.some(({ notes }) => notes.some((note) => (note.sets ? noteInstruments(note) : [note.inst]).some((inst) => !!pool.instruments[inst]!.filtertable))),
+        playsFilterTable: part.voices.some(({ notes }, k) => !mirrors.some(([, target]) => target === i * 3 + k)
+          && notes.some((note) => (note.sets ? noteInstruments(note) : [note.inst]).some((inst) => !!pool.instruments[inst]!.filtertable))),
         hasFilterMod: part.voices[0]!.events.some(({ bytes }) => bytes[0] === OP.FILTERMOD),
         hasOffset: part.voices[0]!.events.some(({ bytes }) => bytes[0] === OP.FILTEROFFSET),
         ...(sid.filter?.owner === undefined ? {} : {
@@ -2944,7 +2949,7 @@ function multiplexSids(
   const rangeStart = (label: string) => `  ldx chip_last\n${label}:`;
   const rangeEnd = (label: string) => `  cpx chip_first\n  beq ${label}_done\n  dex\n  jmp ${label}\n${label}_done:`;
 
-  if (owners && hasFilterTable) code = ownerFilterCode(code, hasMod, offsets);
+  if (owners && hasFilterTable) code = ownerFilterCode(code, hasMod, offsets, chips.some((chip) => chip.owner === undefined && (chip.playsFilterTable ?? chip.hasFilterTable)));
   // Descending across the active chip's three slots, with channel bit masks
   // repeated in vbit. Filter ownership can only refer to voices in this group.
   code = code.replace("  ldx #2\ngl_route:", rangeStart("gl_route"))
@@ -3210,7 +3215,7 @@ ${filterState.map((name) => `chip_${name}: .res ${count}`).join("\n")}
  * filter.owner: only the owner's table runs, and while the owner is silent the filter keeps the last table
  * value. The section offset (g_so, cutoff x 32) and the filter_mod offset are added to the table value.
  */
-function ownerFilterCode(code: string, hasMod: boolean, offsets: boolean): string {
+function ownerFilterCode(code: string, hasMod: boolean, offsets: boolean, unownedTables: boolean): string {
   const sum = (hasMod: boolean) => [0, 1, 2].map((i) => {
     const reg = ["t_lo", "t_hi", "t_xx"][i]!;
     const mod = ["g_mofflo", "g_moffmd", "g_moffhi"][i]!;
@@ -3241,10 +3246,15 @@ ft_ramp_dec:
 ft_ramp_done:
   rts
 ` : "";
+  // Only a score with a filter table on a chip without an owner needs the shared routine; other scores keep their bytes.
+  // A chip without filter.owner (for example the SID of a unison or echo follower) keeps the newest-voice routine.
+  const sharedGuard = unownedTables ? [
+    "  cpx #$FF", "  bne ft_owned", "  lda g_ftactive", "  bne ft_shared_go", "  jmp gl_regular", "ft_shared_go:", "  jmp ft_shared", "ft_owned:",
+  ].map((line) => `${line}\n`).join("") : "";
   const owner = `ft_globals:
   ldy chip_index
   ldx chip_owner,y
-  lda vbit,x
+${sharedGuard}  lda vbit,x
   and g_ftactive
   beq ft_hold
   jsr ft_tick
@@ -3317,7 +3327,7 @@ ft_off_done:
 ${ramp}`;
   const next = /ft_globals:\n[\s\S]*?ft_next_voice:\n  dex\n  bpl ft_voice\n  rts\n/;
   if (!next.test(code)) throw new Error("SIDWAVE player code changed: the filter owner patch point was not found");
-  return code.replace(next, owner).replace("  beq ft_stop\n  lda vbit,x\n  ora g_ftactive", "  beq ft_stop\n  lda #1\n  sta g_fthold\n  lda vbit,x\n  ora g_ftactive")
+  return code.replace(next, (match) => owner + (unownedTables ? match.replace("ft_globals:", "ft_shared:") : "")).replace("  beq ft_stop\n  lda vbit,x\n  ora g_ftactive", "  beq ft_stop\n  lda #1\n  sta g_fthold\n  lda vbit,x\n  ora g_ftactive")
     .replace("globals:\n  lda g_ftactive\n  beq gl_regular", "globals:\n  lda g_fthold\n  beq gl_regular");
 }
 
