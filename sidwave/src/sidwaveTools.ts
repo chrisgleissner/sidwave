@@ -12,9 +12,9 @@ import { md5ForSonglengths, parseSidFile, songSpeed, subtunes } from "./sidFile.
 import { lookupSonglength, parseSonglengths, type SonglengthsDb } from "./songlengths.js";
 import { parseSidwave } from "./sidwave.js";
 import { compileSidwaveBytes, confinedReadOptions, type CompileSummary } from "./sidwaveOps.js";
-import { sidwaveSamplerEvents, type SidwaveSamplerWrites } from "./sidwaveCompiler.js";
+import { samplerRunWrites, samplerWritesAtCall, sidwaveSamplerEvents, type SidwaveSamplerWrites } from "./sidwaveCompiler.js";
 import type { SamplerTarget } from "./sidwaveSampler.js";
-import { renderSampler, type SamplerMixerSettings } from "./sidwaveSamplerMix.js";
+import { renderSampler, type SamplerMixerSettings, type SamplerRender } from "./sidwaveSamplerMix.js";
 import { MAX_VERIFY_SECONDS, verifySid, type A1Rules, type VerifyResult } from "./verify/index.js";
 import { loadA1Rules } from "./verify/a1.js";
 
@@ -244,11 +244,14 @@ export interface RenderTuneSummary {
   md5: string;
   sha256: string;
   /**
-   * SIDWave 1.7, a render with the Ultimate Audio sampler. `level` stays "uncalibrated" until the balance between the
-   * sampler and the SID is measured on a C64 Ultimate; `samples` counts output samples (per channel) where the sum of
-   * SID and sampler was clipped to 16 bits, `saturated` those where the sampler's own 21-bit sum saturated.
+   * SIDWave 1.7, a render with the Ultimate Audio sampler. `calibration` names the calibration that set the level of
+   * the sampler against the SID (data/sampler/calibration.json), its evidence and provenance, and whether it was
+   * measured at this mixer setting (`exact`); `gainDb` was added to it. `clipped` counts output samples (per channel)
+   * where the sum of SID and sampler was clipped to 16 bits, `saturated` those where the sampler's own 21-bit sum saturated.
    */
-  sampler?: { level: "uncalibrated"; gainDb: number; volume: number; panLeft: number; panRight: number; clipped: number; saturated: number };
+  sampler?: {
+    calibration: SamplerRender["calibration"]; gainDb: number; volume: number; panLeft: number; panRight: number; clipped: number; saturated: number;
+  };
 }
 
 /** A 16-bit PCM WAV file. */
@@ -304,7 +307,11 @@ export async function renderTune(tune: LoadedTune, options: RenderTuneOptions): 
   const n = result.samples.length;
   const settings: SamplerMixerSettings = options.sampler ?? {};
   const ua = sampler
-    ? renderSampler({ target: tune.sampler!.target, bank: sampler.bank.bytes, base: sampler.bank.base, frames: sampler.frames, fps: sampler.fps }, result.sampleRate, n / result.sampleRate, settings)
+    ? renderSampler({
+      target: tune.sampler!.target, bank: sampler.bank.bytes, base: sampler.bank.base, fps: sampler.fps,
+      // A render longer than one pass repeats the loop, as the SID part does.
+      frames: samplerRunWrites(sampler, Math.ceil(n / result.sampleRate * sampler.fps) + 1),
+    }, result.sampleRate, n / result.sampleRate, settings)
     : undefined;
   const out = new Int16Array(n * channels);
   let clipped = 0;
@@ -326,7 +333,7 @@ export async function renderTune(tune: LoadedTune, options: RenderTuneOptions): 
       seconds: result.seconds, sampleRate: result.sampleRate, channels, samples: n, wavBytes: wav.length,
       engine: { id: result.engine.id, version: result.engine.version, emulation: result.engine.emulation },
       md5: result.md5, sha256: createHash("sha256").update(wav).digest("hex"),
-      ...(ua ? { sampler: { level: "uncalibrated" as const, gainDb: settings.gainDb ?? 0, volume: settings.volume ?? 24, panLeft: settings.panLeft ?? 2,
+      ...(ua ? { sampler: { calibration: ua.calibration, gainDb: settings.gainDb ?? 0, volume: settings.volume ?? 24, panLeft: settings.panLeft ?? 2,
         panRight: settings.panRight ?? 8, clipped, saturated: ua.saturated } } : {}),
     },
   };
@@ -384,14 +391,15 @@ export function formatTrace(records: Float64Array, format: TraceFormat, sampler:
   return `${lines.join("\n")}\n`;
 }
 
-/** The sampler writes of `writes` that fall in the first `seconds`, with the cycle of their player call. */
+/**
+ * The sampler writes of the player calls that start in the first `seconds`, with the cycle of their call. A looping
+ * song repeats its loop, as the SID part of the run does.
+ */
 export function samplerTraceRows(writes: SidwaveSamplerWrites, clock: SidClock, originCycle: number, seconds: number): SamplerTraceRow[] {
   const rows: SamplerTraceRow[] = [];
-  const calls = Math.ceil(seconds * writes.fps);
-  for (const frame of [...writes.frames.keys()].sort((a, b) => a - b)) {
-    if (frame >= calls) break;
-    const cycle = originCycle + Math.round(frame * CPU_CLOCK[clock] / writes.fps);
-    for (const [offset, value] of writes.frames.get(frame)!) rows.push({ address: offset, value, cycle });
+  for (const [call, list] of samplerRunWrites(writes, Math.ceil(seconds * writes.fps))) {
+    const cycle = originCycle + Math.round(call * CPU_CLOCK[clock] / writes.fps);
+    for (const [offset, value] of list) rows.push({ address: offset, value, cycle });
   }
   return rows;
 }
@@ -472,8 +480,8 @@ export interface SamplerComparison {
 /** Compares the sampler writes of two runs per player call over the first `calls` calls (a missing side has none). */
 export function compareSamplerWrites(reference: SidwaveSamplerWrites | undefined, candidate: SidwaveSamplerWrites | undefined, calls: number): SamplerComparison {
   for (let call = 0; call < calls; call++) {
-    const expected = [...(reference?.frames.get(call) ?? [])] as Array<[number, number]>;
-    const observed = [...(candidate?.frames.get(call) ?? [])] as Array<[number, number]>;
+    const expected = (reference ? samplerWritesAtCall(reference, call) : []).map(([o, v]) => [o, v] as [number, number]);
+    const observed = (candidate ? samplerWritesAtCall(candidate, call) : []).map(([o, v]) => [o, v] as [number, number]);
     if (expected.length !== observed.length || expected.some(([o, v], i) => observed[i]![0] !== o || observed[i]![1] !== v)) {
       return { status: "different", calls, firstDifference: { call, expected, observed } };
     }

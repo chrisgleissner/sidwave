@@ -1,0 +1,19 @@
+{
+  "$comment": "Ultimate Audio sampler level in the render mixer. Each entry says how the sampler output relates to the SID render of the render engine at one firmware mixer setting. Fields: see the SamplerCalibration type in src/sidwaveSamplerMix.ts and doc/ultimate-sampler.md.",
+  "defaults": { "c64u": "model", "u64": "model", "u64e2": "model", "u2": "model", "u2plus": "model", "u2plusl": "model" },
+  "calibrations": [
+    {
+      "id": "model",
+      "target": "any",
+      "evidence": "model",
+      "mixer": { "volume": 24, "panLeft": 2, "panRight": 8 },
+      "gainDb": 0,
+      "provenance": {
+        "device": "none (model)",
+        "firmware": "1541ultimate sampler2.vhd, sampler_accu.vhd and the audio mixer tables",
+        "date": "2026-12-07",
+        "method": "voice stage, pan stage and 21-bit sum from the FPGA source; firmware mixer volume and pan tables; sampler full scale set equal to the SID render full scale"
+      }
+    }
+  ]
+}

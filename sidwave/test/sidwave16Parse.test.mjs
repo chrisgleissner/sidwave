@@ -714,6 +714,26 @@ test("the SIDWave 1.7 chapter example and the sampler example parse, compile and
   assert.ok(schemaErrors(SCHEMA, { ...sampler, voices: [{ id: "u1", sampler: 7, patterns: {} }] }).length > 0);
 });
 
+test("vol and pan on a groove note are sampler fields: parser and schema accept them on a sampler voice and reject them on a SID voice", () => {
+  const doc = (voice) => `sidwave: "1.7"
+title: T
+tempo: 120
+sampler:
+  defs:
+    tone: { synth: { osc: sine, freq: 440, ms: 100 }, rate: 16000, root: A4 }
+instruments: { lead: { waveform: pulse } }
+voices:
+  ${voice}
+timeline: [{ bars: 1, layers: { ${voice.includes("u1") ? "u1" : "v1"}: a } }]
+`;
+  const sampler = doc(`- { id: u1, sampler: 0, instrument: sample:tone, patterns: { a: { groove: [{ note: A4, len: 1, vol: 40, pan: 3 }] } } }`);
+  const sid = doc(`- { id: 1, instrument: lead, patterns: { a: { groove: [{ note: A4, len: 1, vol: 40 }] } } }`);
+  assert.equal(parseSidwave(sampler).sampler.voices.length, 1);
+  assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(sampler)), []);
+  assert.throws(() => parseSidwave(sid), /vol/);
+  assert.ok(schemaErrors(SCHEMA, YAML.parse(sid)).some((e) => e.endsWith(".vol: false")), JSON.stringify(schemaErrors(SCHEMA, YAML.parse(sid))));
+});
+
 test("the parser and the schema agree on the 1.6 forms, under 1.6 and under 1.5", () => {
   const both = (name, text) => [[`${name} (1.6)`, text], [`${name} (1.5)`, text.replace('sidwave: "1.6"', 'sidwave: "1.5"')]];
   const top = (tempo) => score().replace("tempo: 120", `tempo: ${tempo}`);

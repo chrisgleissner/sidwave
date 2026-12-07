@@ -7,11 +7,157 @@
  * pan stage and the saturating stereo sum of the FPGA, then the firmware audio mixer's sampler channels. It plays the
  * register writes a score produces per player call, so a render hears what the trace shows.
  *
- * The balance between the sampler and the SID render is not calibrated against a C64 Ultimate recording. The render
- * reports it as `uncalibrated`, and `gainDb` moves the sampler against the SID.
+ * The level of the sampler against the SID render comes from a calibration (data/sampler/calibration.json): a measured
+ * gain, pan matrix, volume law and 16-bit correction at one firmware mixer setting, with the device, firmware, date and
+ * method it was measured with. `gainDb` in the settings adds to the calibrated level.
  */
 
+import { readFileSync } from "node:fs";
 import { SAMPLER_CLOCK, SAMPLER_REG, SAMPLER_VOICE_STRIDE, SAMPLER_VOICES, samplerPeriod, type SamplerTarget } from "./sidwaveSampler.js";
+
+/** Firmware mixer setting of the sampler channels. */
+export interface SamplerMixerSetting {
+  /** "Vol Sampler L/R" index 0-30. */
+  volume: number;
+  /** "Pan Sampler L" and "Pan Sampler R" index 0-10. */
+  panLeft: number;
+  panRight: number;
+}
+
+/**
+ * How the sampler output relates to the SID render at one mixer setting. Linear gains map the sampler's 18-bit
+ * output channel at full scale to the render's float output, where 1.0 is the full scale of the SID render.
+ */
+export interface SamplerCalibration {
+  id: string;
+  /** The target it was measured on, or "any" for the model. */
+  target: SamplerTarget | "any";
+  /** "measured" on a device, or "model" (FPGA and firmware source, no level measurement). */
+  evidence: "measured" | "model";
+  /** The mixer setting of the measurement. */
+  mixer: SamplerMixerSetting;
+  /** Gain in dB applied to the matrix (default 0). */
+  gainDb?: number;
+  /**
+   * Measured gains from the sampler's left and right channels to the left and right outputs, crosstalk included.
+   * Absent: the firmware pan model at `mixer`.
+   */
+  matrix?: { leftToLeft: number; leftToRight: number; rightToLeft: number; rightToRight: number };
+  /** Points [register volume 0-63, linear gain relative to volume 32]; linear between points. Absent: volume / 32. */
+  volumeLaw?: Array<[number, number]>;
+  /** Level of a 16-bit voice against an 8-bit voice with the same full-scale content, in dB (default 0). */
+  sixteenBitDb?: number;
+  provenance: { device: string; firmware: string; date: string; method: string; [key: string]: unknown };
+}
+
+export interface SamplerCalibrationSet {
+  /** Per target, the id of the calibration used when none matches the mixer setting. */
+  defaults: Partial<Record<SamplerTarget, string>>;
+  calibrations: SamplerCalibration[];
+}
+
+let shipped: SamplerCalibrationSet | undefined;
+
+/** The calibrations shipped in data/sampler/calibration.json. */
+export function samplerCalibrations(): SamplerCalibrationSet {
+  shipped ??= checkSamplerCalibrations(JSON.parse(readFileSync(new URL("../data/sampler/calibration.json", import.meta.url), "utf8")));
+  return shipped;
+}
+
+/** Checks a calibration set and returns it; throws with the path of the first problem. */
+export function checkSamplerCalibrations(value: unknown): SamplerCalibrationSet {
+  const fail = (path: string, message: string): never => { throw new Error(`sampler calibration ${path}: ${message}`); };
+  const isMap = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  const finite = (v: unknown, path: string) => (typeof v === "number" && Number.isFinite(v) ? v : fail(path, "expected a number"));
+  const index = (v: unknown, path: string, max: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? v as number : fail(path, `expected an integer 0-${max}`));
+  if (!isMap(value) || !isMap(value.defaults) || !Array.isArray(value.calibrations)) return fail("$", "expected { defaults, calibrations }");
+  const ids = new Set<string>();
+  value.calibrations.forEach((c: unknown, i) => {
+    const at = `$.calibrations[${i}]`;
+    if (!isMap(c) || typeof c.id !== "string" || !c.id) return fail(at, "expected an object with an id");
+    if (ids.has(c.id)) fail(`${at}.id`, `duplicate id ${c.id}`);
+    ids.add(c.id);
+    if (c.evidence !== "measured" && c.evidence !== "model") fail(`${at}.evidence`, "expected measured or model");
+    if (!isMap(c.mixer)) return fail(`${at}.mixer`, "expected { volume, panLeft, panRight }");
+    index(c.mixer.volume, `${at}.mixer.volume`, 30); index(c.mixer.panLeft, `${at}.mixer.panLeft`, 10); index(c.mixer.panRight, `${at}.mixer.panRight`, 10);
+    if (c.gainDb !== undefined) finite(c.gainDb, `${at}.gainDb`);
+    if (c.sixteenBitDb !== undefined) finite(c.sixteenBitDb, `${at}.sixteenBitDb`);
+    if (c.matrix !== undefined) {
+      if (!isMap(c.matrix)) fail(`${at}.matrix`, "expected an object");
+      for (const k of ["leftToLeft", "leftToRight", "rightToLeft", "rightToRight"]) {
+        if (finite((c.matrix as Record<string, unknown>)[k], `${at}.matrix.${k}`) < 0) fail(`${at}.matrix.${k}`, "must not be negative");
+      }
+    }
+    if (c.volumeLaw !== undefined) {
+      if (!Array.isArray(c.volumeLaw) || c.volumeLaw.length < 2) fail(`${at}.volumeLaw`, "expected at least two [volume, gain] points");
+      let last = -1;
+      (c.volumeLaw as unknown[]).forEach((p, k) => {
+        if (!Array.isArray(p) || p.length !== 2) fail(`${at}.volumeLaw[${k}]`, "expected [volume, gain]");
+        const v = index((p as unknown[])[0], `${at}.volumeLaw[${k}][0]`, 63);
+        if (v <= last) fail(`${at}.volumeLaw[${k}]`, "volumes must increase");
+        last = v;
+        if (finite((p as unknown[])[1], `${at}.volumeLaw[${k}][1]`) < 0) fail(`${at}.volumeLaw[${k}][1]`, "must not be negative");
+      });
+    }
+    if (!isMap(c.provenance)) return fail(`${at}.provenance`, "expected { device, firmware, date, method }");
+    for (const k of ["device", "firmware", "date", "method"]) if (typeof c.provenance[k] !== "string") fail(`${at}.provenance.${k}`, "expected a string");
+    if (c.evidence === "measured" && c.target === "any") fail(`${at}.target`, "a measured calibration names its target");
+  });
+  for (const [target, id] of Object.entries(value.defaults)) if (!ids.has(id as string)) fail(`$.defaults.${target}`, `no calibration ${String(id)}`);
+  return value as unknown as SamplerCalibrationSet;
+}
+
+/**
+ * The calibration for `target` at `mixer`: a calibration of that target measured at exactly that setting, else the
+ * target's default. `exact` says whether the calibration's own mixer setting was used; otherwise the firmware model
+ * carries it from its setting to `mixer`.
+ */
+export function selectSamplerCalibration(set: SamplerCalibrationSet, target: SamplerTarget, mixer: SamplerMixerSetting): { calibration: SamplerCalibration; exact: boolean } {
+  const same = (m: SamplerMixerSetting) => m.volume === mixer.volume && m.panLeft === mixer.panLeft && m.panRight === mixer.panRight;
+  const fits = (c: SamplerCalibration) => c.target === target || c.target === "any";
+  const exact = set.calibrations.find((c) => c.target === target && c.evidence === "measured" && same(c.mixer))
+    ?? set.calibrations.find((c) => fits(c) && same(c.mixer) && c.id === set.defaults[target]);
+  if (exact) return { calibration: exact, exact: true };
+  const fallback = set.calibrations.find((c) => c.id === set.defaults[target]) ?? set.calibrations.find((c) => c.target === "any");
+  if (!fallback) throw new Error(`sampler calibration: none for target ${target}`);
+  return { calibration: fallback, exact: same(fallback.mixer) };
+}
+
+/** The firmware mixer gains from the sampler's channels to the outputs at `mixer` (the pan curve and volume step). */
+export function samplerMixerModel(mixer: SamplerMixerSetting): { leftToLeft: number; leftToRight: number; rightToLeft: number; rightToRight: number } {
+  const volume = VOLUME_STEPS[mixer.volume]! / 0x80 / 256;
+  return {
+    leftToLeft: PAN_CURVE[10 - mixer.panLeft]! * volume, leftToRight: PAN_CURVE[mixer.panLeft]! * volume,
+    rightToLeft: PAN_CURVE[10 - mixer.panRight]! * volume, rightToRight: PAN_CURVE[mixer.panRight]! * volume,
+  };
+}
+
+/**
+ * The gains from the sampler's channels to the outputs at `mixer` under `calibration`: its measured matrix (or the
+ * model at its setting), carried to `mixer` element by element with the model's ratio, times its gain and `extraDb`.
+ */
+export function calibratedSamplerMatrix(calibration: SamplerCalibration, mixer: SamplerMixerSetting, extraDb = 0) {
+  const at = samplerMixerModel(mixer);
+  const base = samplerMixerModel(calibration.mixer);
+  const measured = calibration.matrix ?? base;
+  const gain = 10 ** (((calibration.gainDb ?? 0) + extraDb) / 20);
+  const carry = (k: keyof typeof at) => (base[k] > 0 ? measured[k] * at[k] / base[k] : at[k] === 0 ? 0 : measured[k] > 0 ? measured[k] : at[k]) * gain;
+  return { leftToLeft: carry("leftToLeft"), leftToRight: carry("leftToRight"), rightToLeft: carry("rightToLeft"), rightToRight: carry("rightToRight") };
+}
+
+/** The volume law of `calibration` as 64 linear factors (register volume 0-63, 1.0 at 32), or undefined for the model. */
+function volumeTable(calibration: SamplerCalibration): Float64Array | undefined {
+  const law = calibration.volumeLaw;
+  if (!law) return undefined;
+  const table = new Float64Array(64);
+  for (let v = 0; v < 64; v++) {
+    let k = 0;
+    while (k < law.length - 2 && law[k + 1]![0] < v) k++;
+    const [v0, g0] = law[k]!, [v1, g1] = law[k + 1]!;
+    table[v] = Math.max(0, g0 + (g1 - g0) * (v - v0) / (v1 - v0));
+  }
+  return table;
+}
 
 /** Firmware mixer pan curve (index 0-10, "Left 5" to "Right 5"). */
 const PAN_CURVE = [0, 40, 79, 116, 150, 181, 207, 228, 243, 253, 256];
@@ -28,8 +174,10 @@ export interface SamplerMixerSettings {
   /** Firmware "Pan Sampler L" and "Pan Sampler R" index 0-10 (defaults 2, "Left 3", and 8, "Right 3"). */
   panLeft?: number;
   panRight?: number;
-  /** Gain of the sampler against the SID render in dB (default 0). */
+  /** Gain in dB added to the calibrated level of the sampler against the SID render (default 0). */
   gainDb?: number;
+  /** The calibration set to use (default: the shipped one). */
+  calibrations?: SamplerCalibrationSet;
 }
 
 export interface SamplerRenderInput {
@@ -48,6 +196,8 @@ export interface SamplerRender {
   right: Float32Array;
   /** Output samples where the 21-bit voice sum saturated. */
   saturated: number;
+  /** The calibration used, and whether it was measured at the requested mixer setting. */
+  calibration: { id: string; evidence: SamplerCalibration["evidence"]; exact: boolean; provenance: SamplerCalibration["provenance"] };
 }
 
 interface Voice {
@@ -132,13 +282,14 @@ export function renderSampler(input: SamplerRenderInput, sampleRate: number, sec
   let frameIndex = 0;
   const ticksPerSample = SAMPLER_CLOCK / sampleRate;
   const ticksPerFrame = SAMPLER_CLOCK / input.fps;
-  const mixerVolume = VOLUME_STEPS[settings.volume ?? 24]! / 0x80;
-  const panL = settings.panLeft ?? 2;
-  const panR = settings.panRight ?? 8;
-  // Firmware mixer: a channel panned to index p reaches the left output with PAN_CURVE[10 - p] and the right with PAN_CURVE[p].
-  const gain = 10 ** ((settings.gainDb ?? 0) / 20) * mixerVolume / 256;
-  const lToLeft = PAN_CURVE[10 - panL]! * gain, lToRight = PAN_CURVE[panL]! * gain;
-  const rToLeft = PAN_CURVE[10 - panR]! * gain, rToRight = PAN_CURVE[panR]! * gain;
+  const mixer: SamplerMixerSetting = { volume: settings.volume ?? 24, panLeft: settings.panLeft ?? 2, panRight: settings.panRight ?? 8 };
+  const { calibration, exact } = selectSamplerCalibration(settings.calibrations ?? samplerCalibrations(), input.target, mixer);
+  // Firmware mixer: a channel panned to index p reaches the left output with PAN_CURVE[10 - p] and the right with
+  // PAN_CURVE[p]; a measured matrix replaces that at the calibration's own setting.
+  const m = calibratedSamplerMatrix(calibration, mixer, settings.gainDb ?? 0);
+  const lToLeft = m.leftToLeft, lToRight = m.leftToRight, rToLeft = m.rightToLeft, rToRight = m.rightToRight;
+  const law = volumeTable(calibration);
+  const sixteenGain = 10 ** ((calibration.sixteenBitDb ?? 0) / 20);
   const LIMIT = (1 << 20) - 1;
   let saturated = 0;
   for (let i = 0; i < total; i++) {
@@ -153,7 +304,9 @@ export function renderSampler(input: SamplerRenderInput, sampleRate: number, sec
     for (const v of voices) {
       advance(v, tick);
       const r = v.regs;
-      const scaled = (v.out * (r[SAMPLER_REG.volume]! & 63)) >> 5;
+      const volume = r[SAMPLER_REG.volume]! & 63;
+      let scaled = law ? Math.trunc(v.out * law[volume]!) : (v.out * volume) >> 5;
+      if (sixteenGain !== 1 && sixteen(r)) scaled = Math.trunc(scaled * sixteenGain);
       const pan = r[SAMPLER_REG.pan]! & 15;
       const pl = pan & 8 ? 7 - (pan & 7) : 7;
       const pr = pan & 8 ? 7 : pan & 7;
@@ -169,5 +322,5 @@ export function renderSampler(input: SamplerRenderInput, sampleRate: number, sec
     left[i] = sl * lToLeft + sr * rToLeft;
     right[i] = sl * lToRight + sr * rToRight;
   }
-  return { left, right, saturated };
+  return { left, right, saturated, calibration: { id: calibration.id, evidence: calibration.evidence, exact, provenance: calibration.provenance } };
 }

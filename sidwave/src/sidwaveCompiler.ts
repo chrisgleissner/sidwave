@@ -761,6 +761,8 @@ export interface SidwaveSamplerWrites {
   /** The bank the start addresses point into. */
   bank: SamplerBank;
   notes: SamplerSummary["notes"];
+  /** Present when the song loops: the call it continues at after `totalFrames`. */
+  loopFrame?: number;
 }
 
 /**
@@ -769,15 +771,43 @@ export interface SidwaveSamplerWrites {
  * allocates the whole piece once with this function and merges the writes by absolute call. Undefined for a document
  * without a sampler.
  */
-export function sidwaveSamplerEvents(doc: ParsedSidwave, options: { song?: number; samplerOriginBeats?: number } = {}): SidwaveSamplerWrites | undefined {
+export function sidwaveSamplerEvents(doc: ParsedSidwave, options: { song?: number; samplerOriginBeats?: number; loop?: boolean } = {}): SidwaveSamplerWrites | undefined {
   doc = samplerView(doc, options);
   if (!doc.sampler) return undefined;
-  const arrangement = arrangeSidwave(doc.songs ? songDoc(doc, options.song ?? 0) : doc);
+  const song = options.song ?? 0;
+  const arrangement = arrangeSidwave(doc.songs ? songDoc(doc, song) : doc);
   if (!arrangement.sampler) return undefined;
   const { config, events } = arrangement.sampler;
   const bank = buildSamplerBank(config);
   const frames = new Map([...events.frames].map(([frame, entry]) => [frame, samplerFrameWrites(config, entry, bank)] as const));
-  return { totalFrames: arrangement.totalFrames, fps: arrangement.fps, frames, spans: events.spans, bank, notes: samplerSummary(arrangement, new Map()).notes };
+  const loops = (options.loop ?? true) && (doc.songs ? doc.songs[song]?.loop !== false : !doc.end);
+  return {
+    totalFrames: arrangement.totalFrames, fps: arrangement.fps, frames, spans: events.spans, bank, notes: samplerSummary(arrangement, new Map()).notes,
+    ...(loops ? { loopFrame: arrangement.clock?.loopFrame ?? 0 } : {}),
+  };
+}
+
+/**
+ * The sampler writes of absolute player call `call` of a run that may pass the end of the song: a looping song
+ * continues at its loop frame, as the player does; a song that plays once has no writes after its end.
+ */
+export function samplerWritesAtCall(writes: SidwaveSamplerWrites, call: number): ReadonlyArray<readonly [number, number]> {
+  let frame = call;
+  if (call >= writes.totalFrames) {
+    if (writes.loopFrame === undefined || writes.loopFrame >= writes.totalFrames) return [];
+    frame = writes.loopFrame + ((call - writes.totalFrames) % (writes.totalFrames - writes.loopFrame));
+  }
+  return writes.frames.get(frame) ?? [];
+}
+
+/** The writes of the first `calls` player calls of a run, with the song's loop repeated (see {@link samplerWritesAtCall}). */
+export function samplerRunWrites(writes: SidwaveSamplerWrites, calls: number): Map<number, ReadonlyArray<readonly [number, number]>> {
+  const out = new Map<number, ReadonlyArray<readonly [number, number]>>();
+  for (let call = 0; call < calls; call++) {
+    const list = samplerWritesAtCall(writes, call);
+    if (list.length) out.set(call, list);
+  }
+  return out;
 }
 
 function samplerSummary(arrangement: Arrangement, symbols: ReadonlyMap<string, number>): SamplerSummary {
@@ -4525,10 +4555,14 @@ c_ret:
   }
   const ua = arr.sampler ? samplerPlayerAsm(arr.sampler.config, includeSamples) : undefined;
   if (ua) {
-    // Detection, REU check and bank load run in the installer at 1 MHz, before init; init stops every sampler voice.
-    if (!playerCode.includes("\ndo_install:\n  sei\n") || !playerCode.includes("\ninit_core:\n")) throw new Error("SIDWAVE player code changed: the sampler hooks were not found");
-    playerCode = playerCode.replace("\ndo_install:\n  sei\n", "\ndo_install:\n  sei\n  jsr ua_install\n")
-      .replace("\ninit_core:\n", "\ninit_core:\n  jsr ua_allstop\n") + ua.code;
+    // Detection, REU check and bank load run in the installer at 1 MHz, before init. Init stops every sampler voice
+    // after it has mapped the I/O area in ($01 = $36), which matters in a game build that enters with another $01.
+    const core = playerCode.indexOf("\ninit_core:\n");
+    const io = core < 0 ? -1 : playerCode.indexOf("  lda #$36\n  sta $01\n", core);
+    if (!playerCode.includes("\ndo_install:\n  sei\n") || io < 0) throw new Error("SIDWAVE player code changed: the sampler hooks were not found");
+    const after = io + "  lda #$36\n  sta $01\n".length;
+    playerCode = playerCode.slice(0, after) + "  jsr ua_allstop\n" + playerCode.slice(after);
+    playerCode = playerCode.replace("\ndo_install:\n  sei\n", "\ndo_install:\n  sei\n  jsr ua_install\n") + ua.code;
   }
   if (game) playerCode = toGamePlayer(playerCode, arr, loop, !!songs);
   if (arr.effects) playerCode = addEffectEngine(playerCode, arr, !loop);

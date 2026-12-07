@@ -119,7 +119,7 @@ export const RUN_HELP = {
   render     Write 16-bit PCM as a WAV file (default <name>.wav; "-o -" writes to standard output): mono, or stereo
              for a score with the Ultimate Audio sampler (SIDWave 1.7), whose voices are mixed in with the firmware
              mixer settings (--sampler-volume index, 24 = 0 dB; --sampler-pan indexes, default 2,8 = Left 3, Right 3)
-             at --sampler-gain dB against the SID (default 0; the balance is not yet calibrated). With
+             at the level of the calibration in data/sampler/calibration.json plus --sampler-gain dB (default 0). With
              --stems (scores only) write the mix, one WAV per voice and a manifest into the directory -o (default
              <name>-stems); --sample-rate and --emulation are aliases of --rate and --engine. See doc/interchange.md.
   trace      Write the SID register writes as CSV (sid,address,value,cycle) or JSON lines to standard output, or to -o.
@@ -321,7 +321,7 @@ async function renderCommand(io: CliIo, options: CommandOptions): Promise<number
   else writeOutput(io, outPath, wav, [file]);
   const ua = summary.sampler;
   const line = `${outPath ?? "standard output"}: WAV ${summary.wavBytes} bytes, ${summary.seconds.toFixed(1)} s, ${summary.sampleRate} Hz ${summary.channels === 2 ? "stereo" : "mono"}, ${summary.engine.emulation}` +
-    (ua ? `; Ultimate Audio sampler mixed at ${ua.gainDb} dB (level uncalibrated)${ua.clipped ? `, ${ua.clipped} samples clipped` : ""}${ua.saturated ? `, sampler sum saturated in ${ua.saturated} samples` : ""}` : "");
+    (ua ? `; Ultimate Audio sampler level from calibration ${ua.calibration.id} (${ua.calibration.evidence === "measured" ? `measured on ${ua.calibration.provenance.device}` : "model, not measured"}${ua.calibration.exact ? "" : ", carried to this mixer setting by the firmware model"})${ua.gainDb ? `${ua.gainDb > 0 ? " +" : " "}${ua.gainDb} dB` : ""}${ua.clipped ? `, ${ua.clipped} samples clipped` : ""}${ua.saturated ? `, sampler sum saturated in ${ua.saturated} samples` : ""}` : "");
   const report = options.json ? `${JSON.stringify(envelope("render", true, { result: { file, output: outPath ?? null, ...summary } }), null, 2)}\n` : `${line}\n`;
   if (toStdout) io.err(report); else io.out(report);
   return EXIT_OK;

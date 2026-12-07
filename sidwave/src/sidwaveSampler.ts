@@ -717,9 +717,13 @@ export function samplerFrameCommands(entry: SamplerFrame): number[][] {
   return commands;
 }
 
-/** Estimated cycles of one stream command (measured values replace these in the compile summary). */
+/**
+ * Upper bound of the cycles of one stream command, with headroom: a start is charged 360 cycles and a register command
+ * 50 + 85 n. The PRG measures about half of that for the sampler writes themselves (the test "the cycle estimate
+ * bounds the measured sampler cost" checks the bound on the trace interpreter).
+ */
 export function samplerCommandCycles(command: number[]): number {
-  return command[1]! & 0x80 ? 330 : 45 + 80 * command[1]!;
+  return command[1]! & 0x80 ? 360 : 50 + 85 * command[1]!;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -783,15 +787,19 @@ ua_install:
 ua_det:
   lda $DF21
   cmp #$10
-  bne ua_none
+  bne ua_absent
   lda $DF23
   cmp #$10
-  bne ua_none
+  bne ua_absent
   lda $DF20
   ora $DF22
-  bne ua_none
+  bne ua_absent
   dex
   bne ua_det
+  jmp ua_reu
+ua_absent:
+  rts
+ua_reu:
   ; REU check: save the bytes at the top of the bank and at its aliases, stash markers, read the top back, restore.
   lda #0
   sta $DF0A
@@ -812,12 +820,13 @@ ${dma(0x91, "ua_mark", top, 1)}
 ${[...checks.keys()].reverse().map((i) => dma(0x90, `ua_save+${i}`, checks[i]!, 1)).join("\n")}
   pla
   cmp #$5A
-  bne ua_none
+  beq ua_load
+  rts
+ua_load:
 ${config.load === "embed" ? samplerDmaChunks(config.base, bank.bytes.length).map((c) =>
     dma(0x90, `ua_bank+${c.offset}`, c.reu, c.length === 0x10000 ? 0 : c.length)).join("\n") : ""}
   lda #1
   sta ua_present
-ua_none:
   rts
 
 ua_allstop:
@@ -913,6 +922,47 @@ ua_done:
     for (let i = 0; i < bank.bytes.length; i += 32) rows.push(`  .byte ${[...bank.bytes.subarray(i, i + 32)].join(",")}`);
   } else if (config.load === "embed") rows.push("ua_bank:");
   return { code, vars, tables, bank: rows.join("\n") };
+}
+
+/**
+ * A host model of the cartridge I/O the start code talks to, for running it on an emulated 6502: the Ultimate Audio
+ * register reads that detection checks (`$DF21`/`$DF23` read `$10`, `$DF20`/`$DF22` read `$00`; with `sampler: false`
+ * the area reads as open bus, `$FF`) and an REU of `reuBytes` bytes (0: none) that executes stash (`$90`) and fetch
+ * (`$91`) commands written to `$DF01` with the addresses in `$DF02-$DF08`. REU addresses wrap at the REU size, as a
+ * smaller REU aliases. Pass `read` and `write` as the CPU's hooks.
+ */
+export function samplerDeviceModel(options: { sampler?: boolean; reuBytes?: number } = {}) {
+  const sampler = options.sampler ?? true;
+  const size = options.reuBytes ?? 0x1000000;
+  const reu = new Uint8Array(size);
+  const regs = new Uint8Array(16);
+  let mem: Uint8Array | undefined;
+  const commands: number[] = [];
+  return {
+    reu,
+    commands,
+    /** The CPU memory, needed for DMA. */
+    attach(memory: Uint8Array) { mem = memory; },
+    read(address: number): number | undefined {
+      if (address >= 0xdf20 && address <= 0xdfff) return sampler ? ((address & 1) ? 0x10 : 0x00) : 0xff;
+      if (address >= 0xdf00 && address < 0xdf10 && size === 0) return 0xff;
+      return undefined;
+    },
+    write(address: number, value: number): void {
+      if (address < 0xdf00 || address >= 0xdf10 || size === 0) return;
+      regs[address - 0xdf00] = value;
+      if (address !== 0xdf01 || !mem) return;
+      commands.push(value);
+      const c64 = regs[2]! | (regs[3]! << 8);
+      const at = regs[4]! | (regs[5]! << 8) | (regs[6]! << 16);
+      const length = (regs[7]! | (regs[8]! << 8)) || 0x10000;
+      for (let i = 0; i < length; i++) {
+        const r = (at + i) % size;
+        const m = (c64 + i) & 0xffff;
+        if ((value & 3) === 0) reu[r] = mem[m]!; else if ((value & 3) === 1) mem[m] = reu[r]!;
+      }
+    },
+  };
 }
 
 /** Bytes of the embedded bank in a PRG (0 for `load: external`). */

@@ -11,7 +11,7 @@ import {
   compileSidwaveGameImage, compileSidwaveToSid, type SidwaveGameImage,
 } from "./sidwaveCompiler.js";
 import type { SidwaveFinding } from "./sidwaveLint.js";
-import type { SamplerBankEntry } from "./sidwaveSampler.js";
+import { samplerDeviceModel, type SamplerBankEntry } from "./sidwaveSampler.js";
 import { Cpu6502 } from "./sidwaveEmulator.js";
 
 export type SidwaveSymbolFormat = "64tass" | "acme" | "kickass" | "ca65" | "vice" | "json";
@@ -315,9 +315,15 @@ function measure(image: SidwaveGameImage): Measured {
   const mem = new Uint8Array(0x10000);
   mem.set(image.player, image.origin);
   if (image.data) mem.set(image.data, image.dataOrigin!);
-  // Measure with the sampler present, so the cycles include its register writes.
-  if (image.sampler) mem[image.sampler.flagAddress] = 1;
-  const cpu = new Cpu6502(mem);
+  // Measure with the sampler present, found by the detection routine the game calls, so the cycles include the
+  // sampler register writes.
+  const device = image.sampler ? samplerDeviceModel() : undefined;
+  device?.attach(mem);
+  const cpu = new Cpu6502(mem, device ? { read: (address) => device.read(address), write: (address, value) => device.write(address, value) } : {});
+  if (image.sampler) {
+    cpu.call(image.sampler.installAddress);
+    if (mem[image.sampler.flagAddress] !== 1) throw new Error("SIDWAVE game build: the sampler detection did not find the modelled sampler");
+  }
   const clock = image.system === "NTSC" ? 1 : 0;
   let stack = 0;
   const run = (song: number, totalFrames: number, loop: boolean, loopFrame: number | undefined) => {

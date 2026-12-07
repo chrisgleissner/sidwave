@@ -20,7 +20,7 @@ existing CIA2 `$D418` volume digis. The feature is additive:
   the program that runs the music), SID-only fallback. Game build: the same stream command, detection exported. PSID:
   refused with a clear error.
 - Tools: `traceDocument` returns the sampler writes in separate arrays plus the sounding spans; `trace` prints them;
-  `render` mixes the sampler with a model taken from the FPGA source (level against the SID marked uncalibrated);
+  `render` mixes the sampler with a model taken from the FPGA source, at the level of a calibration against the SID;
   `verify` compares sampler writes per player call. Local `play` plays the SID voices only.
 - A score without `sampler:` compiles to byte-identical output in every target.
 
@@ -87,7 +87,7 @@ At most 255 definitions, names as for `samples.defs`. Each takes one source, as 
 | `gain_db` | gain in dB, default 0 (the input level). Resampling a full-scale source can overshoot slightly: a peak up to 0.1 dB above full scale is limited to full scale and counted (`stats.clippedSamples`); more is an error |
 | `normalize` | `true`: scale to peak full scale before `gain_db` |
 | `trim` | `true`: remove leading and trailing samples below -60 dBFS; `{ start_ms, end_ms }`: cut explicitly |
-| `loop` | `{ start, end }` in source samples (after `trim`), end exclusive; mapped to stored samples. `true` loops the whole sample |
+| `loop` | `{ start, end }` in samples of the source file as it is before `trim` (the positions a wave editor shows), end exclusive; both must lie inside the trimmed part; mapped to stored samples. `true` loops the whole trimmed sample |
 | `dither` | `none` (default for 16-bit) or `tpdf` with a fixed seed (default for 8-bit) |
 
 Conversion: mono mix, DC removal, band-limited resampling (`resamplePcm`), gain, quantisation to signed 8-bit or signed
@@ -238,10 +238,24 @@ SID-only fallback) and adds the sampler from the writes per call, each call appl
 3. Firmware mixer: `Vol Sampler L/R` and `Pan Sampler L/R` with the `volume_ctrl` and `pan_ctrl` tables (defaults
    0 dB, `Left 3` / `Right 3`); options `--sampler-volume` and `--sampler-pan`.
 4. Output: the held voice output is read at each output sample time (deterministic, no interpolation).
-5. Level against the SID: not measured. The model maps 18-bit full scale to 16-bit full scale of the SID render, and
-   `--sampler-gain <dB>` (default 0) shifts it. The render summary says `sampler.level: "uncalibrated"` until a C64U
-   measurement exists (SID Noel's sampler proof, UDP audio stream, MSID-033). The summary also counts output samples
-   clipped to 16 bits (`sampler.clipped`) and samples where the 21-bit sum saturated (`sampler.saturated`).
+5. Level against the SID: set by a calibration from `data/sampler/calibration.json`. Each calibration belongs to a
+   target and a firmware mixer setting (`volume`, `panLeft`, `panRight`) and holds:
+   - `matrix`: the gains from the sampler's left and right channels to the left and right outputs, crosstalk
+     included, for an 18-bit full-scale channel, in units of the SID render's full scale. Without it the firmware pan
+     model at the calibration's setting is used.
+   - `gainDb`: a gain applied to the matrix.
+   - `volumeLaw`: points `[register volume, gain relative to volume 32]`, linear between points. Without it the FPGA's
+     `vol / 32` applies.
+   - `sixteenBitDb`: the level of a 16-bit voice against an 8-bit voice with the same full-scale content.
+   - `evidence` (`measured` or `model`) and `provenance` (device, firmware, date, method and the conditions of the
+     measurement).
+
+   The render uses a measured calibration of the target at the requested mixer setting when there is one. Otherwise
+   it uses the target's default calibration and carries it to the requested setting with the ratio of the firmware
+   model at the two settings. `--sampler-gain <dB>` (default 0) adds to the calibrated level. The render summary names
+   the calibration, its evidence and provenance, and whether it was measured at this setting (`sampler.calibration`).
+   It also counts output samples clipped to 16 bits (`sampler.clipped`) and samples where the 21-bit sum saturated
+   (`sampler.saturated`).
 6. A score with the sampler renders stereo by default (SID centred); `--channels 1` gives (L + R) / 2, and
    `--no-sampler` renders the SID part alone. Other scores render mono as before.
 

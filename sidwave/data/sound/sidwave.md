@@ -1993,7 +1993,8 @@ A definition has one source, `file` (WAV, or raw `.u8` / `.s16` with `file_rate`
 `kit` (`kick`, `snare`, `clap`, `hat`, `tom`, `zap`), and the fields `bits` (8 or 16, default 8), `rate` (Hz, 1,000 to
 48,000; default the source rate up to 48,000; required for `synth`), `root` (the note the stored sample sounds at, such
 as `A4` or `A4+12c`; needed to play notes), `gain_db` (default 0), `normalize` (default false), `trim` (`true` or
-`{ start_ms, end_ms }`), `loop` (`true` or `{ start, end }` in source samples, end exclusive) and `dither` (`tpdf`,
+`{ start_ms, end_ms }`), `loop` (`true` or `{ start, end }` in samples of the source file before `trim`, end
+exclusive, inside the trimmed part) and `dither` (`tpdf`,
 the default for 8-bit, or `none`). Conversion is deterministic: mono mix, trim, DC removal, band-limited resampling to
 the rate the divider plays, gain, signed quantisation, 16 zero samples at the end. A resampled peak up to 0.1 dB above
 full scale is limited; more is an error that asks for a lower `gain_db`. A lower stored rate saves REU space but loses

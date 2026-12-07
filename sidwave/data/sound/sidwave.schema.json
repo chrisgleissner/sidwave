@@ -179,6 +179,8 @@
         "anyOf": [{ "required": ["id"] }, { "required": ["sid", "channel"] }],
         "dependentRequired": { "sid": ["channel"], "channel": ["sid"] },
         "not": { "required": ["echo", "unison"] },
+        "if": { "not": { "required": ["sampler"] } },
+        "then": { "$comment": "vol and pan on a groove item belong to sampler voices (1.7).", "properties": { "patterns": { "additionalProperties": { "properties": { "groove": { "items": { "properties": { "vol": false, "pan": false } } } } } } } },
         "properties": {
           "id": { "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 30 }, { "type": "string", "pattern": "^d[1-9][0-9]*$", "description": "1.2 digi voice ID, for example d1." }, { "type": "string", "pattern": "^u[1-9][0-9]*$", "description": "1.7 Ultimate Audio sampler voice ID, for example u1." }] },
           "sampler": {
