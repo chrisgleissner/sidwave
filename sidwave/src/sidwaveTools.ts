@@ -12,6 +12,9 @@ import { md5ForSonglengths, parseSidFile, songSpeed, subtunes } from "./sidFile.
 import { lookupSonglength, parseSonglengths, type SonglengthsDb } from "./songlengths.js";
 import { parseSidwave } from "./sidwave.js";
 import { compileSidwaveBytes, confinedReadOptions, type CompileSummary } from "./sidwaveOps.js";
+import { samplerRunWrites, samplerWritesAtCall, sidwaveSamplerEvents, type SidwaveSamplerWrites } from "./sidwaveCompiler.js";
+import type { SamplerTarget } from "./sidwaveSampler.js";
+import { renderSampler, type SamplerMixerSettings, type SamplerRender } from "./sidwaveSamplerMix.js";
 import { MAX_VERIFY_SECONDS, verifySid, type A1Rules, type VerifyResult } from "./verify/index.js";
 import { loadA1Rules } from "./verify/a1.js";
 
@@ -47,6 +50,18 @@ export interface LoadedTune {
   /** Duration of one pass of a score. */
   durationSeconds?: number;
   compiled?: CompileSummary;
+  /**
+   * SIDWave 1.7, a score with the Ultimate Audio sampler. `bytes` is then the SID-only PSID (a SID player cannot run the
+   * sampler); the sampler's register writes come from the compiler's host-side allocation, per song (0-based).
+   */
+  sampler?: LoadedSampler;
+}
+
+export interface LoadedSampler {
+  /** The song the PSID starts with (0-based). */
+  startSong: number;
+  writes(song: number): SidwaveSamplerWrites;
+  target: SamplerTarget;
 }
 
 export interface LoadOptions {
@@ -82,10 +97,30 @@ export function loadTune(file: string, options: LoadOptions): LoadedTune {
     return { source: file, kind: "sid", bytes, md5: md5ForSonglengths(bytes) };
   }
   const doc = parseSidwave(Buffer.from(bytes).toString("utf8"), confinedReadOptions(options.cwd, options.allowDirs));
-  const compiled = compileSidwaveBytes(doc, { format: "sid" });
+  const compiled = compileSidwaveBytes(doc, { format: "sid", ...(doc.sampler ? { sampler: "off" as const } : {}) });
   const sid = new Uint8Array(compiled.bytes);
-  return { source: file, kind: "score", bytes: sid, md5: md5ForSonglengths(sid), durationSeconds: compiled.summary.durationSeconds, compiled: compiled.summary };
+  const tune: LoadedTune = { source: file, kind: "score", bytes: sid, md5: md5ForSonglengths(sid), durationSeconds: compiled.summary.durationSeconds, compiled: compiled.summary };
+  if (doc.sampler) {
+    const cache = new Map<number, SidwaveSamplerWrites>();
+    tune.sampler = {
+      startSong: compiled.result.startSong ?? 0,
+      target: doc.sampler.target,
+      writes: (song) => {
+        if (!cache.has(song)) cache.set(song, sidwaveSamplerEvents(doc, { song })!);
+        return cache.get(song)!;
+      },
+    };
+  }
+  return tune;
 }
+
+/** The sampler writes of the song a run plays (`song` 1-based as on the command line). */
+function samplerSong(tune: LoadedTune, song: number | undefined): SidwaveSamplerWrites | undefined {
+  if (!tune.sampler) return undefined;
+  return tune.sampler.writes(song === undefined ? tune.sampler.startSong : song - 1);
+}
+
+const CPU_CLOCK: Record<SidClock, number> = { PAL: 985_248, NTSC: 1_022_727 };
 
 export interface SidInfo {
   magic: string;
@@ -193,17 +228,31 @@ export interface RenderTuneOptions extends RunControl {
   clock?: SidClock;
   emulation?: SidEmulation;
   roms?: SystemRoms;
+  /** Output channels. Default 1, and 2 for a score with the Ultimate Audio sampler. */
+  channels?: 1 | 2;
+  /** SIDWave 1.7: the sampler's firmware mixer settings and its gain against the SID; `off: true` renders the SID alone. */
+  sampler?: SamplerMixerSettings & { off?: boolean };
 }
 
 export interface RenderTuneSummary {
   seconds: number;
   sampleRate: number;
-  channels: 1;
+  channels: 1 | 2;
   samples: number;
   wavBytes: number;
   engine: { id: string; version: string; emulation: SidEmulation };
   md5: string;
   sha256: string;
+  /**
+   * SIDWave 1.7, a render with the Ultimate Audio sampler. `calibration` names the calibration that set the level of
+   * the sampler against the SID (data/sampler/calibration.json), its evidence and provenance, and whether it was
+   * measured at this mixer setting (`exact`); `gainDb` was added to it. `clipped` counts output samples (per channel)
+   * where the sum of SID and sampler was clipped to 16 bits, `saturated` those where the sampler's own 21-bit sum saturated.
+   */
+  sampler?: {
+    calibration: SamplerRender["calibration"]; gainDb: number; volume: number; panLeft: number; panRight: number; sidModel: "6581" | "8580";
+    clipped: number; saturated: number;
+  };
 }
 
 /** A 16-bit PCM WAV file. */
@@ -230,7 +279,9 @@ export async function renderTune(tune: LoadedTune, options: RenderTuneOptions): 
   checkSeconds(options.seconds, options);
   const emulation = options.emulation ?? "residfp";
   const sampleRate = options.sampleRate ?? 48_000;
-  const estimated = 44 + Math.ceil(options.seconds * sampleRate) * 2;
+  const sampler = options.sampler?.off ? undefined : samplerSong(tune, options.song);
+  const channels = options.channels ?? (sampler ? 2 : 1);
+  const estimated = 44 + Math.ceil(options.seconds * sampleRate) * 2 * channels;
   if (options.maxBytes !== undefined && estimated > options.maxBytes) throw limitError("the WAV output", estimated, options.maxBytes);
   const engine = engineFor(options, emulation);
   const result = await engine.render({
@@ -242,13 +293,51 @@ export async function renderTune(tune: LoadedTune, options: RenderTuneOptions): 
     ...(options.maxSeconds === undefined ? {} : { maxSeconds: options.maxSeconds }),
     ...(options.onProgress ? { onProgress: (f: number) => options.onProgress!("render", f) } : {}),
   });
-  const wav = encodeWav(result.samples, result.sampleRate, 1);
+  if (!sampler && channels === 1) {
+    const wav = encodeWav(result.samples, result.sampleRate, 1);
+    return {
+      wav,
+      summary: {
+        seconds: result.seconds, sampleRate: result.sampleRate, channels: 1, samples: result.samples.length, wavBytes: wav.length,
+        engine: { id: result.engine.id, version: result.engine.version, emulation: result.engine.emulation },
+        md5: result.md5, sha256: createHash("sha256").update(wav).digest("hex"),
+      },
+    };
+  }
+  // The SID render is mono; the sampler is mixed in stereo (or folded to mono with --channels 1).
+  const n = result.samples.length;
+  // The SID model of the render: the forced one, else the first SID's model in the header (libsidplayfp plays an
+  // unknown model as a 6581).
+  const sidModel = options.model ?? (parseSidFile(tune.bytes).sidModels[0] === "8580" ? "8580" : "6581");
+  const settings: SamplerMixerSettings = { sidModel, ...options.sampler };
+  const ua = sampler
+    ? renderSampler({
+      target: tune.sampler!.target, bank: sampler.bank.bytes, base: sampler.bank.base, fps: sampler.fps,
+      // A render longer than one pass repeats the loop, as the SID part does.
+      frames: samplerRunWrites(sampler, Math.ceil(n / result.sampleRate * sampler.fps) + 1),
+    }, result.sampleRate, n / result.sampleRate, settings)
+    : undefined;
+  const out = new Int16Array(n * channels);
+  let clipped = 0;
+  const put = (at: number, value: number) => {
+    const v = Math.round(value);
+    if (v > 32767 || v < -32768) clipped++;
+    out[at] = Math.max(-32768, Math.min(32767, v));
+  };
+  for (let i = 0; i < n; i++) {
+    const sid = result.samples[i]!;
+    const l = ua ? ua.left[i]! * 32768 : 0;
+    const r = ua ? ua.right[i]! * 32768 : 0;
+    if (channels === 2) { put(2 * i, sid + l); put(2 * i + 1, sid + r); } else put(i, sid + (l + r) / 2);
+  }
+  const wav = encodeWav(out, result.sampleRate, channels);
   return {
     wav,
     summary: {
-      seconds: result.seconds, sampleRate: result.sampleRate, channels: 1, samples: result.samples.length, wavBytes: wav.length,
+      seconds: result.seconds, sampleRate: result.sampleRate, channels, samples: n, wavBytes: wav.length,
       engine: { id: result.engine.id, version: result.engine.version, emulation: result.engine.emulation },
       md5: result.md5, sha256: createHash("sha256").update(wav).digest("hex"),
+      ...(ua ? { sampler: { calibration: ua.calibration, gainDb: settings.gainDb ?? 0, ...ua.mixer, sidModel, clipped, saturated: ua.saturated } } : {}),
     },
   };
 }
@@ -275,15 +364,47 @@ export interface TraceTuneSummary {
   horizonCycles: number;
   seconds: number;
   outputBytes: number;
+  /** SIDWave 1.7: Ultimate Audio sampler writes in the trace (rows with sid "ua"). */
+  samplerWrites?: number;
 }
 
-export function formatTrace(records: Float64Array, format: TraceFormat): string {
+/** A sampler register write for the trace: address as an offset from $DF20 (voice n at 32n), cycle of the start of its player call. */
+export interface SamplerTraceRow { address: number; value: number; cycle: number }
+
+/**
+ * SID records as CSV or JSON lines. Sampler rows carry sid "ua" and the cycle at which their player call starts (the
+ * sampler writes come from the host-side model, not from the SID engine, so their cycle within the call is not known);
+ * they are placed before the SID writes of the same cycle and after the earlier ones.
+ */
+export function formatTrace(records: Float64Array, format: TraceFormat, sampler: readonly SamplerTraceRow[] = []): string {
   const lines: string[] = format === "csv" ? ["sid,address,value,cycle"] : [];
+  let next = 0;
+  const flush = (until: number) => {
+    while (next < sampler.length && sampler[next]!.cycle <= until) {
+      const { address, value, cycle } = sampler[next++]!;
+      lines.push(format === "csv" ? `ua,${address},${value},${cycle}` : JSON.stringify({ sid: "ua", address, value, cycle }));
+    }
+  };
   for (let i = 0; i < records.length; i += 4) {
     const [sid, address, value, cycle] = [records[i]!, records[i + 1]!, records[i + 2]!, records[i + 3]!];
+    flush(cycle);
     lines.push(format === "csv" ? `${sid},${address},${value},${cycle}` : JSON.stringify({ sid, address, value, cycle }));
   }
+  flush(Infinity);
   return `${lines.join("\n")}\n`;
+}
+
+/**
+ * The sampler writes of the player calls that start in the first `seconds`, with the cycle of their call. A looping
+ * song repeats its loop, as the SID part of the run does.
+ */
+export function samplerTraceRows(writes: SidwaveSamplerWrites, clock: SidClock, originCycle: number, seconds: number): SamplerTraceRow[] {
+  const rows: SamplerTraceRow[] = [];
+  for (const [call, list] of samplerRunWrites(writes, Math.ceil(seconds * writes.fps))) {
+    const cycle = originCycle + Math.round(call * CPU_CLOCK[clock] / writes.fps);
+    for (const [offset, value] of list) rows.push({ address: offset, value, cycle });
+  }
+  return rows;
 }
 
 export async function traceTune(tune: LoadedTune, options: TraceTuneOptions): Promise<{ text: string; summary: TraceTuneSummary }> {
@@ -299,13 +420,18 @@ export async function traceTune(tune: LoadedTune, options: TraceTuneOptions): Pr
     ...(options.maxSeconds === undefined ? {} : { maxSeconds: options.maxSeconds }),
     ...(options.onProgress ? { onProgress: (f: number) => options.onProgress!("trace", f) } : {}),
   });
-  const text = formatTrace(result.records, format);
+  const sampler = samplerSong(tune, options.song);
+  const rows = sampler ? samplerTraceRows(sampler, result.clock, result.originCycle, result.seconds) : [];
+  if (options.maxRecords !== undefined && result.count + rows.length > options.maxRecords) {
+    throw new SidwaveOperationError("limit_exceeded", `the trace holds ${result.count + rows.length} writes; the limit is ${options.maxRecords}`, { records: result.count + rows.length, max: options.maxRecords });
+  }
+  const text = formatTrace(result.records, format, rows);
   if (options.maxBytes !== undefined && text.length > options.maxBytes) throw limitError("the trace output", text.length, options.maxBytes);
   return {
     text,
     summary: {
-      format, records: result.count, clock: result.clock, originCycle: result.originCycle, horizonCycles: result.horizonCycles,
-      seconds: result.seconds, outputBytes: Buffer.byteLength(text),
+      format, records: result.count + rows.length, clock: result.clock, originCycle: result.originCycle, horizonCycles: result.horizonCycles,
+      seconds: result.seconds, outputBytes: Buffer.byteLength(text), ...(sampler ? { samplerWrites: rows.length } : {}),
     },
   };
 }
@@ -340,6 +466,30 @@ export interface VerifyReport {
   engines: VerifyResult["engines"];
   reference: { source: string; kind: "sid" | "score"; md5: string };
   candidate: { source: string; kind: "sid" | "score"; md5: string };
+  /**
+   * SIDWave 1.7, when either input is a score with the Ultimate Audio sampler: the sampler writes per player call
+   * compared over the horizon. "different" fails the verification whatever level the SID comparison reached.
+   */
+  sampler?: SamplerComparison;
+}
+
+export interface SamplerComparison {
+  status: "equal" | "different";
+  /** Player calls compared. */
+  calls: number;
+  firstDifference?: { call: number; expected: Array<[number, number]>; observed: Array<[number, number]> };
+}
+
+/** Compares the sampler writes of two runs per player call over the first `calls` calls (a missing side has none). */
+export function compareSamplerWrites(reference: SidwaveSamplerWrites | undefined, candidate: SidwaveSamplerWrites | undefined, calls: number): SamplerComparison {
+  for (let call = 0; call < calls; call++) {
+    const expected = (reference ? samplerWritesAtCall(reference, call) : []).map(([o, v]) => [o, v] as [number, number]);
+    const observed = (candidate ? samplerWritesAtCall(candidate, call) : []).map(([o, v]) => [o, v] as [number, number]);
+    if (expected.length !== observed.length || expected.some(([o, v], i) => observed[i]![0] !== o || observed[i]![1] !== v)) {
+      return { status: "different", calls, firstDifference: { call, expected, observed } };
+    }
+  }
+  return { status: "equal", calls };
 }
 
 export async function verifyTunes(reference: LoadedTune, candidate: LoadedTune, options: VerifyTunesOptions): Promise<VerifyReport> {
@@ -371,7 +521,10 @@ export async function verifyTunes(reference: LoadedTune, candidate: LoadedTune, 
       : {}),
   });
   const reached = result.level === "none" ? -1 : VERIFY_LEVELS.indexOf(result.level);
-  const verdict = reached >= 0 && reached <= rank ? "pass" : "fail";
+  const sampler = reference.sampler || candidate.sampler
+    ? compareSamplerWrites(samplerSong(reference, options.song), samplerSong(candidate, options.song), result.horizon.calls)
+    : undefined;
+  const verdict = reached >= 0 && reached <= rank && sampler?.status !== "different" ? "pass" : "fail";
   return {
     verdict, requestedLevel: requested, level: result.level, levels: result.levels, horizon: result.horizon,
     ...(result.firstDifference ? { firstDifference: result.firstDifference } : {}),
@@ -379,6 +532,7 @@ export async function verifyTunes(reference: LoadedTune, candidate: LoadedTune, 
     engines: result.engines,
     reference: { source: reference.source, kind: reference.kind, md5: reference.md5 },
     candidate: { source: candidate.source, kind: candidate.kind, md5: candidate.md5 },
+    ...(sampler ? { sampler } : {}),
   };
 }
 

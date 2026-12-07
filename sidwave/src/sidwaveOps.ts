@@ -5,7 +5,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import { parseSidwave, SidwaveValidationError, type ParsedSidwave } from "./sidwave.js";
-import { compileSidwaveToPrg, compileSidwaveToSid, type CompileResult, type EffectSummary } from "./sidwaveCompiler.js";
+import { compileSidwaveToPrg, compileSidwaveToSid, validateSidwavePsidMap, type CompileResult, type EffectSummary } from "./sidwaveCompiler.js";
 import { SIDWAVE_SCORE_RESOURCES, readSidwaveExample } from "./sidwaveExamples.js";
 import { createImportResolver } from "./sidwaveLibs.js";
 import { formatFinding, isInfoCode, type SidwaveFinding } from "./sidwaveLint.js";
@@ -94,6 +94,17 @@ export interface CompileSummary {
   /** SIDWave 1.4, a score with `effects`: the address of the `sfx` entry and the effects with their indexes. */
   sfxAddress?: number;
   effects?: EffectSummary[];
+  /** SIDWave 1.7, a score with the Ultimate Audio sampler: the bank and the pitch and cycle figures. */
+  sampler?: {
+    load: "embed" | "external";
+    /** REU offset of the bank. */
+    base: number;
+    bankBytes: number;
+    embeddedBytes: number;
+    definitions: number;
+    worstCents: number;
+    worstCyclesPerCall: number;
+  };
 }
 
 export interface CompiledScore {
@@ -102,10 +113,28 @@ export interface CompiledScore {
   result: CompileResult;
 }
 
-export function compileSidwaveBytes(doc: ParsedSidwave, options: { format?: SidwaveOutputFormat; loop?: boolean; song?: number } = {}): CompiledScore {
+export interface CompileBytesOptions {
+  format?: SidwaveOutputFormat;
+  loop?: boolean;
+  song?: number;
+  /** SIDWave 1.7: `off` leaves the Ultimate Audio sampler voices out (the SID-only program); needed for a PSID of such a score. */
+  sampler?: "on" | "off";
+  /** SIDWave 1.7: see {@link SidwaveCompileOptions.samplerOriginBeats}. */
+  samplerOriginBeats?: number;
+}
+
+export function compileSidwaveBytes(doc: ParsedSidwave, options: CompileBytesOptions = {}): CompiledScore {
   const format = options.format ?? "prg";
-  const result = compileSidwaveToPrg(doc, { ...(options.loop === undefined ? {} : { loop: options.loop }), ...(options.song === undefined ? {} : { song: options.song }) });
+  if (options.sampler === "off" && doc.sampler) {
+    const { sampler: _sampler, ...rest } = doc;
+    doc = rest;
+  }
+  // Refuse a PSID of a sampler score before compiling it.
+  if (format === "sid" && doc.sampler) validateSidwavePsidMap(doc);
+  const result = compileSidwaveToPrg(doc, { ...(options.loop === undefined ? {} : { loop: options.loop }), ...(options.song === undefined ? {} : { song: options.song }),
+    ...(options.samplerOriginBeats === undefined ? {} : { samplerOriginBeats: options.samplerOriginBeats }) });
   const bytes = format === "sid" ? compileSidwaveToSid(doc, result.prg, { startSong: result.startSong ?? 0 }).sid : result.prg;
+  const ua = result.sampler;
   const summary: CompileSummary = {
     format,
     outputBytes: bytes.length,
@@ -126,6 +155,8 @@ export function compileSidwaveBytes(doc: ParsedSidwave, options: { format?: Sidw
     warnings: result.warnings,
     ...(doc.libraries ? { libraries: doc.libraries } : {}),
     ...(result.effects ? { sfxAddress: result.sfxAddress, effects: result.effects } : {}),
+    ...(ua ? { sampler: { load: ua.load, base: ua.base, bankBytes: ua.bank.bytes.length, embeddedBytes: ua.embeddedBytes,
+      definitions: ua.bank.entries.length, worstCents: ua.worstCents, worstCyclesPerCall: ua.worstCyclesPerCall } } : {}),
   };
   return { bytes, summary, result };
 }

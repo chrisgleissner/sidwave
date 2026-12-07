@@ -77,13 +77,13 @@ export interface ExtractResult {
 const isMap = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
- * The version of a document derived from `source`: the source's own version when it is 1.5 or 1.6, because its
+ * The version of a document derived from `source`: the source's own version when it is 1.5, 1.6 or 1.7, because its
  * instruments may use constructs of that version, else 1.4 (the first version with libraries). It is never lower than
  * the source's version.
  */
-const derivedVersion = (source: Record<string, unknown>): "1.4" | "1.5" | "1.6" => {
+export const derivedVersion = (source: Record<string, unknown>): "1.4" | "1.5" | "1.6" | "1.7" => {
   const version = String(source.sidwave);
-  return version === "1.5" || version === "1.6" ? version : "1.4";
+  return version === "1.5" || version === "1.6" || version === "1.7" ? version : "1.4";
 };
 
 const TABLE_KINDS = ["wavetable", "pulsetable", "filtertable"] as const;
