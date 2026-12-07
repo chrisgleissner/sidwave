@@ -250,7 +250,8 @@ export interface RenderTuneSummary {
    * where the sum of SID and sampler was clipped to 16 bits, `saturated` those where the sampler's own 21-bit sum saturated.
    */
   sampler?: {
-    calibration: SamplerRender["calibration"]; gainDb: number; volume: number; panLeft: number; panRight: number; clipped: number; saturated: number;
+    calibration: SamplerRender["calibration"]; gainDb: number; volume: number; panLeft: number; panRight: number; sidModel: "6581" | "8580";
+    clipped: number; saturated: number;
   };
 }
 
@@ -305,7 +306,10 @@ export async function renderTune(tune: LoadedTune, options: RenderTuneOptions): 
   }
   // The SID render is mono; the sampler is mixed in stereo (or folded to mono with --channels 1).
   const n = result.samples.length;
-  const settings: SamplerMixerSettings = options.sampler ?? {};
+  // The SID model of the render: the forced one, else the first SID's model in the header (libsidplayfp plays an
+  // unknown model as a 6581).
+  const sidModel = options.model ?? (parseSidFile(tune.bytes).sidModels[0] === "8580" ? "8580" : "6581");
+  const settings: SamplerMixerSettings = { sidModel, ...options.sampler };
   const ua = sampler
     ? renderSampler({
       target: tune.sampler!.target, bank: sampler.bank.bytes, base: sampler.bank.base, fps: sampler.fps,
@@ -333,8 +337,7 @@ export async function renderTune(tune: LoadedTune, options: RenderTuneOptions): 
       seconds: result.seconds, sampleRate: result.sampleRate, channels, samples: n, wavBytes: wav.length,
       engine: { id: result.engine.id, version: result.engine.version, emulation: result.engine.emulation },
       md5: result.md5, sha256: createHash("sha256").update(wav).digest("hex"),
-      ...(ua ? { sampler: { calibration: ua.calibration, gainDb: settings.gainDb ?? 0, volume: settings.volume ?? 24, panLeft: settings.panLeft ?? 2,
-        panRight: settings.panRight ?? 8, clipped, saturated: ua.saturated } } : {}),
+      ...(ua ? { sampler: { calibration: ua.calibration, gainDb: settings.gainDb ?? 0, ...ua.mixer, sidModel, clipped, saturated: ua.saturated } } : {}),
     },
   };
 }

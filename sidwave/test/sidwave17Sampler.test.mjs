@@ -229,6 +229,12 @@ test("a game build needs bank.load external and exports the detection routine an
 // ---------------------------------------------------------------------------
 // Render mixer
 
+/** The FPGA and firmware model at unit gain, at the firmware's default mixer setting (0 dB, Left 3 / Right 3). */
+const UNIT = {
+  defaults: { c64u: "unit" },
+  calibrations: [{ id: "unit", target: "any", evidence: "model", mixer: { volume: 24, panLeft: 2, panRight: 8 }, provenance: { device: "none", firmware: "source", date: "2026-12-07", method: "model" } }],
+};
+
 const writesFor = (voice, { volume = 32, pan = 8, control = 0x01, length = 6, divider = 6249, start = 0 } = {}) => {
   const b = voice * 32;
   const u24 = (v) => [(v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff];
@@ -242,7 +248,7 @@ const writesFor = (voice, { volume = 32, pan = 8, control = 0x01, length = 6, di
 test("the mixer outputs 0 for the first period, then the samples, and rests at the zero tail", () => {
   // Divider 6249 on the C64U (8-bit): 6250.5 ticks of 6.25 MHz per sample, 48.004 output samples at 48 kHz.
   const bank = Uint8Array.from([0x40, 0x40, 0x40, 0x40, 0, 0]);
-  const out = renderSampler({ target: "c64u", bank, base: 0, frames: new Map([[0, writesFor(0)]]), fps: 50 }, 48000, 0.01);
+  const out = renderSampler({ target: "c64u", bank, base: 0, frames: new Map([[0, writesFor(0)]]), fps: 50 }, 48000, 0.01, { calibrations: UNIT });
   // (0x4000 * 32) >> 5 = 16384; x 7 per side = 114688; top 18 of 21 bits: 14336 / 131072 = 0.109375; the firmware mixer
   // adds the L channel at 243/256 (Left 3) and the R channel at 79/256 to the left output.
   const level = 0.109375 * (243 + 79) / 256;
@@ -254,7 +260,7 @@ test("the mixer outputs 0 for the first period, then the samples, and rests at t
 
 test("the mixer pans with the FPGA factors and saturates the 21-bit sum like the FPGA", () => {
   const bank = Uint8Array.from([0x40, 0x40, 0x40, 0x40, 0, 0]);
-  const left = renderSampler({ target: "c64u", bank, base: 0, frames: new Map([[0, writesFor(0, { pan: 0 })]]), fps: 50 }, 48000, 0.01, { panLeft: 0, panRight: 10 });
+  const left = renderSampler({ target: "c64u", bank, base: 0, frames: new Map([[0, writesFor(0, { pan: 0 })]]), fps: 50 }, 48000, 0.01, { panLeft: 0, panRight: 10, calibrations: UNIT });
   // Pan 0: L factor 7, R factor 0; firmware pans L fully left (256) and R fully right.
   assert.ok(Math.abs(left.left[100] - 0.109375) < 1e-6 && left.right[100] === 0, `${left.left[100]} ${left.right[100]}`);
   const loud = Uint8Array.from([0x7f, 0x7f, 0x7f, 0x7f, 0, 0]);

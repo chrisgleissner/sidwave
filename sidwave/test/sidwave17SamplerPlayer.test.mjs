@@ -15,7 +15,7 @@ import { Cpu6502 } from "../src/sidwaveEmulator.ts";
 import { SAMPLER_ALL_STOP, buildSamplerBank, samplerDeviceModel } from "../src/sidwaveSampler.ts";
 import { compareSamplerWrites, samplerTraceRows } from "../src/sidwaveTools.ts";
 import { derivedVersion } from "../src/analyze/instruments.ts";
-import { checkSamplerCalibrations, renderSampler, samplerCalibrations, selectSamplerCalibration } from "../src/sidwaveSamplerMix.ts";
+import { calibratedSamplerMatrix, checkSamplerCalibrations, renderSampler, samplerCalibrations, selectSamplerCalibration } from "../src/sidwaveSamplerMix.ts";
 
 const DEFS = `  defs:
     kick: { kit: kick, rate: 16000 }
@@ -228,10 +228,10 @@ test("a measured calibration sets the level: matrix with crosstalk, gain, volume
 test("another mixer setting carries the calibration with the firmware model and reports it as not exact", () => {
   const calibrations = set(measured());
   const shipped = level({ calibrations });
-  const quieter = level({ calibrations, volume: 18 });
+  const quieter = level({ calibrations, volume: 12 });
   assert.equal(quieter.calibration.exact, false);
-  // Mixer volume 18 is 0x40 against 0x80 at index 24.
-  assert.ok(Math.abs(quieter.left / shipped.left - 0.5) < 1e-6);
+  // Mixer volume 12 is 0x20 against 0x80 at index 24.
+  assert.ok(Math.abs(quieter.left / shipped.left - 0.25) < 1e-6);
   const neutral = { ...measured({ id: "c64u-neutral", mixer: { volume: 24, panLeft: 5, panRight: 5 }, matrix: { leftToLeft: 0.3, leftToRight: 0.3, rightToLeft: 0.3, rightToRight: 0.3 } }) };
   const both = checkSamplerCalibrations({ defaults: { c64u: "c64u-test" }, calibrations: [measured(), neutral] });
   const atNeutral = level({ calibrations: both, panLeft: 5, panRight: 5 });
@@ -253,6 +253,83 @@ test("checkSamplerCalibrations names the first problem", () => {
     [{ defaults: {}, calibrations: [measured({ target: "any" })] }, /a measured calibration names its target/],
   ];
   for (const [value, pattern] of cases) assert.throws(() => checkSamplerCalibrations(value), pattern);
+});
+
+// The measured C64U case end to end: a full-scale 16-bit 440 Hz sine at volume 63 and pan 8 against a one-voice
+// 440 Hz triangle ($18 = 15, sustain 15). Capture rms (SID Noel docs/STATE.md, Calibration): neutral mixer sampler
+// 0.4280 per channel, SID triangle 0.0817; shipped mixer sampler 0.1879 per channel, SID triangle 0.0872 / 0.0281,
+// 0.0648 over both channels (the render's SID is centred, so it compares with the rms over both channels).
+const CALIBRATION_SCORE = `sidwave: "1.7"
+title: Calibration
+tempo: 60
+sampler:
+  defs:
+    sine: { synth: { osc: sine, freq: 440, ms: 1000 }, rate: 22050, bits: 16, root: A4, normalize: true, loop: true }
+  instruments:
+    s: { sample: sine, volume: 63, pan: 8 }
+instruments: { tri: { waveform: triangle, adsr: [0, 0, 15, 0] } }
+voices:
+  - { id: 1, instrument: tri, patterns: { a: { groove: [{ note: A4, len: 4 }] } } }
+  - { id: u1, sampler: 0, instrument: sample:s, patterns: { b: { groove: [{ note: A4, len: 4 }] } } }
+timeline: [{ bars: 1, layers: { v1: a, u1: b } }]
+`;
+
+const wavChannels = (bytes) => {
+  const channels = bytes.readUInt16LE(22);
+  const data = new Int16Array(bytes.buffer.slice(bytes.byteOffset + 44, bytes.byteOffset + bytes.length));
+  return Array.from({ length: channels }, (_, c) => Float64Array.from({ length: data.length / channels }, (_, i) => data[i * channels + c] / 32768));
+};
+const rms = (x, from, to) => {
+  let mean = 0;
+  for (let i = from; i < to; i++) mean += x[i];
+  mean /= to - from;
+  let sum = 0;
+  for (let i = from; i < to; i++) sum += (x[i] - mean) ** 2;
+  return Math.sqrt(sum / (to - from));
+};
+
+test("the render reproduces the measured C64U level of the sampler against the SID within 3 %", async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-sampler-level-")));
+  try {
+    fs.writeFileSync(path.join(dir, "c.yaml"), CALIBRATION_SCORE);
+    const render = async (args) => {
+      const r = await cli(dir, ["render", "c.yaml", "-o", "-", "--seconds", "3", "--model", "8580", "--channels", "2", "--json", ...args]);
+      assert.equal(r.code, 0, r.err);
+      return { channels: wavChannels(r.bytes), summary: JSON.parse(r.err).result };
+    };
+    const sid = (await render(["--no-sampler"])).channels[0];
+    // From 1 s to 2.5 s: the attack is over and the note holds.
+    const from = 48000, to = 120000;
+    const sidRms = rms(sid, from, to);
+    assert.ok(Math.abs(sidRms / 0.0627 - 1) < 0.03, `SID triangle rms ${sidRms}, reference 0.0627`);
+    for (const [name, args, sampler, reference] of [["c64u-neutral", [], 0.4280, 0.0817], ["c64u-shipped", ["--sampler-volume", "18", "--sampler-pan", "2,8"], 0.1879, 0.0648]]) {
+      const { channels, summary } = await render(args);
+      assert.equal(summary.sampler.calibration.id, name);
+      assert.equal(summary.sampler.calibration.exact, true);
+      for (const channel of channels) {
+        const ua = rms(channel.map((x, i) => x - sid[i]), from, to);
+        const ratio = ua / sidRms;
+        assert.ok(Math.abs(ratio / (sampler / reference) - 1) < 0.03, `${name}: sampler / SID ${ratio.toFixed(3)}, measured ${(sampler / reference).toFixed(3)}`);
+      }
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the shipped C64U calibration is the default, and a 6581 render scales the sampler by the measured model ratio", () => {
+  const shipped = samplerCalibrations();
+  assert.equal(shipped.defaults.c64u, "c64u-neutral");
+  const neutral = shipped.calibrations.find((c) => c.id === "c64u-neutral");
+  assert.equal(neutral.evidence, "measured");
+  const mixer = neutral.mixer;
+  const m8580 = calibratedSamplerMatrix(neutral, mixer, 0, "8580");
+  const m6581 = calibratedSamplerMatrix(neutral, mixer, 0, "6581");
+  assert.equal(m8580.leftToLeft, neutral.matrix.leftToLeft);
+  assert.ok(Math.abs(m6581.leftToLeft / m8580.leftToLeft - 0.752) < 1e-9);
+  // The model entry equals the neutral calibration at its own setting.
+  const model = shipped.calibrations.find((c) => c.id === "model");
+  assert.ok(Math.abs(calibratedSamplerMatrix(model, mixer).leftToLeft / neutral.matrix.leftToLeft - 1) < 1e-3);
 });
 
 // ---------------------------------------------------------------------------

@@ -1,18 +1,62 @@
 {
-  "$comment": "Ultimate Audio sampler level in the render mixer. Each entry says how the sampler output relates to the SID render of the render engine at one firmware mixer setting. Fields: see the SamplerCalibration type in src/sidwaveSamplerMix.ts and doc/ultimate-sampler.md.",
-  "defaults": { "c64u": "model", "u64": "model", "u64e2": "model", "u2": "model", "u2plus": "model", "u2plusl": "model" },
+  "$comment": "Ultimate Audio sampler level in the render mixer. Each entry relates the sampler output to the SID render of the render engine (libsidplayfp-wasm reSIDfp) at one firmware mixer setting. A matrix maps the sampler's channel value, (21-bit voice sum >> 3) / 131072, to the render output, where 1.0 is the full scale of the SID render. Fields: SamplerCalibration in src/sidwaveSamplerMix.ts; method: doc/ultimate-sampler.md.",
+  "defaults": { "c64u": "c64u-neutral", "u64": "model", "u64e2": "model", "u2": "model", "u2plus": "model", "u2plusl": "model" },
   "calibrations": [
+    {
+      "id": "c64u-neutral",
+      "target": "c64u",
+      "evidence": "measured",
+      "mixer": { "volume": 24, "panLeft": 5, "panRight": 5 },
+      "matrix": { "leftToLeft": 0.53904, "leftToRight": 0.53904, "rightToLeft": 0.53908, "rightToRight": 0.53908 },
+      "volumeLaw": [[0, 0], [16, 0.50001], [32, 1], [63, 1.9687]],
+      "sixteenBitDb": -0.00067833,
+      "sidModel": "8580",
+      "otherSidModelScale": 0.752,
+      "provenance": {
+        "device": "C64 Ultimate",
+        "firmware": "1.2.1, FPGA 126",
+        "date": "2026-12-07",
+        "method": "440 Hz full-scale sine samples (8 and 16 bit) at volume 63, 32 and 16 and pan 0, 4, 8, 12 and 15 on voices 0 and 3, against a one-voice 440 Hz triangle on UltiSID 1 and 2 ($18 = 15, filter off, sustain 15), captured from the C64U audio stream (47983 Hz, 16 bit), rms per channel, at least 2 repeats (spread 0.02 %). Capture units converted to render units by kappa = capture rms of the SID triangle / libsidplayfp-wasm reSIDfp 8580 render rms of the same tone (1.3037). The measured matrix (0.13476 per unit of s * volume / 32 * pan gain) is multiplied by 4 for SIDWave's channel value. The point at volume 0 is taken from the FPGA source.",
+        "conditions": "mixer: every SID and sampler channel 0 dB and Center; UltiSID filter curve 8580 Lo; CPU 64 MHz",
+        "uncertainty": "4 % between reSIDfp builds (libsidplayfp-wasm against pyresidfp); 6581 render: matrix x 0.752 (ratio of the 8580 and 6581 renders of the reference tone)",
+        "source": "SID Noel docs/STATE.md, Ultimate Audio sampler, Calibration (commit 1a6fe01)",
+        "kappa": 1.3037
+      }
+    },
+    {
+      "id": "c64u-shipped",
+      "target": "c64u",
+      "evidence": "measured",
+      "mixer": { "volume": 18, "panLeft": 2, "panRight": 8 },
+      "matrix": { "leftToLeft": 0.45344, "leftToRight": 0.143584, "rightToLeft": 0.143588, "rightToRight": 0.45344 },
+      "volumeLaw": [[0, 0], [16, 0.50001], [32, 1], [63, 1.9687]],
+      "sixteenBitDb": -0.00059443,
+      "sidModel": "8580",
+      "otherSidModelScale": 0.752,
+      "provenance": {
+        "device": "C64 Ultimate",
+        "firmware": "1.2.1, FPGA 126",
+        "date": "2026-12-07",
+        "method": "as c64u-neutral; kappa 1.0333 (the SID reference is the rms over both channels of UltiSID 1 and 2, which this mixer pans to Left 3 and Right 3). The measured matrix (0.11336 and crosstalk 0.035896 per unit of s * volume / 32 * pan gain) is multiplied by 4 for SIDWave's channel value.",
+        "conditions": "mixer: Vol UltiSid 1/2 and Socket 1/2 -2 dB, Vol Sampler L/R -6 dB, Pan UltiSID 1 and Pan Sampler L Left 3, Pan UltiSID 2 and Pan Sampler R Right 3, sockets Center (SID Noel sidnoel.cfg); UltiSID filter curve 8580 Lo; CPU 64 MHz",
+        "uncertainty": "4 % between reSIDfp builds; the render's SID is centred, while this mixer pans the UltiSIDs",
+        "source": "SID Noel docs/STATE.md, Ultimate Audio sampler, Calibration (commit 1a6fe01)",
+        "kappa": 1.0333
+      }
+    },
     {
       "id": "model",
       "target": "any",
       "evidence": "model",
-      "mixer": { "volume": 24, "panLeft": 2, "panRight": 8 },
-      "gainDb": 0,
+      "mixer": { "volume": 24, "panLeft": 5, "panRight": 5 },
+      "gainDb": -2.3564,
+      "sidModel": "8580",
+      "otherSidModelScale": 0.752,
       "provenance": {
         "device": "none (model)",
         "firmware": "1541ultimate sampler2.vhd, sampler_accu.vhd and the audio mixer tables",
         "date": "2026-12-07",
-        "method": "voice stage, pan stage and 21-bit sum from the FPGA source; firmware mixer volume and pan tables; sampler full scale set equal to the SID render full scale"
+        "method": "voice stage, pan stage and 21-bit sum from the FPGA source; firmware mixer volume and pan tables; gain set so that the model equals the c64u-neutral calibration at its mixer setting. Targets other than the C64U are not measured."
       }
     }
   ]

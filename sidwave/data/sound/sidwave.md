@@ -2040,7 +2040,7 @@ least `base + bank size` bytes, `Vol Sampler L/R` not off.
 | PRG | yes, with the SID-only fallback |
 | Game build (`--target game`) | yes with `bank.load: external`; the game loads the bank, calls `sidwave_sampler_detect` before `init`, and finds the result at `sidwave_sampler_present`; the contract lists the bank |
 | PSID | refused: `the Ultimate Audio sampler needs PRG or game output`. `compile --no-sampler` (compile option `sampler: "off"`) builds the SID-only PSID |
-| `render` | the SID part from the SID-only PSID plus a model of the sampler (`sampler2.vhd`, `sampler_accu.vhd`) and the firmware mixer; stereo by default; `--sampler-gain`, `--sampler-volume`, `--sampler-pan`, `--channels 1`, `--no-sampler`. The level against the SID is not calibrated |
+| `render` | the SID part from the SID-only PSID plus a model of the sampler (`sampler2.vhd`, `sampler_accu.vhd`) and the firmware mixer; stereo by default; `--sampler-gain`, `--sampler-volume`, `--sampler-pan`, `--channels 1`, `--no-sampler`. The level against the SID is measured on a C64 Ultimate (`data/sampler/calibration.json`; default mixer: all channels 0 dB and Center) |
 | `trace` | sampler writes as rows with `sid` = `ua`, `address` = offset from `$DF20`, at the cycle where their player call starts |
 | `verify` | compares the sampler writes per player call; a difference fails the verification |
 | `play` | local: the SID voices only; VICE: no sampler, the PRG plays SID-only; u64: plays with the settings above |

@@ -44,7 +44,7 @@ Audio sampler", C64U captures).
 | With repeat set, clearing only enable lets a looping voice play on to its length (`release: play_out`) | source; not verified (SMP-035) |
 | A stopped voice holds its last sample level; volume 0 silences it | source; not verified (SMP-035) |
 | Firmware mixer items `Vol Sampler L/R` (31 steps, table `volume_ctrl`), `Pan Sampler L/R` (11 steps, table `pan_ctrl`, defaults `Left 3` / `Right 3`) | source (`u64_config.cc:295-320,445-470`), documented (MSID-028) |
-| Level of the sampler relative to the UltiSIDs at the mixer | not known: uncalibrated in the render mixer. The one C64U figure (SID Noel, `Vol Sampler` at -6 dB: a noise hit at volume 32 measures rms 0.039 per channel against 0.089 for the SID mix of one excerpt) compares with a particular piece, not with a SID register level, so it does not set the render gain |
+| Level of the sampler relative to the UltiSIDs at the mixer | measured on the C64U (firmware 1.2.1, FPGA 126, 2026-12-07) at two mixer settings; see "Calibration" below. Volume is linear (volume 16 and 63 give 0.5000 and 1.9687 of volume 32), voice 3 equals voice 0, 16 and 8 bit agree to 0.001 dB, idle voices add no measurable DC |
 | End-of-sample IRQ, interleave | source; not verified (SMP-015/018); not used |
 
 ## Score syntax
@@ -235,8 +235,9 @@ SID-only fallback) and adds the sampler from the writes per call, each call appl
 2. Mix after `sampler_accu.vhd`, in integers: `(s16 * vol) >> 5`, pan factors, sum with 21-bit saturation, top 18 bits.
    Headroom: three centred voices at volume 63 with full-scale samples exceed the 21-bit sum and clip, in the model as
    in the FPGA; keep volumes near 32 when several voices play loud material.
-3. Firmware mixer: `Vol Sampler L/R` and `Pan Sampler L/R` with the `volume_ctrl` and `pan_ctrl` tables (defaults
-   0 dB, `Left 3` / `Right 3`); options `--sampler-volume` and `--sampler-pan`.
+3. Firmware mixer: `Vol Sampler L/R` and `Pan Sampler L/R` with the `volume_ctrl` and `pan_ctrl` tables (firmware
+   defaults 0 dB, `Left 3` / `Right 3`); options `--sampler-volume` and `--sampler-pan`. The render's default is the
+   mixer setting of the target's default calibration: for the C64U 0 dB and Center (`c64u-neutral`).
 4. Output: the held voice output is read at each output sample time (deterministic, no interpolation).
 5. Level against the SID: set by a calibration from `data/sampler/calibration.json`. Each calibration belongs to a
    target and a firmware mixer setting (`volume`, `panLeft`, `panRight`) and holds:
@@ -256,6 +257,25 @@ SID-only fallback) and adds the sampler from the writes per call, each call appl
    the calibration, its evidence and provenance, and whether it was measured at this setting (`sampler.calibration`).
    It also counts output samples clipped to 16 bits (`sampler.clipped`) and samples where the 21-bit sum saturated
    (`sampler.saturated`).
+
+   Calibration. The shipped calibrations were measured on a C64 Ultimate (firmware 1.2.1, FPGA 126, UltiSID filter
+   curve 8580 Lo, CPU 64 MHz) on 2026-12-07 by the SID Noel project. Stimuli: 440 Hz full-scale sine samples (8 and
+   16 bit) at volume 63, 32 and 16 and pan 0, 4, 8, 12 and 15 on voices 0 and 3, against a one-voice 440 Hz triangle
+   on UltiSID 1 and 2 (`$D418` = 15, filter off, sustain 15). Measure: rms per channel of the C64U audio stream
+   (47983 Hz, 16 bit), at least two repeats, spread 0.02 %. The capture is converted to render units with the ratio
+   of the captured SID triangle to the libsidplayfp-wasm reSIDfp 8580 render of the same tone. The settings:
+   - `c64u-neutral` (the default for `c64u`): every SID and sampler channel 0 dB and Center (mixer indexes volume 24,
+     pan 5 and 5). The render's SID is centred, so this setting matches the render.
+   - `c64u-shipped`: SID Noel's mixer (UltiSIDs and sockets -2 dB, sampler -6 dB, UltiSID 1 and Sampler L Left 3,
+     UltiSID 2 and Sampler R Right 3; indexes volume 18, pan 2 and 8). Selected with `--sampler-volume 18
+     --sampler-pan 2,8`. On the C64U the UltiSIDs are panned too; the render's SID stays centred, so the reference
+     is the SID level over both channels.
+
+   A full-scale 16-bit sine at volume 63 and pan 8 is 5.24 times the rms of the triangle at the neutral setting.
+   A test renders this case and requires the measured ratio within 3 %. A 6581 render multiplies the sampler by
+   0.752, the ratio of the two models' renders of the reference tone. The level depends on the SID emulation: the
+   two reSIDfp builds compared differ by 4 %. Targets other than the C64U use the `model` entry, the FPGA and
+   firmware model scaled to equal `c64u-neutral` at its setting; they are not measured.
 6. A score with the sampler renders stereo by default (SID centred); `--channels 1` gives (L + R) / 2, and
    `--no-sampler` renders the SID part alone. Other scores render mono as before.
 

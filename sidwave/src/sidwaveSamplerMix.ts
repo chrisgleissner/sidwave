@@ -47,6 +47,12 @@ export interface SamplerCalibration {
   volumeLaw?: Array<[number, number]>;
   /** Level of a 16-bit voice against an 8-bit voice with the same full-scale content, in dB (default 0). */
   sixteenBitDb?: number;
+  /**
+   * The SID model of the render the matrix refers to, and the factor for a render of the other model (the SID render
+   * level differs between models, the sampler does not).
+   */
+  sidModel?: "6581" | "8580";
+  otherSidModelScale?: number;
   provenance: { device: string; firmware: string; date: string; method: string; [key: string]: unknown };
 }
 
@@ -82,6 +88,10 @@ export function checkSamplerCalibrations(value: unknown): SamplerCalibrationSet 
     index(c.mixer.volume, `${at}.mixer.volume`, 30); index(c.mixer.panLeft, `${at}.mixer.panLeft`, 10); index(c.mixer.panRight, `${at}.mixer.panRight`, 10);
     if (c.gainDb !== undefined) finite(c.gainDb, `${at}.gainDb`);
     if (c.sixteenBitDb !== undefined) finite(c.sixteenBitDb, `${at}.sixteenBitDb`);
+    if (c.sidModel !== undefined && c.sidModel !== "6581" && c.sidModel !== "8580") fail(`${at}.sidModel`, "expected 6581 or 8580");
+    if (c.otherSidModelScale !== undefined && (finite(c.otherSidModelScale, `${at}.otherSidModelScale`) <= 0 || c.sidModel === undefined)) {
+      fail(`${at}.otherSidModelScale`, "must be positive and needs sidModel");
+    }
     if (c.matrix !== undefined) {
       if (!isMap(c.matrix)) fail(`${at}.matrix`, "expected an object");
       for (const k of ["leftToLeft", "leftToRight", "rightToLeft", "rightToRight"]) {
@@ -123,6 +133,12 @@ export function selectSamplerCalibration(set: SamplerCalibrationSet, target: Sam
   return { calibration: fallback, exact: same(fallback.mixer) };
 }
 
+/** The mixer setting of a render: the given indexes, the rest from the mixer setting of the target's default calibration. */
+export function samplerMixerSetting(set: SamplerCalibrationSet, target: SamplerTarget, settings: Partial<SamplerMixerSetting> = {}): SamplerMixerSetting {
+  const fallback = set.calibrations.find((c) => c.id === set.defaults[target])?.mixer ?? { volume: 24, panLeft: 5, panRight: 5 };
+  return { volume: settings.volume ?? fallback.volume, panLeft: settings.panLeft ?? fallback.panLeft, panRight: settings.panRight ?? fallback.panRight };
+}
+
 /** The firmware mixer gains from the sampler's channels to the outputs at `mixer` (the pan curve and volume step). */
 export function samplerMixerModel(mixer: SamplerMixerSetting): { leftToLeft: number; leftToRight: number; rightToLeft: number; rightToRight: number } {
   const volume = VOLUME_STEPS[mixer.volume]! / 0x80 / 256;
@@ -136,11 +152,12 @@ export function samplerMixerModel(mixer: SamplerMixerSetting): { leftToLeft: num
  * The gains from the sampler's channels to the outputs at `mixer` under `calibration`: its measured matrix (or the
  * model at its setting), carried to `mixer` element by element with the model's ratio, times its gain and `extraDb`.
  */
-export function calibratedSamplerMatrix(calibration: SamplerCalibration, mixer: SamplerMixerSetting, extraDb = 0) {
+export function calibratedSamplerMatrix(calibration: SamplerCalibration, mixer: SamplerMixerSetting, extraDb = 0, sidModel?: "6581" | "8580") {
   const at = samplerMixerModel(mixer);
   const base = samplerMixerModel(calibration.mixer);
   const measured = calibration.matrix ?? base;
-  const gain = 10 ** (((calibration.gainDb ?? 0) + extraDb) / 20);
+  const other = sidModel !== undefined && calibration.sidModel !== undefined && sidModel !== calibration.sidModel ? calibration.otherSidModelScale ?? 1 : 1;
+  const gain = 10 ** (((calibration.gainDb ?? 0) + extraDb) / 20) * other;
   const carry = (k: keyof typeof at) => (base[k] > 0 ? measured[k] * at[k] / base[k] : at[k] === 0 ? 0 : measured[k] > 0 ? measured[k] : at[k]) * gain;
   return { leftToLeft: carry("leftToLeft"), leftToRight: carry("leftToRight"), rightToLeft: carry("rightToLeft"), rightToRight: carry("rightToRight") };
 }
@@ -169,15 +186,17 @@ const VOLUME_STEPS = [
 ];
 
 export interface SamplerMixerSettings {
-  /** Firmware "Vol Sampler L/R" index 0-30 (default 24, 0 dB). */
+  /** Firmware "Vol Sampler L/R" index 0-30 (24 = 0 dB). Default: the setting of the target's default calibration. */
   volume?: number;
-  /** Firmware "Pan Sampler L" and "Pan Sampler R" index 0-10 (defaults 2, "Left 3", and 8, "Right 3"). */
+  /** Firmware "Pan Sampler L" and "Pan Sampler R" index 0-10 (5 = Center). Default: as `volume`. */
   panLeft?: number;
   panRight?: number;
   /** Gain in dB added to the calibrated level of the sampler against the SID render (default 0). */
   gainDb?: number;
   /** The calibration set to use (default: the shipped one). */
   calibrations?: SamplerCalibrationSet;
+  /** SID model of the SID render the sampler is mixed with (selects the calibration's model factor). */
+  sidModel?: "6581" | "8580";
 }
 
 export interface SamplerRenderInput {
@@ -196,6 +215,8 @@ export interface SamplerRender {
   right: Float32Array;
   /** Output samples where the 21-bit voice sum saturated. */
   saturated: number;
+  /** The mixer setting rendered. */
+  mixer: SamplerMixerSetting;
   /** The calibration used, and whether it was measured at the requested mixer setting. */
   calibration: { id: string; evidence: SamplerCalibration["evidence"]; exact: boolean; provenance: SamplerCalibration["provenance"] };
 }
@@ -282,11 +303,12 @@ export function renderSampler(input: SamplerRenderInput, sampleRate: number, sec
   let frameIndex = 0;
   const ticksPerSample = SAMPLER_CLOCK / sampleRate;
   const ticksPerFrame = SAMPLER_CLOCK / input.fps;
-  const mixer: SamplerMixerSetting = { volume: settings.volume ?? 24, panLeft: settings.panLeft ?? 2, panRight: settings.panRight ?? 8 };
-  const { calibration, exact } = selectSamplerCalibration(settings.calibrations ?? samplerCalibrations(), input.target, mixer);
+  const set = settings.calibrations ?? samplerCalibrations();
+  const mixer = samplerMixerSetting(set, input.target, settings);
+  const { calibration, exact } = selectSamplerCalibration(set, input.target, mixer);
   // Firmware mixer: a channel panned to index p reaches the left output with PAN_CURVE[10 - p] and the right with
   // PAN_CURVE[p]; a measured matrix replaces that at the calibration's own setting.
-  const m = calibratedSamplerMatrix(calibration, mixer, settings.gainDb ?? 0);
+  const m = calibratedSamplerMatrix(calibration, mixer, settings.gainDb ?? 0, settings.sidModel);
   const lToLeft = m.leftToLeft, lToRight = m.leftToRight, rToLeft = m.rightToLeft, rToRight = m.rightToRight;
   const law = volumeTable(calibration);
   const sixteenGain = 10 ** ((calibration.sixteenBitDb ?? 0) / 20);
@@ -322,5 +344,5 @@ export function renderSampler(input: SamplerRenderInput, sampleRate: number, sec
     left[i] = sl * lToLeft + sr * rToLeft;
     right[i] = sl * lToRight + sr * rToRight;
   }
-  return { left, right, saturated, calibration: { id: calibration.id, evidence: calibration.evidence, exact, provenance: calibration.provenance } };
+  return { left, right, saturated, mixer, calibration: { id: calibration.id, evidence: calibration.evidence, exact, provenance: calibration.provenance } };
 }
