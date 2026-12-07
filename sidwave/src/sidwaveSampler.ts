@@ -750,22 +750,8 @@ export function samplerAliasAddresses(top: number): number[] {
 
 const hex = (n: number, w = 2) => `$${n.toString(16).toUpperCase().padStart(w, "0")}`;
 
-/**
- * Detection, REU check and bank load (`ua_install`, called before init at 1 MHz), the all-stop routine (`ua_allstop`,
- * called by init) and the stream command (`c_ua`). Every routine tests `ua_present`.
- */
-export function samplerPlayerAsm(config: SamplerConfig, includeBank: boolean): { code: string; vars: string; tables: string; bank: string } {
-  const bank = buildSamplerBank(config);
-  const top = config.base + Math.max(1, bank.bytes.length) - 1;
-  const aliases = samplerAliasAddresses(top);
-  const checks = [top, ...aliases];
-  // Each DMA is 8 bytes of ua_dmatab: $DF02-$DF08 (C64 address, REU address, length) and the $DF01 command.
-  const transfers: string[] = [];
-  const dma = (command: number, c64: string, reu: number, length: number) => {
-    transfers.push(`  .byte <(${c64}), >(${c64}), ${hex(reu & 0xff)}, ${hex((reu >> 8) & 0xff)}, ${hex(reu >> 16)}, ${hex(length & 0xff)}, ${hex((length >> 8) & 0xff)}, ${hex(command)}`);
-    return `  ldx #${(transfers.length - 1) * 8}\n  jsr ua_dma`;
-  };
-  const code = `
+/** The DMA routine and the sampler detection, up to the REU check (see {@link samplerPlayerAsm}). */
+const UA_HEAD = `
 ua_dma:
   ldy #0
 ua_dma_l:
@@ -803,29 +789,15 @@ ua_reu:
   ; REU check: save the bytes at the top of the bank and at its aliases, stash markers, read the top back, restore.
   lda #0
   sta $DF0A
-${checks.map((reu, i) => `  lda #0
-  sta ua_save+${i}
-${dma(0x91, `ua_save+${i}`, reu, 1)}`).join("\n")}
-  lda #$5A
-  sta ua_mark
-${dma(0x90, "ua_mark", top, 1)}
-  lda #$A5
-  sta ua_mark
-${aliases.map((reu) => dma(0x90, "ua_mark", reu, 1)).join("\n")}
-  lda #0
-  sta ua_mark
-${dma(0x91, "ua_mark", top, 1)}
-  lda ua_mark
-  pha
-${[...checks.keys()].reverse().map((i) => dma(0x90, `ua_save+${i}`, checks[i]!, 1)).join("\n")}
-  pla
-  cmp #$5A
-  beq ua_load
-  rts
-ua_load:
-${config.load === "embed" ? samplerDmaChunks(config.base, bank.bytes.length).map((c) =>
-    dma(0x90, `ua_bank+${c.offset}`, c.reu, c.length === 0x10000 ? 0 : c.length)).join("\n") : ""}
-  lda #1
+`;
+
+/** The register stores of a start: table of the definition (Y) to the register of the voice (X). */
+const UA_START_STORES = ([["ua_a0", 0x24], ["ua_a1", 0x25], ["ua_a2", 0x26], ["ua_a3", 0x27], ["ua_l0", 0x29], ["ua_l1", 0x2a], ["ua_l2", 0x2b],
+  ["ua_ra0", 0x31], ["ua_ra1", 0x32], ["ua_ra2", 0x33], ["ua_rb0", 0x35], ["ua_rb1", 0x36], ["ua_rb2", 0x37]] as const)
+  .map(([table, reg]) => `  lda ${table},y\n  sta $DF${reg.toString(16).toUpperCase()},x`).join("\n");
+
+/** The end of `ua_install`, the all-stop routine and the stream command (see {@link samplerPlayerAsm}). */
+const UA_TAIL = `  lda #1
   sta ua_present
   rts
 
@@ -884,9 +856,7 @@ ua_start:
   ldy ua_s
   lda #0
   sta $DF20,x
-${[["ua_a0", 0x24], ["ua_a1", 0x25], ["ua_a2", 0x26], ["ua_a3", 0x27], ["ua_l0", 0x29], ["ua_l1", 0x2a], ["ua_l2", 0x2b],
-    ["ua_ra0", 0x31], ["ua_ra1", 0x32], ["ua_ra2", 0x33], ["ua_rb0", 0x35], ["ua_rb1", 0x36], ["ua_rb2", 0x37]].map(([table, reg]) =>
-    `  lda ${table},y\n  sta $DF${(reg as number).toString(16).toUpperCase()},x`).join("\n")}
+${UA_START_STORES}
   lda ua_dh
   sta $DF2E,x
   lda ua_dl
@@ -897,6 +867,33 @@ ${[["ua_a0", 0x24], ["ua_a1", 0x25], ["ua_a2", 0x26], ["ua_a3", 0x27], ["ua_l0",
 ua_done:
   jmp v_read
 `;
+
+/**
+ * Detection, REU check and bank load (`ua_install`, called before init at 1 MHz), the all-stop routine (`ua_allstop`,
+ * called by init) and the stream command (`c_ua`). Every routine tests `ua_present`.
+ */
+export function samplerPlayerAsm(config: SamplerConfig, includeBank: boolean): { code: string; vars: string; tables: string; bank: string } {
+  const bank = buildSamplerBank(config);
+  const top = config.base + Math.max(1, bank.bytes.length) - 1;
+  const aliases = samplerAliasAddresses(top);
+  const checks = [top, ...aliases];
+  // Each DMA is 8 bytes of ua_dmatab: $DF02-$DF08 (C64 address, REU address, length) and the $DF01 command.
+  const transfers: string[] = [];
+  const dma = (command: number, c64: string, reu: number, length: number) => {
+    transfers.push(`  .byte <(${c64}), >(${c64}), ${hex(reu & 0xff)}, ${hex((reu >> 8) & 0xff)}, ${hex(reu >> 16)}, ${hex(length & 0xff)}, ${hex((length >> 8) & 0xff)}, ${hex(command)}`);
+    return `  ldx #${(transfers.length - 1) * 8}\n  jsr ua_dma`;
+  };
+  // The fixed parts of the code are module constants (UA_HEAD, UA_TAIL); this function writes only the transfers.
+  const lines: string[] = [];
+  checks.forEach((reu, i) => lines.push(`  lda #0\n  sta ua_save+${i}`, dma(0x91, `ua_save+${i}`, reu, 1)));
+  lines.push("  lda #$5A\n  sta ua_mark", dma(0x90, "ua_mark", top, 1), "  lda #$A5\n  sta ua_mark");
+  for (const reu of aliases) lines.push(dma(0x90, "ua_mark", reu, 1));
+  lines.push("  lda #0\n  sta ua_mark", dma(0x91, "ua_mark", top, 1), "  lda ua_mark\n  pha");
+  for (const i of [...checks.keys()].reverse()) lines.push(dma(0x90, `ua_save+${i}`, checks[i]!, 1));
+  lines.push("  pla\n  cmp #$5A\n  beq ua_load\n  rts\nua_load:");
+  const chunks = config.load === "embed" ? samplerDmaChunks(config.base, bank.bytes.length) : [];
+  for (const c of chunks) lines.push(dma(0x90, `ua_bank+${c.offset}`, c.reu, c.length === 0x10000 ? 0 : c.length));
+  const code = `${UA_HEAD}${lines.join("\n")}\n${UA_TAIL}`;
   const column = (label: string, values: number[]) => `${label}: .byte ${values.map((v) => hex(v)).join(", ")}`;
   const entries = bank.entries;
   const byte = (value: number, shift: number) => (value >>> shift) & 0xff;

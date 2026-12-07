@@ -8,12 +8,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runCli } from "../src/cli.ts";
+import { buildPlayTune } from "../src/play/source.ts";
 import { parseSidwave } from "../src/sidwave.ts";
 import { compileSidwaveToPrg, samplerRunWrites, samplerWritesAtCall, sidwaveSamplerEvents } from "../src/sidwaveCompiler.ts";
 import { traceDocument } from "../src/compose/trace.ts";
 import { Cpu6502 } from "../src/sidwaveEmulator.ts";
 import { SAMPLER_ALL_STOP, buildSamplerBank, samplerDeviceModel } from "../src/sidwaveSampler.ts";
-import { compareSamplerWrites, samplerTraceRows } from "../src/sidwaveTools.ts";
+import { compareSamplerWrites, encodeWav, samplerTraceRows } from "../src/sidwaveTools.ts";
 import { derivedVersion } from "../src/analyze/instruments.ts";
 import { calibratedSamplerMatrix, checkSamplerCalibrations, renderSampler, samplerCalibrations, selectSamplerCalibration } from "../src/sidwaveSamplerMix.ts";
 
@@ -368,6 +369,100 @@ test("render, trace and verify of a sampler score on the command line", async ()
     assert.ok(rows.length > 2 * perPass, `${rows.length} rows, ${perPass} per pass`);
     const verify = await cli(dir, ["verify", "a.yaml", "a.yaml", "--seconds", "1"]);
     assert.match(verify.out, /Ultimate Audio sampler: writes equal over \d+ player calls/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Definitions from files, key zones, envelopes and the errors around them
+
+const sineWav = (rate, seconds, silence) => {
+  const n = Math.round(rate * seconds), pad = Math.round(rate * silence);
+  const pcm = new Int16Array(n + 2 * pad);
+  for (let i = 0; i < n; i++) pcm[pad + i] = Math.round(16000 * Math.sin(2 * Math.PI * 440 * i / rate));
+  return encodeWav(pcm, rate, 1);
+};
+
+test("a WAV definition is trimmed, key zones choose the sample, and envelopes and cuts shape the volume", () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-sampler-file-")));
+  try {
+    const wav = path.join(dir, "sine.wav");
+    fs.writeFileSync(wav, sineWav(16000, 0.25, 0.05));
+    const read = { readFile: (p) => fs.readFileSync(p) };
+    const text = (instrument, groove = `[{ note: A4, len: 1 }, { note: C5, len: 1 }, "-", A4]`) => `sidwave: "1.7"
+title: Files
+tempo: 120
+sampler:
+  defs:
+    sine: { file: ${JSON.stringify(wav)}, root: A4, trim: true }
+    kick: { kit: kick, rate: 16000, root: C5 }
+  instruments:
+    keys: ${instrument}
+instruments: { lead: { waveform: pulse } }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { groove: "C4 - E4 -" } } }
+  - { id: u1, sampler: [0, 1], instrument: sample:keys, patterns: { b: { groove: ${groove} } } }
+timeline: [{ bars: 1, layers: { v1: a, u1: b } }]
+`;
+    const doc = parseSidwave(text(`{ zones: [{ sample: sine, lo: C3, hi: B4 }, { sample: kick, lo: C5 }], env: { a: 20, d: 40, s: 0.5, r: 200 }, cut_ms: 10 }`), read);
+    const entry = buildSamplerBank(doc.sampler).entries[0];
+    // 0.25 s of tone between 0.05 s of silence at each end; trim keeps the tone (about 4,000 samples), not 5,600.
+    assert.ok(entry.length < 4200 && entry.length > 3900, String(entry.length));
+    const events = sidwaveSamplerEvents(doc);
+    const starts = events.notes.map((n) => n.sample);
+    assert.deepEqual([...new Set(starts)].sort(), ["kick", "sine"]);
+    const volumes = [...events.frames.values()].flat().filter(([o]) => o % 32 === 1).map(([, v]) => v);
+    assert.ok(new Set(volumes).size >= 4, `the envelope writes changing volumes: ${volumes}`);
+    const errors = [
+      [`{ sample: sine, zones: [{ sample: sine }] }`, /give either sample or zones/],
+      [`{ zones: [{ sample: sine, lo: C5, hi: C4 }] }`, /lo is above hi/],
+      [`{ zones: [{ sample: sine, lo: C3, hi: C5 }, { sample: kick, lo: C4 }] }`, /zones/],
+      [`{ zones: [] }`, /zones/],
+      [`{ sample: sine, release: play_out }`, /play_out needs looped samples/],
+      [`{ sample: nothing }`, /is not/],
+    ];
+    for (const [instrument, pattern] of errors) assert.throws(() => parseSidwave(text(instrument), read), pattern, instrument);
+    assert.throws(() => compileSidwaveToPrg(parseSidwave(text("{ sample: sine }", "[{ note: B7, len: 1 }]"), read)), /divider/);
+    fs.writeFileSync(path.join(dir, "empty.wav"), encodeWav(new Int16Array(0), 16000, 1));
+    fs.writeFileSync(path.join(dir, "bad.wav"), Buffer.from("not a wave file"));
+    for (const [file, pattern] of [["empty.wav", /no audio frames/], ["bad.wav", /sampler\.defs\.sine/]]) {
+      assert.throws(() => parseSidwave(text("{ sample: sine }").replace(JSON.stringify(wav), JSON.stringify(path.join(dir, file))), read), pattern);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an embedded bank too large for the PRG asks for load external; sampler off drops the sampler", () => {
+  const big = score({ defs: `  defs:
+    kick: { kit: kick, rate: 16000 }
+    long: { synth: { osc: sine, freq: 440, ms: 1000 }, rate: 48000, bits: 16, root: A4 }` });
+  assert.throws(() => compileSidwaveToPrg(parseSidwave(big)), /use bank\.load: external/);
+  const off = compileSidwaveToPrg(parseSidwave(score()), { sampler: "off" });
+  assert.equal(off.sampler, undefined);
+  assert.equal(sidwaveSamplerEvents(parseSidwave(score()), { sampler: "off" }), undefined);
+  assert.throws(() => checkSamplerCalibrations({ defaults: {}, calibrations: [measured({ sidModel: undefined, otherSidModelScale: 0.7 })] }), /needs sidModel/);
+});
+
+test("compile writes the bank files for load external, and the local play source plays the SID voices", async () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-sampler-bank-")));
+  try {
+    const text = score({ bank: "  bank: { base: 0x10000, load: external }\n" });
+    fs.writeFileSync(path.join(dir, "x.yaml"), text);
+    const result = await cli(dir, ["compile", "x.yaml", "-o", "x.prg"]);
+    assert.equal(result.code, 0, result.err);
+    assert.match(result.err, /sampler bank: .*x\.ua\.bin \(\d+ bytes at REU offset \$10000\)/);
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, "x.ua.json"), "utf8"));
+    assert.equal(manifest.base, 0x10000);
+    assert.equal(fs.readFileSync(path.join(dir, "x.ua.bin")).length, manifest.size);
+    const source = { kind: "score", format: "sidwave", doc: parseSidwave(text), notes: [] };
+    const local = buildPlayTune(source, { target: "local" });
+    assert.ok(local.sid && local.notes.some((n) => /does not play the Ultimate Audio sampler/.test(n)));
+    assert.ok(buildPlayTune(source, { target: "vice" }).notes.some((n) => /VICE has no Ultimate Audio sampler/.test(n)));
+    assert.ok(buildPlayTune(source, { target: "u64" }).notes.some((n) => /Ultimate Audio enabled/.test(n)));
+    const limited = await cli(dir, ["trace", "x.yaml", "-o", "-", "--seconds", "1", "--max-records", "5"]);
+    assert.notEqual(limited.code, 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
