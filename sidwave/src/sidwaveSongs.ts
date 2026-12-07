@@ -56,6 +56,7 @@ export function lintSongs(doc: ParsedSidwave): SongFinding[] {
   const owners = [
     ...doc.voices.map((voice) => ({ key: `v${voice.id}`, label: `voice ${voice.id}`, patterns: Object.keys(voice.patterns ?? {}) })),
     ...(doc.digiVoices ?? []).map((digi) => ({ key: digi.id, label: `digi voice ${digi.id}`, patterns: Object.keys(digi.patterns) })),
+    ...(doc.sampler?.voices ?? []).map((voice) => ({ key: voice.id, label: `sampler voice ${voice.id}`, patterns: Object.keys(voice.patterns) })),
   ];
   const played = new Set<string>();
   const sections = new Set<string>();

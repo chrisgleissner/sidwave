@@ -417,7 +417,8 @@ export function readPcmFile(file: string, fileRate?: number, reader?: SidwaveFil
   return { data, rate };
 }
 
-function synthesizeSample(kit: typeof SAMPLE_KITS[number], rate: number): Float64Array {
+/** The original drum hits of `kit:` sources, as float samples at `rate`. */
+export function synthesizeSample(kit: typeof SAMPLE_KITS[number], rate: number): Float64Array {
   let noise = 0x5e71;
   let phase = 0;
   const seconds = kit === "kick" ? 0.17 : kit === "snare" ? 0.14 : kit === "clap" ? 0.11 : kit === "hat" ? 0.055 : kit === "tom" ? 0.22 : 0.12;

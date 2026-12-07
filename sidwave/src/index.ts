@@ -7,6 +7,8 @@ export * from "./sidwaveCompiler.js";
 export * from "./sidwaveGame.js";
 export * from "./sidwaveDigi.js";
 export * from "./sidwavePcm.js";
+export * from "./sidwaveSampler.js";
+export * from "./sidwaveSamplerMix.js";
 export * from "./sidwaveForm.js";
 export * from "./sidwaveFilterModel.js";
 export * from "./sidwaveLint.js";

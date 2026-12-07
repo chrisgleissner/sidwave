@@ -33,6 +33,10 @@
       "types": "./dist/sidwavePcm.d.ts",
       "default": "./dist/sidwavePcm.js"
     },
+    "./sampler": {
+      "types": "./dist/sidwaveSampler.d.ts",
+      "default": "./dist/sidwaveSampler.js"
+    },
     "./form": {
       "types": "./dist/sidwaveForm.d.ts",
       "default": "./dist/sidwaveForm.js"
