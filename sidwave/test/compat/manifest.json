@@ -16970,6 +16970,18 @@
       ],
       "game": "d4c29d6dc0fca0390a54ad152aec1b7a860b677e69eea720ceaf97f751b5b57b"
     },
+    "test/compat/spec-blocks/sidwave-6cf0296c07.yaml": {
+      "version": "1.7",
+      "source": "6cf0296c07b960d267d68cb2b1ff2eba0a687534fdd7b2bb8e15031d18765829",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "6de92be64981117d285100125b0c5707bc5120b644560c886dd8bc06b1fa8d43",
+        "loop": "31bc6f68eb34638b688ad73723d89e468121ce391b2a1e4e0fd7c4af241dc369"
+      },
+      "psid": null,
+      "game": null
+    },
     "test/compat/spec-blocks/sidwave-6e41d73727.yaml": {
       "version": "1.2",
       "source": "6e41d737274cb58c656984b25eda3bf1c7d350a06742fe8ebf883d5fc17a1777",
