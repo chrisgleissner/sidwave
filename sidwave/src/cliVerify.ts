@@ -33,9 +33,16 @@ export interface RunFlags {
   a1Rules?: string;
   alignCalls?: number;
   songlengths?: string;
+  /** render only, SIDWave 1.7: output channels and the Ultimate Audio sampler mix. */
+  channels?: 1 | 2;
+  noSampler?: boolean;
+  samplerGain?: number;
+  samplerVolume?: number;
+  samplerPan?: [number, number];
 }
 
 const FLAGS: Record<string, keyof RunFlags> = {
+  "--channels": "channels", "--no-sampler": "noSampler", "--sampler-gain": "samplerGain", "--sampler-volume": "samplerVolume", "--sampler-pan": "samplerPan",
   "--song": "song", "--seconds": "seconds", "--level": "level", "--tolerance-cycles": "toleranceCycles", "--progress": "progress",
   "--max-seconds": "maxSeconds", "--max-records": "maxRecords", "--max-bytes": "maxBytes", "--rate": "rate", "--sample-rate": "rate", "--emulation": "engine", "--stems": "stems", "--model": "model",
   "--engine": "engine", "--clock": "clock", "--roms": "roms", "--a1-rules": "a1Rules", "--align-calls": "alignCalls", "--songlengths": "songlengths",
@@ -62,7 +69,7 @@ function oneOf<T extends string>(flag: string, text: string, values: readonly T[
 export function takeRunFlag(flags: RunFlags, arg: string, inline: string | undefined, next: () => string | undefined): boolean {
   const key = FLAGS[arg];
   if (key === undefined) return false;
-  if (key === "progress" || key === "stems") {
+  if (key === "progress" || key === "stems" || key === "noSampler") {
     if (inline !== undefined) throw new UsageError(`${arg} does not take a value`);
     flags[key] = true;
     return true;
@@ -82,6 +89,15 @@ export function takeRunFlag(flags: RunFlags, arg: string, inline: string | undef
     case "model": flags.model = oneOf(arg, text, ["6581", "8580"] as const); break;
     case "engine": flags.engine = oneOf(arg, text, ["residfp", "sidlite"] as const); break;
     case "clock": flags.clock = oneOf(arg, text, ["PAL", "NTSC"] as const); break;
+    case "channels": flags.channels = Number(oneOf(arg, text, ["1", "2"] as const)) as 1 | 2; break;
+    case "samplerGain": flags.samplerGain = number(arg, text, { min: -60, max: 24 }); break;
+    case "samplerVolume": flags.samplerVolume = number(arg, text, { integer: true, min: 0, max: 30 }); break;
+    case "samplerPan": {
+      const parts = text.split(",").map((part) => part.trim());
+      if (parts.length !== 2) throw new UsageError(`${arg} needs two pan indexes "left,right" from 0 (Left 5) to 10 (Right 5), such as 2,8, not "${text}"`);
+      flags.samplerPan = [number(arg, parts[0]!, { integer: true, min: 0, max: 10 }), number(arg, parts[1]!, { integer: true, min: 0, max: 10 })];
+      break;
+    }
     default: (flags as Record<string, unknown>)[key] = text;
   }
   return true;
@@ -89,7 +105,8 @@ export function takeRunFlag(flags: RunFlags, arg: string, inline: string | undef
 
 export const RUN_HELP = {
   usage: `  sidwave verify   <reference.sid|score> <candidate.sid|score> [--song <n>] [--seconds <s>] [--level T0|T1|A0|A1] [--tolerance-cycles <n>] [run options]
-  sidwave render   <file.sid|score> [-o <out.wav>] [--song <n>] [--seconds <s>] [--rate <hz>] [--engine residfp|sidlite] [run options]
+  sidwave render   <file.sid|score> [-o <out.wav>] [--song <n>] [--seconds <s>] [--rate <hz>] [--engine residfp|sidlite] [--channels 1|2] [run options]
+                   [--no-sampler] [--sampler-gain <dB>] [--sampler-volume <0-30>] [--sampler-pan <left,right>]
   sidwave render   <score> --stems [-o <dir>] [--force] [--song <n>] [--seconds <s>] [--rate <hz>] [--engine residfp|sidlite] [--model 6581|8580]
   sidwave trace    <file.sid|score> [-o <out>] [--format csv|jsonl] [--song <n>] [--seconds <s>] [run options]
 `,
@@ -99,7 +116,10 @@ export const RUN_HELP = {
              level that counts as a pass (default A1). Prints the highest level reached, the status of each
              level, the first difference and the horizon. Exit 0 when a level up to the requested one passes, 1
              when none does.
-  render     Write 16-bit mono PCM as a WAV file (default <name>.wav; "-o -" writes to standard output). With
+  render     Write 16-bit PCM as a WAV file (default <name>.wav; "-o -" writes to standard output): mono, or stereo
+             for a score with the Ultimate Audio sampler (SIDWave 1.7), whose voices are mixed in with the firmware
+             mixer settings (--sampler-volume index, 24 = 0 dB; --sampler-pan indexes, default 2,8 = Left 3, Right 3)
+             at --sampler-gain dB against the SID (default 0; the balance is not yet calibrated). With
              --stems (scores only) write the mix, one WAV per voice and a manifest into the directory -o (default
              <name>-stems); --sample-rate and --emulation are aliases of --rate and --engine. See doc/interchange.md.
   trace      Write the SID register writes as CSV (sid,address,value,cycle) or JSON lines to standard output, or to -o.
@@ -160,6 +180,9 @@ const common = (command: string, options: CommandOptions, allow: { output?: bool
     ["loop", "--loop/--no-loop"], ["strict", "--strict"], ...(allow.force ? [] : [["force", "--force"] as [keyof CommandOptions, string]]),
   ]);
 
+/** Flags of render that set the output channels and the Ultimate Audio sampler mix. */
+const MIX_FLAGS: Array<keyof RunFlags> = ["channels", "noSampler", "samplerGain", "samplerVolume", "samplerPan"];
+
 function reject(options: CommandOptions, command: string, keys: Array<keyof RunFlags>): void {
   for (const key of keys) if (options.run[key] !== undefined) throw new UsageError(`${flagName(key)} does not apply to ${command}`);
 }
@@ -210,6 +233,13 @@ export function formatVerify(report: VerifyReport): string {
     ...(["T0", "T1", "A0", "A1"] as const).map((level) => `  ${level}: ${report.levels[level]}`),
     ...formatDifference(report),
   ];
+  if (report.sampler) {
+    const s = report.sampler;
+    const pairs = (writes: Array<[number, number]>) => writes.length ? writes.map(([o, v]) => `$${(0xdf20 + o).toString(16).toUpperCase()}=$${v.toString(16).toUpperCase().padStart(2, "0")}`).join(" ") : "none";
+    lines.push(s.status === "equal"
+      ? `Ultimate Audio sampler: writes equal over ${s.calls} player calls`
+      : `Ultimate Audio sampler: writes differ at call ${s.firstDifference!.call}; expected ${pairs(s.firstDifference!.expected)}, observed ${pairs(s.firstDifference!.observed)}`);
+  }
   if (report.a1) {
     const a = report.a1;
     if (a.reason) lines.push(`A1 (${a.status}): not evaluated (${a.reason})`);
@@ -223,7 +253,7 @@ export function formatVerify(report: VerifyReport): string {
 
 async function verifyCommand(io: CliIo, options: CommandOptions): Promise<number> {
   common("verify", options);
-  reject(options, "verify", ["rate", "engine", "model", "stems"]);
+  reject(options, "verify", ["rate", "engine", "model", "stems", ...MIX_FLAGS]);
   if (options.positional.length !== 2) throw new UsageError("verify needs a reference and a candidate");
   const run = options.run;
   const [reference, candidate] = loadInputs(io, options, options.positional) as [LoadedTune, LoadedTune];
@@ -256,7 +286,7 @@ async function renderCommand(io: CliIo, options: CommandOptions): Promise<number
   const file = singleInput(options, "render");
   const run = options.run;
   if (run.stems) {
-    reject(options, "render --stems", ["clock", "roms", "songlengths"]);
+    reject(options, "render --stems", ["clock", "roms", "songlengths", ...MIX_FLAGS]);
     return renderStemsCommand(io, {
       file, json: options.json, force: options.force, allowDirs: options.allowDirs,
       ...(options.output === undefined ? {} : { output: options.output }),
@@ -266,6 +296,7 @@ async function renderCommand(io: CliIo, options: CommandOptions): Promise<number
     });
   }
   const [tune] = loadInputs(io, options, [file]) as [LoadedTune];
+  if (!tune.sampler) reject(options, "a render without the Ultimate Audio sampler", MIX_FLAGS.filter((key) => key !== "channels"));
   const songlengths = run.songlengths ? readSonglengths(run.songlengths, { cwd: io.cwd }) : undefined;
   const rom = run.roms ? loadRoms(run.roms, { cwd: io.cwd }) : undefined;
   const toStdout = options.output === "-";
@@ -278,10 +309,19 @@ async function renderCommand(io: CliIo, options: CommandOptions): Promise<number
     ...(run.rate === undefined ? {} : { sampleRate: run.rate }),
     ...(run.model ? { model: run.model } : {}), ...(run.clock ? { clock: run.clock } : {}),
     ...(run.engine ? { emulation: run.engine } : {}), ...(rom ? { roms: rom.roms } : {}),
+    ...(run.channels ? { channels: run.channels } : {}),
+    ...(tune.sampler ? { sampler: {
+      ...(run.noSampler ? { off: true } : {}),
+      ...(run.samplerGain === undefined ? {} : { gainDb: run.samplerGain }),
+      ...(run.samplerVolume === undefined ? {} : { volume: run.samplerVolume }),
+      ...(run.samplerPan ? { panLeft: run.samplerPan[0], panRight: run.samplerPan[1] } : {}),
+    } } : {}),
   });
   if (outPath === undefined) io.outBytes(wav);
   else writeOutput(io, outPath, wav, [file]);
-  const line = `${outPath ?? "standard output"}: WAV ${summary.wavBytes} bytes, ${summary.seconds.toFixed(1)} s, ${summary.sampleRate} Hz mono, ${summary.engine.emulation}`;
+  const ua = summary.sampler;
+  const line = `${outPath ?? "standard output"}: WAV ${summary.wavBytes} bytes, ${summary.seconds.toFixed(1)} s, ${summary.sampleRate} Hz ${summary.channels === 2 ? "stereo" : "mono"}, ${summary.engine.emulation}` +
+    (ua ? `; Ultimate Audio sampler mixed at ${ua.gainDb} dB (level uncalibrated)${ua.clipped ? `, ${ua.clipped} samples clipped` : ""}${ua.saturated ? `, sampler sum saturated in ${ua.saturated} samples` : ""}` : "");
   const report = options.json ? `${JSON.stringify(envelope("render", true, { result: { file, output: outPath ?? null, ...summary } }), null, 2)}\n` : `${line}\n`;
   if (toStdout) io.err(report); else io.out(report);
   return EXIT_OK;
@@ -289,7 +329,7 @@ async function renderCommand(io: CliIo, options: CommandOptions): Promise<number
 
 async function traceCommand(io: CliIo, options: CommandOptions): Promise<number> {
   common("trace", options, { output: true, format: true });
-  reject(options, "trace", ["level", "toleranceCycles", "a1Rules", "alignCalls", "rate", "model", "engine", "stems"]);
+  reject(options, "trace", ["level", "toleranceCycles", "a1Rules", "alignCalls", "rate", "model", "engine", "stems", ...MIX_FLAGS]);
   const file = singleInput(options, "trace");
   const run = options.run;
   const format = options.format === undefined ? "csv" : oneOf("--format", options.format, ["csv", "jsonl"] as const) as TraceFormat;
@@ -307,7 +347,7 @@ async function traceCommand(io: CliIo, options: CommandOptions): Promise<number>
   const outPath = toStdout ? undefined : resolve(io.cwd, options.output!);
   if (outPath === undefined) io.out(text);
   else writeOutput(io, outPath, text, [file]);
-  const line = `${outPath ?? "standard output"}: ${summary.records} SID writes as ${format}, ${summary.seconds.toFixed(1)} s, ${summary.clock}`;
+  const line = `${outPath ?? "standard output"}: ${summary.records} ${summary.samplerWrites === undefined ? "SID writes" : `writes (${summary.samplerWrites} to the Ultimate Audio sampler, sid "ua")`} as ${format}, ${summary.seconds.toFixed(1)} s, ${summary.clock}`;
   const report = options.json ? `${JSON.stringify(envelope("trace", true, { result: { file, output: outPath ?? null, ...summary } }), null, 2)}\n` : `${line}\n`;
   if (toStdout) io.err(report); else io.out(report);
   return EXIT_OK;
