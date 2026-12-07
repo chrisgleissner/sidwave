@@ -1,0 +1,40 @@
+# Ultimate Audio sampler example (SIDWave 1.7): a SID bass and lead with a sampled kit, a looped pad and bells.
+# Compile to a PRG: sidwave compile examples/sampler/bells_and_drums.yaml
+# Hear it on the host: sidwave render examples/sampler/bells_and_drums.yaml (stereo; the sampler level is uncalibrated)
+# On a C64 Ultimate or Ultimate 64: enable "Map Ultimate Audio $DF20-DFFF" and a REU of at least 1 MB. Without them the
+# PRG plays the SID voices only.
+sidwave: 1.7
+title: "Glass Orchard"
+tempo: 125.31
+sampler:
+  target: c64u
+  bank: { base: 0, load: embed }
+  defs:
+    kick: { kit: kick, rate: 16000 }
+    snare: { kit: snare, rate: 16000 }
+    hat: { kit: hat, rate: 16000, gain_db: -4 }
+    bell: { synth: { layers: [{ osc: sine, freq: 880, gain: 0.6 }, { osc: sine, freq: 2464, gain: 0.25 }], env: { a: 1, d: 400, s: 0, r: 150 } }, rate: 16000, root: A5 }
+    pad: { synth: { layers: [{ osc: saw, freq: 220, gain: 0.35, ms: 600 }, { osc: saw, freq: 221.3, gain: 0.35, ms: 600 }], lp: 1800 }, rate: 12000, root: A3, loop: { start: 1200, end: 6000 } }
+  instruments:
+    kick: { sample: kick, volume: 44 }
+    snare: { sample: snare, volume: 36, pan: 9 }
+    hat: { sample: hat, volume: 24, pan: 11, choke: hats, cut_ms: 10 }
+    bell: { sample: bell, volume: 30, pan: 5, env: { a: 0, d: 0, s: 1, r: 250 } }
+    pad: { sample: pad, volume: 22, env: { a: 300, d: 400, s: 0.7, r: 600 }, release: play_out }
+instruments:
+  bass: { waveform: saw, adsr: [0, 6, 10, 2] }
+  lead: { waveform: pulse, pulse_width: 0.4, adsr: [1, 5, 9, 4], vibrato: { depth: 0.15, rate: 5.5, delay: 12 } }
+voices:
+  - { id: 1, instrument: bass, patterns: { b: { length: 0.5, groove: "A2 - A2 E2 F2 - G2 -" } } }
+  - { id: 2, instrument: lead, patterns: { l: { groove: [{ note: E5, len: 1.5 }, { note: D5, len: 0.5 }, { note: C5, len: 2 }] } } }
+  - id: u1
+    sampler: 0
+    patterns:
+      beat: { length: 0.25, drums: { kit: { k: "sample:kick", s: "sample:snare" }, steps: "k...s...k.k.s..." } }
+  - { id: u2, sampler: 1, patterns: { hats: { length: 0.25, drums: { kit: { h: "sample:hat" }, steps: ".h.h.h.h.h.h.hhh" } } } }
+  - { id: u3, sampler: [2, 3], instrument: sample:bell, patterns: { bells: { groove: [{ note: A5, len: 1, pan: 4 }, { note: C6, len: 1, pan: 11 }, { note: E6, len: 2, vol: { from: 30, to: 12 } }] } } }
+  - { id: u4, sampler: [4, 5], instrument: sample:pad, patterns: { pads: { groove: [{ note: A3, len: 4 }] } } }
+sections:
+  intro: { bars: 2, layers: { v1: b, u1: beat, u2: hats, u4: pads } }
+  main: { bars: 4, layers: { v1: b, v2: l, u1: beat, u2: hats, u3: bells, u4: pads } }
+timeline: [intro, main]

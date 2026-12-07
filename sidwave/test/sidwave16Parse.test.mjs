@@ -39,7 +39,7 @@ test("version 1.6 is accepted and joins the cascade", () => {
   assert.ok(isModern(doc) && isV13(doc) && isV15(doc) && isV16(doc));
   assert.ok(!isV16({ version: "1.5" }) && isV15({ version: "1.5" }) && !isV15({ version: "1.4" }));
   assert.equal(parseSidwave(score().replace('"1.6"', "1.6")).version, "1.6");
-  assert.throws(() => parseSidwave(score({ version: "1.7" })), /use 1\.0, 1\.1, 1\.2, 1\.3, 1\.4, 1\.5 or 1\.6/);
+  assert.throws(() => parseSidwave(score({ version: "1.8" })), /use 1\.0, 1\.1, 1\.2, 1\.3, 1\.4, 1\.5, 1\.6 or 1\.7/);
 });
 
 // One document per construct: each is rejected under 1.5 with its path and accepted under 1.6, where it is recorded.
@@ -567,7 +567,7 @@ sidwave: "1.6"
 // draft 2020-12 keywords that sidwave.schema.json uses; an unknown keyword fails the test instead of being ignored.
 
 const SPEC = readFileSync(join(ROOT, "data/sound/sidwave.md"), "utf8");
-const CHAPTER = SPEC.slice(SPEC.indexOf("## SIDWave 1.6"), SPEC.indexOf("## Playable examples"));
+const CHAPTER = SPEC.slice(SPEC.indexOf("## SIDWave 1.6"), SPEC.indexOf("## SIDWave 1.7"));
 const SCHEMA = JSON.parse(readFileSync(join(ROOT, "data/sound/sidwave.schema.json"), "utf8"));
 const ANNOTATIONS = new Set(["$schema", "$id", "$comment", "$defs", "title", "description", "default"]);
 
@@ -693,6 +693,25 @@ test("the schema rejects the top-level 1.6 keys and the frame grid in a document
   assert.ok(schemaErrors(SCHEMA, YAML.parse(score({ instrument: "{ detune: 3 }" }))).length > 0);
   assert.ok(SCHEMA.properties.sidwave.enum.includes(1.6) && SCHEMA.properties.sidwave.enum.includes("1.6"));
   for (const key of ["tableRef", "setFields", "tempoGrid", "track", "filterType", "jump"]) assert.ok(SCHEMA.$defs[key], key);
+});
+
+test("the SIDWave 1.7 chapter example and the sampler example parse, compile and pass the schema; the schema rejects the sampler below 1.7", () => {
+  const chapter = SPEC.slice(SPEC.indexOf("## SIDWave 1.7"), SPEC.indexOf("## Playable examples"));
+  const examples = [...chapter.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
+  assert.equal(examples.length, 1);
+  const files = [...examples, readFileSync(join(ROOT, "examples/sampler/bells_and_drums.yaml"), "utf8")];
+  for (const yaml of files) {
+    const doc = parseSidwave(yaml);
+    assert.equal(doc.version, "1.7");
+    assert.ok(compileSidwaveToPrg(doc).sampler);
+    assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(yaml)), [], yaml.split("\n").find((line) => line.startsWith("title")));
+    const v16 = YAML.parse(yaml.replace(/^sidwave: .*$/m, "sidwave: 1.6"));
+    assert.ok(schemaErrors(SCHEMA, v16).length > 0);
+    assert.ok(schemaErrors(SCHEMA, { ...YAML.parse(yaml), sampler: undefined }).length > 0, "sampler voices need the sampler block");
+  }
+  const sampler = YAML.parse(examples[0]);
+  assert.ok(schemaErrors(SCHEMA, { ...sampler, sampler: { ...sampler.sampler, bank: { load: "uci" } } }).length > 0);
+  assert.ok(schemaErrors(SCHEMA, { ...sampler, voices: [{ id: "u1", sampler: 7, patterns: {} }] }).length > 0);
 });
 
 test("the parser and the schema agree on the 1.6 forms, under 1.6 and under 1.5", () => {

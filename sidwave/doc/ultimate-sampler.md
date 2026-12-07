@@ -13,22 +13,23 @@ existing CIA2 `$D418` volume digis. The feature is additive:
   release, choke group, cut ramp) and the bank layout (REU base). Sampler voices `{ id: u1, sampler: [0, 1], patterns }`
   mirror the digi voices `{ id: d1, digi: sid2, patterns }` and use the same patterns, timeline, sections and songs.
 - Allocation is a pure function of each hit: every score voice owns a fixed, disjoint set of hardware voices. The
-  host-side function `samplerEvents` turns a whole document into register writes per absolute frame, with no PRG size
-  limit; the compiler encodes the same writes into the player streams.
+  host-side function `sidwaveSamplerEvents` turns a song into register writes per player call, with no PRG size
+  limit; the compiler encodes the same writes into the player streams, and a test checks that the traced PRG writes
+  equal them in every call.
 - PRG: open-bus-safe detection, REU size check, bank embedded in the PRG and copied to the REU by DMA (or preloaded by
   the program that runs the music), SID-only fallback. Game build: the same stream command, detection exported. PSID:
   refused with a clear error.
 - Tools: `traceDocument` returns the sampler writes in separate arrays plus the sounding spans; `trace` prints them;
-  `render` and local `play` mix the sampler with a model taken from the FPGA source (level against the SID marked
-  uncalibrated); `verify` compares sampler writes frame by frame.
+  `render` mixes the sampler with a model taken from the FPGA source (level against the SID marked uncalibrated);
+  `verify` compares sampler writes per player call. Local `play` plays the SID voices only.
 - A score without `sampler:` compiles to byte-identical output in every target.
 
 ## Evidence levels
 
 Sources: c64bridge `data/ultimate/hardware.md` (section "Ultimate Audio sampler", items `A:SMP-*`), `multisid.md`,
 `reu.md`, `converters.md`; FPGA source `1541ultimate/fpga/io/sampler/vhdl_source/sampler2.vhd` and `sampler_accu.vhd`;
-firmware `software/io/audio/sampler.h` and `software/u64/u64_config.cc`. SID Noel `docs/STATE.md` has no sampler
-section yet; its C64U results are cited here once they exist.
+firmware `software/io/audio/sampler.h` and `software/u64/u64_config.cc`; SID Noel `docs/STATE.md` (section "Ultimate
+Audio sampler", C64U captures).
 
 | Fact | Level |
 | --- | --- |
@@ -38,12 +39,12 @@ section yet; its C64U results are cited here once they exist.
 | Sampler address = `$1000000 + REU offset` | documented (SMP-024) |
 | 8-bit data is the high byte of the 16-bit path; 16-bit data is little-endian; both signed | source (`sampler2.vhd` fetch tags), documented (SMP-016) |
 | A voice starts (position 0, divider reload) only on the idle-to-enable transition; a finished voice keeps its state until enable is cleared | source (`sampler2.vhd` states `idle`, `finished`) |
-| Mix: `scaled = (s16 * volume) >> 5`; pan 0-7: L = 7, R = pan; pan 8-15: L = 15 - pan, R = 7; voices summed with saturation in 21 bits; output = top 18 bits | source (`sampler_accu.vhd`); not measured |
+| Mix: `scaled = (s16 * volume) >> 5`; pan 0-7: L = 7, R = pan; pan 8-15: L = 15 - pan, R = 7; voices summed with saturation in 21 bits; output = top 18 bits | source (`sampler_accu.vhd`); volume and pan consistent with a C64U capture (SID Noel `docs/STATE.md`, release 1.0.2: volume 16, 32, 63 give rms 1 : 2.0 : 3.94; pan 0 to pan 8 raises the left output by 1.32, the model with the default mixer pans gives 1.33); saturation not measured |
 | Repeat: when the next fetch position equals repeat B and enable and repeat are set, the position jumps to repeat A; at that step the length test is skipped | source; not verified (SMP-019) |
 | With repeat set, clearing only enable lets a looping voice play on to its length (`release: play_out`) | source; not verified (SMP-035) |
 | A stopped voice holds its last sample level; volume 0 silences it | source; not verified (SMP-035) |
 | Firmware mixer items `Vol Sampler L/R` (31 steps, table `volume_ctrl`), `Pan Sampler L/R` (11 steps, table `pan_ctrl`, defaults `Left 3` / `Right 3`) | source (`u64_config.cc:295-320,445-470`), documented (MSID-028) |
-| Level of the sampler relative to the UltiSIDs at the mixer | not known: uncalibrated in the render mixer |
+| Level of the sampler relative to the UltiSIDs at the mixer | not known: uncalibrated in the render mixer. The one C64U figure (SID Noel, `Vol Sampler` at -6 dB: a noise hit at volume 32 measures rms 0.039 per channel against 0.089 for the SID mix of one excerpt) compares with a particular piece, not with a SID register level, so it does not set the render gain |
 | End-of-sample IRQ, interleave | source; not verified (SMP-015/018); not used |
 
 ## Score syntax
@@ -83,7 +84,7 @@ At most 255 definitions, names as for `samples.defs`. Each takes one source, as 
 | `bits` | 8 (default) or 16 |
 | `rate` | Hz of the stored PCM, 1,000 to 48,000. Default: the source rate, limited to 48,000. The stored PCM is resampled to the rate its divider plays on the target (`6,250,000 / (divider + 1 + f*k)`), so the unpitched sample keeps its pitch |
 | `root` | note at which the stored sample sounds (`A4`, `C#3`, optional cents `A4+12c`, `Bb2-30c`). Needed to play notes |
-| `gain_db` | gain in dB, default 0 (the input level). Clipping after gain is an error |
+| `gain_db` | gain in dB, default 0 (the input level). Resampling a full-scale source can overshoot slightly: a peak up to 0.1 dB above full scale is limited to full scale and counted (`stats.clippedSamples`); more is an error |
 | `normalize` | `true`: scale to peak full scale before `gain_db` |
 | `trim` | `true`: remove leading and trailing samples below -60 dBFS; `{ start_ms, end_ms }`: cut explicitly |
 | `loop` | `{ start, end }` in source samples (after `trim`), end exclusive; mapped to stored samples. `true` loops the whole sample |
@@ -130,9 +131,9 @@ with default instrument fields. This keeps the meaning `sample:<name>` has for d
 - Patterns: `drums` (letters map to `sample:` instruments) and `groove`. Notes repitch through the divider,
   `rate = rate_root * 2^((note - root) / 12)`. A note outside the divider range or above `max_cents` is an error naming
   the note; a note on a definition without `root` is an error. Drum hits play unpitched unless the item has `note`.
-- Per note: `len` (the release starts at its end; a one-shot without envelope plays to its end), `level` (0-1, scales
-  the volume), `accented` (volume x 1.25, at most 63), `pan` (0-15), `vol` (`{ from, to }` volume ramp over the note:
-  fades and swells), `pan` as a ramp likewise.
+- Per note: `len` (the release starts at its end; a one-shot without envelope plays to its end), `level` (1-15 or a
+  mark, as for SID voices; the volume is scaled by level / 15), `accented` (volume x 1.25, at most 63), `vol` (0-63, or
+  `{ from, to }`: a volume ramp over the note for fades and swells), `pan` (0-15, or `{ from, to }`).
 - Sections, sequences, repeats, songs and `loop_to` resolve exactly as for digi voices. Section transposition applies to
   pitched sampler notes, never to drum hits. Sampler voices are not available with `tracks:` in 0.12.0.
 - At the last frame before a song starts, at the loop point and at the end, the compiler stops every owned voice, so no
@@ -140,11 +141,13 @@ with default instrument fields. This keeps the meaning `sample:<name>` has for d
 
 ## Register writes
 
-`samplerEvents(doc, options)` (new, `src/sidwaveSampler.ts`, exported as `sidwave/sampler`) resolves the timeline to
-hits, assigns voices and returns `{ frames: Map<frame, [offset, value][]>, spans: [{ voice, start, end, scoreVoice, sample, note }] }`
-for the whole document, with offsets relative to `$DF20`. It has no size limit; SID Noel uses it to allocate the full
-cycle once and merge by absolute frame. In one frame the order is: stops and cut ramps, automation (volume, pan,
-release), starts.
+`sidwaveSamplerEvents(doc, { song?, samplerOriginBeats? })` (`src/sidwaveCompiler.ts`, exported from the package root;
+the definitions, bank and write helpers are in `src/sidwaveSampler.ts`, exported as `sidwave/sampler`) resolves the
+timeline of one song to hits, assigns voices and returns `{ totalFrames, fps, frames: Map<call, [offset, value][]>,
+spans: [{ voice, start, end, scoreVoice, sample, note }], bank, notes }`, with offsets relative to `$DF20`. It has no
+size limit; a program that plays its own register stream allocates the whole piece once and merges by absolute call.
+In one call the order is: stops and cut ramps, automation (volume, pan, release), starts, then the volume and pan of
+the starts.
 
 A start writes, in this order: control 0 (so the next enable is an idle-to-enable transition and the position restarts;
 a finished one-shot keeps enable = 1 and would otherwise stay silent), start address (4 bytes), length (3), repeat A
@@ -153,7 +156,8 @@ start: a one-shot writes `$FFFFFF` for both, so a stale repeat B from an earlier
 past the end of its sample. The compiler asserts repeat B < length for every looped definition (SMP-019).
 
 A stop writes control 0 and volume 0. `SAMPLER_ALL_STOP` (exported) is control 0 and volume 0 for voices 0-6 and `$FF`
-to `$DF3F` (clear all voice IRQs); the PRG init writes it, and a host program writes it on seek, wrap or stop.
+to `$DF3F` (clear all voice IRQs); the PRG init writes the same writes (voices from 6 down to 0, then the IRQ clear),
+and a host program writes it on seek, wrap or stop.
 
 ## Player
 
@@ -197,28 +201,32 @@ of one score that share `sampler.defs` get the same addresses. The sampler addre
 
 ## Cycle cost
 
-Measured on the trace interpreter and reported in the compile summary as `samplerWorstCyclesPerCall`; the compiler adds
-it to its per-call budget, so an overfull frame is a compile error with the frame number. Estimates: a start about 280
-cycles (four fetches at 27, 15 table writes at 9, dispatch and checks), a register write about 70 (two fetches and
-the store). A frame that starts all 7 voices and writes 14 volume and pan values costs about 2,900 cycles, 15 % of a
-PAL frame at 1 MHz; ordinary scores stay far below. Without a sampler each command costs its fetches, about 30 cycles
-per byte pair. A score without `sampler:` has no extra code and no extra cycles.
+The cycle estimator charges 330 cycles per start command and 45 + 80 n per register command with n writes, and adds
+them to its per-call budget, so an overfull call is a compile error as for any other stream command. The compile
+summary reports the worst estimated sampler cost per call as `sampler.worstCyclesPerCall`. A call that starts all 7
+voices and writes 14 volume and pan values costs about 2,900 cycles, 15 % of a PAL frame at 1 MHz; ordinary scores
+stay far below. Without a sampler each command costs its fetches, about 30 cycles per byte pair. A score without
+`sampler:` has no extra code and no extra cycles.
 
 ## Trace
 
 - `traceDocument(doc, { sampler?: "present" | "absent" })`: default `present` for a score with the sampler. The
   interpreter sets `sampler_present` like the start code would and records writes to `$DF20-$DFFF` in
   `samplerStarts` / `samplerWrites` (`(offset from $DF20) << 8 | value`, indexed per call like `starts` / `writes`).
-  `writes` keeps only SID writes, so existing consumers see unchanged data. `samplerSpans` lists, per hardware voice,
-  the frames from a start to its stop or end (`{ voice, start, end, sample }`), so a consumer can restrict splices and
-  seeks to frames where no sample sounds.
-- CLI `trace`: for a score with the sampler, rows with `sid` = `ua`, `address` = offset from `$DF20`, `value`, `cycle`
-  follow the SID rows of each call. Output for every other score is unchanged.
+  `writes` keeps only SID writes, so existing consumers see unchanged data. `samplerInitWrites` holds the writes of
+  init. `samplerSpans` lists, per hardware voice, the calls from a start to its stop or end
+  (`{ voice, start, end, scoreVoice, sample, note }`), so a consumer can restrict splices and seeks to calls where no
+  sample sounds.
+- CLI `trace`: for a score with the sampler, rows with `sid` = `ua`, `address` = offset from `$DF20`, `value`, and
+  `cycle` = the cycle at which the player call starts (the CLI trace runs the SID-only PSID in libsidplayfp and takes
+  the sampler writes from `sidwaveSamplerEvents`, so their cycle inside the call is not known). They come before the
+  SID rows of the same cycle. Output for every other score is unchanged.
 
 ## Render mixer
 
-`render` and local `play` render the SID part with libsidplayfp (the score compiled without its sampler voices, which
-plays exactly as the SID-only fallback) and add the sampler from the frame writes:
+`render` renders the SID part with libsidplayfp (the score compiled without its sampler voices, which plays as the
+SID-only fallback) and adds the sampler from the writes per call, each call applied at its start time
+(`renderSampler`, `src/sidwaveSamplerMix.ts`):
 
 1. Voice model after `sampler2.vhd`: an idle-to-enable transition loads position 0 and the divider; each period of
    `divider + 1 + f*k` ticks of 6.25 MHz (per `sampler.target`) the next sample is fetched; repeat and length behave as in
@@ -229,27 +237,28 @@ plays exactly as the SID-only fallback) and add the sampler from the frame write
    in the FPGA; keep volumes near 32 when several voices play loud material.
 3. Firmware mixer: `Vol Sampler L/R` and `Pan Sampler L/R` with the `volume_ctrl` and `pan_ctrl` tables (defaults
    0 dB, `Left 3` / `Right 3`); options `--sampler-volume` and `--sampler-pan`.
-4. Output rate conversion by averaging the zero-order-hold signal over each output sample (deterministic).
+4. Output: the held voice output is read at each output sample time (deterministic, no interpolation).
 5. Level against the SID: not measured. The model maps 18-bit full scale to 16-bit full scale of the SID render, and
-   `--sampler-gain <dB>` (default 0) shifts it. The render summary says `samplerLevel: "uncalibrated"` until a C64U
-   measurement exists (SID Noel's sampler proof, UDP audio stream, MSID-033).
-6. A score with the sampler renders stereo by default (SID centred); `--channels 1` gives (L + R) / 2. Other scores
-   render mono as before.
+   `--sampler-gain <dB>` (default 0) shifts it. The render summary says `sampler.level: "uncalibrated"` until a C64U
+   measurement exists (SID Noel's sampler proof, UDP audio stream, MSID-033). The summary also counts output samples
+   clipped to 16 bits (`sampler.clipped`) and samples where the 21-bit sum saturated (`sampler.saturated`).
+6. A score with the sampler renders stereo by default (SID centred); `--channels 1` gives (L + R) / 2, and
+   `--no-sampler` renders the SID part alone. Other scores render mono as before.
 
 ## Verify
 
-`verify` of two scores compares the sampler writes per frame: same frames, offsets, values and order. The report gains
-`sampler: { identical, firstDifference?: { frame, offset, reference, candidate } }`; a difference fails the verdict at
-every level. SID files have no sampler, so their reports are unchanged.
+`verify` of two scores compares the sampler writes per player call over the horizon: same calls, offsets, values and
+order. The report gains `sampler: { status: "equal" | "different", calls, firstDifference?: { call, expected, observed } }`;
+a difference fails the verdict at every level. When neither input has the sampler the report is unchanged.
 
 ## Targets
 
 | Target | Sampler | Behaviour |
 | --- | --- | --- |
 | PRG | yes | detection, REU check, bank `embed` or `external`, SID-only fallback |
-| Game build | yes | same stream command; exports `sw_sampler_detect` (detection and REU check, sets the flag, writes the all-stop list) and the bank manifest in the contract; the game loads the bank (`external`) |
-| PSID / RSID | no | error: "the Ultimate Audio sampler needs PRG or game output: a SID player cannot load the REU bank or map $DF20". The compile option `sampler: "off"` builds the SID-only fallback |
-| `play --target local` | yes | libsidplayfp and the sampler mixer |
+| Game build | yes | needs `load: external`; same stream command; exports `sidwave_sampler_detect` (detection and REU check, sets the flag) and `sidwave_sampler_present` (the flag), and lists the bank in the contract; the game loads the bank and calls the detection before `init`, which writes the all-stop list |
+| PSID / RSID | no | error: "the Ultimate Audio sampler needs PRG or game output: a SID player cannot load the REU bank or map $DF20". `compile --no-sampler` (compile option `sampler: "off"`) builds the SID-only fallback |
+| `play --target local` | fallback | the SID voices only, with a note; `render` mixes the sampler in |
 | `play --target vice` | fallback | VICE has no Ultimate sampler; the PRG plays SID-only, with a warning |
 | `play --target u64` | yes | `runners:run_prg` with `embed`; the device settings above must be on |
 
@@ -269,7 +278,9 @@ CIA2 `$D418` 4-bit volume digis (`samples:`, `digi:` voices) are unchanged; the 
 
 ## Not in 0.12.0
 
-Stereo definitions (interleave is not verified), a voice pool shared between score voices with stealing, UCI loading
+Sampler playback in local `play` (the local target streams mono slices from libsidplayfp), sampler voices in
+`tracks:` documents, stereo definitions (interleave is not verified), a voice pool shared between score voices with
+stealing, UCI loading
 of the bank, the end-of-sample IRQ (the compiler knows every end frame), a start offset per note, streaming of samples
 longer than the REU, selection of the rate formula by model detection at run time (a C64U build on a U64 MK1 is off by
 0.25 tick, 2.1 cents at divider 200; on a U2 or U2+L by 0.5 tick, 4.3 cents), 8-bit SID digi techniques.
