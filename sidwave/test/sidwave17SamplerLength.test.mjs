@@ -39,3 +39,9 @@ test("the CIA digi limit is unchanged", () => {
 test("the sampler limit is the 24-bit length register and the error names it", () => {
   assert.throws(() => resamplePcm(new Float64Array(10), 1000, 48_000, 100), /24-bit length register/);
 });
+
+test("a sampler definition above the 24-bit length register is an error with the path", () => {
+  const text = doc("  defs:\n    long: { file: big.u8, file_rate: 1000, rate: 48000, bits: 16, root: A3 }");
+  const readFile = () => Buffer.alloc(180_000, 128);
+  assert.throws(() => parseSidwave(text, { readFile }), /\$\.sampler\.defs\.long: .*24-bit length register/);
+});
