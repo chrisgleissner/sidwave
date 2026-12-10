@@ -4,6 +4,10 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Fixed
+
+- A sampler definition is no longer limited to 0x18000 samples. That limit applies to CIA2 digis, whose data must fit below $D000. Sampler samples live in the REU, so the limit is the 24-bit length register of a definition, and a bank is still refused when it runs past the end of the 16 MB REU. The CIA digi limit and its message are unchanged.
+
 ## 0.12.0 - 2026-12-10
 
 SIDWave language version 1.7 is added. A score without `sampler:` compiles to the same bytes as before, and a 1.7 document without `sampler:` compiles to the same bytes as the same document declared as 1.6.

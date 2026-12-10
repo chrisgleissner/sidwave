@@ -173,6 +173,8 @@ function convertDefinition(name: string, index: number, raw: unknown, path: stri
   const source = sources[0]!;
   const bits = spec.bits === undefined ? 8 : num(spec.bits, `${path}.bits`, 8, 16, true);
   if (bits !== 8 && bits !== 16) fail(`${path}.bits`, "expected 8 or 16");
+  // The per-definition length register has 24 bits (bytes); the bank lives in REU memory, not below $D000.
+  const maxSamples = Math.floor(0xffffff / (bits / 8)) - SAMPLER_TAIL;
   if (spec.file_rate !== undefined && source !== "file") fail(`${path}.file_rate`, "file_rate requires file");
   const requestedRate = spec.rate === undefined ? undefined : num(spec.rate, `${path}.rate`, 1000, 48_000);
   if (source === "synth" && requestedRate === undefined) fail(`${path}.rate`, "a synth source needs a rate");
@@ -189,7 +191,7 @@ function convertDefinition(name: string, index: number, raw: unknown, path: stri
       data = synthesizeSample(spec.kit, sourceRate);
     } else {
       sourceRate = Math.round(requestedRate!);
-      data = renderSynth(spec.synth, sourceRate);
+      data = renderSynth(spec.synth, sourceRate, maxSamples);
     }
   } catch (error) {
     if (error instanceof SidwaveValidationError) throw error;
@@ -231,7 +233,11 @@ function convertDefinition(name: string, index: number, raw: unknown, path: stri
     loop = { start: ls, end: le };
   }
 
-  pcm = resamplePcm(pcm, sourceRate, rate);
+  try {
+    pcm = resamplePcm(pcm, sourceRate, rate, maxSamples);
+  } catch (error) {
+    return fail(path, error instanceof Error ? error.message : String(error));
+  }
   const scale = rate / sourceRate;
   const count = pcm.length;
   if (loop) {
