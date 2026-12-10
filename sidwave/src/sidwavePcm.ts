@@ -100,8 +100,11 @@ function random(seed: number): () => number {
   };
 }
 
-function boundedCount(count: number): number {
-  if (count > MAX_SAMPLES) {
+/** `limit` is the CIA digi limit unless the caller converts a sampler definition (REU memory, 24-bit length register). */
+function boundedCount(count: number, limit?: number): number {
+  if (limit !== undefined) {
+    if (count > limit) throw new Error(`Sample has ${count} samples, above the sampler limit of ${limit} samples per definition (24-bit length register). Use a lower rate or a shorter sample`);
+  } else if (count > MAX_SAMPLES) {
     throw new Error(`Sample needs ${Math.ceil(count / 2)} packed bytes and cannot fit below $D000. Use a lower rate or a shorter sample`);
   }
   if (count < 1) throw new Error("Sample contains no audio frames");
@@ -134,7 +137,7 @@ function envelope(t: number, duration: number, a: number, d: number, s: number, 
   return r > 0 && t >= release ? level(release) * (duration - t) / (duration - release) : level(t);
 }
 
-export function renderSynth(raw: unknown, rate: number): Float64Array {
+export function renderSynth(raw: unknown, rate: number, maxSamples?: number): Float64Array {
   const layerKeys = ["osc", "freq", "to", "ms", "gain", "duty"];
   const spec = fields(raw, "synth", [...layerKeys, "layers", "notes", "formant", "env", "lp", "hp", "drive", "crush", "seed"]);
   const vowel = spec.formant;
@@ -168,7 +171,7 @@ export function renderSynth(raw: unknown, rate: number): Float64Array {
   const phrase = notes ?? [{ freq: undefined, ms: Math.max(...layers.map((l) => l.ms)) }];
   const duration = phrase.reduce((sum, n) => sum + n.ms, 0);
   const workRate = Math.max(16_000, rate * 4);
-  boundedCount(Math.ceil(duration * rate / 1000));
+  boundedCount(Math.ceil(duration * rate / 1000), maxSamples);
   if (duration > 120_000) throw new Error("Synth duration exceeds 120 seconds");
   const audio = new Float64Array(Math.ceil(duration * workRate / 1000));
   const rand = random(integer(spec.seed, "seed", 0, 0xffffffff, 0x51d));
@@ -222,7 +225,7 @@ export function renderSynth(raw: unknown, rate: number): Float64Array {
     if (i % hold === 0) held = crush.bits === undefined ? value : Math.round(value * levels) / levels;
     audio[i] = held;
   }
-  return resamplePcm(audio, workRate, rate);
+  return resamplePcm(audio, workRate, rate, maxSamples);
 }
 
 const DECIMATE_TAPS = Array.from({ length: 31 }, (_, i) => {
@@ -235,8 +238,8 @@ const DECIMATE_OFFSETS = Int32Array.from(DECIMATE_TAPS, ([tap]) => tap);
 const DECIMATE_WEIGHTS = Float64Array.from(DECIMATE_TAPS, ([, weight]) => weight);
 
 /** Windowed sinc low-pass with a fixed work limit, including for very high source rates. */
-export function resamplePcm(input: Float64Array, from: number, to: number): Float64Array {
-  const count = boundedCount(Math.max(1, Math.round(input.length * to / from)));
+export function resamplePcm(input: Float64Array, from: number, to: number, maxSamples?: number): Float64Array {
+  const count = boundedCount(Math.max(1, Math.round(input.length * to / from)), maxSamples);
   if (from === to) return input;
   // At large ratios, halve the source rate in stages before the final sinc.
   // Dropping samples in these stages would fold high frequencies into the result.
