@@ -4,6 +4,8 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 0.12.0 - 2026-12-10
+
 SIDWave language version 1.7 is added. A score without `sampler:` compiles to the same bytes as before, and a 1.7 document without `sampler:` compiles to the same bytes as the same document declared as 1.6.
 
 ### Added
