@@ -383,18 +383,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.96,
-    "compared": 642
+    "agreement": 0.963,
+    "compared": 641
    },
    "pulse": {
-    "agreement": 0.988,
-    "compared": 407
+    "agreement": 0.99,
+    "compared": 406
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 642,
+   "calls": 641,
    "notes": {
     "matched": 24,
     "referenceUnmatched": 0,
@@ -444,18 +444,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.96,
-    "compared": 642
+    "agreement": 0.963,
+    "compared": 641
    },
    "pulse": {
-    "agreement": 0.988,
-    "compared": 407
+    "agreement": 0.99,
+    "compared": 406
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 642,
+   "calls": 641,
    "notes": {
     "matched": 24,
     "referenceUnmatched": 0,

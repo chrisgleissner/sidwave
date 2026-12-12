@@ -288,10 +288,17 @@
    },
    {
     "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 2,
+    "message": "Vibrato fade is not kept; the vibrato effect (04xy) has the speed and depth rounded to 15 steps each."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Filter, pulse width modulation, vibrato, slides, level and chip volume changes, wavetable steps (arpeggio is kept as a macro) and the hard restart settings are not exported."
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
    },
    {
     "stage": "write",
@@ -442,9 +449,9 @@
    {
     "stage": "write",
     "code": "pulse.modulation",
-    "severity": "approx",
-    "count": 2,
-    "message": "Pulse width modulation is described per instrument but not exported as events. | Pulse tables are not exported; an instrument keeps its fixed pulse width."
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
    },
    {
     "stage": "write",
@@ -455,17 +462,17 @@
    },
    {
     "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "Vibrato is not exported."
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 2,
+    "message": "Vibrato fade is not kept; a vibrato is one command per note with the depth and rate rounded to the steps of the command table."
    },
    {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
    },
    {
     "stage": "write",
@@ -524,9 +531,9 @@
    {
     "stage": "write",
     "code": "pulse.modulation",
-    "severity": "approx",
-    "count": 2,
-    "message": "Pulse width modulation is described per instrument but not exported as events. | Pulse tables are not exported; an instrument keeps its fixed pulse width."
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
    },
    {
     "stage": "write",
@@ -540,7 +547,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
    },
    {
     "stage": "write",
@@ -591,24 +598,10 @@
    },
    {
     "stage": "write",
-    "code": "wavetable.dropped",
-    "severity": "lost",
-    "count": 5,
-    "message": "Instrument i00_c0: wavetable is not exported. | Instrument i00: wavetable is not exported. | Instrument i02_v2: wavetable is not exported. | Instrument i02: wavetable is not exported. | Instrument i01: wavetable is not exported."
-   },
-   {
-    "stage": "write",
-    "code": "pulse.modulation",
+    "code": "bend.approximated",
     "severity": "approx",
-    "count": 4,
-    "message": "Instrument i00_c0: pulse table (the first pulse width is written) is not exported. | Instrument i00: pulse table (the first pulse width is written) is not exported. | Instrument i02_v2: pulse table (the first pulse width is written) is not exported. | Instrument i02: pulse table (the first pulse width is written) is not exported."
-   },
-   {
-    "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
     "count": 1,
-    "message": "Instrument i02_v2: vibrato is not exported."
+    "message": "1 vibrato(s) are written with the depth and rate rounded to the two nibbles of the instrument (a vibrato in register units is converted at middle C; a fade is not kept; the delay is at most 127 calls)."
    },
    {
     "stage": "write",

@@ -460,22 +460,22 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.979,
-    "compared": 1682
+    "agreement": 0.041,
+    "compared": 3021
    },
    "pulse": {
-    "agreement": 0.998,
-    "compared": 1682
+    "agreement": 0.043,
+    "compared": 3021
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1682,
+   "calls": 3021,
    "notes": {
-    "matched": 29,
-    "referenceUnmatched": 0,
-    "outputUnmatched": 0
+    "matched": 2,
+    "referenceUnmatched": 27,
+    "outputUnmatched": 27
    }
   },
   "losses": [
@@ -528,22 +528,22 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.979,
-    "compared": 1682
+    "agreement": 0.838,
+    "compared": 1813
    },
    "pulse": {
-    "agreement": 0.998,
-    "compared": 1682
+    "agreement": 0.85,
+    "compared": 1813
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1682,
+   "calls": 1813,
    "notes": {
-    "matched": 29,
-    "referenceUnmatched": 0,
-    "outputUnmatched": 0
+    "matched": 26,
+    "referenceUnmatched": 3,
+    "outputUnmatched": 3
    }
   },
   "losses": [
