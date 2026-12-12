@@ -589,7 +589,7 @@ test("the schema accepts the table, track and frame-grid forms and rejects their
   for (const key of ["tableRef", "setFields", "tempoGrid", "track", "filterType", "jump"]) assert.ok(SCHEMA.$defs[key], key);
 });
 
-test("the sampler example of the specification and the bundled sampler example parse, compile and pass the schema; the schema rejects the sampler below 1.7", () => {
+test("the sampler example of the specification and the bundled sampler example parse, compile and pass the schema; the schema rejects a sampler voice without the sampler block", () => {
   const examples = specExamples().filter((yaml) => /^sampler:/m.test(yaml));
   assert.equal(examples.length, 1);
   const files = [...examples, readFileSync(join(ROOT, "examples/sampler/bells_and_drums.yaml"), "utf8")];
@@ -604,6 +604,7 @@ test("the sampler example of the specification and the bundled sampler example p
   assert.ok(schemaErrors(SCHEMA, { ...sampler, sampler: { ...sampler.sampler, bank: { load: "uci" } } }).length > 0);
   assert.ok(schemaErrors(SCHEMA, { ...sampler, voices: [{ id: "u1", sampler: 7, patterns: {} }] }).length > 0);
 });
+
 
 test("vol and pan on a groove note are sampler fields: parser and schema accept them on a sampler voice and reject them on a SID voice", () => {
   const doc = (voice) => `sidwave: "1.7"
