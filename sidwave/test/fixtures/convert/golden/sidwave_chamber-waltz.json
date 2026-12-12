@@ -299,7 +299,7 @@
     "compared": 3714
    },
    "pulse": {
-    "agreement": 0.517,
+    "agreement": 0.723,
     "compared": 2494
    },
    "cutoff": {
@@ -351,10 +351,17 @@
    },
    {
     "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 598,
+    "message": "299 vibrato(s) start after a delay in the score; the vibrato effect starts with the note. | Vibrato fade is not kept; the vibrato effect (04xy) has the speed and depth rounded to 15 steps each."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Filter, pulse width modulation, vibrato, slides, level and chip volume changes, wavetable steps (arpeggio is kept as a macro) and the hard restart settings are not exported."
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
    },
    {
     "stage": "write",
@@ -473,7 +480,7 @@
     "compared": 3738
    },
    "pulse": {
-    "agreement": 0.512,
+    "agreement": 0.682,
     "compared": 2518
    },
    "cutoff": {
@@ -519,9 +526,9 @@
    {
     "stage": "write",
     "code": "pulse.modulation",
-    "severity": "approx",
-    "count": 2,
-    "message": "Pulse width modulation is described per instrument but not exported as events. | Pulse tables are not exported; an instrument keeps its fixed pulse width."
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
    },
    {
     "stage": "write",
@@ -532,17 +539,17 @@
    },
    {
     "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "Vibrato is not exported."
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 598,
+    "message": "299 vibrato(s) start after a delay in the score; the command table has no delay, so they start with the note. | Vibrato fade is not kept; a vibrato is one command per note with the depth and rate rounded to the steps of the command table."
    },
    {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
    },
    {
     "stage": "write",
@@ -562,7 +569,7 @@
     "compared": 3714
    },
    "pulse": {
-    "agreement": 0.517,
+    "agreement": 0.723,
     "compared": 2494
    },
    "cutoff": {
@@ -615,9 +622,9 @@
    {
     "stage": "write",
     "code": "pulse.modulation",
-    "severity": "approx",
-    "count": 2,
-    "message": "Pulse width modulation is described per instrument but not exported as events. | Pulse tables are not exported; an instrument keeps its fixed pulse width."
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
    },
    {
     "stage": "write",
@@ -631,7 +638,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
    },
    {
     "stage": "write",

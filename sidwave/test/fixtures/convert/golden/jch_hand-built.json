@@ -383,7 +383,7 @@
     "compared": 259
    },
    "pulse": {
-    "agreement": 0.926,
+    "agreement": 0.971,
     "compared": 136
    },
    "cutoff": {
@@ -449,10 +449,17 @@
    },
    {
     "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 2,
+    "message": "Vibrato fade is not kept; the vibrato effect (04xy) has the speed and depth rounded to 15 steps each."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Filter, pulse width modulation, vibrato, slides, level and chip volume changes, wavetable steps (arpeggio is kept as a macro) and the hard restart settings are not exported."
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
    },
    {
     "stage": "write",
@@ -677,18 +684,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.896,
-    "compared": 259
+    "agreement": 0.916,
+    "compared": 262
    },
    "pulse": {
-    "agreement": 0.926,
+    "agreement": 0.971,
     "compared": 136
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 259,
+   "calls": 262,
    "notes": {
     "matched": 24,
     "referenceUnmatched": 0,
@@ -741,9 +748,9 @@
    {
     "stage": "write",
     "code": "pulse.modulation",
-    "severity": "approx",
-    "count": 2,
-    "message": "Pulse width modulation is described per instrument but not exported as events. | Pulse tables are not exported; an instrument keeps its fixed pulse width."
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
    },
    {
     "stage": "write",
@@ -761,17 +768,17 @@
    },
    {
     "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "Vibrato is not exported."
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 2,
+    "message": "Vibrato fade is not kept; a vibrato is one command per note with the depth and rate rounded to the steps of the command table."
    },
    {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
    },
    {
     "stage": "write",
@@ -779,6 +786,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 4,
+    "message": "The beat is not a whole number of rows of whole frames: the song uses a speed list of 4 row lengths (4, 4, 3, 4 frames) with the mean 3.75 frames per row."
    }
   ]
  },
@@ -787,12 +801,12 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.865,
+    "agreement": 0.907,
     "compared": 259
    },
    "pulse": {
-    "agreement": 0.926,
-    "compared": 136
+    "agreement": 0.978,
+    "compared": 135
    },
    "cutoff": {
     "agreement": 1,
@@ -858,9 +872,9 @@
    {
     "stage": "write",
     "code": "pulse.modulation",
-    "severity": "approx",
-    "count": 2,
-    "message": "Pulse width modulation is described per instrument but not exported as events. | Pulse tables are not exported; an instrument keeps its fixed pulse width."
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
    },
    {
     "stage": "write",
@@ -881,7 +895,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
    },
    {
     "stage": "write",
@@ -889,6 +903,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 4,
+    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 4 row lengths (4, 4, 3, 4 frames) with the mean 3.75 frames per row."
    }
   ]
  },
@@ -901,7 +922,7 @@
     "compared": 259
    },
    "pulse": {
-    "agreement": 0.926,
+    "agreement": 0.971,
     "compared": 136
    },
    "cutoff": {
@@ -967,17 +988,24 @@
    },
    {
     "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
+    "code": "tempo.folded",
+    "severity": "approx",
     "count": 1,
-    "message": "Instrument i00: vibrato is not exported."
+    "message": "1 tempo changes are not exported; the module has one tempo (the beat is not a whole number of rows and the note times do not fit a finer grid)."
    },
    {
     "stage": "write",
-    "code": "pulse.modulation",
+    "code": "tempo.quantised",
     "severity": "approx",
     "count": 1,
-    "message": "Instrument i01: pulse table (the first pulse width is written) is not exported."
+    "message": "The tempo of the score does not fit a row of a whole number of player calls with every note start on a row line, so the module's rows follow the note times and its tempo differs from the score's."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato(s) are written with the depth and rate rounded to the two nibbles of the instrument (a vibrato in register units is converted at middle C; a fade is not kept; the delay is at most 127 calls)."
    },
    {
     "stage": "write",
@@ -992,13 +1020,6 @@
     "severity": "approx",
     "count": 1,
     "message": "Note velocities (2 distinct values) are not exported; the module plays at full volume."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.folded",
-    "severity": "approx",
-    "count": 1,
-    "message": "1 tempo changes are not exported; the module has one tempo."
    }
   ]
  },

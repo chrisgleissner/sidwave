@@ -69,7 +69,7 @@ test("Furnace export: a module the reader and the importer accept, with losses l
   assert.deepEqual(song.chips, [0x47]);
   assert.equal(song.instruments.length, 2);
   assert.equal(song.instruments[1].c64.flags1, 2); // sawtooth
-  assert.ok(result.losses.some((l) => /Filter/.test(l)));
+  assert.ok(result.losses.some((l) => /hard restart/i.test(l)));
   const back = importFurnace(result.bytes);
   const original = exportEvents(doc).voices.map((v) => v.notes.map((n) => n.pitch));
   assert.deepEqual(pitches(back.yaml), original);
