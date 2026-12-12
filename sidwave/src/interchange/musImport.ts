@@ -45,6 +45,28 @@ export interface MusImportResult { yaml: string; losses: TypedLoss[]; report: Mu
 
 /** The Sidplayer counts time in jiffies of 1/60 s; a whole note lasts as many jiffies as the tempo value. */
 const JIFFIES_PER_SECOND = 60;
+/** The Sidplayer frequency table is tuned for the NTSC clock, and its jiffy is 1/60 s (measured against libsidplayfp). */
+const SIDPLAYER_CLOCK = 1022727;
+
+/**
+ * SIDWave vibrato (depth in semitones around the note, rate in Hz) of a Sidplayer vibrato. The player runs a triangle on the
+ * frequency register: every jiffy it adds or subtracts VDP register units, and it reverses the direction every 2 x VRT
+ * jiffies. The register swing around the note is therefore +-VDP x VRT, and one period lasts 4 x VRT jiffies. The depth in
+ * semitones depends on the note, because the swing is constant in register units.
+ */
+export function musVibrato(vdp: number, vrt: number, midi: number): { depth: number; rate: number } {
+  const reg = (440 * 2 ** ((midi - 69) / 12) * 16777216) / SIDPLAYER_CLOCK;
+  return { depth: clamp((12 * Math.log2(1 + (vdp * vrt) / reg)), 0.03, 6), rate: clamp(JIFFIES_PER_SECOND / (4 * vrt), 0.2, 12) };
+}
+
+/**
+ * Portamento speed of a Sidplayer POR value in SIDWave register units of the mode per video frame. The player moves the
+ * frequency register by POR units of its own table every jiffy until it reaches the target (measured against libsidplayfp).
+ */
+export function musPortamentoRate(por: number, mode: "PAL" | "NTSC"): number {
+  const clock = mode === "PAL" ? 985248 : 1022727;
+  return (por * (SIDPLAYER_CLOCK / clock) * JIFFIES_PER_SECOND) / sidwaveFrameRate(mode);
+}
 const DEFAULT_TEMPO = 144;
 const MAX_STEPS = 1_000_000;
 const MAX_NOTES = 200_000;
@@ -54,7 +76,7 @@ const MAX_INSTRUMENTS = 63;
 const MAX_CALL_DEPTH = 32;
 const MAX_STACK = 256;
 const EPSILON = 1e-4;
-const FILTER_TYPES = ["", "lowpass", "bandpass", "lowpass", "highpass", "lowpass+highpass", "bandpass+highpass", "all"];
+const FILTER_TYPES = ["", "lowpass", "bandpass", "lowpass+bandpass", "highpass", "lowpass+highpass", "bandpass+highpass", "all"];
 const WAVE_PARTS: Array<[number, string]> = [[1, "tri"], [2, "saw"], [4, "pulse"]];
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 /** Largest and smallest of a list that can hold hundreds of thousands of values (a spread into Math.max would overflow the call stack). */
@@ -62,7 +84,7 @@ const maxOf = (values: number[]): number => { let m = -Infinity; for (const v of
 const minOf = (values: number[]): number => { let m = Infinity; for (const v of values) if (v < m) m = v; return m; };
 
 interface Local { adsr: [number, number, number, number]; wave: number; pw: number; ring: boolean; sync: boolean; route: boolean }
-interface RawNote { s: number; e: number; midi: number; tie: boolean; legato: boolean; vibrato?: { depth: number; rate: number }; porta: number; detune: number; part: number; local: Local }
+interface RawNote { s: number; e: number; midi: number; tie: boolean; legato: boolean; vibrato?: { vdp: number; vrt: number }; porta: number; detune: number; part: number; local: Local }
 interface Timed { j: number; order: number; kind: string; value: number }
 interface VoiceRun { part: number; notes: RawNote[]; volume: Timed[]; filter: Timed[]; end: number; anomalies: string[] }
 
@@ -116,7 +138,7 @@ function* voiceSteps(ops: MusOp[], order: number, shared: Shared, run: VoiceRun,
         if (run.notes.length >= MAX_NOTES) throw new MusError(`a voice plays more than ${MAX_NOTES} notes`);
         run.notes.push({
           s: time, e: time + duration, midi: op.midi + transposeBy, tie: op.tie, legato: false, porta, detune, part: run.part,
-          ...(vdp > 0 && vrt > 0 ? { vibrato: { depth: clamp(vdp * 0.05, 0.03, 6), rate: clamp(JIFFIES_PER_SECOND / vrt, 0.2, 12) } } : {}), local: { ...local, adsr: [...local.adsr] },
+          ...(vdp > 0 && vrt > 0 ? { vibrato: { vdp, vrt } } : {}), local: { ...local, adsr: [...local.adsr] },
         });
       }
       time += duration;
@@ -137,7 +159,7 @@ function* voiceSteps(ops: MusOp[], order: number, shared: Shared, run: VoiceRun,
       case "flt": local.route = v === 1; break;
       case "vol": timed(run.volume, "set", v); break;
       case "bmp": timed(run.volume, "bump", v ? -1 : 1); break;
-      case "fm": case "res": case "fc": timed(run.filter, op.name, v); break;
+      case "fm": case "res": case "fc": case "fs": timed(run.filter, op.name, v); break;
       case "tem": shared.tempo = v; shared.tempos.push({ j: time, tempo: v }); break;
       case "jif": shared.jifs.push({ j: time, value: v }); break;
       case "utl": shared.utility = v; break;
@@ -284,14 +306,15 @@ function interpret(file: MusFile): Song {
 }
 
 /** A note of a MUS or STR file as the file says it, with the sound state of its voice when it starts. */
-export interface MusNoteDetail { time: number; end: number; pitch: number; voice: number; /** The note continues the previous one without a new attack (tied to it). */ legato: boolean; /** DTN value in frequency register units. */ detune: number; /** Vibrato is on, so the pitch of the voice moves around the written note. */ vibrato: boolean; /** POR value; 0 when portamento is off. */ portamento: number; adsr: [number, number, number, number]; wave: number; pulseWidth: number; ring: boolean; sync: boolean }
+export interface MusNoteDetail { time: number; end: number; pitch: number; voice: number; /** The note continues the previous one without a new attack (tied to it). */ legato: boolean; /** DTN value in frequency register units. */ detune: number; /** Vibrato is on, so the pitch of the voice moves around the written note. */ vibrato: boolean; /** The filter step the import gives the note (undefined when the note is not routed through the filter or the filter type is 0). */ filter?: { cutoff: number; resonance: number; type: string; /** FS value: the cutoff changes by this many 11-bit units every jiffy while the note sounds. */ fs: number }; /** VDP and VRT values of the vibrato (0 when it is off). */ vdp: number; vrt: number; /** POR value; 0 when portamento is off. */ portamento: number; adsr: [number, number, number, number]; wave: number; pulseWidth: number; ring: boolean; sync: boolean }
 
 /** The notes of a MUS or STR file with their times in seconds, no grid and no octave shift, and the sound state of each. Voice numbers count from 0. */
 export function musNoteDetails(bytes: Uint8Array): MusNoteDetail[] {
   const song = interpret(parseMus(bytes));
   const notes: MusNoteDetail[] = [];
+  const filterAt = Array.from({ length: song.runs.reduce((m, r) => Math.max(m, r.part + 1), 0) }, (_, p) => filterTimelines(song, p));
   for (const [voice, run] of song.runs.entries()) {
-    for (const n of run.notes) notes.push({ time: song.seconds[run.part]!(n.s), end: song.seconds[run.part]!(n.e), pitch: n.midi, voice, legato: n.legato, detune: n.detune, vibrato: n.vibrato !== undefined, portamento: n.porta, adsr: n.local.adsr, wave: n.local.wave, pulseWidth: n.local.pw, ring: n.local.ring, sync: n.local.sync });
+    for (const n of run.notes) notes.push({ ...(n.local.route && filterAt[run.part]![0]!(n.s) > 0 ? { filter: { ...musFilterStep(filterAt[run.part]![0]!(n.s), filterAt[run.part]![1]!(n.s), filterAt[run.part]![2]!(n.s)), fs: filterAt[run.part]![3]!(n.s) } } : {}), time: song.seconds[run.part]!(n.s), end: song.seconds[run.part]!(n.e), pitch: n.midi, voice, legato: n.legato, detune: n.detune, vibrato: n.vibrato !== undefined, vdp: n.vibrato?.vdp ?? 0, vrt: n.vibrato?.vrt ?? 0, portamento: n.porta, adsr: n.local.adsr, wave: n.local.wave, pulseWidth: n.local.pw, ring: n.local.ring, sync: n.local.sync });
   }
   return notes.sort((a, b) => a.time - b.time || a.voice - b.voice);
 }
@@ -317,7 +340,7 @@ function chooseGrid(times: number[], fastestBpm: number, fps: number): number {
 const MNEMONIC: Record<string, string> = { fm: "F-M", fx: "F-X", v3off: "3-O", pv: "P&V", pw: "P-W", ps: "P-S", fs: "F-S", fc: "F-C" };
 const mnemonic = (name: string): string => MNEMONIC[name] ?? name.toUpperCase();
 const EXACT = new Set(["jif", "atk", "dcy", "sus", "rls", "wav", "pw", "vol", "bmp", "tem", "utl", "utv", "tps", "def", "cal", "end", "hed", "tal", "hlt", "rng", "snc"]);
-const APPROX = new Set(["vdp", "vrt", "por", "flt", "fm", "res", "fc"]);
+const APPROX = new Set(["vdp", "vrt", "por", "flt", "fm", "res", "fc", "fs"]);
 const MARKERS = new Set(["mea", "flg", "aux"]);
 
 /** Static occurrences of each command in the voice streams, by internal name. */
@@ -333,13 +356,31 @@ const listOf = (counts: Record<string, number>, names: Set<string>, invert: bool
   return { text: entries.map(([k, n]) => `${mnemonic(k)} (${n})`).join(", "), total: entries.reduce((sum, [, n]) => sum + n, 0) };
 };
 
-interface InstrumentKey { a: number; d: number; s: number; r: number; w: number; pw: number; ring: boolean; sync: boolean; f: [number, number, number] | null }
+/**
+ * The filter table step of the Sidplayer filter commands FM (type), RES and FC. The player writes FC to $D416 (the high 8
+ * bits of the 11-bit cutoff), RES to the high nibble of $D417 and FM to bits 4 to 6 of $D418 (measured against
+ * libsidplayfp). FM 3 (low-pass and band-pass together) becomes `lowpass+bandpass`, a SIDWave 1.6 type.
+ */
+export function musFilterSweep(fs: number, mode: "PAL" | "NTSC"): number {
+  return clamp(Math.round((fs * JIFFIES_PER_SECOND) / sidwaveFrameRate(mode)), -2048, 2047);
+}
 
-function instrumentDef(k: InstrumentKey): Record<string, unknown> {
+/** Merged-by-time timelines of the filter commands of one chip: FM, RES, FC and FS. */
+function filterTimelines(song: Song, part: number): Timeline[] {
+  return ["fm", "res", "fc", "fs"].map((field) => timeline(song.runs.filter((r) => r.part === part).flatMap((r) => r.filter.filter((e) => e.kind === field)), 0, (_v, e) => e.value));
+}
+
+export function musFilterStep(fm: number, res: number, fc: number): { cutoff: number; resonance: number; type: string } {
+  return { cutoff: clamp(fc << 3, 0, 2047), resonance: res, type: FILTER_TYPES[fm]! };
+}
+
+interface InstrumentKey { a: number; d: number; s: number; r: number; w: number; pw: number; ring: boolean; sync: boolean; f: [number, number, number, number] | null }
+
+function instrumentDef(k: InstrumentKey, mode: "PAL" | "NTSC"): Record<string, unknown> {
   const def: Record<string, unknown> = { waveform: waveName(k.w), adsr: [k.a, k.d, k.s, k.r], hard_restart: { frames: 0 } };
   if (k.w & 4) def.pulse_width = clamp(k.pw, 2, 4094);
   if (k.ring || k.sync) def.wavetable = [{ ...(k.ring ? { ring: true } : {}), ...(k.sync ? { sync: true } : {}) }];
-  if (k.f) def.filtertable = [{ cutoff: clamp(k.f[2] << 3, 0, 2047), resonance: k.f[1], type: FILTER_TYPES[k.f[0]] }];
+  if (k.f) def.filtertable = [musFilterStep(k.f[0], k.f[1], k.f[2]), ...(k.f[3] !== 0 ? [{ add: musFilterSweep(k.f[3], mode), frames: 255 }] : [])];
   return def;
 }
 
@@ -391,13 +432,13 @@ export function importMus(bytes: Uint8Array, options: MusOptions = {}): MusImpor
   const parts = song.sids;
   const volumeEvents = Array.from({ length: parts }, (_, p) => song.runs.filter((r) => r.part === p).flatMap((r) => r.volume));
   const volumeAt = volumeEvents.map((events) => timeline(events, 15, (v, e) => (e.kind === "set" ? e.value : clamp(v + e.value, 0, 15))));
-  const filterAt = Array.from({ length: parts }, (_, p) => ["fm", "res", "fc"].map((field) => timeline(song.runs.filter((r) => r.part === p).flatMap((r) => r.filter.filter((e) => e.kind === field)), 0, (_v, e) => e.value)));
+  const filterAt = Array.from({ length: parts }, (_, p) => filterTimelines(song, p));
 
   const maxMidi = maxSidwaveMidi(mode);
   const fps = sidwaveFrameRate(mode);
   const keyOf = (n: RawNote, detail: number): string => {
     const fp = filterAt[n.part]!;
-    const f: [number, number, number] | null = n.local.route && detail < 2 && fp[0]!(n.s) > 0 ? [fp[0]!(n.s), fp[1]!(n.s), fp[2]!(n.s)] : null;
+    const f: [number, number, number, number] | null = n.local.route && detail < 2 && fp[0]!(n.s) > 0 ? [fp[0]!(n.s), fp[1]!(n.s), fp[2]!(n.s), fp[3]!(n.s)] : null;
     const k: InstrumentKey = { a: n.local.adsr[0], d: n.local.adsr[1], s: n.local.adsr[2], r: n.local.adsr[3], w: n.local.wave, pw: detail < 1 ? n.local.pw : 2048, ring: detail < 3 && n.local.ring, sync: detail < 3 && n.local.sync, f };
     return JSON.stringify(k);
   };
@@ -415,7 +456,7 @@ export function importMus(bytes: Uint8Array, options: MusOptions = {}): MusImpor
     const w = (JSON.parse(k) as InstrumentKey).w;
     return names.get(kept.find((c) => (JSON.parse(c) as InstrumentKey).w === w) ?? kept[0]!)!;
   };
-  const instruments: Record<string, Record<string, unknown>> = Object.fromEntries(kept.map((k) => [names.get(k)!, instrumentDef(JSON.parse(k) as InstrumentKey)]));
+  const instruments: Record<string, Record<string, unknown>> = Object.fromEntries(kept.map((k) => [names.get(k)!, instrumentDef(JSON.parse(k) as InstrumentKey, mode)]));
   let mergedInstruments = 0;
   for (const r of song.runs) for (const n of r.notes) if (!keptSet.has(keyOf(n, detail))) mergedInstruments++;
 
@@ -455,11 +496,11 @@ export function importMus(bytes: Uint8Array, options: MusOptions = {}): MusImpor
       if (pitch !== original) { octaveShifted++; report.octaveShifted++; }
       const adjacent = previous !== undefined && previous.e === s;
       const cell: GridCell = { kind: "note", pitch, level, inst: nameOf(n) };
-      if (n.vibrato) { cell.vibrato = { depth: Math.round(n.vibrato.depth * 100) / 100, rate: Math.round(n.vibrato.rate * 100) / 100 }; report.vibrato++; }
+      if (n.vibrato) { const v = musVibrato(n.vibrato.vdp, n.vibrato.vrt, original); cell.vibrato = { depth: Math.round(v.depth * 100) / 100, rate: Math.round(v.rate * 100) / 100 }; report.vibrato++; }
       if (n.legato && adjacent) { cell.legato = true; report.tied++; }
       if (n.porta > 0 && adjacent && previous!.midi !== pitch) {
         if (!cell.legato) glideOnly.add(cell);
-        cell.legato = true; cell.portaRate = n.porta; cell.portaFrom = previous!.midi; report.portamento++;
+        cell.legato = true; cell.portaRate = musPortamentoRate(n.porta, mode); cell.portaFrom = previous!.midi; report.portamento++;
       }
       cells[s] = cell;
       for (let c = s + 1; c < e; c++) cells[c] = { kind: "tie" };
@@ -497,7 +538,7 @@ export function importMus(bytes: Uint8Array, options: MusOptions = {}): MusImpor
     try {
       yaml = buildGridScore({
         title, ...(author ? { author } : {}), mode, grid: gridQ / beatQ, bars: gridBars, voices, instruments, header, validate: options.validate !== false,
-        ...(sids ? { sids } : {}),
+        ...(sids ? { sids } : {}), ...(JSON.stringify(instruments).includes("lowpass+bandpass") ? { extra: { sidwave: 1.6 } } : {}),
       });
       break;
     } catch (error) {
@@ -511,7 +552,7 @@ export function importMus(bytes: Uint8Array, options: MusOptions = {}): MusImpor
     const losses: TypedLoss[] = [];
     const add = (code: LossCode, severity: LossSeverity, count: number, message: string): void => { losses.push(loss(code, severity, message, { count })); };
     const approx = listOf(counts, APPROX, false);
-    if (approx.total) add(LossCode.MUS_COMMAND_APPROX, "approx", approx.total, `Sidplayer commands imported approximately: ${approx.text}. Vibrato depth and rate and the portamento speed are converted with assumed units; the filter becomes one static filter table per note.`);
+    if (approx.total) add(LossCode.MUS_COMMAND_APPROX, "approx", approx.total, `Sidplayer commands imported approximately: ${approx.text}. Vibrato depth and rate and the portamento speed are converted with assumed units; the filter becomes one filter table per note, in which a filter sweep (FS) is a constant cutoff change per frame that stops at the ends of the cutoff range instead of wrapping around.`);
     const lost = listOf(counts, new Set([...EXACT, ...APPROX, ...MARKERS]), true);
     if (lost.total) add(LossCode.MUS_COMMAND_DROPPED, "lost", lost.total, `Sidplayer commands not imported: ${lost.text}.`);
     const markers = listOf(counts, MARKERS, false);

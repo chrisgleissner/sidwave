@@ -1,0 +1,13 @@
+sidwave: "1.7"
+title: Calibration
+tempo: 60
+sampler:
+  defs:
+    sine: { synth: { osc: sine, freq: 440, ms: 1000 }, rate: 22050, bits: 16, root: A4, normalize: true, loop: true }
+  instruments:
+    s: { sample: sine, volume: 63, pan: 8 }
+instruments: { tri: { waveform: triangle, adsr: [0, 0, 15, 0] } }
+voices:
+  - { id: 1, instrument: tri, patterns: { a: { groove: [{ note: A4, len: 4 }] } } }
+  - { id: u1, sampler: 0, instrument: sample:s, patterns: { b: { groove: [{ note: A4, len: 4 }] } } }
+timeline: [{ bars: 1, layers: { v1: a, u1: b } }]

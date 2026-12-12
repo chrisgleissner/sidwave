@@ -347,6 +347,7 @@ function buildReport(results, versions) {
       horizonReduced: results.filter((r) => r.horizon.reduced).length,
       rootCauseCounts: Object.fromEntries(Object.entries(byClass).map(([k, v]) => [k, v.length]).sort((a, b) => b[1] - a[1])),
       differingCalls: sum((r) => r.fdiff?.differingCalls ?? 0),
+      stateDifferingCalls: sum((r) => r.fdiffState?.differingCalls ?? 0),
       scoreBytes: sum((r) => r.scoreBytes ?? 0),
       musicMinutes: Number(music.toFixed(2)),
       probeOnly: results.filter((r) => r.verification?.mode === "probe").length,
@@ -366,6 +367,7 @@ function markdown(report) {
   L.push(`Development tunes only (${s.tunes}); held-out tunes are not run. Manifest SHA-256 ${report.manifestSha256.slice(0, 16)}, code ${report.versions.code}, engine libsidplayfp-wasm ${report.versions.engine}.`, "");
   L.push(`- Strict exact: ${s.strictExact} of ${s.tunes}`);
   L.push(`- Register state exact (secondary, weaker): ${s.registerStateExact} of ${s.tunes}`);
+  if (s.stateDifferingCalls !== undefined) L.push(`- Differing calls, summed over the register classes: ${s.differingCalls} by call index (strict comparison), ${s.stateDifferingCalls} in the register-state comparison, which pairs calls by time`);
   L.push(`- Recovered score did not compile: ${s.compileFailures}`);
   L.push(`- A1 pass (approximate status): ${s.a1Pass} of ${s.a1Evaluated} evaluated (turbo-fallback tunes are not evaluated)`);
   L.push(`- Turbo fallback: ${s.turbo} of ${s.tunes}. Each of these recovered scores does not run at 1 MHz; the saved file needs \`cpu: turbo\` and Ultimate Turbo Registers. The saved score includes \`cpu: turbo\` with a warning comment. They are never strict matches and are excluded from the A1 counts.`);
@@ -379,11 +381,11 @@ function markdown(report) {
   L.push("| Class | Tunes |", "| --- | ---: |");
   for (const [k, v] of Object.entries(s.rootCauseCounts)) L.push(`| ${k} | ${v} |`);
   L.push("", "## Tunes", "");
-  L.push("| Tune | Horizon s | Verified | Strict | State | Turbo | A1 | Class | First difference | Calls that differ | Score bytes | CPU s/min |", "| --- | ---: | :-: | :-: | :-: | :-: | :-: | --- | --- | ---: | ---: | ---: |");
+  L.push("| Tune | Horizon s | Verified | Strict | State | Turbo | A1 | Class | First difference | Calls that differ | State differences | Score bytes | CPU s/min |", "| --- | ---: | :-: | :-: | :-: | :-: | :-: | --- | --- | ---: | ---: | ---: | ---: |");
   for (const r of report.tunes) {
     const f = r.fdiff?.first;
     const first = r.error ? `error: ${r.error}` : f ? `${f.class}${f.call === 0 ? " (start-up)" : ""} call ${f.call} (${f.timeSeconds.toFixed(2)} s)${f.voice !== undefined ? ` voice ${f.voice}` : ""}${f.register !== undefined ? ` reg $${f.register.toString(16)}` : ""}${f.expected !== undefined ? ` ${f.expected}->${f.observed}` : ""}` : r.compileOk === false ? `no compile: ${(r.compileError ?? "").slice(0, 60)}` : "none";
-    L.push(`| ${r.path}:${r.subtune} | ${r.horizon.usedSeconds}${r.horizon.reduced ? " (reduced)" : ""} | ${r.verification ? (r.verification.mode === "probe" ? `first ${r.verification.seconds} s` : "whole") : "-"} | ${r.strictExact ? "yes" : "no"} | ${r.registerStateExact ? "yes" : "no"} | ${r.turbo ? "yes" : "no"} | ${r.turbo ? "excluded" : r.a1?.level ?? r.a1?.status ?? "-"} | ${r.rootCause} | ${first} | ${r.fdiff ? `${r.fdiff.callsWithDifference ?? "?"} of ${r.fdiff.comparedCalls}` : "-"} | ${r.scoreBytes ?? "-"} | ${r.timing?.reconstructCpuPerMusicMinute ?? "-"} |`);
+    L.push(`| ${r.path}:${r.subtune} | ${r.horizon.usedSeconds}${r.horizon.reduced ? " (reduced)" : ""} | ${r.verification ? (r.verification.mode === "probe" ? `first ${r.verification.seconds} s` : "whole") : "-"} | ${r.strictExact ? "yes" : "no"} | ${r.registerStateExact ? "yes" : "no"} | ${r.turbo ? "yes" : "no"} | ${r.turbo ? "excluded" : r.a1?.level ?? r.a1?.status ?? "-"} | ${r.rootCause} | ${first} | ${r.fdiff ? `${r.fdiff.callsWithDifference ?? "?"} of ${r.fdiff.comparedCalls}` : "-"} | ${r.fdiffState?.differingCalls ?? "-"} | ${r.scoreBytes ?? "-"} | ${r.timing?.reconstructCpuPerMusicMinute ?? "-"} |`);
   }
   L.push("", "## Unsupported features and language-extension candidates", "");
   const kinds = {};

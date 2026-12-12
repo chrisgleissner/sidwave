@@ -579,7 +579,7 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   let yaml: string;
   try {
     const built = trackerSongToScore({ tempo: rowTempo, ...(m > 1 ? { speed: Math.min(4, m) } : {}), voices: trackerVoices, patterns }, {
-      title, ...(song.author ? { author: song.author } : {}), mode, maxVersion, rawInstruments: defs, rawVersion: needs,
+      title, ...(song.author ? { author: song.author } : {}), mode, maxVersion, instrumentDefs: { defs, version: needs },
       header: [`Imported from a CheeseCutter 2.x song file (revision ${song.version}) by SIDWave.`, `One pattern row is one sequence row (${rowsPerBeat} rows per beat); see the import report for what was approximated or dropped.`,
         ...(song.release ? [`Release text of the source: ${song.release}`] : [])],
       validate: options.validate === false ? false : needsCompile([{ name: "all", cells: Object.values(patterns).flat() }], defs) ? true : "parse",

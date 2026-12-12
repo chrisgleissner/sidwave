@@ -62,12 +62,11 @@ export interface TrackerScoreOptions {
   /** The instruments that the rows name, written with `programToScore`. */
   instruments?: Record<string, InstrumentProgram>;
   /**
-   * Instruments that the importer already wrote as SIDWave definitions, added to `instruments` as they are. The caller
-   * keeps them within `maxVersion` and names the version they need in `rawVersion` (default 1.3).
+   * Instruments that an importer already wrote as SIDWave definitions, with the lowest version that parses them. They are
+   * added next to `instruments` unchanged (a name in both is an error).
    */
-  rawInstruments?: Record<string, Record<string, unknown>>;
-  rawVersion?: TrackerScoreVersion;
-  /** Further top-level keys of the score, such as `sids` or `tuning`. `rawVersion` covers the version they need. */
+  instrumentDefs?: { defs: Record<string, Record<string, unknown>>; version: TrackerScoreVersion };
+  /** Further top-level keys of the score, such as `sids` or `tuning`. `instrumentDefs.version` covers the version they need. */
   extra?: Record<string, unknown>;
   /** The highest version the score may declare (default 1.6). Below the needed version the output is flattened with typed losses. */
   maxVersion?: TrackerScoreVersion;
@@ -175,8 +174,13 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
       }
     }
   }
-  for (const [name, def] of Object.entries(options.rawInstruments ?? {})) instruments[name] = def;
-  if (options.rawVersion) version = later(version, options.rawVersion);
+  if (options.instrumentDefs) {
+    for (const [name, def] of Object.entries(options.instrumentDefs.defs)) {
+      if (instruments[name]) throw new GridScoreError(`the instrument "${name}" is given both as a program and as a definition`);
+      instruments[name] = def;
+    }
+    version = later(version, options.instrumentDefs.version);
+  }
   const stepIndex: StepLookup = (kind, table) => sharedSteps[kind]?.[table] ?? ownSteps[table]?.[kind];
 
   // The patterns that an order list plays, with their set changes written once (or left out below 1.6).

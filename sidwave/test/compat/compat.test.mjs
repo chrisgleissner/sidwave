@@ -33,7 +33,7 @@ test("the corpus has at least 120 scores of 1.0 to 1.5 and at least 15 of each v
 });
 
 test("frozen-through.txt names a version and every entry of that version or earlier is frozen", () => {
-  assert.equal(readFrozenThrough(), "1.6");
+  assert.equal(readFrozenThrough(), "1.7");
 });
 
 test("every inline document of a test file is in the corpus", () => {

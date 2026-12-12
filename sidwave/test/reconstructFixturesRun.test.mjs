@@ -21,7 +21,8 @@ const EXPECTED = {
   multispeed9: ["compile_failed", ["instrument_budget", "wavetable"]],
   twoSids: ["different", ["instrument_budget", "pitch"]],
   testBit: ["state_exact", ["pitch"]],
-  nmiSampler: ["call_count", ["non_periodic_writes", "pitch"]],
+  // The register-state comparison pairs calls by time, so a different number of calls is no call-count mismatch there.
+  nmiSampler: ["different", ["non_periodic_writes", "pitch"]],
 };
 
 for (const name of FIXTURE_NAMES) {

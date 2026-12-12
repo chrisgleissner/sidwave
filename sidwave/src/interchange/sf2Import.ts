@@ -483,7 +483,7 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
   let yaml: string;
   try {
     const built = trackerSongToScore({ tempo: rowTempo, voices: trackerVoices, patterns }, {
-      title, mode, maxVersion, rawInstruments: defs, rawVersion: needs,
+      title, mode, maxVersion, instrumentDefs: { defs, version: needs },
       header: [`Imported from a SID Factory II song file (driver ${song.driver.major}.${song.driver.minor}.${song.driver.revision}) by SIDWave.`, `One pattern row is one sequence row (${rowsPerBeat} rows per beat); see the import report for what was approximated or not imported.`],
       validate: options.validate === false ? false : needsCompile([{ name: "all", cells: allRows }], defs) ? true : "parse",
       extra: { ...(sidCount > 1 ? { sids: sidList(sidCount) } : {}), ...(tuning ? { tuning: { registers: tuning } } : {}) },

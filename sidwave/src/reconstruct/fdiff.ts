@@ -8,6 +8,14 @@
 // call i of the expected IR is compared with call i of the observed IR. Differences are classified by
 // register class. F-diff is a diagnostic for reconstruction and repair, not a verification level.
 //
+// With `alignBy: "time"` the calls are paired by their start cycle relative to the aligned calls instead of by
+// index. This is for players that write the SID on only some of their calls: the IR has no call for a player
+// call that writes nothing, so call i of one trace is not the same player call as call i of the other. Each call
+// is paired with the nearest call of the other trace when each is the other's nearest and they are less than half
+// the shorter call spacing of the two traces apart (see shortSpacing). A call without a partner is
+// compared with the register state that the other trace holds at that time (its last earlier call), and the
+// result counts one compared position per pair and per unpaired call.
+//
 // Register classes:
 //   pitch     frequency registers (low and high byte)
 //   gate      control bit 0 (gate) and bit 3 (test); also any difference in the in-call order of control writes
@@ -20,7 +28,7 @@
 //   timing    spacing of call starts and cumulative offset. A different number of calls is reported separately
 //             as callCountMismatch and is not a class difference.
 
-import { controlRegister, SID_REGISTER_COUNT, type FrameIr, type IrSidState } from "./ir.js";
+import { controlRegister, SID_REGISTER_COUNT, type FrameIr, type IrCall, type IrSidState } from "./ir.js";
 
 export type RegisterClass = "pitch" | "gate" | "waveform" | "pulse" | "adsr" | "filter" | "volume" | "timing";
 
@@ -106,6 +114,88 @@ export interface FDiffOptions {
   timingToleranceCycles?: number;
   /** Largest accepted cumulative offset of a call start in cycles. Default half a frame of the expected clock. */
   cumulativeToleranceCycles?: number;
+  /**
+   * "call" (default): call i of one IR is compared with call i of the other. "time": calls are paired by start cycle
+   * (see the file comment); the numbers of calls of the two IRs may then differ without a callCountMismatch.
+   */
+  alignBy?: "call" | "time";
+}
+
+/** Share of the shortest call spacings that the pairing window of a time-aligned comparison ignores (an init call, a split call). */
+const SHORT_SPACING_OUTLIERS = 0.05;
+
+/**
+ * The shortest spacing of the calls from `from` on after the shortest SHORT_SPACING_OUTLIERS share; a frame with fewer than
+ * two calls. Half of it is the pairing window of a time-aligned comparison: two calls closer than that are the same player
+ * call, so a player that writes on some calls only may be paired over its longer spacing.
+ */
+function shortSpacing(ir: FrameIr, from: number): number {
+  const spacings: number[] = [];
+  for (let k = from + 1; k < ir.calls.length; k++) spacings.push(ir.calls[k]!.startCycle - ir.calls[k - 1]!.startCycle);
+  if (!spacings.length) return ir.frameCycles;
+  spacings.sort((a, b) => a - b);
+  return spacings[Math.floor(SHORT_SPACING_OUTLIERS * spacings.length)]!;
+}
+
+/** A call position of a time-aligned comparison: both calls, where a call without a partner is the held state of its trace. */
+interface PairedCalls {
+  expected: IrCall[];
+  observed: IrCall[];
+}
+
+/** The register state of `held` at another time, written by no call: the state a write-less player call leaves. */
+function heldCall(held: IrCall | undefined, startCycle: number, sidCount: number): IrCall {
+  const sids = held ? held.sids : Array.from({ length: sidCount }, () => EMPTY_SID);
+  return {
+    index: -1, startCycle, endCycle: startCycle, writes: 0,
+    sids: sids.map((sid) => ({ regs: sid.regs, written: 0, control: [[], [], []] as [number[], number[], number[]] })),
+  };
+}
+
+/**
+ * Pairs the calls from `ea` and `oa` on by start cycle relative to those calls. Two calls are paired when each is the
+ * other's nearest call within `window` cycles. An unpaired call gets the held state of the other trace, with a start
+ * cycle that keeps the offset of the last pair, so that only a change of that offset counts as a timing difference.
+ */
+export function pairCallsByTime(expected: FrameIr, observed: FrameIr, ea: number, oa: number, window: number): PairedCalls {
+  const E = expected.calls, O = observed.calls;
+  const baseE = E[ea]?.startCycle ?? 0, baseO = O[oa]?.startCycle ?? 0;
+  const sidCount = Math.max(expected.sidCount, observed.sidCount);
+  const te = (i: number): number => E[i]!.startCycle - baseE;
+  const to = (j: number): number => O[j]!.startCycle - baseO;
+  const out: PairedCalls = { expected: [], observed: [] };
+  let i = ea, j = oa;
+  let offset = 0;
+  let lastE: IrCall | undefined, lastO: IrCall | undefined;
+  const takeE = () => {
+    lastE = E[i]!;
+    out.expected.push(lastE);
+    out.observed.push(heldCall(lastO, baseO + te(i) + offset, sidCount));
+    i++;
+  };
+  const takeO = () => {
+    lastO = O[j]!;
+    out.observed.push(lastO);
+    out.expected.push(heldCall(lastE, baseE + to(j) - offset, sidCount));
+    j++;
+  };
+  while (i < E.length || j < O.length) {
+    if (j >= O.length) { takeE(); continue; }
+    if (i >= E.length) { takeO(); continue; }
+    const d = to(j) - te(i);
+    if (d < -window) { takeO(); continue; }
+    if (d > window) { takeE(); continue; }
+    if (j + 1 < O.length && Math.abs(to(j + 1) - te(i)) < Math.abs(d)) { takeO(); continue; }
+    if (i + 1 < E.length && Math.abs(te(i + 1) - to(j)) < Math.abs(d)) { takeE(); continue; }
+    lastE = E[i]!;
+    lastO = O[j]!;
+    out.expected.push(lastE);
+    out.observed.push(lastO);
+    offset = d;
+    i++;
+    j++;
+  }
+  return out;
 }
 
 const CONTROL_GATE_BITS = 0x09;
@@ -212,12 +302,16 @@ export function fdiff(expected: FrameIr, observed: FrameIr, options: FDiffOption
   }
   const nE = Math.max(0, expected.calls.length - ea);
   const nO = Math.max(0, observed.calls.length - oa);
-  const compared = Math.min(nE, nO);
   const timingTolerance = options.timingToleranceCycles ?? Math.max(1, Math.round(expected.periodCycles * 0.01));
   const cumulativeTolerance = options.cumulativeToleranceCycles ?? expected.frameCycles / 2;
   const sidCount = Math.max(expected.sidCount, observed.sidCount);
   const baseE = expected.calls[ea]?.startCycle ?? 0;
   const baseO = observed.calls[oa]?.startCycle ?? 0;
+  const byTime = options.alignBy === "time";
+  const paired = byTime
+    ? pairCallsByTime(expected, observed, ea, oa, Math.min(shortSpacing(expected, ea), shortSpacing(observed, oa)) / 2)
+    : { expected: expected.calls.slice(ea, ea + Math.min(nE, nO)), observed: observed.calls.slice(oa, oa + Math.min(nE, nO)) };
+  const compared = paired.expected.length;
 
   const firsts = new Map<string, FDiffDifference>();
   const differing: Record<RegisterClass, Set<number>> = {
@@ -236,8 +330,8 @@ export function fdiff(expected: FrameIr, observed: FrameIr, options: FDiffOption
   let callsWithDifference = 0;
 
   for (let i = 0; i < compared; i++) {
-    const ce = expected.calls[ea + i];
-    const co = observed.calls[oa + i];
+    const ce = paired.expected[i]!;
+    const co = paired.observed[i]!;
     let callDifferences = 0;
     const record = (cls: RegisterClass): Sink => (difference) => {
       callDifferences++;
@@ -266,8 +360,8 @@ export function fdiff(expected: FrameIr, observed: FrameIr, options: FDiffOption
     const offset = co.startCycle - baseO - (ce.startCycle - baseE);
     maxOffset = Math.max(maxOffset, Math.abs(offset));
     if (i > 0) {
-      const spacingE = ce.startCycle - expected.calls[ea + i - 1].startCycle;
-      const spacingO = co.startCycle - observed.calls[oa + i - 1].startCycle;
+      const spacingE = ce.startCycle - paired.expected[i - 1]!.startCycle;
+      const spacingO = co.startCycle - paired.observed[i - 1]!.startCycle;
       if (Math.abs(spacingE - spacingO) > timingTolerance) {
         sinks.timing({ class: "timing", expected: spacingE, observed: spacingO, detail: "call spacing in cycles" });
       } else if (Math.abs(offset) > cumulativeTolerance) {
@@ -277,7 +371,8 @@ export function fdiff(expected: FrameIr, observed: FrameIr, options: FDiffOption
     if (callDifferences > 0) callsWithDifference++;
   }
 
-  const callCountMismatch = nE !== nO ? { expected: nE, observed: nO } : undefined;
+  // Time alignment pairs calls of different count by design; the comparison then covers every call of both IRs.
+  const callCountMismatch = !byTime && nE !== nO ? { expected: nE, observed: nO } : undefined;
 
   const classes = Object.fromEntries(
     REGISTER_CLASSES.map((cls) => {

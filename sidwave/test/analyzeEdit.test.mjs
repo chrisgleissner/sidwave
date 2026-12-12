@@ -47,6 +47,14 @@ function twoSections(text, first) {
 function unshare(text, skip) {
   let n = 0;
   const doc = parse(text);
+  // A compact token string (reconstructed scores write runs of rows so) becomes one string entry per token, which parses alike.
+  for (const voice of doc.voices) {
+    for (const pattern of Object.values(voice.patterns ?? {})) {
+      if (typeof pattern.groove === "string" || Array.isArray(pattern.groove)) {
+        pattern.groove = [pattern.groove].flat().flatMap((e) => (typeof e === "string" ? e.trim().split(/\s+/) : [e]));
+      }
+    }
+  }
   for (const [vi, voice] of doc.voices.entries()) {
     for (const [si, section] of doc.timeline.entries()) {
       const key = `v${voice.id ?? vi + 1}`;

@@ -105,6 +105,26 @@
           "sha256": "f35ea9fe165993db4ef3d856d4b9b8f795b640154f1e320223da7a7b56e1e86c"
         },
         {
+          "name": "A_Brown/Close_Encounters_of_the_Third_Kind.mus",
+          "size": 1529,
+          "sha256": "974d97d991d2f7ce0140a92084f04699f582225544dca8eed1277df068a573ef"
+        },
+        {
+          "name": "A_Brown/Glass_Onion.mus",
+          "size": 1886,
+          "sha256": "51f0151ed9dd16311a68aae95086cc2ab62ba6f10ece7d1b691d79e4a86c0ecf"
+        },
+        {
+          "name": "A_Brown/Hang_Fire.mus",
+          "size": 2053,
+          "sha256": "ec066277749fc0dc653210e744d2a1ddd68e2de209d0d3af6137e477cd3020c7"
+        },
+        {
+          "name": "A_Brown/Send_in_the_Clowns.mus",
+          "size": 1319,
+          "sha256": "7b1b715008692717108292095436b01d9a230d2f0693f247bec02cb8331c59fe"
+        },
+        {
           "name": "Alex_Morales/Casey_Jr.mus",
           "size": 650,
           "sha256": "fa6b882e7a83355f3ccc0bba5f39f884118b9ef39edc6550e65be1d0bc67ab45"
@@ -123,6 +143,11 @@
           "name": "Andy_Clements/Imperial_March.str",
           "size": 1111,
           "sha256": "68630bfaea47a56e2c562241f16980e592b50a124c455a122aaf9cbdd19e1d5b"
+        },
+        {
+          "name": "Beatriz_Woods/Music_Box_Dancer.mus",
+          "size": 1541,
+          "sha256": "b6be59707b2a925e1d8dfd0d82d9d2b2eb81a6955aece82b27283e874dd5b9f7"
         },
         {
           "name": "Becky/Away_in_a_Manger.mus",
