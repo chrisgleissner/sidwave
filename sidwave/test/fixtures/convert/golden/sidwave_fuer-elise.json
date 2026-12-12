@@ -26,7 +26,15 @@
  },
  "sidwave:fuer-elise -> sid": {
   "ok": true,
-  "losses": []
+  "losses": [
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 1,
+    "message": "TEMPO-GRID: A sixteenth lasts 9.89 calls; use tempo 83.54 or 75.19 for an exact grid (at song tempo)"
+   }
+  ]
  },
  "sidwave:fuer-elise -> midi": {
   "ok": true,
@@ -52,13 +60,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
-   },
    {
     "stage": "write",
     "code": "pitch.written",
@@ -106,13 +107,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
-   },
    {
     "stage": "write",
     "code": "pitch.written",
@@ -169,13 +163,6 @@
   "losses": [
    {
     "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
-   },
-   {
-    "stage": "write",
     "code": "hard-restart.approximated",
     "severity": "info",
     "count": 1,
@@ -214,13 +201,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
-   },
    {
     "stage": "write",
     "code": "pitch.written",
@@ -279,19 +259,19 @@
     "severity": "info",
     "count": 1,
     "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 1,
+    "message": "TEMPO-GRID: A sixteenth lasts 9.89 calls; use tempo 83.54 or 75.19 for an exact grid (at song tempo)"
    }
   ]
  },
  "sidwave:fuer-elise -> events": {
   "ok": true,
   "losses": [
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
-   },
    {
     "stage": "write",
     "code": "pitch.written",
@@ -310,6 +290,13 @@
     "severity": "info",
     "count": 1,
     "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "basic.filter.sampled",
+    "severity": "approx",
+    "count": 13,
+    "message": "13 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
    },
    {
     "stage": "write",
@@ -344,13 +331,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
-   },
    {
     "stage": "write",
     "code": "pitch.written",
@@ -411,13 +391,6 @@
     "severity": "info",
     "count": 1,
     "message": "The title and the author are not stored in the target."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
    },
    {
     "stage": "write",

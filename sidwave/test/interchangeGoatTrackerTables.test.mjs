@@ -101,7 +101,9 @@ test("a pulse table that loops to its first modulation step does not set the wid
 });
 
 test("the output for the existing fixtures with speed and hard-restart ADSR unset is pinned", () => {
-  const expected = { "GTS!": "f4e8ffd890db", GTS2: "94aaf5d053d0", GTS3: "4a8b11816f6d", GTS4: "db6e381d16bf", GTS5: "61f0821c0a8d" };
+  // Hashes of the score text. Since the importer declares `sidwave: "1.7"`, only the header differs from the earlier pins
+  // (the same text with `sidwave: 1.6` gives f4e8ffd890db, 94aaf5d053d0, 4a8b11816f6d, db6e381d16bf and 61f0821c0a8d).
+  const expected = { "GTS!": "4f9bd3f7917e", GTS2: "d8ef0dbd856d", GTS3: "9414b2a9b20a", GTS4: "7a4c1c4cff5a", GTS5: "c0b87bc43373" };
   for (const [magic, make] of Object.entries(VERSIONS)) {
     const text = importGoatTracker(new Uint8Array(make())).yaml;
     assert.equal(crypto.createHash("sha256").update(text).digest("hex").slice(0, 12), expected[magic], `${magic} import changed`);

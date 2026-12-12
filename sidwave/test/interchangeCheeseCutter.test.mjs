@@ -398,7 +398,7 @@ test("round trip on the example songs: import, export with the original as drive
 test("order lists keep their structure: own lists, transposition, loop into the middle, speed command", () => {
   const result = importCheeseCutter(ctFile(structureSong()));
   const doc = yaml.parse(result.yaml);
-  assert.equal(doc.sidwave, 1.6);
+  assert.equal(doc.sidwave, "1.7");
   assert.deepEqual(doc.tempo, { frames: [4] }, "the grid follows the speed after the last speed change");
   assert.deepEqual(doc.tracks.v1, { play: "01 02+5 01 02-3", loop_to: 2 });
   assert.equal(doc.tracks.v2.play, "03 03 03+12");
@@ -447,7 +447,7 @@ test("the restart call of a note keeps the previous pitch (note: hold) and the p
   assert.equal(table.D4, 5001 + 7);
   const doc = yaml.parse(importCheeseCutter(ctFile(image)).yaml);
   assert.equal(doc.tuning.registers.D4, 5001 + 7);
-  assert.equal(doc.sidwave, 1.6);
+  assert.equal(doc.sidwave, "1.7");
   const inst = Object.values(doc.instruments)[0];
   assert.equal(inst.wavetable[0].note, "hold");
   // A slide on the instrument keeps it free of pitch steps, because SIDWave refuses a bend on a wavetable with them.
@@ -461,14 +461,13 @@ test("the restart call of a note keeps the previous pitch (note: hold) and the p
   assert.ok(Object.values(yaml.parse(slide.yaml).instruments).every((i) => !JSON.stringify(i.wavetable ?? []).includes("hold")));
 });
 
-test("--max-version below 1.6 falls back with typed losses: no tracks, no frame tempo, no hold", () => {
-  const result = importCheeseCutter(ctFile(structureSong()), { maxVersion: "1.4" });
+test("the score is SIDWave 1.7 with a frame-grid tempo and hold steps, and has no version losses", () => {
+  const result = importCheeseCutter(ctFile(structureSong()));
   const doc = yaml.parse(result.yaml);
-  assert.ok(doc.sidwave <= 1.4);
-  assert.ok(!doc.tracks);
-  assert.equal(typeof doc.tempo, "number");
-  assert.ok(!JSON.stringify(doc.instruments).includes('"hold"'));
-  assert.ok(result.report.losses.some((l) => /tracks|sidwave: 1\.6/.test(l)));
+  assert.equal(doc.sidwave, "1.7");
+  assert.equal(typeof doc.tempo, "object", "the tempo is a frame grid");
+  assert.ok(JSON.stringify(doc.instruments).includes('"hold"'));
+  assert.ok(!result.report.losses.some((l) => /requires sidwave/.test(l)));
   assert.ok(compileSidwaveToPrg(parseSidwave(result.yaml)).prg.length > 0);
 });
 

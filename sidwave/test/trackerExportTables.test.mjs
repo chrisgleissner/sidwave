@@ -159,7 +159,7 @@ test("SID-Wizard instruments hold the wave, pulse and filter tables with loops a
 
 test("SID-Wizard: wave steps with pitch and gate, long steps as delay rows, and a loop beyond the reachable rows", () => {
   const text = yaml.stringify({
-    sidwave: 1.3, title: "Wave", tempo: 120,
+    sidwave: 1.7, title: "Wave", tempo: 120,
     instruments: { w: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 2048, wavetable: [{ gate: true, frames: 1 }, { wave: "saw", gate: true, note: "+12", frames: 20 }, { wave: "tri", gate: false, note: "-3", frames: 2 }], loop: 1 } },
     voices: [{ id: 1, instrument: "w", patterns: { a: { length: 1, bars: 1, groove: "C4 ~ E4 ~" } } }],
     timeline: [{ section: "s", bars: 1, layers: { v1: "a" } }],
@@ -180,7 +180,7 @@ test("SID-Wizard: wave steps with pitch and gate, long steps as delay rows, and 
 
 test("SID-Wizard: a tempo change is folded into one tempo and reported, because the importer reads one mean tempo", () => {
   const text = yaml.stringify({
-    sidwave: 1.3, title: "Change", tempo: 125.3114,
+    sidwave: 1.7, title: "Change", tempo: 125.3114,
     instruments: { a: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 2048 } },
     voices: [{ id: 1, instrument: "a", patterns: { p: { length: 0.25, bars: 1, groove: "C4 ~ E4 ~ G4 ~ C5 ~ C4 ~ E4 ~ G4 ~ C5 ~" } } }],
     timeline: [{ section: "one", bars: 2, layers: { v1: "p" } }, { section: "two", bars: 2, tempo: 150.3737, layers: { v1: "p" } }],
@@ -235,7 +235,7 @@ test("Furnace: the module has the tick rate of the tempo, absolute duty and cuto
 
 test("Furnace: a wave program writes a waveform macro and an arpeggio macro with absolute notes", () => {
   const text = yaml.stringify({
-    sidwave: 1.3, title: "Wave", tempo: 125.3114,
+    sidwave: 1.7, title: "Wave", tempo: 125.3114,
     instruments: { w: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 2048, wavetable: [{ gate: true, frames: 1 }, { wave: "saw", gate: true, note: "+12", frames: 2 }, { wave: "noise", gate: true, note: "C5", frames: 1 }], loop: 1 } },
     voices: [{ id: 1, instrument: "w", patterns: { a: { length: 1, bars: 1, groove: "C4 ~ E4 ~" } } }],
     timeline: [{ section: "s", bars: 1, layers: { v1: "a" } }],

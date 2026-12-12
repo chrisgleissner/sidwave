@@ -259,7 +259,7 @@ test("command line: export, import and refuse to overwrite the input", () => {
     assert.equal(midiOf(fs.readFileSync(path.join(dir, "song.mid"))).header.format, 1);
     const imported = run("import", "song.mid", "-o", "again.yaml", "--grid", "0.25");
     assert.equal(imported.code, 0, imported.err);
-    assert.ok(fs.readFileSync(path.join(dir, "again.yaml"), "utf8").includes("sidwave: 1.7"));
+    assert.ok(fs.readFileSync(path.join(dir, "again.yaml"), "utf8").includes(`sidwave: "1.7"`));
     assert.equal(run("import", "song.mid", "-o", "again.yaml").code, 2, "refuses to overwrite without --force");
     assert.equal(run("import", "song.mid", "-o", "song.mid", "--force").code, 2, "refuses to overwrite its input");
     assert.equal(run("export", "song.yaml", "-o", "song.yaml", "--format", "midi").code, 2);

@@ -241,7 +241,7 @@ test("convert --help shows the examples; formats lists every format; info descri
   copy(dir, fix("fuer-elise.sng"));
   copy(dir, fix("fuer-elise.mid"));
   copy(dir, fix("fuer-elise.fur"));
-  copy(dir, score("sidwave-1.0/fuer-elise.yaml"));
+  copy(dir, score("convert/fuer-elise.yaml"));
   const sng = await run(["info", "fuer-elise.sng"], dir);
   assert.match(sng.out, /GoatTracker song \(magic, confidence 1\)/);
   assert.match(sng.out, /songs: 1/);
@@ -326,7 +326,7 @@ test("a plain score passes --strict for every target that does not need the engi
       assert.equal(result.code, 0, `${file} -> ${to}: ${result.out}${result.err}`);
     }
   }
-  copy(dir, score("sidwave-1.0/fuer-elise.yaml"), "score.yaml");
+  copy(dir, score("convert/fuer-elise.yaml"), "score.yaml");
   for (const to of targets.filter((t) => t !== "out.yaml")) {
     const result = await run(["convert", "score.yaml", to, "--strict", "--force"], dir);
     assert.equal(result.code, 0, `score.yaml -> ${to}: ${result.out}${result.err}`);
@@ -334,7 +334,7 @@ test("a plain score passes --strict for every target that does not need the engi
 });
 
 test("drum hits of a pitched voice are written to the percussion channel of MIDI and to an unpitched part of MusicXML", async () => {
-  const bytes = fs.readFileSync(score("sidwave-1.1/chiptune_drive.yaml"));
+  const bytes = fs.readFileSync(score("convert/chiptune-drive.yaml"));
   const midi = await convert(bytes, { to: "midi", inputName: "chiptune_drive.yaml", verify: true });
   const smf = parseSmf(midi.output);
   const drumTracks = smf.tracks.filter((t) => t.some((e) => e.type === "noteOn" && e.channel === 9));
@@ -348,7 +348,7 @@ test("drum hits of a pitched voice are written to the percussion channel of MIDI
 });
 
 test("a score with speed 2 keeps its note times in GoatTracker, Furnace and SID-Wizard; only the end of the song moves to a bar line", async () => {
-  const bytes = fs.readFileSync(score("sidwave-1.1/chiptune_drive.yaml"));
+  const bytes = fs.readFileSync(score("convert/chiptune-drive.yaml"));
   for (const to of ["goattracker", "furnace", "midi"]) {
     const result = await convert(bytes, { to, verify: true, inputName: "chiptune_drive.yaml" });
     const m = result.metrics;

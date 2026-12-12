@@ -91,10 +91,9 @@ const P03 = `      "03":
 test("aligned voices give shared sections on a timeline with +N, *count and loop_to into the middle", () => {
   const out = trackerSongToScore(ALIGNED, { title: "Aligned", instruments: INSTRUMENTS });
   assert.equal(out.layout, "timeline");
-  assert.equal(out.version, "1.6");
   assert.deepEqual(out.losses, []);
   assert.equal(out.yaml, `
-sidwave: 1.6
+sidwave: "1.7"
 title: Aligned
 tempo: {frames: [6]}
 mode: PAL
@@ -115,11 +114,10 @@ loop_to: 2
 test("non-aligned voices give per-voice order lists in tracks with their own loop_to", () => {
   const out = trackerSongToScore(NON_ALIGNED, { title: "Tracks", instruments: INSTRUMENTS });
   assert.equal(out.layout, "tracks");
-  assert.equal(out.version, "1.6");
   assert.deepEqual(out.losses, []);
   // Voice 1 loops to its third entry: item 4 of "00 01 01 00-3". Voice 2 loops to the first repeat of "03+12": item 2.
   assert.equal(out.yaml, `
-sidwave: 1.6
+sidwave: "1.7"
 title: Tracks
 tempo: {frames: [6]}
 mode: PAL
@@ -134,14 +132,13 @@ tracks:
 test("funk tempo gives an exact frame grid; an odd row count or a voice tempo moves the song into tracks", () => {
   const out = trackerSongToScore(FUNK, { title: "Funk", instruments: INSTRUMENTS });
   assert.equal(out.layout, "timeline");
-  assert.equal(out.version, "1.6");
   assert.match(out.yaml, /^tempo: \{frames: \[6, 5\]\}$/m);
   const odd = trackerSongToScore({ ...FUNK, patterns: { ...PATTERNS, "02": PATTERNS["02"].slice(0, 15), "00": PATTERNS["00"].slice(0, 15), "01": PATTERNS["01"].slice(0, 15) } }, { title: "Odd", instruments: INSTRUMENTS, validate: false });
   assert.equal(odd.layout, "tracks", "a 15-row entry would restart the [6, 5] grid on an odd row");
   const own = trackerSongToScore({ ...ALIGNED, voices: [ALIGNED.voices[0], { ...ALIGNED.voices[1], tempo: { framesPerRow: [3], rowBeats: 0.25 } }] }, { title: "Own", instruments: INSTRUMENTS });
   assert.equal(own.layout, "tracks");
   assert.match(own.yaml, /v2: \{play: 02 02\+2\*2 02\+7, loop_to: 2, tempo: \{frames: \[3\]\}\}/);
-  // 7 frames per row is 107.14 BPM: no BPM plays it exactly, so even an aligned song needs the 1.6 grid.
+  // 7 frames per row is 107.14 BPM: no BPM plays it exactly, so even an aligned song is written as a frame grid.
   const seven = trackerSongToScore({ ...ALIGNED, tempo: { framesPerRow: [7], rowBeats: 0.5 } }, { title: "Seven", instruments: INSTRUMENTS, mode: "NTSC" });
   assert.match(seven.yaml, /^tempo: \{frames: \[7\], row: 0.5\}$/m);
 });
@@ -239,30 +236,25 @@ for (const [name, song, barFrames] of [
   });
 }
 
-test("--max-version 1.5 flattens per-voice order lists and reports typed version losses", () => {
+test("a song with a voice tempo, a mid-note change and a register slide keeps its tracks and loses nothing", () => {
   const song = {
     ...NON_ALIGNED, tempo: { framesPerRow: [6, 5], rowBeats: 0.25 },
     patterns: { ...PATTERNS, "03": rows([note(72), { kind: "tie", set: { call: 0, volume: 9 } }], 8) },
     voices: [NON_ALIGNED.voices[0], { ...NON_ALIGNED.voices[1], tempo: { framesPerRow: [3], rowBeats: 0.25 } }],
   };
   const instruments = { ...INSTRUMENTS, bass: { ...BASS, slide: { kind: "register", add: -40, wrap: false } } };
-  const out = trackerSongToScore(song, { title: "Old", instruments, maxVersion: "1.5" });
-  assert.equal(out.layout, "flat");
-  assert.equal(out.version, "1.3");
-  assert.match(out.yaml, /^sidwave: 1.3$/m);
-  assert.match(out.yaml, /^tempo: 136\.7033$/m);
-  assert.ok(out.losses.every((l) => l.kind === "version" && l.requires === "1.6"), JSON.stringify(out.losses));
-  assert.deepEqual(out.losses.map((l) => l.field), ["instruments.bass.slide", "patterns.03[1].set", "tempo", "voices[1].tempo", "tracks"]);
-  assert.match(out.losses.at(-1).message, /written out for 4 bars/);
-  // With 1.6 allowed the same song keeps its structure and loses nothing.
-  const kept = trackerSongToScore(song, { title: "New", instruments });
-  assert.equal(kept.layout, "tracks");
-  assert.deepEqual(kept.losses, []);
-  assert.match(kept.yaml, /\{note: "~", set: \{volume: 9\}\}/);
-  // An aligned song keeps its timeline below 1.6; only the frame grid becomes the nearest BPM.
-  const aligned = trackerSongToScore(FUNK, { title: "Funk", instruments: INSTRUMENTS, maxVersion: "1.5" });
+  const out = trackerSongToScore(song, { title: "New", instruments });
+  assert.equal(out.layout, "tracks");
+  assert.deepEqual(out.losses, []);
+  assert.match(out.yaml, /^sidwave: "1.7"$/m);
+  assert.match(out.yaml, /^tempo: \{frames: \[6, 5\]\}$/m);
+  assert.match(out.yaml, /v2: \{play: 02 03\+12\*3, loop_to: 2, tempo: \{frames: \[3\]\}\}/);
+  assert.match(out.yaml, /slide:\n\s+add: -40/);
+  assert.match(out.yaml, /\{note: "~", set: \{volume: 9\}\}/);
+  // An aligned song keeps its timeline and its frame grid.
+  const aligned = trackerSongToScore(FUNK, { title: "Funk", instruments: INSTRUMENTS });
   assert.equal(aligned.layout, "timeline");
-  assert.deepEqual(aligned.losses.map((l) => l.field), ["tempo"]);
+  assert.deepEqual(aligned.losses, []);
 });
 
 test("instruments that share a table get a named table; mid-note changes are written as set on a tie", () => {
@@ -273,7 +265,6 @@ test("instruments that share a table get a named table; mid-note changes are wri
     patterns: { ...PATTERNS, "01": rows([note(60), { kind: "tie", set: { call: 0, adsr: [0, 0, 9, 0], vibrato: false } }, note(62, "lead", { legato: true, set: { call: 0, volume: 12 } })]) },
   };
   const out = trackerSongToScore(song, { title: "Tables", instruments });
-  assert.equal(out.version, "1.6");
   assert.match(out.yaml, /^tables:\n {2}wavetable:\n {4}body:\n/m);
   assert.match(out.yaml, /wavetable: \{use: body, step: 1\}|wavetable:\n\s+use: body\n\s+step: 1/);
   assert.match(out.yaml, /\{note: "~", set: \{adsr: \[0, 0, 9, 0\], vibrato: false\}\}, \{note: D4, legato: true, set: \{volume: 12\}\}/);
@@ -289,48 +280,46 @@ test("songs that cannot be written are rejected with the reason", () => {
   bad({ voices: [{ order: [entry("00")], loopTo: 1 }] }, /loop point 1 is outside/);
   bad({ voices: [{ order: [entry("zz")], loopTo: 0 }] }, /no pattern "zz"/);
   bad({ voices: [{ order: [entry("00", 0, 0)], loopTo: 0 }] }, /repeats 0 times/);
-  assert.throws(() => trackerSongToScore({ ...NON_ALIGNED, tempo: { framesPerRow: [6], rowBeats: 0.3 } }, { title: "Bad", maxVersion: "1.5", validate: false }), /does not divide a 4\/4 bar/);
   // The score is checked by the compiler: an instrument that no row names is not declared.
   assert.throws(() => trackerSongToScore(ALIGNED, { title: "No instruments" }), GridScoreError);
 });
 
-test("the grid builder writes set changes and frame-grid bars, and declares 1.6 only for them", () => {
+test("the grid builder writes set changes and frame-grid bars", () => {
   const losses = [];
   const bars = [{ cells: 16, sig: "4/4", tempo: 136, frames: { frames: [6, 5], row: 0.25 } }, { cells: 16, sig: "4/4", tempo: 150, frames: { frames: [5], row: 0.25 } }];
   const text = buildGridScore({
     title: "Grid", mode: "PAL", grid: 0.25, header: ["head"], validate: true, losses, bars, instruments: { lead: { waveform: "pulse" } },
     voices: [{ name: "V", cells: [...rows([note(60), { kind: "tie", set: { call: 0, slide: { kind: "semitone", semitones: 2, calls: 4 }, volume: 20 } }]), ...rows([note(62)])] }],
   });
-  assert.match(text, /^# head\nsidwave: 1.6\n/);
+  assert.match(text, /^# head\nsidwave: "1.7"\n/);
   assert.match(text, /^tempo: \{frames: \[6, 5\]\}$/m);
   assert.match(text, /tempo: \{frames: \[5\]\}/);
   assert.match(text, /\{note: "~", set: \{volume: 15\}\}/);
   assert.deepEqual(losses.map((l) => l.field), ["set.slide", "set.volume"]);
-  const plain = buildGridScore({ title: "Plain", mode: "PAL", grid: 0.25, header: [], validate: false, minVersion: "1.5", bars: [{ cells: 4, sig: "4/4", tempo: 120 }], instruments: {}, voices: [{ name: "V", cells: [note(60), TIE, TIE, TIE] }] });
-  assert.match(plain, /^sidwave: 1.5$/m);
+  const plain = buildGridScore({ title: "Plain", mode: "PAL", grid: 0.25, header: [], validate: false, bars: [{ cells: 4, sig: "4/4", tempo: 120 }], instruments: {}, voices: [{ name: "V", cells: [note(60), TIE, TIE, TIE] }] });
+  assert.match(plain, /^sidwave: "1.7"$/m);
 });
 
-test("noteChangeToSet writes every set field and reports a version loss below 1.6", () => {
-  assert.deepEqual(noteChangeToSet({ call: 0, volume: 3 }), { version: "1.2", losses: [{ kind: "version", field: "set", requires: "1.6", message: "a mid-note change (set) requires sidwave: 1.6; the change is left out" }] });
+test("noteChangeToSet writes every set field", () => {
   const out = noteChangeToSet({
     call: 0, adsr: [1, 2, 3, 4], wave: "saw", gate: false, pulseWidth: 1024, vibrato: { kind: "semitone", depth: 0.5, rateHz: 6, delayCalls: 0 },
     slide: { kind: "register", add: 12, wrap: false }, table: { kind: "pulse", table: "pw", step: 2 },
     filter: { cutoff: 900, resonance: 12, type: 0x30, route: 5, voice3Off: true }, volume: 7,
-  }, { maxVersion: "1.6" });
+  });
   assert.deepEqual(out, {
-    version: "1.6", losses: [],
+    losses: [],
     set: {
       adsr: [1, 2, 3, 4], wave: "saw", gate: false, pulse_width: 1024, vibrato: { depth: 0.5, rate: 6 }, slide: { add: 12 }, pulsetable: { use: "pw", step: 2 },
       cutoff: 900, resonance: 12, type: "lowpass+bandpass", route: [1, 3], voice3_off: true, volume: 7,
     },
   });
-  assert.deepEqual(noteChangeToSet({ call: 0, slide: false }, { maxVersion: "1.6" }).set, { slide: false });
-  const empty = noteChangeToSet({ call: 0, wave: "bogus" }, { maxVersion: "1.6" });
+  assert.deepEqual(noteChangeToSet({ call: 0, slide: false }).set, { slide: false });
+  const empty = noteChangeToSet({ call: 0, wave: "bogus" });
   assert.equal(empty.set, undefined);
   assert.deepEqual(empty.losses.map((l) => l.field), ["set.wave", "set"]);
 });
 
-test("command line: --max-version takes 1.3 to 1.6", async () => {
+test("command line: --max-version is refused with the version it was removed in", async () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-tracker-")));
   try {
     fs.writeFileSync(path.join(dir, "song.yaml"), trackerSongToScore(ALIGNED, { title: "Cli", instruments: INSTRUMENTS }).yaml);
@@ -339,10 +328,12 @@ test("command line: --max-version takes 1.3 to 1.6", async () => {
       const code = await runCli(args, { cwd: dir, out: () => {}, err: (t) => err.push(t), outBytes: () => {} });
       return { code, err: err.join("") };
     };
-    const bad = await run("convert", "song.yaml", "--to", "midi", "--max-version", "2.0");
-    assert.equal(bad.code, 2);
-    assert.match(bad.err, /--max-version must be 1.3 or 1.4 or 1.5 or 1.6/);
-    assert.equal((await run("convert", "song.yaml", "--to", "midi", "--max-version", "1.5")).code, 0);
+    for (const version of ["1.5", "2.0"]) {
+      const bad = await run("convert", "song.yaml", "--to", "midi", "--max-version", version);
+      assert.equal(bad.code, 2);
+      assert.match(bad.err, /--max-version was removed in sidwave 0\.13\.0: every imported score is SIDWave 1\.7; use sidwave 0\.12\.1 for older versions/);
+    }
+    assert.equal((await run("convert", "song.yaml", "--to", "midi")).code, 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -370,18 +361,18 @@ test("tempo changes: entry and first-row tempos become section tempos; later row
   assert.deepEqual(late.losses.map((l) => [l.kind, l.field]), [["value", "patterns.02[8].tempo"], ["value", "loop_to.tempo"]]);
   assert.throws(() => trackerSongToScore({ ...ALIGNED, voices: [{ ...ALIGNED.voices[0], order: [entry("00"), { ...entry("01"), tempo: { framesPerRow: [6], rowBeats: 0.5 } }] }] }, { title: "Bad", validate: false }), /row length changes from 0.25 to 0.5/);
   assert.throws(() => trackerSongToScore({ ...ALIGNED, voices: [{ ...ALIGNED.voices[0], order: [{ ...entry("01"), tempo: { framesPerRow: [300], rowBeats: 0.25 } }], loopTo: 0 }] }, { title: "Bad", validate: false }), /1 to 255 frames per row/);
-  // Below 1.6 a flattened song keeps one tempo, and a section tempo with a frame grid becomes the nearest BPM.
-  const flat = trackerSongToScore({ ...NON_ALIGNED, voices: [{ ...NON_ALIGNED.voices[0], order: NON_ALIGNED.voices[0].order.map((e, i) => (i === 1 ? { ...e, tempo: five } : e)) }, NON_ALIGNED.voices[1]] }, { title: "Flat", instruments: INSTRUMENTS, maxVersion: "1.5" });
-  assert.deepEqual(flat.losses.map((l) => l.field), ["tempo", "voices[0].order[1].tempo", "tracks"]);
+  // Per-voice order lists keep one tempo per voice: a tempo change inside such a list is a loss.
+  const tracks = trackerSongToScore({ ...NON_ALIGNED, voices: [{ ...NON_ALIGNED.voices[0], order: NON_ALIGNED.voices[0].order.map((e, i) => (i === 1 ? { ...e, tempo: five } : e)) }, NON_ALIGNED.voices[1]] }, { title: "Tracks", instruments: INSTRUMENTS });
+  assert.equal(tracks.layout, "tracks");
+  assert.deepEqual(tracks.losses.map((l) => [l.kind, l.field]), [["value", "voices[0].order[1].tempo"]]);
   const grid = { ...TEMPO_CHANGE, voices: TEMPO_CHANGE.voices.map((v) => ({ ...v, order: v.order.map((e) => (e.tempo ? { ...e, tempo: { framesPerRow: [6, 5], rowBeats: 0.25 } } : e)) })) };
-  assert.deepEqual(trackerSongToScore(grid, { title: "Grid", instruments: INSTRUMENTS, maxVersion: "1.5" }).losses.map((l) => l.field), ["tempo", "voices[0].order[1].tempo"]);
   assert.match(trackerSongToScore(grid, { title: "Grid", instruments: INSTRUMENTS }).yaml, /tempo: \{frames: \[6, 5\]\}, layers/);
 });
 
 test("multispeed songs declare speed, and each voice writes its patterns with its own row length", () => {
   const out = trackerSongToScore({ ...ALIGNED, speed: 2 }, { title: "Fast", instruments: INSTRUMENTS });
   assert.match(out.yaml, /^speed: 2$/m);
-  assert.match(trackerSongToScore({ ...NON_ALIGNED, speed: 2 }, { title: "Fast", instruments: INSTRUMENTS, maxVersion: "1.5" }).yaml, /^speed: 2$/m);
+  assert.match(trackerSongToScore({ ...NON_ALIGNED, speed: 2 }, { title: "Fast", instruments: INSTRUMENTS }).yaml, /^speed: 2$/m);
   assert.throws(() => trackerSongToScore({ ...ALIGNED, speed: 9 }, { title: "Bad", validate: false }), /speed 9/);
   const eighths = { framesPerRow: [3], rowBeats: 0.125 };
   const own = trackerSongToScore({ ...NON_ALIGNED, voices: [NON_ALIGNED.voices[0], { ...NON_ALIGNED.voices[1], tempo: eighths }] }, { title: "Rows", instruments: INSTRUMENTS });
@@ -403,6 +394,6 @@ test("set changes are written once per pattern, their losses carry the pattern a
   assert.deepEqual(out.losses.map((l) => [l.kind, l.field]), [["value", "patterns.04[1].set.volume"]]);
   // A 600-call step is written as three steps, so source step 1 is written step 3, in the named and in the own table.
   assert.match(out.yaml, /\{note: "~", set: \{pulsetable: \{use: pw, step: 3\}\}\}, \{note: "~", set: \{pulsetable: \{use: bass, step: 3\}\}\}, \{note: "~", set: \{pulsetable: \{use: lead, step: 3\}\}\}/);
-  const unknown = noteChangeToSet({ call: 0, table: { kind: "pulse", table: "pw", step: 4 } }, { maxVersion: "1.6", stepIndex: () => [0, 3] });
+  const unknown = noteChangeToSet({ call: 0, table: { kind: "pulse", table: "pw", step: 4 } }, { stepIndex: () => [0, 3] });
   assert.deepEqual([unknown.set, unknown.losses.map((l) => l.field)], [undefined, ["set.pulsetable.step", "set"]]);
 });

@@ -28,8 +28,8 @@ const generated = (name) => fs.readFileSync(path.join(FIXTURE_DIR, name));
  */
 const FIXTURES = {
   sidwave: [
-    ["fuer-elise", () => read("test/fixtures/sidwave-1.0/fuer-elise.yaml")],
-    ["chiptune-drive", () => read("test/fixtures/sidwave-1.1/chiptune_drive.yaml")],
+    ["fuer-elise", () => read("test/fixtures/convert/fuer-elise.yaml")],
+    ["chiptune-drive", () => read("test/fixtures/convert/chiptune-drive.yaml")],
     ["chamber-waltz", () => read("test/fixtures/sidwave-1.2/chamber_waltz.yaml")],
     ["title-fanfare", () => read("test/fixtures/sidwave-1.2/title_fanfare.yaml")],
     ["digi-groove", () => read("test/fixtures/sidwave-1.2/digi_groove.yaml")],
@@ -46,7 +46,7 @@ const FIXTURES = {
   mod: [["four-channel", () => read("test/fixtures/mod/four-channel.mod")], ["effects", () => read("test/fixtures/mod/effects.mod")]],
   cheesecutter: [["small-song", () => Buffer.from(ctFile(smallSong()))], ["structure", () => Buffer.from(ctFile(structureSong()))], ["loop-middle", () => Buffer.from(ctFile(speedListSong({ speed: 5 })))]],
   sf2: [["small-song", () => Buffer.from(smallSf2())], ["structure", () => Buffer.from(structureSf2())], ["transposed-riff", () => Buffer.from(tempoSf2({ tempo: [3, 0x7f] }))]],
-  sid: [["fuer-elise", () => Buffer.from(compileSidwaveBytes(parseSidwave(read("test/fixtures/sidwave-1.0/fuer-elise.yaml").toString("utf8")), { format: "sid" }).bytes)]],
+  sid: [["fuer-elise", () => Buffer.from(compileSidwaveBytes(parseSidwave(read("test/fixtures/convert/fuer-elise.yaml").toString("utf8")), { format: "sid" }).bytes)]],
   "vice-dump": [["fur-elise", () => read("test/fixtures/traces/fur-elise.vice-dump.txt")]],
   siddump: [["fur-elise", () => read("test/fixtures/traces/fur-elise.siddump.txt")]],
 };

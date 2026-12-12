@@ -80,7 +80,7 @@ function busyScore(bars, voices = 3) {
     return `  - id: ${id}\n    waveform: ${["pulse", "saw", "triangle", "pulse"][id - 1]}\n    adsr: [0, 4, 8, 2]\n    patterns:\n      p:\n        groove: [${notes}]\n`;
   };
   const ids = Array.from({ length: voices }, (_, i) => i + 1);
-  return `song:\n  title: "Busy"\n  mode: PAL\n  tempo: 150\nvoices:\n${ids.map(voice).join("")}timeline:\n  - bars: ${bars}\n    layers: { ${ids.map((id) => `v${id}: p`).join(", ")} }\n`;
+  return `sidwave: 1.7\ntitle: "Busy"\nmode: PAL\ntempo: 150\nvoices:\n${ids.map(voice).join("")}timeline:\n  - bars: ${bars}\n    layers: { ${ids.map((id) => `v${id}: p`).join(", ")} }\n`;
 }
 
 test("the DATA records hold the pitch, waveform, envelope and time of every note of the score", async () => {

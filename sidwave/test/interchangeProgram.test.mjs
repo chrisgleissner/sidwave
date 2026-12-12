@@ -17,7 +17,6 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => entry.isDirectory()
   ? walk(path.join(dir, entry.name)) : entry.name.endsWith(".yaml") ? [path.join(dir, entry.name)] : []);
 const CORPUS = [...walk(path.join(ROOT, "data/sound/examples")), ...walk(path.join(ROOT, "test/fixtures"))].sort();
-const VERSIONS = ["1.2", "1.3", "1.4", "1.5"];
 
 let corpus;
 function readCorpus() {
@@ -31,11 +30,10 @@ function readCorpus() {
 
 const score = (obj) => parseSidwave(obj);
 
-/** A minimal score that declares `def` as instrument `name`, at the version and speed the definition needs. */
-function scoreWith(name, def, version, speed) {
-  const v = speed > 4 && VERSIONS.indexOf(version) < 3 ? "1.5" : version;
+/** A minimal score that declares `def` as instrument `name`, at the given speed. */
+function scoreWith(name, def, speed) {
   return score({
-    sidwave: v, tempo: 120, speed, instruments: { [name]: def },
+    sidwave: "1.7", tempo: 120, speed, instruments: { [name]: def },
     voices: [{ id: 1, instrument: name, patterns: { a: { length: 1, groove: ["C4"] } } }],
     timeline: [{ bars: 1, layers: { v1: "a" } }],
   });
@@ -44,7 +42,7 @@ function scoreWith(name, def, version, speed) {
 /** Writes the program, parses the definition and compiles it again (programFromScore compiles a name). */
 function roundTrip(program, speed, name = program.name ?? "x") {
   const out = programToScore(program, { speed });
-  const doc = scoreWith(name, out.def, out.version, speed);
+  const doc = scoreWith(name, out.def, speed);
   return { ...out, doc, back: programFromScore(doc, name) };
 }
 
@@ -84,20 +82,11 @@ test("every instrument of every corpus score round-trips through the writer, the
     for (const name of Object.keys(doc.instruments)) {
       const program = programFromScore(doc, name);
       const { losses, back, def, doc: written } = roundTrip(program, doc.speed, name);
-      if (doc.version === "1.6") {
-        // programToScore writes 1.5: what only 1.6 can express is a typed version loss, and nothing else is lost.
-        assert.ok(losses.every((loss) => loss.kind === "version" && loss.requires === "1.6"), `${file} ${name}: ${JSON.stringify(losses)}`);
-        if (!losses.length) assert.deepEqual(back, program, `${file} ${name}: ${JSON.stringify(def)}`);
-        count += 1;
-        continue;
-      }
       assert.deepEqual(losses, [], `${file} ${name}: ${JSON.stringify(losses)}`);
       assert.deepEqual(back, program, `${file} ${name}: ${JSON.stringify(def)}`);
-      if (VERSIONS.includes(doc.version)) {
-        // The written definition compiles to the same player instrument (1.0 and 1.1 tables are stored unscaled).
-        assert.deepEqual(normalised(compileInstrument(written, name)), normalised(compileInstrument(doc, name)), `${file} ${name} compiled`);
-        compiledCompared += 1;
-      }
+      // The written definition compiles to the same player instrument.
+      assert.deepEqual(normalised(compileInstrument(written, name)), normalised(compileInstrument(doc, name)), `${file} ${name} compiled`);
+      compiledCompared += 1;
       count += 1;
     }
   }
@@ -107,7 +96,7 @@ test("every instrument of every corpus score round-trips through the writer, the
 
 const programFromScoreOfModel = programFromScore;
 
-test("SIDWave 1.6 tables, references, jumps, routes and voice3_off give the programs of the linearised instruments", () => {
+test("tables, references, jumps, routes and voice3_off give the programs of the linearised instruments", () => {
   const read = (name) => parseSidwave(fs.readFileSync(path.join(ROOT, "test/fixtures/sidwave-1.6", name), "utf8"));
   // A program model that cannot read 1.6 tables throws; doesNotThrow reports that as a failed assertion.
   const programFromScore = (doc, name) => {
@@ -130,12 +119,10 @@ test("SIDWave 1.6 tables, references, jumps, routes and voice3_off give the prog
     { add: 12, calls: 4 },
     { add: -12, route: 1, voice3Off: false, calls: 4 },
   ]);
-  // Written as 1.5, the routing, voice3_off and lowpass+bandpass become typed version losses.
-  const { losses } = programToScore(pad);
-  assert.deepEqual(losses.map((loss) => [loss.kind, loss.field]).sort(), [
-    ["version", "filter.steps[0].route"], ["version", "filter.steps[0].type"], ["version", "filter.steps[0].voice3Off"],
-    ["version", "filter.steps[2].route"], ["version", "filter.steps[2].voice3Off"],
-  ]);
+  // The routing, voice3_off and lowpass+bandpass are written without losses.
+  const written = programToScore(pad);
+  assert.deepEqual(written.losses, []);
+  assert.deepEqual(written.def.filtertable.steps[0], { cutoff: 300, resonance: 10, type: "lowpass+bandpass", route: [1, 3], voice3_off: true, frames: 1 });
 });
 
 test("every exported instrument carries the program of the compiled variant it describes", () => {
@@ -251,9 +238,6 @@ test("the hard restart is always explicit and matches the compiled restart at sp
       assert.equal(fromCompiled.hardRestart.calls, compiled.restart?.frames ?? 2);
     }
   }
-  const legacy = score({ sidwave: 1.1, tempo: 60, speed: 2, instruments: { p: { waveform: "saw" } },
-    voices: [{ id: 1, instrument: "p", patterns: { a: { length: 1, groove: ["C4"] } } }], timeline: [{ bars: 1, layers: { v1: "a" } }] });
-  assert.deepEqual(programFromScore(legacy, "p").hardRestart, { calls: 2, adsr: [0, 0, 0, 0], test: false });
 });
 
 test("vibrato delay and fade, slide speed and portamento agree with the compiled player state at speed 1, 2 and 4", () => {
@@ -320,15 +304,13 @@ test("authored step boundaries are kept: equal glides and equal one-call steps a
   }
 });
 
-test("a library instrument and a 1.0 library recipe are read from the compiled instrument", () => {
+test("a library instrument is read from the compiled instrument", () => {
   const modern = score({ sidwave: 1.7, tempo: 90, voices: [{ id: 1, instrument: "lib:kick", patterns: { a: { length: 1, groove: ["C2"] } } }], timeline: [{ bars: 1, layers: { v1: "a" } }], instruments: {} });
   const kick = programFromScore(modern, "lib:kick");
   assert.equal(kick.name, "lib:kick");
   assert.deepEqual(kick.wave.steps, [{ gate: true, pitch: { abs: noteNameToMidi("E3") }, slideTo: { abs: noteNameToMidi("G#1") }, calls: 5 }, { gate: false, pitch: { abs: noteNameToMidi("G#1") }, calls: 1 }]);
   const pad = programFromScore(modern, "lib:wide_pwm_pad");
   assert.deepEqual(pad.pulse.steps.map((s) => s.calls), [1, 100, 100]);
-  const legacy = score({ sidwave: 1.0, tempo: 90, voices: [{ id: 1, instrument: "lib:lead_pwm", patterns: { a: { length: 1, groove: ["C4"] } } }], timeline: [{ bars: 1, layers: { v1: "a" } }] });
-  assert.deepEqual(programFromScore(legacy, "lib:lead_pwm").pulse, { steps: [{ set: 819, calls: 1 }, { add: 38, calls: 16 }, { add: -38, calls: 16 }], loop: 1, reset: true });
   assert.throws(() => programFromScore(modern, "missing"), /not defined/);
   assert.throws(() => programFromScore(modern, 99), RangeError);
   assert.throws(() => programFromScore(modern, 0), RangeError);
@@ -348,7 +330,7 @@ test("an instrument index refers to the arrangement of the selected song", () =>
   assert.equal(programFromArrangement(doc, arr, 1).name, undefined);
 });
 
-// Deterministic generator of programs that SIDWave 1.2-1.5 writes exactly.
+// Deterministic generator of programs that SIDWave writes exactly.
 function rng(seed) {
   let state = seed >>> 0;
   return () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 2 ** 32; };
@@ -437,49 +419,14 @@ test("property: 500 random representable programs round-trip through the writer,
   for (let i = 0; i < 500; i++) {
     const speed = [1, 1, 2, 3, 4][i % 5];
     const program = randomProgram(rand, speed, hits);
-    const { losses, back, def, version } = roundTrip(program, speed);
+    const { losses, back, def } = roundTrip(program, speed);
     assert.deepEqual(losses, [], `#${i}: ${JSON.stringify(losses)}`);
-    assert.deepEqual(back, program, `#${i} at speed ${speed} (${version}): ${JSON.stringify(def)}`);
+    assert.deepEqual(back, program, `#${i} at speed ${speed}: ${JSON.stringify(def)}`);
   }
   assert.ok(hits.set0 > 10 && hits.set1 > 10 && hits.width1 > 10, JSON.stringify(hits));
 });
 
-test("programToScore reports the lowest version that parses the definition", () => {
-  assert.equal(programToScore(BASE).version, "1.2");
-  assert.equal(programToScore({ ...BASE, vibrato: { kind: "semitone", depth: 0.5, rateHz: 5, delayCalls: 0, fadeCalls: 10 } }).version, "1.3");
-  assert.equal(programToScore({ ...BASE, wave: { steps: [{ waveform: "none", gate: true, calls: 1 }], reset: true } }).version, "1.5");
-  assert.equal(programToScore({ ...BASE, wave: { steps: [{ gate: true, pitch: { reg: 0x1cd6 }, calls: 1 }], reset: true } }).version, "1.5");
-  assert.equal(programToScore({ ...BASE, pulse: { steps: [{ set: 0, calls: 1 }], reset: true } }).version, "1.5");
-  assert.equal(programToScore({ ...BASE, pulse: { steps: [{ set: 100, calls: 1 }], reset: true, wrap: true } }).version, "1.5");
-  assert.equal(programToScore({ ...BASE, hardRestart: { calls: 2, adsr: [0, 0, 0, 0], test: false, wave: "none" } }).version, "1.5");
-});
-
-test("maxVersion forces older forms and reports typed version losses", () => {
-  const program = {
-    ...BASE,
-    hardRestart: { calls: 2, adsr: [0, 0, 0, 0], test: true, wave: "none" },
-    vibrato: { kind: "semitone", depth: 0.5, rateHz: 5, delayCalls: 0, fadeCalls: 10 },
-    wave: { steps: [{ waveform: "none", gate: true, calls: 1 }, { gate: true, pitch: { reg: 0x1000 }, slideTo: { rel: 2 }, calls: 1 }], reset: true },
-    pulse: { steps: [{ set: 0, calls: 1 }], reset: true, wrap: true },
-  };
-  const out = programToScore(program, { maxVersion: "1.2" });
-  assert.equal(out.version, "1.2");
-  assert.deepEqual(out.losses.map((l) => [l.kind, l.field, l.requires]), [
-    ["version", "hardRestart.wave", "1.5"],
-    ["version", "vibrato.fadeCalls", "1.3"],
-    ["version", "wave.steps[0].waveform", "1.5"],
-    ["version", "wave.steps[1].pitch", "1.5"],
-    ["version", "pulse.steps[0].set", "1.5"],
-    ["version", "pulse.wrap", "1.5"],
-  ]);
-  assert.deepEqual(out.def.hard_restart, { frames: 2, test: true });
-  assert.deepEqual(out.def.vibrato, { depth: 0.5, rate: 5 });
-  assert.deepEqual(out.def.wavetable, [{ frames: 1 }, { slide_to: "+2", frames: 1 }]);
-  assert.deepEqual(out.def.pulsetable, { steps: [{ set: 0.0002, frames: 1 }] });
-  scoreWith("x", out.def, out.version, 1); // the fallback parses as 1.2
-});
-
-const V16_PROGRAM = {
+const REGISTER_PROGRAM = {
   ...BASE, waveform: "saw",
   vibrato: { kind: "register", depth: 40, quarterCalls: 3, delayCalls: 4 },
   slide: { kind: "register", add: -24, wrap: false },
@@ -488,28 +435,8 @@ const V16_PROGRAM = {
   filter: { steps: [{ cutoff: 900, type: 0x30, route: 3, voice3Off: true, calls: 1 }], reset: true },
 };
 
-test("SIDWave 1.6 forms fall back to 1.5 with typed version losses", () => {
-  const out = programToScore(V16_PROGRAM, { maxVersion: "1.5" });
-  assert.equal(out.version, "1.2");
-  assert.equal(out.tables, undefined);
-  assert.ok(out.losses.every((l) => l.kind === "version" && l.requires === "1.6"), JSON.stringify(out.losses));
-  // The jump of the copied table is linearised, which plays the same; it is no loss.
-  assert.deepEqual(out.losses.map((l) => l.field), [
-    "vibrato", "slide", "portamento", "wave.sharedName", "wave.steps[0].pitch",
-    "filter.steps[0].type", "filter.steps[0].route", "filter.steps[0].voice3Off",
-  ]);
-  assert.equal(out.def.vibrato, undefined);
-  assert.equal(out.def.slide, undefined);
-  assert.equal(out.def.portamento, undefined);
-  // The jump back to step 1 becomes the loop.
-  assert.deepEqual(out.def.wavetable, [{ frames: 1 }, { note: "+12", frames: 2 }]);
-  assert.equal(out.def.loop, 1);
-  assert.deepEqual(out.def.filtertable, { steps: [{ cutoff: 900, type: "lowpass", frames: 1 }] });
-});
-
-test("with maxVersion 1.6 the 1.6 forms are written without losses and compile to the same program", () => {
-  const out = programToScore(V16_PROGRAM, { maxVersion: "1.6" });
-  assert.equal(out.version, "1.6");
+test("register-unit modulation, hold steps, shared tables and filter routing are written without losses and compile to the same program", () => {
+  const out = programToScore(REGISTER_PROGRAM);
   assert.deepEqual(out.losses, []);
   // 50 calls per second / (4 x 3 calls) = 4.166667 Hz, which the compiler rounds back to a quarter of 3 calls.
   assert.deepEqual(out.def.vibrato, { depth_reg: 40, rate: 4.166667, delay: 4 });
@@ -536,7 +463,7 @@ test("a shared table with a start step, a long step and a jump maps the jump and
     ...BASE,
     pulse: { steps: [{ set: 100, calls: 600 }, { add: 5, calls: 4 }, { jump: 1 }, { jump: 9 }], reset: true, sharedName: "pw", start: 1, wrap: true },
   };
-  const out = programToScore(program, { maxVersion: "1.6" });
+  const out = programToScore(program);
   // The 600-call step is written as three steps, so step 1 is written step 3.
   assert.deepEqual(out.def.pulsetable, { use: "pw", step: 3 });
   assert.deepEqual(out.tables.pulsetable.pw, {
@@ -548,7 +475,7 @@ test("a shared table with a start step, a long step and a jump maps the jump and
 test("a jump past the last step of a shared table is left out and moves no later step index", () => {
   const out = programToScore({
     ...BASE, pulse: { steps: [{ set: 100, calls: 1 }, { jump: 99 }, { add: 5, calls: 2 }, { jump: 2 }], reset: true, sharedName: "pw", start: 2 },
-  }, { maxVersion: "1.6" });
+  });
   assert.deepEqual(out.tables.pulsetable.pw.steps, [{ set: 100, frames: 1 }, { add: 5, frames: 2 }, { jump: 1 }]);
   assert.deepEqual(out.def.pulsetable, { use: "pw", step: 1 });
   assert.deepEqual(out.stepIndex.shared.pulsetable.pw, [0, 1, 1, 2]);
@@ -564,7 +491,7 @@ test("register-unit modulation outside the SIDWave ranges is clamped with value 
     slide: { kind: "register", add: 0.2, wrap: true },
     portamento: { kind: "register", add: 70000 },
     filter: { steps: [{ cutoff: 10, route: 0x0c, calls: 1 }], reset: true },
-  }, { maxVersion: "1.6", fps: 60 });
+  }, { fps: 60 });
   assert.deepEqual(out.def.vibrato, { depth_reg: 4095, rate: 0.2 });
   assert.equal(out.def.slide, undefined);
   assert.deepEqual(out.def.portamento, { add: 65535 });
@@ -572,7 +499,7 @@ test("register-unit modulation outside the SIDWave ranges is clamped with value 
   assert.deepEqual(out.losses.map((l) => [l.kind, l.field]), [
     ["value", "vibrato.depth"], ["timing", "vibrato.quarterCalls"], ["value", "slide.add"], ["value", "portamento.add"], ["value", "filter.steps[0].route"],
   ]);
-  assert.deepEqual(programToScore({ ...BASE, slide: { kind: "register", add: 7, wrap: true } }, { maxVersion: "1.6" }).def.slide, { add: 7, wrap: true });
+  assert.deepEqual(programToScore({ ...BASE, slide: { kind: "register", add: 7, wrap: true } }).def.slide, { add: 7, wrap: true });
 });
 
 test("jump steps and a start step play the same after linearisation, and the result round-trips", () => {
@@ -655,28 +582,6 @@ test("values without a SIDWave form are clamped or left out with value and timin
   assert.deepEqual(kinds(filter([{ cutoff: 3000, type: 0x01, resonance: 20, calls: 1 }])), ["value:filter.steps[0].resonance", "value:filter.steps[0].type", "value:filter.steps[0].cutoff"]);
   assert.deepEqual(kinds(filter([{ cutoff: 30, calls: 1 }], { wrap: true })), ["value:filter.wrap"]);
   assert.throws(() => programToScore(base, { speed: 9 }), /speed/);
-});
-
-test("programFromScore reads 1.0 instruments without speed scaling", () => {
-  const legacy = score({
-    sidwave: 1.1, tempo: 120, speed: 2,
-    instruments: {
-      lead: { waveform: "pulse", pulse_width: 0.5, pulsetable: [{ set: 0.25 }, { add: 3, frames: 4 }], vibrato: { depth: 0.2, rate: 5, delay: 3 }, portamento: 3, hard_restart: { frames: 3 } },
-      buzz: { waveform: "Sawtooth", pulse_width: 0.5 },
-    },
-    voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 1, groove: ["C4"] } } }],
-    timeline: [{ bars: 1, layers: { v1: "a" } }],
-  });
-  const lead = programFromScore(legacy, "lead");
-  assert.equal(lead.pulseWidth, 2048);
-  assert.deepEqual(lead.pulse.steps, [{ set: 1024, calls: 1 }, { add: 3, calls: 4 }]);
-  assert.equal(lead.vibrato.delayCalls, 3);
-  assert.equal(lead.vibrato.depth, 0.2);
-  assert.deepEqual(lead.portamento, { kind: "calls", calls: 3 });
-  assert.deepEqual(lead.hardRestart, { calls: 2, adsr: [0, 0, 0, 0], test: false }); // hard_restart is ignored before 1.2
-  const buzz = programFromScore(legacy, "buzz");
-  assert.equal(buzz.waveform, "saw");
-  assert.equal(buzz.pulseWidth, 0); // a 1.0 fraction without a pulse table reaches the player as register 0
 });
 
 test("programFromCompiled reads the pulse sweep, arpeggio, source note and routing of a compiled instrument", () => {

@@ -26,7 +26,15 @@
  },
  "sidwave:timbre-tables -> sid": {
   "ok": true,
-  "losses": []
+  "losses": [
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 2,
+    "message": "FILTER-MODEL: Declare sids[].model so cutoffs resolve for the chip (at bar 1 v2) | TEMPO-GRID: A sixteenth lasts 6.27 calls; use tempo 125.31 or 107.41 for an exact grid (at song tempo)"
+   }
+  ]
  },
  "sidwave:timbre-tables -> midi": {
   "ok": true,
@@ -58,13 +66,6 @@
     "severity": "lost",
     "count": 1,
     "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
    },
    {
     "stage": "write",
@@ -136,13 +137,6 @@
    },
    {
     "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
-   },
-   {
-    "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
     "count": 1,
@@ -211,13 +205,6 @@
   "losses": [
    {
     "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
-   },
-   {
-    "stage": "write",
     "code": "vibrato.approximated",
     "severity": "approx",
     "count": 1,
@@ -270,13 +257,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
-   },
    {
     "stage": "write",
     "code": "filter.dropped",
@@ -337,6 +317,13 @@
     "severity": "info",
     "count": 1,
     "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 2,
+    "message": "FILTER-MODEL: Declare sids[].model so cutoffs resolve for the chip (at bar 1 v2) | TEMPO-GRID: A sixteenth lasts 6.27 calls; use tempo 125.31 or 107.41 for an exact grid (at song tempo)"
    }
   ]
  },
@@ -349,13 +336,6 @@
     "severity": "lost",
     "count": 1,
     "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
    },
    {
     "stage": "write",
@@ -446,13 +426,6 @@
    },
    {
     "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
-   },
-   {
-    "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
     "count": 1,
@@ -539,13 +512,6 @@
     "severity": "info",
     "count": 1,
     "message": "The title and the author are not stored in the target."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
    },
    {
     "stage": "write",

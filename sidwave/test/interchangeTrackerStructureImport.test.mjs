@@ -55,11 +55,10 @@ test("SID-Wizard note-start ADSR becomes an instrument of its own and a tie row 
   assert.match(r.yaml, /set: \{adsr: \[/, "the sustain and release of pattern 2, row 4 (fx 06) are a mid-note change");
 });
 
-test("SID-Wizard import below 1.6 writes the tracks out with a typed version loss", () => {
-  const r = importSwm(swmWithStructure(), { maxVersion: "1.4" });
-  assert.equal(r.report.layout, "flat");
-  assert.match(r.yaml, /^sidwave: "?1\.[0-4]"?$/m);
-  assert.ok(r.report.losses.some((l) => /tracks|1\.6/.test(l)));
+test("SID-Wizard import writes a SIDWave 1.7 score", () => {
+  const r = importSwm(swmWithStructure());
+  assert.match(r.yaml, /^sidwave: "1\.7"$/m);
+  assert.ok(!r.report.losses.some((l) => /requires sidwave/.test(l)));
 });
 
 /** Voice 1: sequence 0 (six rows) then sequence 1 (five rows, two semitones up). Voice 2: sequence 2 (eight rows) on its own loop. */
@@ -111,10 +110,11 @@ test("JCH order list loops: $FF loops to the first entry and $FE nn to entry nn"
   assert.match(importJch(patched).yaml, /loop_to: 2/, "entry 1 is the second entry");
 });
 
-test("JCH import below 1.6 writes the voices out with a typed version loss", () => {
-  const r = importJch(jchWithLoops(), { maxVersion: "1.4" });
-  assert.equal(r.report.layout, "flat");
-  assert.ok(r.report.losses.some((l) => /tracks|1\.6/.test(l)));
+test("JCH import writes the voices as tracks in a SIDWave 1.7 score", () => {
+  const r = importJch(jchWithLoops());
+  assert.equal(r.report.layout, "tracks");
+  assert.match(r.yaml, /^sidwave: "1\.7"$/m);
+  assert.ok(!r.report.losses.some((l) => /requires sidwave/.test(l)));
 });
 
 /** Channel 0: C-4 with 12xx (pulse width), a tie row with 11xx (cutoff), E-4 with 10xx (noise), G-4 with 4xy (vibrato), then 0Fxx (speed). */
@@ -132,7 +132,7 @@ test("Furnace reader keeps the effect codes and values of a pattern cell", () =>
 test("Furnace import keeps waveform, pulse width, cutoff and vibrato effects and names the effects it leaves out", () => {
   const r = importFurnace(furnaceWithEffects());
   const doc = parseSidwave(r.yaml);
-  assert.match(r.yaml, /^sidwave: 1\.6$/m);
+  assert.match(r.yaml, /^sidwave: "1\.7"$/m);
   const names = Object.keys(doc.instruments);
   assert.ok(names.some((n) => /_v\d$/.test(n)), `instrument variants: ${names}`);
   assert.match(r.yaml, /pulse_width: 1024/, "12xx 40: the note takes the pulse width 0x40 << 4");
@@ -143,10 +143,11 @@ test("Furnace import keeps waveform, pulse width, cutoff and vibrato effects and
   assert.ok(compileSidwaveBytes(parseSidwave(r.yaml), { format: "sid", loop: false }).bytes.length > 0);
 });
 
-test("Furnace import below 1.6 leaves the mid-note change out with a loss", () => {
-  const r = importFurnace(furnaceWithEffects(), { maxVersion: "1.4" });
-  assert.doesNotMatch(r.yaml, /set: \{cutoff/);
-  assert.ok(r.report.losses.some((l) => /needs sidwave 1\.6|need sidwave 1\.6/.test(l)));
+test("Furnace import writes the mid-note change as a set in a SIDWave 1.7 score", () => {
+  const r = importFurnace(furnaceWithEffects());
+  assert.match(r.yaml, /^sidwave: "1\.7"$/m);
+  assert.match(r.yaml, /set: \{cutoff/);
+  assert.ok(!r.report.losses.some((l) => /needs? sidwave 1\.6/.test(l)));
 });
 
 test("JCH image with a speed command stays on one timeline and says why", async () => {
