@@ -23,6 +23,8 @@ const SEVERITY = [
   "DUP", "ONE-SIDE", "RINGSYNC-SRC", "DIGI-SHARED", "FILTER-MODEL", "TEMPO-GRID", "TRACK-DRIFT",
 ];
 const INFO = new Set(["TEMPO-GRID", "TRACK-DRIFT"]);
+/** Every lint code that the compiler reports, most severe first. */
+export const SIDWAVE_LINT_CODES: readonly string[] = SEVERITY;
 export const MAX_FINDINGS = 12;
 
 /** Collects lint findings, merging repeats of one code into a count. */
