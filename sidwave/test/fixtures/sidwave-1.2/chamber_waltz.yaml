@@ -1,7 +1,7 @@
 # Chamber waltz | 150.37 BPM, 3/4 | D minor, trio in Bb major | 1 SID
 # Techniques: Waltz accompaniment (bass on 1, two-note chords on 2 and 3 as 3-frame dyad wavetables), slurred PWM soprano with delayed vibrato, cello countermelody, cadential hemiolas, ritardando and a held, released final cadence; triangle and pulse only, no filter or drums.
 # Learn: A minuet-and-trio form (A A' B A'' | Trio | A coda): the theme returns ornamented, the cello turns from oom-pah bass into a second melody, and every phrase cadence is announced by a two-bar hemiola
-sidwave: 1.2
+sidwave: 1.7
 title: Gilt Footsteps
 tempo: 150.37
 mode: PAL

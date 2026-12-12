@@ -4,7 +4,6 @@
 // PAL <-> NTSC retargeting: keeps the real duration of every frame-based construct, rounded to whole frames.
 
 import type { ParsedSidwave, SystemMode } from "../sidwave.js";
-import { isModern } from "../sidwave.js";
 import { sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { digiPeriod } from "../sidwaveDigi.js";
 import { isObject, pointer, type AnyDoc, type RetargetChange } from "./types.js";
@@ -21,10 +20,9 @@ export function retargetClock(doc: AnyDoc, parsed: ParsedSidwave, from: SystemMo
   const changes: RetargetChange[] = [];
   const js = doc.toJS() as any;
   const ratio = sidwaveFrameRate(to) / sidwaveFrameRate(from);
-  const modern = isModern(parsed);
   const speed = parsed.speed;
-  /** Seconds of one unit: a video frame in a modern document, a player call for `calls` steps (and in a pre-1.2 document). */
-  const seconds = (system: SystemMode, perCall: boolean) => 1 / (sidwaveFrameRate(system) * (perCall || !modern ? speed : 1));
+  /** Seconds of one unit: a video frame, or a player call for `calls` steps. */
+  const seconds = (system: SystemMode, perCall: boolean) => 1 / (sidwaveFrameRate(system) * (perCall ? speed : 1));
 
   const rewrite = (path: Array<string | number>, value: number, limits: Limits, construct: string, perCall = false, floor = false, forced?: number): number => {
     let next = forced ?? (value === 0 && limits.min === 0 ? 0 : floor ? Math.floor(value * ratio) : Math.round(value * ratio));

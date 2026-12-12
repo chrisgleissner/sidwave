@@ -15,7 +15,7 @@ import { runCli } from "../src/cli.js";
 import { readExampleScore } from "../src/sidwaveOps.js";
 
 const SCORE = {
-  sidwave: 1.3, title: "Round trip", tempo: 120,
+  sidwave: 1.7, title: "Round trip", tempo: 120,
   instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5 }, bass: { waveform: "sawtooth", adsr: [0, 5, 9, 3] } },
   voices: [
     { id: 1, instrument: "lead", patterns: { a: { length: 0.5, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4" }, b: { length: 1, bars: 1, groove: "D4 F4 A4 -" } } },
@@ -79,7 +79,7 @@ test("exported MIDI is accepted by an independent parser and matches the event e
 
 test("tempo ramps, time signatures and bends are written", () => {
   const doc = parse({
-    sidwave: 1.3, tempo: 100,
+    sidwave: 1.7, tempo: 100,
     instruments: { vib: { waveform: "pulse", vibrato: { depth: 0.5, rate: 6, delay: 2 } } },
     voices: [{ id: 1, instrument: "vib", patterns: {
       w: { length: 1, bars: 1, groove: ["C4", "E4", { note: "G4", bend: { to: 2, frames: 6 } }] },
@@ -259,7 +259,7 @@ test("command line: export, import and refuse to overwrite the input", () => {
     assert.equal(midiOf(fs.readFileSync(path.join(dir, "song.mid"))).header.format, 1);
     const imported = run("import", "song.mid", "-o", "again.yaml", "--grid", "0.25");
     assert.equal(imported.code, 0, imported.err);
-    assert.ok(fs.readFileSync(path.join(dir, "again.yaml"), "utf8").includes("sidwave: 1.3"));
+    assert.ok(fs.readFileSync(path.join(dir, "again.yaml"), "utf8").includes(`sidwave: "1.7"`));
     assert.equal(run("import", "song.mid", "-o", "again.yaml").code, 2, "refuses to overwrite without --force");
     assert.equal(run("import", "song.mid", "-o", "song.mid", "--force").code, 2, "refuses to overwrite its input");
     assert.equal(run("export", "song.yaml", "-o", "song.yaml", "--format", "midi").code, 2);

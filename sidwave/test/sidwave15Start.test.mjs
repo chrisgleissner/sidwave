@@ -1,4 +1,4 @@
-// SIDWave 1.5 player options `start` (writes of the first calls) and `idle_writes: control` (a voice that has not played writes
+// The player options `start` (writes of the first calls) and `idle_writes: control` (a voice that has not played writes
 // only its control register), and their recovery (S5d part 3, call-0 differences).
 import test from "#test/runner";
 import assert from "#test/assert";
@@ -7,7 +7,7 @@ import { compileSidwaveBytes } from "../src/sidwaveOps.ts";
 import { irOfTrace } from "../src/reconstruct/reconstruct.ts";
 import { sharedEngine, roundTrip } from "./helpers/reconstructRoundTrip.mjs";
 
-const doc = (version, player) => `sidwave: "${version}"
+const doc = (player) => `sidwave: "1.7"
 title: T
 tempo: 120
 player: ${player}
@@ -26,24 +26,20 @@ async function trace(text, seconds = 1) {
   return irOfTrace(await sharedEngine().trace({ sid: bytes, seconds, clock: "PAL" }));
 }
 
-test("player.start and idle_writes control are 1.5 constructs: a 1.4 document names the version", () => {
-  assert.throws(() => parseSidwave(doc("1.4", "{ start: [[{ reg: $D404, value: 8 }]] }")), /sidwave: 1\.5/);
-});
-
 test("player.start is validated: registers $D400-$D418, byte values, at most 8 steps of at most 32 writes", () => {
-  const bad = (player, pattern) => assert.throws(() => parseSidwave(doc("1.5", player)), pattern);
+  const bad = (player, pattern) => assert.throws(() => parseSidwave(doc(player)), pattern);
   bad('{ start: [[{ reg: "$D419", value: 1 }]] }', /start/);
   bad('{ start: [[{ reg: "$D404", value: 256 }]] }', /start/);
   bad(`{ start: [${Array.from({ length: 9 }, () => '[{ reg: "$D404", value: 1 }]').join(", ")}] }`, /start/);
   bad(`{ start: [[${Array.from({ length: 33 }, () => '{ reg: "$D404", value: 1 }').join(", ")}]] }`, /start/);
   bad("{ start: 5 }", /start/);
   bad('{ idle_writes: "all" }', /idle_writes/);
-  assert.equal(parseSidwave(doc("1.5", '{ idle_writes: control }')).player.idleWrites, "control");
+  assert.equal(parseSidwave(doc('{ idle_writes: control }')).player.idleWrites, "control");
 });
 
 test("the first calls write exactly the listed registers in the listed order, and the song starts after them", async () => {
-  const withStart = doc("1.5", '{ soft_start: false, start: [[{ reg: "$D404", value: 8 }, { reg: "$D40B", value: 8 }, { reg: "$D417", value: 4 }], [{ reg: "$D404", value: 0 }, { reg: "$D404", value: 8 }]] }');
-  const plain = doc("1.5", "{ soft_start: false }");
+  const withStart = doc('{ soft_start: false, start: [[{ reg: "$D404", value: 8 }, { reg: "$D40B", value: 8 }, { reg: "$D417", value: 4 }], [{ reg: "$D404", value: 0 }, { reg: "$D404", value: 8 }]] }');
+  const plain = doc("{ soft_start: false }");
   const a = await trace(withStart);
   const b = await trace(plain);
   // call 0 is the init; calls 1 and 2 are the start steps; the song begins at call 3 of `a`, call 1 of `b`
@@ -59,24 +55,24 @@ test("the first calls write exactly the listed registers in the listed order, an
   assert.equal(song.regs[4], first.regs[4]);
 });
 
-test("a score without start compiles to the same bytes with and without the 1.5 option fields it does not use", () => {
-  const a = compileSidwaveBytes(parseSidwave(doc("1.5", "{ soft_start: true }")), { format: "sid", loop: true }).bytes;
-  const b = compileSidwaveBytes(parseSidwave(doc("1.5", "{ soft_start: true, idle_writes: true }")), { format: "sid", loop: true }).bytes;
+test("a score without start compiles to the same bytes with and without the default value of idle_writes", () => {
+  const a = compileSidwaveBytes(parseSidwave(doc("{ soft_start: true }")), { format: "sid", loop: true }).bytes;
+  const b = compileSidwaveBytes(parseSidwave(doc("{ soft_start: true, idle_writes: true }")), { format: "sid", loop: true }).bytes;
   assert.deepEqual(Array.from(a), Array.from(b));
 });
 
 test("idle_writes control: a voice that has not played writes only its control register, every call", async () => {
-  const ir = await trace(doc("1.5", "{ soft_start: false, idle_writes: control }"));
+  const ir = await trace(doc("{ soft_start: false, idle_writes: control }"));
   const call = ir.calls[2].sids[0];
   assert.ok(call.written & (1 << 0x0b), "the control register of an idle voice is written");
   for (const reg of [0x07, 0x08, 0x09, 0x0a, 0x0c, 0x0d]) assert.equal(call.written & (1 << reg), 0, `register ${reg} of an idle voice is not written`);
   assert.deepEqual(call.control[1], [0]);
-  const normal = await trace(doc("1.5", "{ soft_start: false }"));
+  const normal = await trace(doc("{ soft_start: false }"));
   assert.ok(normal.calls[2].sids[0].written & (1 << 0x07), "by default an idle voice writes its frequency");
 });
 
 test("recovery emits start for the writes before the first note and the round trip is strict exact", { timeout: 60_000 }, async () => {
-  const score = `sidwave: "1.5"
+  const score = `sidwave: "1.7"
 title: T
 tempo: 120
 player: { soft_start: false, idle_writes: control, start: [[{ reg: "$D404", value: 8 }, { reg: "$D40B", value: 8 }, { reg: "$D412", value: 8 }]] }
@@ -95,7 +91,7 @@ timeline:
 
 test("eight steps of 32 writes assemble (the branches over a long step are in range)", async () => {
   const step = "[" + Array.from({ length: 32 }, (_, i) => `{ reg: ${54272 + (i % 25)}, value: ${i} }`).join(", ") + "]";
-  const text = doc("1.5", `{ start: [${Array.from({ length: 8 }, () => step).join(", ")}] }`);
+  const text = doc(`{ start: [${Array.from({ length: 8 }, () => step).join(", ")}] }`);
   const ir = await trace(text, 1);
   assert.equal(ir.calls[8].sids[0].written > 0, true);
 });
@@ -103,7 +99,7 @@ test("eight steps of 32 writes assemble (the branches over a long step are in ra
 test("player.start: exact writes of 8 steps x 32, cycles within the estimate, no dispatch cost after the start, and a second init restarts it", async () => {
   const { playDoc } = await import("./helpers/sidwaveEmulator.mjs");
   const steps = Array.from({ length: 8 }, (_, k) => Array.from({ length: 32 }, (_, i) => ({ reg: 0xd400 + ((i * 7 + k) % 25), value: (k * 32 + i) & 255 })));
-  const text = (start) => `sidwave: "1.5"
+  const text = (start) => `sidwave: "1.7"
 title: T
 tempo: 120
 cpu: turbo
@@ -136,7 +132,7 @@ test("start writes are exact with the default soft_start, including every $D418 
     { reg: 0xd418, value: 45 + k * 9 }, { reg: 0xd417, value: 0xf1 - k }, { reg: 0xd415, value: k }, { reg: 0xd416, value: 100 + k }, { reg: 0xd404, value: 8 },
   ]);
   for (const speed of [1, 2, 3]) {
-    const text = `sidwave: "1.5"
+    const text = `sidwave: "1.7"
 title: T
 tempo: 120
 speed: ${speed}

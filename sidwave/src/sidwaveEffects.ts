@@ -67,7 +67,7 @@ const hex4 = (n: number) => n.toString(16).toUpperCase().padStart(4, "0");
 export function effectCode(count: number, channels: number, chips: number, first: number, ended: boolean, filterOff: boolean): string {
   const sid = (offset: number) => `$${hex4(first + offset)}`;
   return `
-; ---- sound effects (SIDWave 1.4) ----
+; ---- sound effects ----
 ; sfx: A = effect index, Y = voice 1-3 or $FF for automatic. Carry clear = started, carry set = rejected.
 ; It runs with interrupts disabled and restores the caller's interrupt and decimal flags, so a raster interrupt that calls play
 ; cannot see an effect that is half started.

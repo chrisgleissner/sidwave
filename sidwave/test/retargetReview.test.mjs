@@ -8,6 +8,7 @@ import { cutoffHz, parseHz } from "../src/sidwaveFilterModel.js";
 import { parseSidwave } from "../src/sidwave.js";
 import { runCli } from "../src/cli.js";
 import { readExampleScore } from "../src/sidwaveOps.js";
+import { TURBO_AT_NTSC } from "./helpers/retargetKit.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -29,7 +30,7 @@ function tableHz(table, model, offsets) {
 }
 
 test("model: a filter table step is converted from the Hz at its start and end, not per frame", () => {
-  const make = (cutoff, add, frames) => `sidwave: "1.3"
+  const make = (cutoff, add, frames) => `sidwave: "1.7"
 title: Slow
 tempo: 120
 mode: PAL
@@ -95,7 +96,7 @@ test("trace: waveform, pitch and pulse-width jumps are timing events", SLOW, () 
 
 test("clock: table steps round by cumulative time and the table reports its total drift", () => {
   const steps = Array.from({ length: 20 }, (_, i) => `{ add: ${i % 2 ? -4 : 4}, frames: 3 }`).join(", ");
-  const source = `sidwave: "1.3"
+  const source = `sidwave: "1.7"
 title: Drift
 tempo: 120
 mode: PAL
@@ -143,7 +144,7 @@ test("SIDs: the filter route follows a voice that moves to another SID", () => {
     patterns:
       p${id}: { length: 1, groove: ${JSON.stringify(notes)} }
 `;
-  const source = `sidwave: "1.3"
+  const source = `sidwave: "1.7"
 title: Route
 tempo: 120
 mode: PAL
@@ -198,7 +199,7 @@ test("sidwave retarget: invalid input exits 3, usage 2, an infeasible budget 1",
 /** A one-voice score with a three-step wavetable, an optional shared loop and a filter table. */
 function loopScore({ model, table, shared, objectForm }) {
   const filtertable = objectForm ? `{ steps: ${table}${shared === undefined ? "" : `, loop: ${shared}`} }` : table;
-  return `sidwave: "1.3"
+  return `sidwave: "1.7"
 title: Loop
 tempo: 120
 mode: PAL
@@ -253,7 +254,7 @@ test("model: filter table conversions of 100 combinations all compile and keep s
 });
 
 test("clock: the turbo note gives the cycles per frame of both clocks and the direction", SLOW, () => {
-  const result = retargetSidwave(readExampleScore("chiptune_drive"), { clock: "ntsc" });
+  const result = retargetSidwave(TURBO_AT_NTSC, { clock: "ntsc" });
   const cpu = result.report.changes.find((c) => c.construct === "cpu");
   assert.match(cpu.summary, /19656 cycles per frame on PAL/);
   assert.match(cpu.summary, /17095 on NTSC/);
@@ -282,7 +283,7 @@ test("SIDs: a voice that becomes filtered because the filter owner was replaced 
     patterns:
       p${id}: { length: 1, groove: ${JSON.stringify(notes)} }
 `;
-  const source = `sidwave: "1.3"
+  const source = `sidwave: "1.7"
 title: Owner
 tempo: 120
 mode: PAL

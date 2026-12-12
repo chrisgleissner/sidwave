@@ -5,9 +5,9 @@
 // the compiled form does not keep: the instrument name, the step boundaries of the authored tables, the written
 // vibrato depth and rate when they compile to the player values, portamento and legato.
 
-import { isModern, noteNameToMidi, parseSidwave, type ParsedSidwave, type SidwaveRegisterTable } from "../../sidwave.js";
+import { noteNameToMidi, parseSidwave, type ParsedSidwave, type SidwaveRegisterTable } from "../../sidwave.js";
 import {
-  arrangeSidwave, mantissaShift, SIDWAVE_HARD_RESTART_FRAMES, SIDWAVE_INSTRUMENT_LIBRARY,
+  arrangeSidwave, mantissaShift, SIDWAVE_HARD_RESTART_FRAMES,
   type Arrangement, type Instrument,
 } from "../../sidwaveCompiler.js";
 import { resolveCutoff } from "../../sidwaveFilterModel.js";
@@ -28,8 +28,8 @@ export interface CompiledContext {
   callRate: number;
   /** The score's `speed`. */
   speed: number;
-  /** True for SIDWave 1.2 and later (durations of 1.0 and 1.1 instruments are not scaled by speed). */
-  modern: boolean;
+  /** @deprecated Ignored: every score scales instrument durations by speed. Kept so that existing callers compile. */
+  modern?: boolean;
   /** Score name of the instrument. */
   name?: string;
   /**
@@ -67,12 +67,11 @@ function waveName(raw: unknown): string {
   return bits === undefined ? String(raw) : canonicalWaveform(bits);
 }
 
-/** The parsed definition of `name`: a score instrument, or a 1.0/1.1 library recipe (the 1.2 library is not exported). */
+/** The parsed definition of `name`: a score instrument. A `lib:` instrument has no exported definition. */
 function definitionOf(doc: ParsedSidwave, name: string | undefined): Definition | undefined {
   if (name === undefined) return undefined;
   if (Object.prototype.hasOwnProperty.call(doc.instruments, name)) return doc.instruments[name];
-  const key = name.startsWith("lib:") ? name.slice(4) : undefined;
-  return key !== undefined && !isModern(doc) && Object.prototype.hasOwnProperty.call(SIDWAVE_INSTRUMENT_LIBRARY, key) ? SIDWAVE_INSTRUMENT_LIBRARY[key] : undefined;
+  return undefined;
 }
 
 /**
@@ -115,8 +114,8 @@ export function programFromArrangement(
   const sid = at.sid ?? 0;
   const chip = arrangement.chips?.[sid];
   return programFromCompiled(arrangement.instruments[index]!, {
-    callRate: arrangement.fps, speed: doc.speed, modern: isModern(doc), name: at.name,
-    // The definition as the compiler sees it: SIDWave 1.6 references and jumps linearised into plain tables.
+    callRate: arrangement.fps, speed: doc.speed, name: at.name,
+    // The definition as the compiler sees it: SIDWave table references and jumps linearised into plain tables.
     def: definitionOf(linearizeTables(at.definitions ?? doc), at.name), model: doc.sids[sid]?.model,
     ...(chip?.owner !== undefined && chip.route !== undefined ? { ownerRoute: chip.route } : {}),
   });
@@ -143,7 +142,7 @@ function compileProbe(doc: ParsedSidwave, name: string, sid: number): { probe: P
   const model = doc.sids[sid]?.model;
   const probe: ParsedSidwave = {
     ...template,
-    // SIDWave 1.6 table references and jumps are resolved against the document's own tables before the probe is built.
+    // SIDWave table references and jumps are resolved against the document's own tables before the probe is built.
     instruments: linearizeTables(doc).instruments,
     voices: template.voices.map((voice) => ({ ...voice, instrument: name })),
     sids: template.sids.map((entry) => ({ ...entry, ...(model ? { model } : {}) })),
@@ -166,7 +165,7 @@ function probeIndex(arrangement: Arrangement): number {
  */
 export function programFromCompiled(inst: Instrument, ctx: CompiledContext): InstrumentProgram {
   const def = ctx.def;
-  const factor = ctx.modern ? ctx.speed : 1;
+  const factor = ctx.speed;
   const program: InstrumentProgram = {
     ...(ctx.name !== undefined ? { name: ctx.name } : {}),
     adsr: [inst.ad >> 4, inst.ad & 15, inst.sr >> 4, inst.sr & 15],
@@ -178,7 +177,7 @@ export function programFromCompiled(inst: Instrument, ctx: CompiledContext): Ins
     sync: (inst.wave & 0x02) !== 0,
   };
   if (inst.pwStep) program.pwmSweep = { step: inst.pwStep, min: inst.pwMin, max: inst.pwMax };
-  if (inst.wavetable?.length) program.wave = waveTable(inst, def, factor, ctx.modern);
+  if (inst.wavetable?.length) program.wave = waveTable(inst, def, factor);
   const pulse = registerTable(inst.pulsetable, def?.pulsetable, false, ctx);
   if (pulse) program.pulse = pulse as TableProgram<PulseStep>;
   const filter = registerTable(inst.filtertable, def?.filtertable, true, ctx);
@@ -187,7 +186,7 @@ export function programFromCompiled(inst: Instrument, ctx: CompiledContext): Ins
   else if (inst.vibRate) program.vibrato = vibratoOf(inst, def?.vibrato, factor, ctx.callRate);
   if (inst.slideAdd) program.slide = { kind: "register", add: inst.slideAdd, wrap: inst.slideWrap === true };
   else if (inst.slideSemis) program.slide = { kind: "semitone", semitones: inst.slideSemis, calls: inst.slideSpeed };
-  if (def?.portamento) program.portamento = { kind: "calls", calls: ctx.modern ? Math.min(255, def.portamento * ctx.speed) : def.portamento };
+  if (def?.portamento) program.portamento = { kind: "calls", calls: Math.min(255, def.portamento * ctx.speed) };
   if (inst.arp.length) program.arpeggio = { offsets: [...inst.arp], callsPerStep: inst.arpSpeed };
   if (def?.legato === true) program.legato = true;
   if (inst.sourceNote !== undefined) program.sourceNote = tablePitch(inst.sourceNote);
@@ -225,10 +224,10 @@ function waveKey(step: Definition): string {
 /** Groups of compiled steps (index ranges) that form one authored step, or undefined when `def` does not compile to them. */
 type Groups = Array<{ from: number; to: number }>;
 
-function waveTable(inst: Instrument, def: Definition | undefined, factor: number, modern: boolean): TableProgram<WaveStep> {
+function waveTable(inst: Instrument, def: Definition | undefined, factor: number): TableProgram<WaveStep> {
   const compiled = inst.wavetable!;
   const rows = Array.isArray(def?.wavetable) ? def!.wavetable as Definition[] : undefined;
-  const groups = (rows && authoredWaveGroups(compiled, inst.waveloop, rows, def!.loop, factor, modern)) ?? recoveredWaveGroups(compiled, inst.waveloop);
+  const groups = (rows && authoredWaveGroups(compiled, inst.waveloop, rows, def!.loop, factor)) ?? recoveredWaveGroups(compiled, inst.waveloop);
   const loopGroup = inst.waveloop === undefined ? undefined : groups.findIndex((g) => g.from === inst.waveloop);
   return {
     steps: groups.map((g) => {
@@ -242,14 +241,14 @@ function waveTable(inst: Instrument, def: Definition | undefined, factor: number
 }
 
 /** The compiled steps of each authored row, following the compiler's scaleWaveTable; undefined when they differ. */
-function authoredWaveGroups(compiled: Definition[], compiledLoop: number | undefined, rows: Definition[], loop: number | undefined, factor: number, modern: boolean): Groups | undefined {
+function authoredWaveGroups(compiled: Definition[], compiledLoop: number | undefined, rows: Definition[], loop: number | undefined, factor: number): Groups | undefined {
   const groups: Groups = [];
   let at = 0;
   let expectedLoop: number | undefined;
   for (const [r, row] of rows.entries()) {
     if (r === loop) expectedLoop = at;
-    const calls = modern ? row.calls ?? (row.frames ?? 1) * factor : row.frames ?? 1;
-    const count = !modern ? 1 : row.slide_to !== undefined ? calls : Math.ceil(calls / WAVE_CHUNK);
+    const calls = row.calls ?? (row.frames ?? 1) * factor;
+    const count = row.slide_to !== undefined ? calls : Math.ceil(calls / WAVE_CHUNK);
     let total = 0;
     for (let i = at; i < at + count; i++) {
       const step = compiled[i];
@@ -288,10 +287,6 @@ function recoveredWaveGroups(compiled: Definition[], loop: number | undefined): 
 function expectedRegisterSteps(table: SidwaveRegisterTable, ctx: CompiledContext): Array<{ value: number; add: boolean; frames: number; cadence: number; row: number }> | undefined {
   const out: Array<{ value: number; add: boolean; frames: number; cadence: number; row: number }> = [];
   for (const [row, step] of table.steps.entries()) {
-    if (!ctx.modern) {
-      out.push({ value: step.value, add: step.add, frames: step.frames, cadence: 1, row });
-      continue;
-    }
     const factor = step.calls ? 1 : ctx.speed;
     const calls = step.calls ?? step.frames * factor;
     let value: number;
@@ -347,7 +342,7 @@ function registerTable(
       for (let i = g.from; i < g.to; i++) calls += steps[i]!.frames;
       const extra: Partial<FilterStep> = filter ? {
         ...(s.resonance !== undefined ? { resonance: s.resonance } : {}), ...(s.type !== undefined ? { type: s.type } : {}),
-        // SIDWave 1.6: the routing as the $D417 mask (channel n is bit n-1) and the voice-3 mute bit.
+        // The routing as the $D417 mask (channel n is bit n-1) and the voice-3 mute bit.
         ...(s.route !== undefined ? { route: s.route.reduce((bits, channel) => bits | (1 << (channel - 1)), 0) } : {}),
         ...(s.voice3Off !== undefined ? { voice3Off: s.voice3Off } : {}),
       } : {};

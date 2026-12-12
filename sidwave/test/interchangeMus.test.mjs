@@ -717,13 +717,15 @@ test("real CGSC songs: filter sweep (FS) of the import equals the cutoff steps o
   assert.ok(worst <= 0.01, `sweep speed error ${worst}`);
 });
 
-test("real CGSC songs: only songs that use filter mode 3 are imported as SIDWave 1.6", { skip: pinnedSkip, timeout: 600_000 }, async () => {
+test("real CGSC songs import as SIDWave 1.7, and filter mode 3 becomes lowpass+bandpass only where a song uses it", { skip: pinnedSkip, timeout: 600_000 }, async () => {
   const songs = pinnedSongs(await pinnedFiles());
   const yamlOf = (name) => importMus(songNamed(songs, name).bytes, { validate: true }).yaml;
   const clowns = yamlOf("A_Brown/Send_in_the_Clowns.mus");
-  assert.match(clowns, /^sidwave: 1\.6$/m);
+  assert.match(clowns, /^sidwave: "1\.7"$/m);
   assert.match(clowns, /type: lowpass\+bandpass/);
-  assert.match(yamlOf("Beatriz_Woods/Music_Box_Dancer.mus"), /^sidwave: 1\.3$/m);
+  const dancer = yamlOf("Beatriz_Woods/Music_Box_Dancer.mus");
+  assert.match(dancer, /^sidwave: "1\.7"$/m);
+  assert.doesNotMatch(dancer, /lowpass\+bandpass/);
   assert.match(yamlOf("A_Brown/Close_Encounters_of_the_Third_Kind.mus"), /add: -?\d+/);
 });
 

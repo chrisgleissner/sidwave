@@ -235,7 +235,7 @@ export function gridKeepsTempo(score: ExportedScore, grid: RowGrid, frameRate: n
 }
 
 /**
- * The row grid of a document with a frame grid (`tempo: { frames: [...] }`, SIDWave 1.6): the row lengths are the document's own. Undefined when a
+ * The row grid of a document with a frame grid (`tempo: { frames: [...] }`): the row lengths are the document's own. Undefined when a
  * length lies outside `minRow` to `maxRow` or a note start or end is more than one frame from a row line.
  */
 export function gridFromFrames(chain: readonly number[], frames: number[], durationFrames: number, minRow: number, maxRow: number): RowGrid | undefined {

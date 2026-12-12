@@ -9,7 +9,7 @@
 # and routes its own channel through it (`filter` in `sids`). A filter needs the chip `model` (6581 and 8580 differ).
 #
 # Try this: set the sweep to "-900 over 8 steps", or raise `speed` of pwm_sweep to 2.
-sidwave: 1.4
+sidwave: 1.7
 title: Lesson 6 - Movement
 tempo: 107.41
 mode: PAL

@@ -9,7 +9,7 @@
 # note across a beat, so the two voices do not restart on every beat at the same moment.
 #
 # Try this: change `loop_to` to chorus, or add a section "outro" with only the bass and put it last.
-sidwave: 1.4
+sidwave: 1.7
 title: Lesson 4 - Form
 tempo: 125.31
 mode: PAL

@@ -10,7 +10,7 @@
 # README for the calls.
 #
 # Try this: add a third song, or make the coin effect one step longer with another { freq: ... } line.
-sidwave: 1.4
+sidwave: 1.7
 title: Lesson 7 - Game Music
 tempo: 125.31
 mode: PAL

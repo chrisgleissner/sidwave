@@ -17,7 +17,7 @@ const merge = (...parts) => {
   return out;
 };
 
-const FILTER_DOC = `sidwave: 1.4
+const FILTER_DOC = `sidwave: 1.7
 title: Filter
 tempo: 120
 mode: PAL

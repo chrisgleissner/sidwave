@@ -17,7 +17,7 @@ import { seededSid, seededText } from "./helpers/analyzeKit.mjs";
 
 const CREATED = "2026-11-27";
 
-test("a score's instruments become a valid SIDWave 1.4 library with provenance", async () => {
+test("a score's instruments become a valid SIDWave library with provenance", async () => {
   const text = seededText("combined", 1);
   const result = await extractInstruments(text, { created: CREATED, author: "Test Author" });
   assert.deepEqual(result.instruments.map((i) => i.name), ["lead1", "lead2", "lead3"]);
@@ -27,7 +27,7 @@ test("a score's instruments become a valid SIDWave 1.4 library with provenance",
   assert.equal(result.provenance.source.kind, "score");
   assert.match(result.library, /^# SIDWave instrument library extracted by sidwave\. Source score: sha256 [0-9a-f]{64}/);
   const doc = YAML.parse(result.library);
-  assert.equal(String(doc.sidwave), "1.4");
+  assert.equal(String(doc.sidwave), "1.7");
   assert.deepEqual(Object.keys(doc.library).sort(), ["licence", "name", "provenance", "version"]);
   assert.equal(doc.library.licence, "LicenseRef-unknown");
   assert.equal(doc.library.provenance.author, "Test Author");
@@ -42,7 +42,7 @@ test("the library loads through the production import resolver and a score can u
     const { library } = await extractInstruments(seededText("pulse", 3), { created: CREATED });
     writeFileSync(join(dir, "lib.yaml"), library);
     const score = YAML.stringify({
-      sidwave: "1.4", title: "Uses extracted", tempo: 120, mode: "PAL", imports: [{ as: "ex", from: "./lib.yaml" }],
+      sidwave: "1.7", title: "Uses extracted", tempo: 120, mode: "PAL", imports: [{ as: "ex", from: "./lib.yaml" }],
       voices: [{ id: 1, instrument: "ex.lead2", patterns: { P: { length: 1, groove: [{ note: "C4", len: 2 }, { note: "E4", len: 2 }] } } }], timeline: [{ section: "A", bars: 1, layers: { v1: "P" } }],
     });
     writeFileSync(join(dir, "score.yaml"), score);
@@ -52,8 +52,8 @@ test("the library loads through the production import resolver and a score can u
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("a 1.5 source gives a 1.5 library, and a score that imports it needs 1.5 only for the 1.5 constructs", async () => {
-  const text = `sidwave: "1.5"
+test("a library of instruments with wavetable reg steps and a wrapping pulse table imports into a score that compiles and reuses them", async () => {
+  const text = `sidwave: "1.7"
 title: T
 tempo: 120
 voices:
@@ -64,9 +64,9 @@ timeline:
   - { section: Main, bars: 1, layers: { v1: a } }
 `;
   const result = await extractInstruments(text, { created: CREATED });
-  assert.equal(String(YAML.parse(result.library).sidwave), "1.5");
+  assert.equal(String(YAML.parse(result.library).sidwave), "1.7");
   const replaced = replaceWithImports(text, ["drum"]);
-  assert.equal(String(YAML.parse(replaced).sidwave), "1.5");
+  assert.equal(String(YAML.parse(replaced).sidwave), "1.7");
   const dir = mkdtempSync(join(tmpdir(), "sidwave-extract-"));
   try {
     writeFileSync(join(dir, "lib.yaml"), result.library);
@@ -74,8 +74,6 @@ timeline:
     const parse = (score) => parseSidwave(score, confinedReadOptions(dir, [], file));
     writeFileSync(file, replaced);
     assert.ok(compileSidwaveBytes(parse(replaced), { format: "sid" }).bytes.length > 100);
-    const older = replaced.replace(/sidwave: .*/, 'sidwave: "1.4"');
-    assert.throws(() => parse(older), /requires sidwave: 1\.5/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
   const check = await checkInstrumentReuse({ library: result.library, instrument: "drum", source: text, engine: sharedEngine(), seconds: 2 });
   assert.equal(check.equal, true, JSON.stringify(check.first));

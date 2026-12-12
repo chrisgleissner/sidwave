@@ -113,7 +113,7 @@ test("container, driver and data errors say what is wrong", () => {
 });
 
 const SCORE = {
-  sidwave: 1.3, title: "Exp", tempo: 125.3114,
+  sidwave: 1.7, title: "Exp", tempo: 125.3114,
   instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5 }, bass: { waveform: "sawtooth", adsr: [0, 5, 9, 3] } },
   voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.5, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4" } } },
     { id: 2, instrument: "bass", role: "bass", patterns: { r: { length: 1, bars: 1, groove: "C2 C2 G2 G2" } } }],
@@ -211,7 +211,7 @@ test("import and export of the largest song stay within the CPU bound", () => {
   console.log(`# cpu sf2 import (${imported.report.ticks} ticks x 3 tracks): ${seconds.toFixed(3)} s`);
   assert.ok(seconds < 4, `import used ${seconds} s`);
   const doc = parseSidwave(yaml.stringify({
-    sidwave: 1.3, title: "Big", tempo: 125.3114,
+    sidwave: 1.7, title: "Big", tempo: 125.3114,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3] } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 1, bars: 2, groove: "C4 E4 G4 E4 C5 G4 E4 C4" } } }],
     timeline: Array.from({ length: 300 }, (_, i) => ({ section: `s${i}`, bars: 2, layers: { v1: "a" } })),
@@ -227,7 +227,7 @@ test("export merges effect variants of an instrument into driver instruments and
   // 40 instruments that differ only in their ADSR: more than the 32 instruments of the driver.
   const instruments = Object.fromEntries(Array.from({ length: 40 }, (_, n) => [`a${n}`, { waveform: "pulse", adsr: [n >> 4, n & 15, 8, 3], pulse_width: 2048 }]));
   const text = yaml.stringify({
-    sidwave: 1.3, title: "Variants", tempo: 125.3114, instruments,
+    sidwave: 1.7, title: "Variants", tempo: 125.3114, instruments,
     voices: [{ id: 1, instrument: "a0", patterns: { a: { length: 0.5, bars: 5, groove: Array.from({ length: 40 }, (_, n) => ({ note: "C4", inst: `a${n}` })) } } }],
     timeline: [{ section: "one", bars: 5, layers: { v1: "a" } }],
   });
@@ -289,7 +289,7 @@ test("vibrato depth and rate follow the counters of the driver", () => {
 
 test("export writes the effect command on every note that has the effect, because the instrument of the next note ends it", () => {
   const text = yaml.stringify({
-    sidwave: 1.3, title: "Fx", tempo: 125.3114,
+    sidwave: 1.7, title: "Fx", tempo: 125.3114,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3] }, vib: { waveform: "sawtooth", adsr: [0, 5, 9, 3], vibrato: { depth: 0.63, rate: 5.01 } } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { type: "arpeggio", notes: ["C4", "E4", "G4"], frame_rate: 2, length: 4 } } },
       { id: 2, instrument: "vib", patterns: { b: { length: 1, bars: 1, groove: ["C3", "D3", { note: "E3", inst: "lead" }, "F3"] } } }],
@@ -313,7 +313,7 @@ test("export writes the effect command on every note that has the effect, becaus
 
 test("export writes the wavetable of an instrument as wave table rows and a test-bit first step as the oscillator reset", () => {
   const text = yaml.stringify({
-    sidwave: 1.3, title: "Wave", tempo: 125.3114,
+    sidwave: 1.7, title: "Wave", tempo: 125.3114,
     instruments: { drum: { waveform: "pulse", adsr: [0, 4, 8, 3], wavetable: [{ wave: "noise", note: "C6", frames: 2 }, { wave: "tri", note: "+12", frames: 3 }, { wave: "pulse", note: "+0" }] }, reset: { waveform: "saw", adsr: [0, 4, 8, 3], wavetable: [{ test: true, frames: 1 }, { wave: "saw", note: "+7", frames: 1 }, { wave: "saw" }] } },
     voices: [{ id: 1, instrument: "drum", patterns: { a: { length: 1, bars: 1, groove: ["C4", "C4", { note: "C4", inst: "reset" }, "C4"] } } }],
     timeline: [{ section: "one", bars: 1, layers: { v1: "a" } }],
@@ -454,7 +454,7 @@ test("differential: each driver 11 example song exported with itself as driver, 
 const DRIVERS = path.join(toolPath("SIDWAVE_SF2_DIR"), "SIDFactoryII/drivers");
 const multiReason = skipUnless("SIDWAVE_SF2_DIR", fs.existsSync(path.join(DRIVERS, "sf2driver11_05_2sid.prg")), `no SID Factory II drivers at ${DRIVERS}`);
 const sixVoices = (sids) => yaml.stringify({
-  sidwave: 1.3, title: "Multi", tempo: 125.3114,
+  sidwave: 1.7, title: "Multi", tempo: 125.3114,
   sids: Array.from({ length: sids }, (_, n) => ({ id: `s${n + 1}`, address: `$D4${(n * 0x20).toString(16).padStart(2, "0")}` })),
   instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5 }, bass: { waveform: "sawtooth", adsr: [0, 5, 9, 3] } },
   voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.5, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4" } } },
@@ -518,7 +518,7 @@ test("round trip on the example songs: import, export with the original as drive
 test("order lists keep their structure: own lists, transposition, loop into the middle, exact frame tempo", () => {
   const result = importSf2(structureSf2());
   const doc = yaml.parse(result.yaml);
-  assert.equal(doc.sidwave, 1.6);
+  assert.equal(doc.sidwave, "1.7");
   assert.deepEqual(doc.tempo, { frames: [5, 4] });
   assert.deepEqual(doc.tracks.v1, { play: "01 02+5 01 02-3", loop_to: 2 });
   assert.equal(doc.tracks.v2.play, "03 03 03+12");
@@ -560,14 +560,13 @@ test("the first frame of a note keeps the previous pitch (note: hold) and the dr
   assert.ok(Object.entries(arp.instruments).some(([name, i]) => /_a\d+s\d+$/.test(name) && i.wavetable[0].note !== "hold"));
 });
 
-test("--max-version below 1.6 falls back with typed losses: no tracks, no frame tempo, no hold", () => {
-  const result = importSf2(structureSf2(), { maxVersion: "1.5" });
+test("the score is SIDWave 1.7 with a frame-grid tempo and hold steps, and has no version losses", () => {
+  const result = importSf2(structureSf2());
   const doc = yaml.parse(result.yaml);
-  assert.ok(doc.sidwave <= 1.5);
-  assert.ok(!doc.tracks, "the voices are written out and the score loops");
-  assert.equal(typeof doc.tempo, "number");
-  assert.ok(!JSON.stringify(doc.instruments).includes('"hold"'));
-  assert.ok(result.report.losses.some((l) => /tracks|sidwave: 1\.6/.test(l)));
+  assert.equal(doc.sidwave, "1.7");
+  assert.equal(typeof doc.tempo, "object", "the tempo is a frame grid");
+  assert.ok(JSON.stringify(doc.instruments).includes('"hold"'));
+  assert.ok(!result.report.losses.some((l) => /requires sidwave/.test(l)));
   assert.ok(compileSidwaveToPrg(parseSidwave(result.yaml)).prg.length > 0);
 });
 

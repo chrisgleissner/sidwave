@@ -46,7 +46,7 @@ function groove(rand, count) {
 export function buildScore(feature, seed) {
   if (feature === "generator") {
     const styles = Object.keys(MUSIC_STYLES);
-    return generateSidwave({ root: "C3", preset: "classic", style: styles[seed % styles.length], seed, system: "PAL" }).score;
+    return generateSidwave({ root: "C3", style: styles[seed % styles.length], seed, system: "PAL" }).score;
   }
   const rand = random(seed * 7919 + feature.length);
   const speed = feature === "multispeed" || (feature === "combined" && seed % 2 === 0) ? 2 + (seed % 2) : 1;
@@ -84,7 +84,7 @@ export function buildScore(feature, seed) {
   }
   const bar = () => (seed % 2 ? "A B A*2" : "A A B");
   return {
-    sidwave: "1.4", title: `${feature} ${seed}`, tempo: 110 + (seed % 5) * 10, mode: "PAL", speed,
+    sidwave: "1.7", title: `${feature} ${seed}`, tempo: 110 + (seed % 5) * 10, mode: "PAL", speed,
     ...(feature === "filter" || feature === "combined" ? { sids: [{ id: "sid1", address: "$D400", model: "6581" }] } : {}),
     instruments, voices,
     timeline: [{ section: "Main", bars: 4, layers: Object.fromEntries(voices.map((v, i) => [`v${v.id}`, bar(i)])) }],

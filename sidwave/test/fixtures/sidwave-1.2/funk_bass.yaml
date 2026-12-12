@@ -1,7 +1,7 @@
 # Funk | 107.4 BPM | E Dorian | 1 SID
 # Techniques: Slap bass with a one-frame octave click and a per-note resonant filter envelope (the bass owns the filter), popped octaves with a brighter accent filter, dead ghost notes, slurred slides; a 16th drum kit on its own voice; chord chops as one-frame chord wavetables on the offbeats; a call-and-answer PWM lead with delayed vibrato; stop-time break with hard-synced sweeps and a ring-modulated stab over silent source notes; ending on an E9 stab.
 # Learn: Funk is in the gaps: kick on 1 and the "and" of 3, snare on 2 and 4, the bass ghosts and pops between them and the chops answer on the 16th offbeats; the arrangement moves by swapping the chops for the lead, a bridge, and a stop-time break
-sidwave: 1.2
+sidwave: 1.7
 title: Copper Steps
 tempo: 107.4
 mode: PAL

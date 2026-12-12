@@ -62,9 +62,9 @@ test("round trip of combined features, all 8 seeds", {
   }
 });
 
-test("round trip of generator tunes (SIDWave 1.1 library instruments), strict, all 8 seeds", {
+test("round trip of generator tunes, strict, all 8 seeds", {
   timeout: 180_000,
-  todo: "failing for all 8 seeds: legato notes with portamento (pitch), the soft-start volume ramp of the 1.4 player (volume), and hz cutoffs of library filter tables are not recovered",
+  todo: "failing for all 8 seeds: recovery does not reproduce every construct of a composed score (legato notes with portamento, hz cutoffs of filter tables)",
 }, async () => {
   for (const seed of SEEDS) {
     const r = await roundTrip(buildScore("generator", seed));

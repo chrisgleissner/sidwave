@@ -51,7 +51,7 @@ function stereoToneWav() {
 }
 
 
-const score = (samples) => ({ sidwave: "1.2", tempo: 120, voices: [], timeline: [{ bars: 1, layers: {} }], samples });
+const score = (samples) => ({ sidwave: "1.7", tempo: 120, voices: [], timeline: [{ bars: 1, layers: {} }], samples });
 
 test("built-in kick's fundamental falls and all six kits are distinct", () => {
   const kick = toPcm(renderSample({ kit: "kick" }, RATE));

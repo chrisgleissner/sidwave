@@ -35,7 +35,7 @@ writeFileSync(output.slice(2), Buffer.from("${wav.toString("base64")}", "base64"
 `);
   fs.chmodSync(fakeSidplayfp, 0o755);
 
-  const doc = parseSidwave(`sidwave: 1.2
+  const doc = parseSidwave(`sidwave: 1.7
 tempo: 120
 sids:
   - { id: a, address: "$D400", pan: "Left 3" }
@@ -85,7 +85,7 @@ appendFileSync(output.slice(2) + ".args", process.argv.filter((arg) => arg === "
 writeFileSync(output.slice(2), Buffer.from("${wav.toString("base64")}", "base64"));
 `);
   fs.chmodSync(fakeSidplayfp, 0o755);
-  const doc = parseSidwave(`sidwave: 1.3
+  const doc = parseSidwave(`sidwave: 1.7
 tempo: 120
 sids:
   - { id: a, address: "$D400", model: "8580" }

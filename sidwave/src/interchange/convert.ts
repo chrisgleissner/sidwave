@@ -31,8 +31,6 @@ export interface ConvertOptions {
   grid?: number;
   sids?: number;
   mode?: "PAL" | "NTSC";
-  /** Highest SIDWave version of an imported score (`--max-version`); passed to the reader. */
-  maxVersion?: "1.3" | "1.4" | "1.5" | "1.6";
   title?: string;
   /** Seconds: the horizon of a reconstruct and the length of a WAV render. */
   seconds?: number;
@@ -153,7 +151,7 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
     ...(songNumber === undefined ? {} : { song: songNumber }),
     ...(options.grid === undefined ? {} : { grid: options.grid }), ...(options.voices === undefined ? {} : { voices: options.voices }), ...(options.sids === undefined ? {} : { sids: options.sids }),
     ...(options.mode ? { mode: options.mode } : {}), ...(options.title === undefined ? {} : { title: options.title }),
-    ...(options.seconds === undefined ? {} : { seconds: options.seconds }), ...(options.maxVersion ? { maxVersion: options.maxVersion } : {}),
+    ...(options.seconds === undefined ? {} : { seconds: options.seconds }),
     ...(target.caps.drumHits === false ? { drumHits: false } : {}),
     ...(options.createEngine ? { createEngine: options.createEngine } : {}), ...(options.signal ? { signal: options.signal } : {}), notice,
   });

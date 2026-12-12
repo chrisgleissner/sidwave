@@ -1,7 +1,7 @@
 # Library instruments of the generator (ambient style, shrunk): voice 2 holds a frequency register value (0x0116) while its gate is off, before its first note.
 # First difference (register-state F-diff): {"class":"pitch","call":0,"timeSeconds":0,"voice":2,"register":7,"expected":22,"observed":0}
 # Shrunk from the generator score of seed 1 (fixed seed, see test/helpers/reconstructRoundTrip.mjs); the horizon of the test is 3 s.
-sidwave: "1.1"
+sidwave: 1.7
 title: Signal 1 | ambient
 tempo: 80
 mode: PAL

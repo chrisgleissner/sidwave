@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 
-// SHA-256 of the PRG compiled from each example as shipped with c64bridge 1.3.2 (SIDWave 1.2, plus the
-// 1.0 fuer_elise), without and with looping. The files under fixtures/sidwave-1.2 are frozen copies of
+// SHA-256 of the PRG compiled from each example as shipped with c64bridge 1.3.2 (SIDWave 1.2), without and with
+// looping. Release 0.13.0 changed the headers of these files to sidwave: 1.7 and nothing else, and the bytes did not
+// change. The files under fixtures/sidwave-1.2 are frozen copies of
 // data/sound/examples at that release, so the pin survives a rewrite of the live examples.
 const EXPECTED = {
   "acid_line.yaml": ["2414600aecb44fd93ae4fda044f097a2d926f40be3a6f6df33cf94db6bcd2819", "2414600aecb44fd93ae4fda044f097a2d926f40be3a6f6df33cf94db6bcd2819"],
@@ -18,7 +19,6 @@ const EXPECTED = {
   "chiptune_drive.yaml": ["48c9b8612ca6da644e31b4c653c0e5cf9eb70e17bff07533c9e9c76e5c8737cc", "48c9b8612ca6da644e31b4c653c0e5cf9eb70e17bff07533c9e9c76e5c8737cc"],
   "digi_groove.yaml": ["a0cd76e6ea8460af63aab7bbe9cda27d1a4c0d3d5d293d078aa7c57af7f7df95", "a0cd76e6ea8460af63aab7bbe9cda27d1a4c0d3d5d293d078aa7c57af7f7df95"],
   "drum_and_bass.yaml": ["c3dba7058ba3d04b79a4dcb7a464e7719a9604257859bec30a82548a5b976cc0", "c3dba7058ba3d04b79a4dcb7a464e7719a9604257859bec30a82548a5b976cc0"],
-  "fuer_elise.yaml": ["41b52252d93d029e0809cc5fdcd8de2de0078c226882e9e5dccc5de9a7cf9b55", "eb6cfa38039cdf03348586528190bcbafae5fb1ca15373463e0c96f1c86c4121"],
   "funk_bass.yaml": ["a2db313eb381adfe34d3ac4e76c735bd50d091f64a490ee7b9557d2aa4654107", "a2db313eb381adfe34d3ac4e76c735bd50d091f64a490ee7b9557d2aa4654107"],
   "metal_sync.yaml": ["b78a0cdbb4b222c087a9609d5b01abeb5cf10de28cb9f9355791fd2d25ca4d83", "b78a0cdbb4b222c087a9609d5b01abeb5cf10de28cb9f9355791fd2d25ca4d83"],
   "stereo_echo.yaml": ["8d11bc8a32aec609c7f44576462b9ffc47ab4aa7c46cf3fb729f3329b7d5775f", "8d11bc8a32aec609c7f44576462b9ffc47ab4aa7c46cf3fb729f3329b7d5775f"],

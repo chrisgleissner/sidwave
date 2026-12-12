@@ -1,7 +1,7 @@
 # Metal | 150.37 BPM | E minor (Phrygian riffs) | 1 SID
 # Techniques: Palm-muted E2 pulse chugs with a per-note filter envelope against open power chords from a looping 0/7/12 wavetable, a ring-modulated bell intro whose source runs silently from source_note, hard-sync sweeps (bends) over the E pedal, delayed vibrato, galloping and double-kick drums with crashes and tom fills, play-once ending on an E5 hit.
 # Learn: Sync and ring are only stable when their source holds one pitch, so the bell intro drives its source with source_note and the sync solo sits on the constant E2 chug of voice 1
-sidwave: 1.2
+sidwave: 1.7
 title: Iron Weather
 tempo: 150.37
 mode: PAL

@@ -4,7 +4,7 @@
 // The part of a score that is played: one song, some of the voices, from a bar, or one section in a loop. The result is
 // an ordinary score that the production compiler compiles, so every target plays the same thing.
 
-import { isModern, sectionBarBeats, type ParsedSidwave, type SidwaveTimelineSection } from "../sidwave.js";
+import { sectionBarBeats, type ParsedSidwave, type SidwaveTimelineSection } from "../sidwave.js";
 import { sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { makeTimelineClock } from "../sidwaveForm.js";
 import { songDoc } from "../sidwaveSongs.js";
@@ -212,9 +212,7 @@ export function selectScore(score: ParsedSidwave, selection: ScoreSelection = {}
   const parts = !loop || index <= target ? rest : [...rest, ...entries.slice(target)];
   const loopTo = !loop ? undefined : index <= target ? target - index : rest.length;
   const barBeat = clock.barStarts[fromBar! - 1]!;
-  const skipSeconds = isModern(doc)
-    ? clock.sections[index]!.at(barBeat) - clock.sections[index]!.startTime
-    : (barBeat - entry.startBeat) * 60 / doc.song.tempo;
+  const skipSeconds = clock.sections[index]!.at(barBeat) - clock.sections[index]!.startTime;
   // An unchanged score keeps its `end`, so that --from-bar 1 plays what the score plays.
   const cutDoc = index === 0 && parts.length === entries.length ? doc : cut(doc, parts, loopTo, doc.end);
   return { doc: cutDoc, loop, startBar: entry.bar, skipSeconds, notes };

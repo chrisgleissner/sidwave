@@ -249,7 +249,7 @@ tune.
 MEMORY {
   HEADER: start = $0000, size = 2, file = %O;
   MAIN: start = $0801, size = $17FF, file = %O, fill = yes;
-  SIDWAVE_PLAYER_RAM: start = $2000, size = $0E3F, file = %O;
+  SIDWAVE_PLAYER_RAM: start = $2000, size = $05ED, file = %O;
 }
 SEGMENTS {
   LOADADDR: load = HEADER, type = ro;
@@ -297,10 +297,8 @@ build reproduces, byte for byte, another build with different page differences.
 sidwave generate --list
 sidwave generate --style funk --seed 7 -o funk7.yaml
 sidwave generate --profile soft-arch-lydian --seed 3 --prg tune.prg --sid tune.sid
-sidwave generate --composer 1 --minutes 2 -o long.yaml
 ```
 
-The same options and seed give the same score. The default is composer 2 (see `data/compose/`), whose length follows the
-profile (8 to 36 bars). `--bars` and `--minutes` need `--composer 1`;
-to extend a composed score use `sidwave complete --op continue --bars <n>`. `--prg` and `--sid` write the same bytes
+The same options and seed give the same score. The composer (see `data/compose/`) writes 8 to 36 bars, depending on
+the profile; to extend a composed score use `sidwave complete --op continue --bars <n>`. `--prg` and `--sid` write the same bytes
 as `sidwave compile` of the written score. Without `-o` the score is printed, unless `--prg` or `--sid` is given.

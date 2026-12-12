@@ -79,13 +79,6 @@
    },
    {
     "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The global_table (per-call values of the filter and volume registers) is not exported."
-   },
-   {
-    "stage": "write",
     "code": "pitch.written",
     "severity": "info",
     "count": 1,
@@ -144,13 +137,6 @@
     "severity": "approx",
     "count": 400,
     "message": "F-diff: the recovered score differs from the tune in 400 register-class differences over 200 compared player calls (a call can differ in several classes)."
-   },
-   {
-    "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The global_table (per-call values of the filter and volume registers) is not exported."
    },
    {
     "stage": "write",
@@ -229,13 +215,6 @@
    },
    {
     "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The global_table (per-call values of the filter and volume registers) is not exported."
-   },
-   {
-    "stage": "write",
     "code": "timing.row-grid",
     "severity": "approx",
     "count": 1,
@@ -294,13 +273,6 @@
     "severity": "approx",
     "count": 400,
     "message": "F-diff: the recovered score differs from the tune in 400 register-class differences over 200 compared player calls (a call can differ in several classes)."
-   },
-   {
-    "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The global_table (per-call values of the filter and volume registers) is not exported."
    },
    {
     "stage": "write",
@@ -403,13 +375,6 @@
    },
    {
     "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The global_table (per-call values of the filter and volume registers) is not exported."
-   },
-   {
-    "stage": "write",
     "code": "pitch.written",
     "severity": "info",
     "count": 1,
@@ -443,10 +408,17 @@
    },
    {
     "stage": "write",
+    "code": "basic.filter.sampled",
+    "severity": "approx",
+    "count": 13,
+    "message": "13 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+   },
+   {
+    "stage": "write",
     "code": "basic.timing.jiffy",
     "severity": "approx",
     "count": 7,
-    "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 3 ms mean, 7 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 5 gate-offs shortly before the next note of a voice are written together with that note."
+    "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 4 ms mean, 7 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 5 gate-offs shortly before the next note of a voice are written together with that note."
    }
   ]
  },
@@ -487,13 +459,6 @@
     "severity": "approx",
     "count": 400,
     "message": "F-diff: the recovered score differs from the tune in 400 register-class differences over 200 compared player calls (a call can differ in several classes)."
-   },
-   {
-    "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The global_table (per-call values of the filter and volume registers) is not exported."
    },
    {
     "stage": "write",
@@ -562,13 +527,6 @@
     "severity": "info",
     "count": 1,
     "message": "The title and the author are not stored in the target."
-   },
-   {
-    "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The global_table (per-call values of the filter and volume registers) is not exported."
    },
    {
     "stage": "write",
@@ -644,13 +602,6 @@
     "severity": "approx",
     "count": 1,
     "message": "The tempo of the score does not fit a row of a whole number of player calls with every note start on a row line, so the module's rows follow the note times and its tempo differs from the score's."
-   },
-   {
-    "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "The SID filter settings of the score are not exported."
    }
   ]
  },

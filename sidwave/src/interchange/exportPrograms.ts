@@ -112,7 +112,7 @@ const SLIDE_RANGE = 24;
 
 /**
  * The slide of an instrument without a wave program as wave steps with a pitch offset: a slide in semitones starts `semitones` below the
- * note and reaches it after `calls` (SIDWave `slide: { depth, speed }`), one step per semitone. A slide in register units (SIDWave 1.6
+ * note and reaches it after `calls` (SIDWave `slide: { depth, speed }`), one step per semitone. A slide in register units (SIDWave
  * `slide: { add }`) adds `add` to the frequency register on every call; its pitch change depends on the note, so it is written for a
  * note near C4 and held after 24 semitones. Undefined when there is no slide, or when the slide has no steps.
  */
@@ -144,7 +144,7 @@ function slideSteps(program: InstrumentProgram): FlatWave | undefined {
 export interface SemitoneVibrato { depth: number; rateHz: number; delayCalls: number; fadeCalls?: number }
 
 /**
- * The vibrato in semitones. A vibrato in register units (SIDWave 1.6 `depth_reg`) swings the frequency register by +-`depth` with a quarter period
+ * The vibrato in semitones. A vibrato in register units (SIDWave `depth_reg`) swings the frequency register by +-`depth` with a quarter period
  * of `quarterCalls`; its depth in semitones depends on the note, so it is computed at `midi` (middle C when the format applies one vibrato
  * to every note, as SID-Wizard does with a pitch-compensated amplitude).
  */

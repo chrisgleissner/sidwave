@@ -1,7 +1,7 @@
 # Acid house | 125.31 BPM | A minor | 1 SID
 # Techniques: Filter owner on the acid voice with section cutoff and resonance ramps on top of per-note filter tables, slurred 303 slides and accents, four-on-the-floor kick with offbeat open hats, PWM lead with delayed vibrato, play-once ending.
 # Learn: The bass line barely changes; the arrangement lives in the section filter offsets (closed intro, opening build, squelching break) while slides keep the filter envelope running through tied notes
-sidwave: 1.2
+sidwave: 1.7
 title: Pressure Glass
 tempo: 125.31
 mode: PAL

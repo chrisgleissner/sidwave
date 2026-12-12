@@ -206,7 +206,7 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   const plain = planRowGrid(score, frames, { minRow: 3, maxRow: 12, maxChain: 100, frameRate });
   const short = plain.error > 0 || score.tempoMap.length > 1 ? planRowGrid(score, frames, { minRow: 3, minListRow: 2, listSearch: true, maxRow: 12, maxChain: 100, frameRate }) : plain;
   // A score with a tempo per bar (read from a song with an uneven list) keeps its tempo only with a list, even when a constant grid is as exact.
-  // A document with a frame grid (SIDWave 1.6, as the importers write it) is exported with its own row lengths.
+  // A document with a frame grid (as the importers write it) is exported with its own row lengths.
   const documentGrid = doc.tempoGrid && Math.abs(score.callRate - frameRate) < 0.01 ? gridFromFrames(doc.tempoGrid.frames, frames, Math.round(score.durationSeconds * frameRate), 2, 12) : undefined;
   const planned = short.error < plain.error || (score.tempoMap.length > 1 && short.chain.length > 1 && short.error <= plain.error && !gridKeepsTempo(score, plain, frameRate) && gridKeepsTempo(score, short, frameRate)) ? short : plain;
   const grid = documentGrid ?? planned;
@@ -454,7 +454,7 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   if (filterDropped) losses.push(loss(LossCode.FILTER_DROPPED, "lost", `${filterDropped} filter table(s) do not fit the filter table of the driver and are not exported.`, { count: filterDropped }));
   if (!effects) losses.push(loss(LossCode.COMMAND_DROPPED, "lost", "Arpeggio, vibrato and local ADSR commands are not exported: with them the score needs more sequences than the driver holds."));
   if (commandsDropped) losses.push(loss(LossCode.COMMAND_DROPPED, "lost", `${commandsDropped} effect command(s) (arpeggio, vibrato or local ADSR) were dropped: a row holds one command, or the command or arpeggio table is full.`, { count: commandsDropped }));
-  if (vibratoRegister) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${vibratoRegister} note(s) have a vibrato in register units (SIDWave 1.6 depth_reg); it is converted to semitones at the pitch of the note for the driver's vibrato command.`, { count: vibratoRegister }));
+  if (vibratoRegister) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${vibratoRegister} note(s) have a vibrato in register units (SIDWave depth_reg); it is converted to semitones at the pitch of the note for the driver's vibrato command.`, { count: vibratoRegister }));
   if (effects && clampedArps.size) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${clampedArps.size} arpeggio(s) have offsets below the note or above 111 semitones, which the driver's arpeggio table cannot hold; those steps are limited to the range.`, { count: clampedArps.size }));
   if (slidesWritten) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${slidesWritten} slide(s) are written as wave table steps of whole semitones.`, { count: slidesWritten }));
   if (usedSlide) losses.push(loss(LossCode.SLIDE_DROPPED, "lost", "Instrument slides are not exported.", { count: usedSlide }));

@@ -5,17 +5,17 @@
    "available": true,
    "waveform": {
     "agreement": 1,
-    "compared": 2606
+    "compared": 2459
    },
    "pulse": {
     "agreement": 1,
-    "compared": 1857
+    "compared": 1745
    },
    "cutoff": {
     "agreement": 1,
-    "compared": 331
+    "compared": 299
    },
-   "calls": 2606,
+   "calls": 2459,
    "notes": {
     "matched": 118,
     "referenceUnmatched": 0,
@@ -26,25 +26,33 @@
  },
  "sidwave:chiptune-drive -> sid": {
   "ok": true,
-  "losses": []
+  "losses": [
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 5,
+    "message": "FLAT: Estimated loudness varies by 2.1 dB; set section level or volume to build and release (at bar 1) | HR-GAP: Stagger attacks or hold one voice with legato so the mix is never silent at once (at bar 1) | RINGSYNC-SRC: Set source_note on the instrument or keep the source channel still (6 times, first at bar 1 v3) | FILTER-MODEL: Declare sids[].model so cutoffs resolve for the chip (at bar 1 v1) | TEMPO-GRID: A sixteenth lasts 11.39 calls; use tempo 136.7 or 125.31 for an exact grid (at song tempo)"
+   }
+  ]
  },
  "sidwave:chiptune-drive -> midi": {
   "ok": true,
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.341,
-    "compared": 2606
+    "agreement": 0.381,
+    "compared": 2459
    },
    "pulse": {
-    "agreement": 0.318,
-    "compared": 1947
+    "agreement": 0.322,
+    "compared": 1835
    },
    "cutoff": {
     "agreement": 0,
-    "compared": 331
+    "compared": 299
    },
-   "calls": 2606,
+   "calls": 2459,
    "notes": {
     "matched": 102,
     "referenceUnmatched": 16,
@@ -58,13 +66,6 @@
     "severity": "lost",
     "count": 20,
     "message": "18 glides and 2 instruments with vibrato or slides are written as plain notes."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
    },
    {
     "stage": "write",
@@ -108,18 +109,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.341,
-    "compared": 2606
+    "agreement": 0.381,
+    "compared": 2459
    },
    "pulse": {
-    "agreement": 0.318,
-    "compared": 1947
+    "agreement": 0.322,
+    "compared": 1835
    },
    "cutoff": {
     "agreement": 0,
-    "compared": 331
+    "compared": 299
    },
-   "calls": 2606,
+   "calls": 2459,
    "notes": {
     "matched": 102,
     "referenceUnmatched": 16,
@@ -133,13 +134,6 @@
     "severity": "lost",
     "count": 20,
     "message": "18 glides and 2 instruments with vibrato or slides are written as plain notes."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
    },
    {
     "stage": "write",
@@ -190,18 +184,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.762,
-    "compared": 2939
+    "agreement": 0.755,
+    "compared": 2764
    },
    "pulse": {
-    "agreement": 0.855,
-    "compared": 1900
+    "agreement": 0.839,
+    "compared": 1760
    },
    "cutoff": {
-    "agreement": 0.962,
-    "compared": 338
+    "agreement": 0.958,
+    "compared": 306
    },
-   "calls": 2939,
+   "calls": 2764,
    "notes": {
     "matched": 82,
     "referenceUnmatched": 36,
@@ -209,13 +203,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
-   },
    {
     "stage": "write",
     "code": "glide.dropped",
@@ -232,10 +219,10 @@
    },
    {
     "stage": "write",
-    "code": "filter.approximated",
+    "code": "wavetable.approximated",
     "severity": "approx",
-    "count": 2,
-    "message": "GoatTracker sets the cutoff in steps of 8 register units (the high byte); cutoffs in between are rounded down. | GoatTracker moves the cutoff in steps of 8 register units per call; a filter modulation speed in between is rounded."
+    "count": 1,
+    "message": "A wavetable glide (slide_to) is exported as one row per call at the nearest semitone."
    },
    {
     "stage": "write",
@@ -265,18 +252,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.343,
-    "compared": 2854
+    "agreement": 0.362,
+    "compared": 2707
    },
    "pulse": {
-    "agreement": 0.41,
-    "compared": 1955
+    "agreement": 0.428,
+    "compared": 1745
    },
    "cutoff": {
-    "agreement": 0,
-    "compared": 331
+    "agreement": 0.288,
+    "compared": 299
    },
-   "calls": 2854,
+   "calls": 2707,
    "notes": {
     "matched": 82,
     "referenceUnmatched": 36,
@@ -284,13 +271,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
-   },
    {
     "stage": "write",
     "code": "filter.dropped",
@@ -330,8 +310,8 @@
     "stage": "write",
     "code": "wavetable.dropped",
     "severity": "approx",
-    "count": 1,
-    "message": "1 wavetable step(s) switch the gate off, which a waveform macro cannot do; the gate follows the note."
+    "count": 3,
+    "message": "2 wavetable step(s) switch the gate off, which a waveform macro cannot do; the gate follows the note. | 1 wavetable step(s) use a register pitch, a hold or a glide that the arpeggio macro cannot hold and play the note's pitch."
    },
    {
     "stage": "write",
@@ -365,6 +345,13 @@
     "severity": "info",
     "count": 1,
     "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "compile.advisory",
+    "severity": "info",
+    "count": 5,
+    "message": "FLAT: Estimated loudness varies by 2.1 dB; set section level or volume to build and release (at bar 1) | HR-GAP: Stagger attacks or hold one voice with legato so the mix is never silent at once (at bar 1) | RINGSYNC-SRC: Set source_note on the instrument or keep the source channel still (6 times, first at bar 1 v3) | FILTER-MODEL: Declare sids[].model so cutoffs resolve for the chip (at bar 1 v1) | TEMPO-GRID: A sixteenth lasts 11.39 calls; use tempo 136.7 or 125.31 for an exact grid (at song tempo)"
    }
   ]
  },
@@ -377,13 +364,6 @@
     "severity": "lost",
     "count": 20,
     "message": "18 glides and 2 instruments with vibrato or slides are written as plain notes."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
    },
    {
     "stage": "write",
@@ -429,22 +409,22 @@
     "stage": "write",
     "code": "basic.filter.sampled",
     "severity": "approx",
-    "count": 299,
-    "message": "299 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+    "count": 43,
+    "message": "43 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
    },
    {
     "stage": "write",
     "code": "basic.timing.jiffy",
     "severity": "approx",
-    "count": 79,
-    "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 11 ms mean, 83 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 68 gate-offs shortly before the next note of a voice are written together with that note."
+    "count": 83,
+    "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 12 ms mean, 90 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 64 gate-offs shortly before the next note of a voice are written together with that note."
    },
    {
     "stage": "write",
     "code": "basic.timing.dense",
     "severity": "approx",
-    "count": 7,
-    "message": "7 events are too dense for BASIC V2 and are delayed by more than 25 ms, at most 83 ms (predicted). --voices 2 or 1 writes fewer registers."
+    "count": 11,
+    "message": "11 events are too dense for BASIC V2 and are delayed by more than 25 ms, at most 90 ms (predicted). --voices 2 or 1 writes fewer registers."
    }
   ]
  },
@@ -453,18 +433,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.704,
-    "compared": 2898
+    "agreement": 0.723,
+    "compared": 2781
    },
    "pulse": {
-    "agreement": 0.961,
-    "compared": 1893
+    "agreement": 0.99,
+    "compared": 1777
    },
    "cutoff": {
-    "agreement": 0.29,
-    "compared": 331
+    "agreement": 0.951,
+    "compared": 305
    },
-   "calls": 2898,
+   "calls": 2781,
    "notes": {
     "matched": 82,
     "referenceUnmatched": 36,
@@ -478,13 +458,6 @@
     "severity": "lost",
     "count": 20,
     "message": "18 glides and 2 instruments with vibrato or slides are written as plain notes."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.constant",
-    "severity": "info",
-    "count": 1,
-    "message": "Legacy (pre-1.2) scores have a constant tempo and metre."
    },
    {
     "stage": "write",
@@ -523,6 +496,13 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
@@ -554,18 +534,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.683,
-    "compared": 2891
+    "agreement": 0.715,
+    "compared": 2749
    },
    "pulse": {
-    "agreement": 0.928,
-    "compared": 1885
+    "agreement": 0.804,
+    "compared": 1751
    },
    "cutoff": {
-    "agreement": 0.338,
-    "compared": 331
+    "agreement": 0.987,
+    "compared": 302
    },
-   "calls": 2891,
+   "calls": 2749,
    "notes": {
     "matched": 82,
     "referenceUnmatched": 36,
@@ -589,6 +569,13 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 wavetable step(s) use a register pitch, a hold, a glide or a loop beyond the first 16 table rows, which the instrument's wave table cannot hold; they play the note's pitch or end without the loop."
+   },
+   {
+    "stage": "write",
     "code": "bend.approximated",
     "severity": "approx",
     "count": 2,
@@ -606,7 +593,7 @@
     "code": "expression.dropped",
     "severity": "approx",
     "count": 1,
-    "message": "Note velocities (5 distinct values) are not exported; the module plays at full volume."
+    "message": "Note velocities (4 distinct values) are not exported; the module plays at full volume."
    }
   ]
  }

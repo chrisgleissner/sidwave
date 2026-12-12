@@ -8,7 +8,8 @@ import { parseSidwave } from "../src/sidwave.js";
 import { arrangeSidwave } from "../src/sidwaveCompiler.js";
 
 const SR = 44100;
-const HALF_BAR = 240 / 130 / 2;
+/** Half a bar of the generated funk score (105 BPM, four beats a bar), in seconds. */
+const HALF_BAR = 240 / 105 / 2;
 const CAP_SECONDS = 16;
 
 function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 0x100000000 * 2 - 1; }; }
@@ -41,7 +42,7 @@ function render(schedule, { shape, offset = 0, transpose = 0, shift = 0, seconds
 }
 
 function song() {
-  const { score } = generateSidwave({ root: "C3", preset: "classic", style: "chiptune", seed: DEFAULT_MUSIC_SEED, system: "PAL" });
+  const { score } = generateSidwave({ root: "C3", style: "funk", seed: DEFAULT_MUSIC_SEED, system: "PAL" });
   const sch = expectedSchedule(parseSidwave(score));
   return { ...sch, notes: sch.notes.filter((n) => n.start < CAP_SECONDS), percussion: sch.percussion.filter((p) => p.start < CAP_SECONDS) };
 }
@@ -75,7 +76,7 @@ test("one voice played half a bar late scores clearly below a faithful copy", ()
   const sch = song();
   const ref = render(sch, { shape: "square", seconds: CAP_SECONDS });
   const faithful = compareToReference(ref, render(sch, { shape: "saw", offset: 0.2, seconds: CAP_SECONDS + 2, seed: 9 }), opts);
-  const late = { ...sch, notes: sch.notes.map((n) => (n.voice === 1 ? { ...n, start: n.start + HALF_BAR } : n)) };
+  const late = { ...sch, notes: sch.notes.map((n) => (n.voice === 0 ? { ...n, start: n.start + HALF_BAR } : n)) };
   const r = compareToReference(ref, render(late, { shape: "saw", offset: 0.2, seconds: CAP_SECONDS + 2, seed: 9 }), opts);
   // Detection of a single late voice is weaker than of a whole wrong song; it is not a pass/fail case.
   assert.ok(r.real.chromaMedian < faithful.real.chromaMedian - 0.1, fmt(r));
@@ -107,7 +108,7 @@ test("unrelated music fails", () => {
 test("restrictToSid keeps only that SID's voices and maps it to $D400", () => {
   const voice = (id, note) => ({ id, waveform: "pulse", pulse_width: 0.5, adsr: [0, 4, 10, 2], patterns: { p: { type: "arpeggio", notes: [note], length: 4 } } });
   const doc = parseSidwave({
-    sidwave: "1.2", title: "t", tempo: 120, mode: "PAL", length_bars: 1,
+    sidwave: "1.7", title: "t", tempo: 120, mode: "PAL", length_bars: 1,
     sids: [{ id: "a", address: "$D400" }, { id: "b", address: "$D420", volume: 9 }],
     voices: [voice(1, "C3"), voice(2, "E3"), voice(3, "G3"), voice(4, "C5"), voice(5, "E5")],
     timeline: [{ section: "s", bars: 1, layers: { v1: "p", v2: "p", v3: "p", v4: "p", v5: "p" } }],

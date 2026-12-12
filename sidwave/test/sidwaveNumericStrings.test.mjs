@@ -4,7 +4,7 @@ import { parseSidwave } from "../src/sidwave.js";
 import { arrangeSidwave } from "../src/sidwaveCompiler.js";
 
 const make = (pattern, extra = {}) => ({
-  sidwave: "1.0", tempo: 120, ...extra,
+  sidwave: "1.7", tempo: 120, ...extra,
   voices: [{ id: 1, patterns: { A: pattern } }],
   timeline: [{ bars: 2, layers: { v1: "A" } }],
 });
@@ -26,7 +26,7 @@ test("SIDWAVE numeric string reverb delay_frames behaves like a number and input
 });
 
 test("SIDWAVE unquoted ~ (YAML null) in a groove is a tie (SOUND-12)", () => {
-  const yaml = "voices:\n  - id: 1\n    patterns:\n      A: { groove: [C4, ~, E4, \"-\"] }\ntimeline:\n  - { bars: 1, layers: { v1: A } }\n";
+  const yaml = "sidwave: 1.7\nvoices:\n  - id: 1\n    patterns:\n      A: { groove: [C4, ~, E4, \"-\"] }\ntimeline:\n  - { bars: 1, layers: { v1: A } }\n";
   const notes = arrangeSidwave(parseSidwave(yaml)).voices[0].notes;
   assert.equal(notes.length, 2);
   const quoted = arrangeSidwave(parseSidwave(yaml.replace("~,", '"~",'))).voices[0].notes;
@@ -37,7 +37,7 @@ test("SIDWAVE a dense song is rejected quickly with the size error (SOUND-17)", 
   const started = Date.now();
   assert.throws(
     () => arrangeSidwave(parseSidwave({
-      sidwave: "1.0", tempo: 30,
+      sidwave: "1.7", tempo: 30,
       voices: [{ id: 1, patterns: { A: { groove: ["C4"], length: 0.05 } } }],
       timeline: [{ bars: 4096, layers: { v1: "A" } }],
     })),

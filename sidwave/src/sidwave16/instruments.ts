@@ -3,15 +3,15 @@
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 // SIDWave 1.6 compile: more than 63 instruments (spec "More than 63 instruments").
 
-import { isV16, type ParsedSidwave } from "../sidwave.js";
+import type { ParsedSidwave } from "../sidwave.js";
 
 /**
- * The highest index of the compiled instrument table. Index 0 is the player's neutral placeholder. Before 1.6 the INST
- * opcode ($60 + index) carries the index in six bits, so the limit is 63. In 1.6 the indices 64 to 255 are selected by
- * the two-byte INSTX opcode ($EF nn), so the limit is 255 and a score with at most 63 entries keeps its bytes.
+ * The highest index of the compiled instrument table: 255. Index 0 is the player's neutral placeholder. The INST opcode
+ * ($60 + index) carries indices up to 63 in six bits; the indices 64 to 255 are selected by the two-byte INSTX opcode
+ * ($EF nn), which the player includes only when a stream uses it.
  */
-export function instrumentLimit(doc: Pick<ParsedSidwave, "version">): number {
-  return isV16(doc) ? 255 : 63;
+export function instrumentLimit(_doc?: Pick<ParsedSidwave, "version">): number {
+  return 255;
 }
 
 /** The INSTX opcode's position in the player's command table (`cmd_tab`, indexed by opcode - $E0). */

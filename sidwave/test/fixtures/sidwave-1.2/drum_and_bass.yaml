@@ -1,7 +1,7 @@
 # Drum and bass | 176.91 BPM | G minor | 1 SID
 # Techniques: Speed 4 with frame-timed tables; two-step breakbeats with ghost snares, rolls and a noise-led kick; a two-oscillator Reese (saw -6 cents, PWM pulse +6 cents) through one filter whose filter_env sweep wobbles the cutoff; the same third voice turns into a filtered pad and a PWM lead in the breakdown and second drop; play-once ending on a hit.
 # Learn: One voice changes job by section (pad, second Reese oscillator, lead) while the filter sweep keeps the bass moving; section filter offsets open the pad in the intro and the bass in the drops
-sidwave: 1.2
+sidwave: 1.7
 title: Switchyard
 tempo: 176.91
 mode: PAL

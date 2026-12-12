@@ -9,7 +9,7 @@ const lint = (source) => compileSidwaveToPrg(parseSidwave(source)).lint.map((f) 
 const has = (source, code) => lint(source).includes(code);
 
 /** Single SID, tempo 125.31 (25 frames per beat... 24 calls per beat at 50.12 Hz) so TEMPO-GRID stays quiet by default. */
-const doc = ({ tempo = 125.31, sid = "{ id: sid1, address: \"$D400\", model: \"8580\" }", instruments = "", voices, sections = "s: { bars: 1, layers: { v1: a } }", timeline = "[s]", extra = "" }) => `sidwave: 1.2
+const doc = ({ tempo = 125.31, sid = "{ id: sid1, address: \"$D400\", model: \"8580\" }", instruments = "", voices, sections = "s: { bars: 1, layers: { v1: a } }", timeline = "[s]", extra = "" }) => `sidwave: 1.7
 title: Lint
 tempo: ${tempo}
 ${extra}sids: [${sid}]
@@ -160,7 +160,7 @@ test("RINGSYNC-SRC: a sync note whose source channel changes pitch is flagged un
 });
 
 test("ONE-SIDE: a bass part on a one-sided pan is flagged; center: true removes it", () => {
-  const make = (center) => `sidwave: 1.2\ntitle: T\ntempo: 125.31\nsids: { layout: ultisid8, pan: wide }\ninstruments:\n${P}voices:\n  - { id: 1, role: bass, instrument: p, ${center} patterns: { a: { length: 1, groove: "C2 C2 C2 C2" } } }\nsections:\n  s: { bars: 1, layers: { v1: a } }\ntimeline: [s]\n`;
+  const make = (center) => `sidwave: 1.7\ntitle: T\ntempo: 125.31\nsids: { layout: ultisid8, pan: wide }\ninstruments:\n${P}voices:\n  - { id: 1, role: bass, instrument: p, ${center} patterns: { a: { length: 1, groove: "C2 C2 C2 C2" } } }\nsections:\n  s: { bars: 1, layers: { v1: a } }\ntimeline: [s]\n`;
   assert.ok(has(make(""), "ONE-SIDE"));
   assert.ok(!has(make("center: true,"), "ONE-SIDE"));
 });

@@ -1,6 +1,6 @@
 # Timbre fixture of the conversion matrix: a pulse table, a filter table and a delayed vibrato on one short song.
 # The timbre agreement of `sidwave convert --verify` (waveform, pulse width and cutoff per voice and player call) is measured on it.
-sidwave: 1.1
+sidwave: 1.7
 title: Timbre Tables
 mode: PAL
 tempo: 120

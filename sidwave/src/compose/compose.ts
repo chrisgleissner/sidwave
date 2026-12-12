@@ -427,7 +427,7 @@ function buildScore(profile: ComposeProfile, options: ComposeOptions, system: Sy
   const firstTheme = sections.findIndex((s) => s.role !== "intro");
   const totalBars = lengths.reduce((a, b) => a + b, 0);
   const score: SidwaveDocument = {
-    sidwave: "1.2",
+    sidwave: "1.7",
     title: `Composer 2 | ${profile.name} | ${seed.toString(16).toUpperCase()}`,
     author: "SIDWave composer 2",
     tempo: profile.tempo, mode: system, speed: flags.speed,

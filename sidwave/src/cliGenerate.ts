@@ -6,7 +6,7 @@ import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import YAML from "yaml";
 import { EXIT_OK, SidwaveOperationError, UsageError, envelope, type CliIo } from "./cliCore.js";
-import { checkOutput, emit, isCharacterDevice, last, parseInteger, parseNumber, runAuthoring, writeOutput } from "./cliAuthoring.js";
+import { checkOutput, emit, isCharacterDevice, last, parseInteger, runAuthoring, writeOutput } from "./cliAuthoring.js";
 import { DEFAULT_COMPOSER2_PROFILES, DEFAULT_MUSIC_SEED, MUSIC_STYLES, generateSidwave, type GenerateOptions, type MusicStyle } from "./audio/generateSidwave.js";
 import { PROFILES } from "./compose/profiles.js";
 import { formatSidwave } from "./format/sidwaveFormat.js";
@@ -16,26 +16,21 @@ import { compileSidwaveBytes } from "./sidwaveOps.js";
 export const GENERATE_HELP = `sidwave generate: compose a SIDWave score from a style and a seed
 
 Usage:
-  sidwave generate [--style <style>] [--seed <n>] [--composer 1|2] [--profile <name>] [--root <note>]
-                   [--clock pal|ntsc] [--bars <n> | --minutes <m>] [-o <score>] [--prg <file>] [--sid <file>] [--force]
+  sidwave generate [--style <style>] [--profile <name>] [--seed <n>] [--root <note>] [--clock pal|ntsc]
+                   [-o <score>] [--prg <file>] [--sid <file>] [--force]
   sidwave generate --list [--json]
 
-The same options and seed always give the same score. A seed is a whole number; try several and keep the best.
+The composer writes a score with form, harmony, melody, counterpoint and motif development, 8 to 36 bars depending
+on the profile. The same options and seed always give the same score. A seed is a whole number; try several and keep
+the best. Extend a score with "sidwave complete <score> --op continue".
 
 Options:
-  --style <name>     chiptune (default), ambient or funk. With composer 2 the style picks the default profile.
-  --profile <name>   Composer 2 profile: form, key mode, tempo, groove and instrumentation (see --list). Implies
-                     --composer 2.
-  --composer 1|2     2 (default) composes with form, harmony, melody, counterpoint and motif development, 8 to
-                     36 bars depending on the profile. 1 is the original generator: 8 bars, or --bars/--minutes.
-                     --bars and --minutes need --composer 1.
+  --style <name>     chiptune (default), ambient or funk: picks the default profile.
+  --profile <name>   Profile: form, key mode, tempo, groove and instrumentation (see --list).
   --seed <n>         Seed (default ${DEFAULT_MUSIC_SEED}).
-  --root <note>      Tonic, such as C3 or D3 (default C3; only the pitch class matters for composer 2).
+  --root <note>      Tonic, such as C3 or D3 (default C3; only the pitch class matters).
   --clock pal|ntsc   Video standard (default pal).
-  --bars <n>         Length in bars, 1 to 512 (needs --composer 1: the length of a composer 2 score follows its
-                     profile; use "sidwave complete --op continue" to extend one).
-  --minutes <m>      Length in minutes (needs --composer 1), rounded up to whole bars at the tempo of the style.
-  --list             List the styles and the composer 2 profiles, and exit.
+  --list             List the styles and the profiles, and exit.
   -o <file>          Write the score to <file> ("-" is standard output). Without -o the score goes to standard
                      output unless --prg or --sid is given. An existing file needs --force.
   --prg <file>       Also compile the score to a C64 program (the same bytes as "sidwave compile"); "-" is
@@ -45,10 +40,11 @@ Options:
   --json             Machine-readable output.
   -h, --help         Show this text.
 
+The options --composer 1, --bars and --minutes were removed in sidwave 0.13.0 with the version 1 generator.
+
 Examples:
   sidwave generate --style funk --seed 7 -o funk7.yaml
   sidwave generate --profile soft-arch-lydian --seed 3 --prg tune.prg --sid tune.sid
-  sidwave generate --composer 1 --minutes 2 -o long.yaml
   sidwave generate --list
 
 Exit codes: 0 done; 2 usage; 3 a file cannot be written.
@@ -57,12 +53,12 @@ Exit codes: 0 done; 2 usage; 3 a file cannot be written.
 const STYLES = Object.keys(MUSIC_STYLES) as MusicStyle[];
 
 function list(io: CliIo, json: boolean): number {
-  const styles = STYLES.map((name) => ({ name, tempo: MUSIC_STYLES[name].tempo, composer2Profile: DEFAULT_COMPOSER2_PROFILES[name] }));
+  const styles = STYLES.map((name) => ({ name, profile: DEFAULT_COMPOSER2_PROFILES[name] }));
   const profiles = PROFILES.map((p) => ({ name: p.name, description: p.description, tempo: p.tempo, mode: p.mode, form: p.form, ending: p.ending }));
   const text = [
     "Styles:",
-    ...styles.map((s) => `  ${s.name.padEnd(10)} ${String(s.tempo).padStart(3)} bpm (composer 1); composer 2 default profile ${s.composer2Profile}`),
-    "Composer 2 profiles (--profile):",
+    ...styles.map((s) => `  ${s.name.padEnd(10)} default profile ${s.profile}`),
+    "Profiles (--profile):",
     ...profiles.map((p) => `  ${p.name.padEnd(24)} ${p.description}`),
   ].join("\n");
   emit(io, json, "generate", { styles, profiles }, text);
@@ -81,36 +77,19 @@ export function runGenerateCli(args: string[], io: CliIo): number {
     const profile = last(p, "--profile");
     if (profile !== undefined && !PROFILES.some((x) => x.name === profile)) throw new UsageError(`unknown profile "${profile}"; run "sidwave generate --list" for the names`);
     const composerText = last(p, "--composer");
-    if (composerText !== undefined && composerText !== "1" && composerText !== "2") throw new UsageError(`--composer must be 1 or 2, not "${composerText}"`);
-    const wantsLength = p.values.has("--bars") || p.values.has("--minutes");
-    if (p.values.has("--bars") && p.values.has("--minutes")) throw new UsageError("use --bars or --minutes, not both");
-    if (composerText === "1" && profile !== undefined) throw new UsageError("--profile belongs to composer 2; remove --composer 1");
-    if (wantsLength && composerText !== "1") {
-      throw new UsageError("--bars and --minutes need --composer 1: the length of a composer 2 score follows its profile. Add --composer 1, or extend a composed score with \"sidwave complete <score> --op continue --bars <n>\"");
+    if (composerText === "1") throw new UsageError("--composer 1 was removed in sidwave 0.13.0, because it wrote SIDWave 1.1; use composer 2 (the default), or sidwave 0.12.1 from npm");
+    if (composerText !== undefined && composerText !== "2") throw new UsageError(`--composer must be 2, not "${composerText}"`);
+    if (p.values.has("--bars") || p.values.has("--minutes")) {
+      throw new UsageError("--bars and --minutes were removed with composer 1 in sidwave 0.13.0: the length of a composed score follows its profile. Extend a score with \"sidwave complete <score> --op continue --bars <n>\"");
     }
-    const composer: 1 | 2 = composerText === "1" ? 1 : 2;
     const seed = last(p, "--seed") === undefined ? DEFAULT_MUSIC_SEED : parseInteger("--seed", last(p, "--seed")!, 0, 0xffffffff);
     const root = last(p, "--root") ?? "C3";
     if (noteNameToMidi(root) === undefined) throw new UsageError(`--root needs a note name such as C3 or F#2, not "${root}"`);
     const clock = (last(p, "--clock") ?? "pal").toLowerCase();
     if (clock !== "pal" && clock !== "ntsc") throw new UsageError(`--clock must be pal or ntsc, not "${last(p, "--clock")}"`);
 
-    const options: GenerateOptions = { composer, root, preset: "classic", style, seed, system: clock === "ntsc" ? "NTSC" : "PAL" };
+    const options: GenerateOptions = { root, style, seed, system: clock === "ntsc" ? "NTSC" : "PAL" };
     if (profile !== undefined) options.profile = profile;
-    const minutesValue = () => {
-      const minutes = parseNumber("--minutes", last(p, "--minutes")!);
-      if (minutes <= 0) throw new UsageError(`--minutes must be greater than 0, not "${last(p, "--minutes")}"`);
-      return minutes;
-    };
-    if (wantsLength) {
-      const tempo = MUSIC_STYLES[style].tempo;
-      const bars = p.values.has("--bars")
-        ? parseInteger("--bars", last(p, "--bars")!, 1, 512)
-        : Math.max(1, Math.ceil(minutesValue() * 60 * tempo / 240 - 1e-9));
-      if (bars > 512) throw new UsageError(`${bars} bars is more than the limit of 512 bars`);
-      // The version 1 generator plays eight bars with a repeated hook; another length is a walk of eighth notes.
-      if (bars !== 8) options.steps = bars * 8;
-    }
 
     const generated = generateSidwave(options);
     const text = formatSidwave(YAML.stringify(generated.score));
@@ -160,16 +139,16 @@ export function runGenerateCli(args: string[], io: CliIo): number {
       else outputs.push({ kind: c.kind, path: writeOutput(io, c.file, c.bytes, { force }), bytes: c.bytes.length });
     }
 
-    const meter = "profile" in generated ? generated.profile.meter : 4;
+    const meter = generated.profile.meter;
     const seconds = generated.bars * meter * 60 / generated.tempo;
-    const usedProfile = "profile" in generated ? generated.profile.name : undefined;
-    const warnings = [...("warnings" in generated ? generated.warnings : [])];
+    const usedProfile = generated.profile.name;
+    const warnings = [...generated.warnings];
     const result = {
-      style, seed, composer, profile: usedProfile ?? null, root, clock, key: generated.key, tempo: generated.tempo, bars: generated.bars,
+      style, seed, composer: 2, profile: usedProfile, root, clock, key: generated.key, tempo: generated.tempo, bars: generated.bars,
       seconds: Math.round(seconds * 10) / 10, outputs, warnings, ...(scoreToStdout && json ? { text } : {}),
     };
     const minutes = `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`;
-    const line = `${style} seed ${seed}, composer ${composer}${usedProfile ? ` (${usedProfile})` : ""}: ${generated.key}, ${generated.tempo} bpm, ${generated.bars} bars, about ${minutes}`
+    const line = `${style} seed ${seed} (${usedProfile}): ${generated.key}, ${generated.tempo} bpm, ${generated.bars} bars, about ${minutes}`
       + `${outputs.length ? `; wrote ${outputs.map((o) => o.path).join(", ")}` : ""}`;
     const report = [line, ...warnings.map((w) => `note: ${w}`)].join("\n");
     const binaryToStdout = prgFile === "-" || sidFile === "-";

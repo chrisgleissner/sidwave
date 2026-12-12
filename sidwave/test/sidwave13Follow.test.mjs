@@ -7,7 +7,7 @@ import { midiToHz } from "../src/sidwave.js";
 import { playDoc } from "./helpers/sidwaveEmulator.mjs";
 
 const CANON = `
-sidwave: 1.3
+sidwave: 1.7
 tempo: 120
 kit: { k: lib:kick }
 instruments:
@@ -24,19 +24,18 @@ timeline: [{ bars: 2, level: mf, layers: { v1: m } }]
 end: true
 `;
 
-test("follow requires sidwave: 1.3 and checks its fields", () => {
+test("follow checks its fields", () => {
   const voices = (follow, extra = {}) => [{ id: 1, patterns: { a: { groove: ["C4"] } } }, { id: 2, follow, ...extra }];
-  const doc = (version, follow, extra) => ({ sidwave: version, tempo: 120, voices: voices(follow, extra), timeline: [{ bars: 1, layers: { v1: "a" } }] });
-  assert.throws(() => parseSidwave(doc(1.2, { voice: 1, transpose: 7 })), /\$\.voices\[1\]\.follow: requires sidwave: 1\.3/);
-  assert.throws(() => parseSidwave(doc(1.3, { voice: 1, transpose: { diatonic: 3, key: "E minor" } })),
+  const doc = (follow, extra) => ({ sidwave: 1.7, tempo: 120, voices: voices(follow, extra), timeline: [{ bars: 1, layers: { v1: "a" } }] });
+  assert.throws(() => parseSidwave(doc({ voice: 1, transpose: { diatonic: 3, key: "E minor" } })),
     /\$\.voices\[1\]\.follow\.transpose: diatonic transposition is not supported/);
-  assert.throws(() => parseSidwave(doc(1.3, { voice: 1, delay: 3, delay_beats: 1 })), /\$\.voices\[1\]\.follow: use delay or delay_beats/);
-  assert.throws(() => parseSidwave(doc(1.3, { voice: 2 })), /follow\.voice: a voice cannot follow itself/);
-  assert.throws(() => parseSidwave(doc(1.3, { voice: 1, instrument: "missing" })), /\$\.voices\[1\]\.follow\.instrument: instrument "missing" is not defined/);
-  assert.throws(() => parseSidwave(doc(1.3, { voice: 1 }, { echo: { voice: 1, delay: 3, volume: 0.5 } })), /choose follow, echo or unison/);
-  assert.throws(() => parseSidwave(doc(1.3, { voice: 1 }, { level: 9 })), /\$\.voices\[1\]\.level: a follower takes level inside follow/);
-  assert.throws(() => parseSidwave(doc(1.3, { voice: 1 }, { patterns: { b: { groove: ["C4"] } } })), /has no patterns/);
-  assert.throws(() => parseSidwave(doc(1.3, { voice: 1, transpose: 49 })), /transpose: 49 is above the maximum 48/);
+  assert.throws(() => parseSidwave(doc({ voice: 1, delay: 3, delay_beats: 1 })), /\$\.voices\[1\]\.follow: use delay or delay_beats/);
+  assert.throws(() => parseSidwave(doc({ voice: 2 })), /follow\.voice: a voice cannot follow itself/);
+  assert.throws(() => parseSidwave(doc({ voice: 1, instrument: "missing" })), /\$\.voices\[1\]\.follow\.instrument: instrument "missing" is not defined/);
+  assert.throws(() => parseSidwave(doc({ voice: 1 }, { echo: { voice: 1, delay: 3, volume: 0.5 } })), /choose follow, echo or unison/);
+  assert.throws(() => parseSidwave(doc({ voice: 1 }, { level: 9 })), /\$\.voices\[1\]\.level: a follower takes level inside follow/);
+  assert.throws(() => parseSidwave(doc({ voice: 1 }, { patterns: { b: { groove: ["C4"] } } })), /has no patterns/);
+  assert.throws(() => parseSidwave(doc({ voice: 1, transpose: 49 })), /transpose: 49 is above the maximum 48/);
 });
 
 test("a follower plays the source's pitched notes later and transposed, with its own instrument and level", () => {
@@ -81,7 +80,7 @@ test("the player sounds the follower's transposed notes at the delayed calls", (
 });
 
 test("notes that a follower moves out of the playable range are rejected with a path", () => {
-  const source = (transpose) => ({ sidwave: 1.3, tempo: 120,
+  const source = (transpose) => ({ sidwave: 1.7, tempo: 120,
     voices: [{ id: 1, patterns: { a: { groove: "C4 G7" } } }, { id: 2, follow: { voice: 1, transpose } }],
     timeline: [{ bars: 1, layers: { v1: "a" } }] });
   assert.throws(() => arrangeSidwave(parseSidwave(source(5))), /\$\.voices\.v2\.follow\.transpose: G7 at bar 1 v1 becomes C8, outside the playable range C0\.\.A#7 on PAL/);
@@ -91,7 +90,7 @@ test("notes that a follower moves out of the playable range are rejected with a 
 });
 
 test("a follower's delay counts frames at any speed, detune adds cents and the end waits for the copy", () => {
-  const doc = (follow) => parseSidwave({ sidwave: 1.3, tempo: 100, speed: 2,
+  const doc = (follow) => parseSidwave({ sidwave: 1.7, tempo: 100, speed: 2,
     instruments: { long: { adsr: [0, 4, 10, 9] } },
     sids: [{ id: "a", address: "$D400" }, { id: "b", address: "$D420" }],
     voices: [{ id: 1, patterns: { a: { length: 2, groove: "C4 E4" } } }, { id: 4, follow }],
@@ -106,7 +105,7 @@ test("a follower's delay counts frames at any speed, detune adds cents and the e
   assert.ok(late.totalFrames > last.end, "the release tail follows the copy");
 });
 
-test("the 1.3 spec, the schema and a compiled canon describe the follower", () => {
+test("the schema and a compiled canon describe the follower", () => {
   const schema = JSON.parse(fs.readFileSync(new URL("../data/sound/sidwave.schema.json", import.meta.url), "utf8"));
   const follow = schema.$defs.follow.properties;
   for (const key of ["voice", "delay", "delay_beats", "transpose", "instrument", "level", "detune"]) assert.ok(follow[key], key);
@@ -116,7 +115,7 @@ test("the 1.3 spec, the schema and a compiled canon describe the follower", () =
 });
 
 test("followers chain, skip drum voices and reject an instrument whose hard restart does not fit", () => {
-  const arr = arrangeSidwave(parseSidwave({ sidwave: 1.3, tempo: 120,
+  const arr = arrangeSidwave(parseSidwave({ sidwave: 1.7, tempo: 120,
     voices: [
       { id: 1, patterns: { a: { groove: "C4 E4 G4 C5" } } },
       { id: 2, follow: { voice: 1, transpose: 4 } },
@@ -124,11 +123,11 @@ test("followers chain, skip drum voices and reject an instrument whose hard rest
     ],
     timeline: [{ bars: 1, layers: { v1: "a" } }] }));
   assert.deepEqual(arr.voices[2].notes.map((n) => n.midi), [67, 71, 74, 79]);
-  const drums = arrangeSidwave(parseSidwave({ sidwave: 1.3, tempo: 120,
+  const drums = arrangeSidwave(parseSidwave({ sidwave: 1.7, tempo: 120,
     voices: [{ id: 1, role: "drums", patterns: { a: { groove: "C4 E4" } } }, { id: 2, follow: { voice: 1 } }],
     timeline: [{ bars: 1, layers: { v1: "a" } }] }));
   assert.equal(drums.voices[1].notes.length, 0);
-  assert.throws(() => arrangeSidwave(parseSidwave({ sidwave: 1.3, tempo: 120,
+  assert.throws(() => arrangeSidwave(parseSidwave({ sidwave: 1.7, tempo: 120,
     instruments: { slow: { hard_restart: { frames: 8 } } },
     voices: [{ id: 1, patterns: { a: { length: 0.25, groove: "C4 D4 E4 F4" } } }, { id: 2, follow: { voice: 1, instrument: "slow" } }],
     timeline: [{ bars: 1, layers: { v1: "a" } }] })), /\$\.voices\.v2\.follow\.instrument: bar 1 v2 follows the previous note after 6 calls; the instrument's hard restart needs more than 8/);

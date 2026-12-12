@@ -4,17 +4,32 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+This release reads only SIDWave 1.7. The language versions 1.0 to 1.6 are retired; `npm i sidwave@0.12.1` installs the last release that reads them. No 1.7 behaviour changes.
+
 ### Removed
 
+- Language versions 1.0 to 1.6. A score or library that declares one of them, has no `sidwave:` line or uses the 1.0 `song:` block is rejected with a message that names `sidwave: 1.7` and sidwave 0.12.1. A 1.2 to 1.6 score compiles to the same output after its header is changed to `sidwave: 1.7`. Before this change, the 975 scores of versions 1.2 to 1.6 in the compatibility corpus were compiled with the header changed to 1.7: 973 gave the same PRG (with and without looping), PSID and game bytes as under their own version. The other 2 had been rejected as over the cycle budget under 1.2 and 1.4 and compile under 1.7, because from 1.5 on the compiler measures the player on the bundled 6502 emulator. A 1.0 or 1.1 score has other timing and parsing rules and must be ported by hand.
+- Composer 1, the version 1 generator, which wrote SIDWave 1.1 scores, with `sidwave generate --composer 1`, `--bars` and `--minutes`. `sidwave generate` and `generateSidwave` always use the profile composer (composer 2), which writes a different score. `generateSidwave({ composer: 1 })` and `--composer 1` are refused with a message that names sidwave 0.12.1. In 0.12 a `generateSidwave` call without `composer` ran composer 1, and `preset` was required; such a call (without `composer`, with `preset`, `steps`, `intervals`, `tempoMs` or `waveform`) is now refused, so that its score does not change without notice: pass `composer: 2`. With `composer: 2` these options are still accepted and ignored as in 0.12 (`preset: "classic"` silently, the others with a warning); they are deprecated. A composed score is extended with `sidwave complete <score> --op continue --bars <n>`.
+- The byte-frozen compatibility corpus (`test/compat`, about 7 MB), its scripts (`scripts/compat-*.mjs`) and the `compat-guard` CI job. The corpus pinned the output of every language version, which is no longer needed when one version is read. The `harness-guard` CI job keeps the check that the revert-proof harness changes only in a pull request that says so in its title.
+- `scripts/evaluate-composer.mjs` and `data/compose/composer-eval.{md,json}`, which compared composer 2 with composer 1. `scripts/list-profiles.mjs` writes `data/compose/profiles.md`.
+- The `retarget` optimisation `enable-stream-subroutines`, which raised a score to `sidwave: 1.2`.
+- `sidwave convert --max-version`, the `maxVersion` option of `convert` and of the importers, and the typed losses of kind `version` (with `ProgramLoss.requires`, `ProgramScore.version`, `NoteChangeSet.version`, `TrackerScore.version`, the `flat` value of `TrackerLayout` and `GoatTrackerImportReport.version`). Every importer and `convert` writes SIDWave 1.7 with `sidwave: "1.7"`, in the forms that 1.6 and 1.7 allow: `tracks`, the frame-grid tempo, `set`, `depth_reg`, register-unit slides, `note: hold`, shared tables, filter routing and `lowpass+bandpass`. `--max-version` is refused with a usage error that names sidwave 0.12.1; use that release to write a score in an older version.
 - Node.js 20 support: `engines.node` is `>=22.12` (was `>=20.19`), and CI tests Node.js 22 and 24 and Bun. Node.js 20 reached its end of life on 30 April 2026. Since the tracker exporters and the GoatTracker structure import, conversion on Node.js 20 exceeded the CPU budgets of the conversion tests.
-
-### Added
-
-- GoatTracker import keeps the song structure and the pattern commands: order lists with transpose, repeat and restart become shared sections or per-voice tracks with `loop_to`, tempo commands (including funk tempo) become the exact frame grid of SIDWave 1.6, portamento, vibrato, AD, SR, waveform, filter and volume commands become mid-note changes and legato portamento, absolute speed-table vibrato is written as `depth_reg`, and the filter table keeps low-pass plus band-pass and the routing mask. `sidwave convert --max-version` below 1.6 falls back with typed losses.
 
 ### Changed
 
-- SID Factory II and CheeseCutter import build the score through `trackerSongToScore`. Each order list entry stays an entry (a shared pattern per sequence and entry state, with its transposition), each voice keeps its own list and loop point (`tracks`, or a `timeline` when the voices share one structure), and the tempo is an exact frame grid (`tempo: { frames }`, at most 16 counts) instead of a mean BPM per bar. A score that needs SIDWave 1.6 declares it; with `--max-version` below 1.6 the structure is written out, the tempo becomes a BPM, and the report lists the losses. The report no longer lists padded tracks, a loop that is not at the start, or a mean tempo. The first frame of a note is a `note: hold` wavetable step (except for SF2 instruments with an arpeggio, and instruments that a slide bends), and the frequency table stored in the SID Factory II driver or the CheeseCutter player is written as `tuning.registers`.
+- The schema accepts only `sidwave: 1.7`, lists the combined waveforms (`tri+pulse`, `saw+pulse`, `tri+saw`, `tri+saw+pulse`) and the instrument fields `ring` and `sync`, and rejects unknown instrument fields, as the parser does. A test checks that the schema and the parser accept the same keys at the top level, in a voice and in an instrument.
+- Every shipped example, fixture and generated score declares `sidwave: 1.7`. The 1.0 example `fuer_elise` is ported to the 1.7 top-level form; its length and notes are unchanged. `test/golden/example-hashes.json` records the PRG and PSID hashes of the examples, so that a later language version shows that it leaves 1.7 output unchanged.
+- `isModern`, `isV13`, `isV15`, `isV16` and `isV17` always return true and are deprecated; `SIDWAVE_MAX_SPEED_15` is a deprecated alias of `SIDWAVE_MAX_SPEED`. They will be removed before 1.0.0.
+
+### Added
+
+- GoatTracker import keeps the song structure and the pattern commands: order lists with transpose, repeat and restart become shared sections or per-voice tracks with `loop_to`, tempo commands (including funk tempo) become the exact frame grid, portamento, vibrato, AD, SR, waveform, filter and volume commands become mid-note changes and legato portamento, absolute speed-table vibrato is written as `depth_reg`, and the filter table keeps low-pass plus band-pass and the routing mask.
+- `SIDWAVE_VERSION`, `SIDWAVE_RETIRED_VERSIONS`, `SIDWAVE_LAST_RELEASE_FOR_RETIRED`, `SIDWAVE_KEYS` and `checkVersion` in the `sidwave` module.
+
+### Changed
+
+- SID Factory II and CheeseCutter import build the score through `trackerSongToScore`. Each order list entry stays an entry (a shared pattern per sequence and entry state, with its transposition), each voice keeps its own list and loop point (`tracks`, or a `timeline` when the voices share one structure), and the tempo is an exact frame grid (`tempo: { frames }`, at most 16 counts) instead of a mean BPM per bar. The report no longer lists padded tracks, a loop that is not at the start, or a mean tempo. The first frame of a note is a `note: hold` wavetable step (except for SF2 instruments with an arpeggio, and instruments that a slide bends), and the frequency table stored in the SID Factory II driver or the CheeseCutter player is written as `tuning.registers`.
 
 ## 0.12.1 - 2026-12-10
 

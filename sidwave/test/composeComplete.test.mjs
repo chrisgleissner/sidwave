@@ -150,9 +150,9 @@ test("inserting a section before later material needs a whole number of player c
   assert.equal(result.score.timeline.length, original.timeline.length + 1);
 });
 
-test("completion works on scores from the version 1 generator and on bundled examples, or refuses with a reason", () => {
-  const v1 = generateSidwave({ root: "C3", preset: "classic", style: "funk", seed: 12, system: "PAL" }).score;
-  const result = completeScore(v1, "continue", { bars: 4 });
+test("completion works on generated scores and on bundled examples, or refuses with a reason", () => {
+  const generated = generateSidwave({ root: "C3", style: "funk", seed: 12, system: "PAL" }).score;
+  const result = completeScore(generated, "continue", { bars: 4 });
   assert.equal(result.protected.identical, true);
   for (const name of ["chiptune_drive", "fuer_elise", "acid_line"]) {
     const done = completeScore(readExampleScore(name), "continue", { bars: 4 });
@@ -231,7 +231,7 @@ test("the guard window covers only voices that play in the last entry, and pitch
 
 test("both scores must clear the gate in the same call inside the guard window", () => {
   const tiny = (note) => ({
-    sidwave: "1.2", tempo: 120, mode: "PAL", speed: 1,
+    sidwave: "1.7", tempo: 120, mode: "PAL", speed: 1,
     voices: [{ id: 1, instrument: "lib:bass_pluck", patterns: { a: { length: 1, groove: [note] } } }],
     timeline: [{ section: "A", bars: 1, layers: { v1: "a" } }, { section: "B", bars: 1, layers: { v1: "-" } }],
   });
@@ -277,13 +277,12 @@ test("an effect-driven pitch change in the last calls before the guard's gate-of
   assert.equal(report.mismatches[0].voice, 3);
 });
 
-test("composer 2 reports version 1 options it ignores", () => {
-  const options = { root: "C3", preset: "classic", style: "chiptune", seed: 9, system: "PAL", composer: 2 };
+test("generateSidwave reports a style that an explicit profile overrides", () => {
+  const options = { root: "C3", style: "chiptune", seed: 9, system: "PAL" };
   assert.deepEqual(generateSidwave(options).warnings, []);
-  const warned = generateSidwave({ ...options, steps: 8, tempoMs: 100, intervals: [0, 4], waveform: "saw", preset: "expression", profile: "chip-aaba-major" }).warnings;
-  assert.equal(warned.length, 6);
-  assert.match(warned.join("\n"), /"steps".*ignored/);
-  assert.match(warned.join("\n"), /"style".*profile "chip-aaba-major"/);
+  const warned = generateSidwave({ ...options, profile: "chip-aaba-major" }).warnings;
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /"style".*profile "chip-aaba-major"/);
 });
 
 test("--allow-dir lets the complete command read file: samples outside the working directory", () => {

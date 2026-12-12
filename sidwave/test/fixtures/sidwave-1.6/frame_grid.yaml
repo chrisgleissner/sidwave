@@ -1,4 +1,4 @@
-sidwave: "1.6"
+sidwave: 1.7
 title: Frame grid
 # Eighth-note rows alternating 11 and 10 PAL frames: 60 x 50.125 x 0.5 / 10.5 = 143.2 BPM.
 tempo: { frames: [11, 10], row: 0.5 }

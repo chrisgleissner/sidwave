@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// SID Factory II import (driver 11.xx): an .sf2 song becomes a SIDWave score (version 1.6, or lower with `maxVersion`) plus a report. The file layout is in sf2.ts. The
+// SID Factory II import (driver 11.xx): an .sf2 song becomes a SIDWave score plus a report. The file layout is in sf2.ts. The
 // table semantics follow the driver notes of SID Factory II (dist/documentation/notes_driver11.txt, GPL-2.0) and
 // were checked against the driver stored in each file (see doc/interchange.md). No code is copied.
 
@@ -16,8 +16,6 @@ export interface Sf2ImportOptions {
   /** Song, 1-based. Default 1. */
   song?: number;
   mode?: "PAL" | "NTSC";
-  /** The highest SIDWave version the score may declare (default 1.6). Below 1.6 the structure and tempo fall back with typed losses. */
-  maxVersion?: "1.3" | "1.4" | "1.5" | "1.6";
   validate?: boolean;
   /** Longest import in ticks per track. Default 100,000. */
   maxRows?: number;
@@ -74,7 +72,7 @@ export function driver11Tables(song: Sf2Song): Record<"cmd" | "instr" | "wave" |
 export interface Sf2Variant { instrument: number; adsr?: [number, number]; arp?: { start: number; speed: number }; vibrato?: { depth: number; rate: number }; wave?: number }
 
 /**
- * Converts one instrument of a driver 11 song. With `firstFrameHold` (SIDWave 1.6) the first frame of a note keeps the
+ * Converts one instrument of a driver 11 song. With `firstFrameHold` the first frame of a note keeps the
  * frequency register of the previous note, as the driver does while it writes the first waveform (`note: hold`).
  */
 export function convertSf2Instrument(song: Sf2Song, number: number, variant: Sf2Variant, range: { low: number; high: number }, maxMidi: number, fps: number, softRestart = false, noPulseTable = false, noFilterTable = false, firstFrameHold = false): { def: Record<string, unknown>; notes: string[] } {
@@ -273,7 +271,6 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
   const framesOfRow = (k: number): number => rowTempo.framesPerRow[k % rowTempo.framesPerRow.length]!;
 
   const maxMidi = maxSidwaveMidi(mode);
-  const maxVersion = options.maxVersion ?? "1.6";
   interface Variant extends Sf2Variant { uses: number; name: string; low: number; high: number; key: string; slides?: boolean }
   const variants = new Map<string, Variant>();
   const variantOf = (v: Sf2Variant, pitch: number, slides = false): Variant => {
@@ -433,7 +430,7 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
   let overLimit = variants.size > MAX_VARIANTS;
   for (const x of overLimit ? [] : [...variants.values()].sort((a, b) => a.instrument - b.instrument || a.name.localeCompare(b.name))) {
     if (x.instrument >= (t.instr!.rows)) throw new Sf2Error(`instrument ${x.instrument} is above the number of instruments (${t.instr!.rows})`);
-    const converted = convertSf2Instrument(song, x.instrument, x, { low: x.low, high: x.high }, maxMidi, fps, options.softRestart === true, options.pulseTables === false, options.filterTables === false, maxVersion === "1.6" && !x.slides);
+    const converted = convertSf2Instrument(song, x.instrument, x, { low: x.low, high: x.high }, maxMidi, fps, options.softRestart === true, options.pulseTables === false, options.filterTables === false, !x.slides);
     const json = JSON.stringify(converted.def);
     const same = byContent.get(json);
     if (same !== undefined) { renames.set(x.name, same); continue; }
@@ -474,16 +471,15 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
   if (ignored) losses.push(`${ignored} change(s) of arpeggio, vibrato, wave program or ADSR on a continuing note are not heard: a SIDWave legato note keeps its instrument.`);
   if (pitchedBends) losses.push(`${pitchedBends} slide(s) are not imported because SIDWave cannot bend a note of an instrument whose wavetable sets pitches.`);
   if (tooSmall) losses.push(`${tooSmall} slide(s) move the pitch by less than half a semitone and are not imported.`);
-  losses.push(maxVersion === "1.6" ? "Main volume and the global filter are approximated." : "The first frame of a note, main volume and the global filter are approximated.");
+  losses.push("Main volume and the global filter are approximated.");
 
   const title = options.title ?? "Imported SID Factory II song";
-  const tuning = maxVersion >= "1.5" ? sf2FrequencyTable(song) : undefined;
-  const needs = maxVersion === "1.6" && Object.values(defs).some((d) => JSON.stringify(d.wavetable ?? []).includes('"hold"')) ? "1.6" : tuning ? "1.5" : "1.3";
+  const tuning = sf2FrequencyTable(song);
   const allRows = Object.values(patterns).flat();
   let yaml: string;
   try {
     const built = trackerSongToScore({ tempo: rowTempo, voices: trackerVoices, patterns }, {
-      title, mode, maxVersion, instrumentDefs: { defs, version: needs },
+      title, mode, instrumentDefs: defs,
       header: [`Imported from a SID Factory II song file (driver ${song.driver.major}.${song.driver.minor}.${song.driver.revision}) by SIDWave.`, `One pattern row is one sequence row (${rowsPerBeat} rows per beat); see the import report for what was approximated or not imported.`],
       validate: options.validate === false ? false : needsCompile([{ name: "all", cells: allRows }], defs) ? true : "parse",
       extra: { ...(sidCount > 1 ? { sids: sidList(sidCount) } : {}), ...(tuning ? { tuning: { registers: tuning } } : {}) },

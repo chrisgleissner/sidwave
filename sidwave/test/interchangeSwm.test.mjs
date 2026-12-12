@@ -232,7 +232,7 @@ test("export: a score becomes a module that reads back with the same notes", () 
 
 test("export: a score with drums, a fourth voice and instrument tables reports what it leaves out", () => {
   const doc = parseSidwave(yaml.stringify({
-    sidwave: "1.4", title: "Mixed", tempo: 120,
+    sidwave: "1.7", title: "Mixed", tempo: 120,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5, vibrato: { depth: 0.2, rate: 5 } }, bass: { waveform: "saw", adsr: [0, 5, 9, 3], wavetable: [{ note: "+0" }, { note: "+12" }] } },
     voices: [
       { id: 1, instrument: "lead", patterns: { a: { length: 0.5, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4" } } },

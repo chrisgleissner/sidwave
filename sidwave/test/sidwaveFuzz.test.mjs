@@ -230,10 +230,10 @@ test("fuzz: mutated examples are rejected with a path, never crash or hang", { t
 test("fuzz: very deep and very wide documents are rejected with a path", () => {
   const holder = (depth, array) => { let v = array ? [] : {}; for (let i = 0; i < depth; i++) v = array ? [v] : { a: v }; return v; };
   // A frozen score, so that rewriting the live example does not change which paths exist.
-  const base = yamlParse(fs.readFileSync(new URL("./fixtures/sidwave-1.1/chiptune_drive.yaml", import.meta.url), "utf8"));
+  const base = yamlParse(fs.readFileSync(new URL("./fixtures/sidwave-1.2/chiptune_drive.yaml", import.meta.url), "utf8"));
   const cases = [];
   for (const depth of SOAK ? [1000, 20_000, 100_000] : [1000, 20_000]) for (const array of [false, true]) {
-    for (const where of ["title", "voices.0.patterns.launch.groove", "instruments", "global_fx", "timeline.0.layers.v1", "sids"]) {
+    for (const where of ["title", "voices.0.patterns.b.groove", "instruments", "global_fx", "sections.intro.layers.v1", "sids"]) {
       const doc = structuredClone(base);
       const keys = where.split(".");
       let parent = doc;
@@ -245,10 +245,10 @@ test("fuzz: very deep and very wide documents are rejected with a path", () => {
     cases.push([`deep text block ${depth}`, Array.from({ length: Math.min(depth, 5000) }, (_, i) => `${" ".repeat(i)}a:`).join("\n")]);
   }
   const wide = SOAK ? 1_000_000 : 200_000;
-  cases.push(["a very long groove", { sidwave: "1.1", voices: [{ id: 1, patterns: { A: { groove: new Array(wide).fill("C3") } } }], timeline: [{ bars: 1, layers: { v1: "A" } }] }]);
-  cases.push(["a very long voice list", { sidwave: "1.2", voices: Array.from({ length: wide }, (_, i) => ({ id: i })), timeline: [{ bars: 1, layers: {} }] }]);
-  cases.push(["a very long timeline", { sidwave: "1.1", voices: [{ id: 1, patterns: { A: { groove: ["C3"] } } }], timeline: Array.from({ length: wide }, () => ({ bars: 1, layers: { v1: "A" } })) }]);
-  cases.push(["a very long title", { sidwave: "1.1", title: "x".repeat(SOAK ? 10_000_000 : 1_000_000), voices: [{ id: 1, patterns: { A: { groove: ["C3"] } } }], timeline: [{ bars: 1, layers: { v1: "A" } }] }]);
+  cases.push(["a very long groove", { sidwave: "1.7", voices: [{ id: 1, patterns: { A: { groove: new Array(wide).fill("C3") } } }], timeline: [{ bars: 1, layers: { v1: "A" } }] }]);
+  cases.push(["a very long voice list", { sidwave: "1.7", voices: Array.from({ length: wide }, (_, i) => ({ id: i })), timeline: [{ bars: 1, layers: {} }] }]);
+  cases.push(["a very long timeline", { sidwave: "1.7", voices: [{ id: 1, patterns: { A: { groove: ["C3"] } } }], timeline: Array.from({ length: wide }, () => ({ bars: 1, layers: { v1: "A" } })) }]);
+  cases.push(["a very long title", { sidwave: "1.7", title: "x".repeat(SOAK ? 10_000_000 : 1_000_000), voices: [{ id: 1, patterns: { A: { groove: ["C3"] } } }], timeline: [{ bars: 1, layers: { v1: "A" } }] }]);
   for (const [label, input] of cases) {
     const started = performance.now();
     check("deep", label, input, { loop: false, maxCalls: 50, compileBudgetMs: 20_000 });
@@ -268,20 +268,8 @@ test("fuzz: every example survives the unmutated pipeline", { timeout: 120_000 }
 // ---------------------------------------------------------------------------
 // 3. Generator
 
-const CLASSIC_OPTIONS = ["pattern", "steps", "tempoMs", "waveform", "preset"];
-
-function genOptions(r, system, i) {
-  const options = { root: noteName(int(r, 12, maxSidwaveMidi(system))), style: pick(r, Object.keys(MUSIC_STYLES)), seed: pick(r, [0, 1, 2 ** 31 - 1, 0xffffffff, int(r, 0, 0xffffffff), 65]), system, preset: pick(r, ["classic", "expression"]) };
-  if (i % 3 === 0) return options;
-  for (const key of CLASSIC_OPTIONS) {
-    if (!chance(r, 0.4)) continue;
-    if (key === "pattern") options.intervals = Array.from({ length: int(r, 1, 8) }, () => int(r, -24, 24));
-    if (key === "steps") options.steps = pick(r, [1, 2, 16, int(r, 1, 128), 128]);
-    if (key === "tempoMs") options.tempoMs = pick(r, [20, 21, 125, 250, int(r, 20, 2000), 2000]);
-    if (key === "waveform") options.waveform = pick(r, ["pulse", "saw", "tri", "noise"]);
-    if (key === "preset") options.preset = pick(r, ["classic", "expression"]);
-  }
-  return options;
+function genOptions(r, system) {
+  return { root: noteName(int(r, 12, maxSidwaveMidi(system))), style: pick(r, Object.keys(MUSIC_STYLES)), seed: pick(r, [0, 1, 2 ** 31 - 1, 0xffffffff, int(r, 0, 0xffffffff), 65]), system };
 }
 
 test("fuzz: generateSidwave output parses, compiles, plays and is deterministic for every style, root and seed", { timeout: 600_000 + 60_000 * SCALE * 100 }, () => {
@@ -290,12 +278,12 @@ test("fuzz: generateSidwave output parses, compiles, plays and is deterministic 
   // The first cases walk the extremes: lowest and highest valid root for every style and system.
   const extremes = [];
   for (const system of ["PAL", "NTSC"]) for (const style of Object.keys(MUSIC_STYLES)) for (const root of [12, maxSidwaveMidi(system)]) {
-    extremes.push({ root: noteName(root), style, seed: 0, system, preset: "classic" }, { root: noteName(root), style, seed: 2 ** 31 - 1, system, preset: "expression" });
+    extremes.push({ root: noteName(root), style, seed: 0, system }, { root: noteName(root), style, seed: 2 ** 31 - 1, system });
   }
   for (let i = 0; i < total && !stop(); i++) {
     const r = prng(SEED * 1_000_003 + 900_000 + i);
     const system = i % 2 ? "NTSC" : "PAL";
-    const options = i < extremes.length ? extremes[i] : genOptions(r, system, i);
+    const options = i < extremes.length ? extremes[i] : genOptions(r, system);
     const label = `generate#${i} ${JSON.stringify(options)}`;
     let generated;
     try { generated = generateSidwave(options); } catch (error) {
@@ -330,7 +318,7 @@ function voiceDense(id, length) {
   return { id, waveform: ["pulse", "sawtooth", "triangle", "noise"][id % 4], patterns: { A: { length: 0.25, groove: Array.from({ length: length }, (_, i) => notes[(i + id) % notes.length]),
     fx: { vibrato: { depth: 0.3, rate: 5, delay: 4 }, slide: { depth: 2, speed: 3 }, pwm_sweep: { depth: 0.2, speed: 1 } } } } };
 }
-const full = (voices, bars, extra = {}) => ({ sidwave: "1.2", tempo: 140, sids: { layout: "ultisid8+sockets" }, voices, timeline: [{ bars, layers: Object.fromEntries(voices.map((v) => [`v${v.id}`, "A"])) }], ...extra });
+const full = (voices, bars, extra = {}) => ({ sidwave: "1.7", tempo: 140, sids: { layout: "ultisid8+sockets" }, voices, timeline: [{ bars, layers: Object.fromEntries(voices.map((v) => [`v${v.id}`, "A"])) }], ...extra });
 
 function limitCases() {
   const ids30 = Array.from({ length: 30 }, (_, i) => i + 1);
@@ -340,24 +328,24 @@ function limitCases() {
   cases.push(["30 dense voices, speed 4, no turbo", full(ids30.map((id) => voiceDense(id, 32)), 8, { speed: 4 })]);
   cases.push(["30 simple voices, many bars", full(ids30.map((id) => ({ id, patterns: { A: { groove: ["C3", "-"] } } })), SOAK ? 4096 : 1024)]);
   cases.push(["30 simple voices, length_bars 1024 over a short timeline", full(ids30.map((id) => ({ id, patterns: { A: { groove: ["C3", "-"] } } })), 1, { length_bars: 1024 })]);
-  cases.push(["one voice, 5000 note groove", { sidwave: "1.1", voices: [{ id: 1, patterns: { A: { length: 0.25, groove: Array.from({ length: 5000 }, (_, i) => noteName(36 + (i % 24))) } } }], timeline: [{ bars: 300, layers: { v1: "A" } }] }]);
-  cases.push(["one voice, 100000 entry groove", { sidwave: "1.1", voices: [{ id: 1, patterns: { A: { length: 0.25, groove: Array.from({ length: 100_000 }, () => "C3") } } }], timeline: [{ bars: 4096, layers: { v1: "A" } }] }]);
-  cases.push(["70 distinct instruments (limit 63)", { sidwave: "1.1", instruments: Object.fromEntries(Array.from({ length: 70 }, (_, i) => [`i${i}`, { waveform: "pulse", pulse_width: 100 + i * 10, adsr: [i % 16, 1, 2, 3] }])),
+  cases.push(["one voice, 5000 note groove", { sidwave: "1.7", voices: [{ id: 1, patterns: { A: { length: 0.25, groove: Array.from({ length: 5000 }, (_, i) => noteName(36 + (i % 24))) } } }], timeline: [{ bars: 300, layers: { v1: "A" } }] }]);
+  cases.push(["one voice, 100000 entry groove", { sidwave: "1.7", voices: [{ id: 1, patterns: { A: { length: 0.25, groove: Array.from({ length: 100_000 }, () => "C3") } } }], timeline: [{ bars: 4096, layers: { v1: "A" } }] }]);
+  cases.push(["70 distinct instruments (limit 63)", { sidwave: "1.7", instruments: Object.fromEntries(Array.from({ length: 70 }, (_, i) => [`i${i}`, { waveform: "pulse", pulse_width: 100 + i * 10, adsr: [i % 16, 1, 2, 3] }])),
     voices: [{ id: 1, patterns: { A: { groove: Array.from({ length: 70 }, (_, i) => `C3@i${i}`) } } }], timeline: [{ bars: 20, layers: { v1: "A" } }] }]);
   const steps255 = (key) => Array.from({ length: 255 }, (_, i) => (key === "set" ? { set: 100 + i, frames: 1 } : { cutoff: i * 8 }));
-  cases.push(["255 pulse and filter table steps", { sidwave: "1.1", instruments: { t: { waveform: "pulse", pulsetable: steps255("set"), filtertable: steps255("cutoff") } },
+  cases.push(["255 pulse and filter table steps", { sidwave: "1.7", instruments: { t: { waveform: "pulse", pulsetable: steps255("set"), filtertable: steps255("cutoff") } },
     voices: [{ id: 1, instrument: "t", patterns: { A: { groove: ["C3", "E3"] } } }], timeline: [{ bars: 4, layers: { v1: "A" } }] }]);
-  cases.push(["255 wavetable steps with 255 frames each", { sidwave: "1.1", instruments: { t: { wavetable: Array.from({ length: 255 }, (_, i) => ({ wave: i % 2 ? "noise" : "pulse", note: i % 3 ? "+0" : "+12", frames: 255 })) } },
+  cases.push(["255 wavetable steps with 255 frames each", { sidwave: "1.7", instruments: { t: { wavetable: Array.from({ length: 255 }, (_, i) => ({ wave: i % 2 ? "noise" : "pulse", note: i % 3 ? "+0" : "+12", frames: 255 })) } },
     voices: [{ id: 1, instrument: "t", patterns: { A: { groove: ["C3"] } } }], timeline: [{ bars: 1, layers: { v1: "A" } }] }]);
   const defs = (n, bytes) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`d${i}`, { b64: Buffer.alloc(bytes, (i % 15) * 17 + 1).toString("base64") }]));
   const trig = (n) => [{ sample: "d0", at_beat: Array.from({ length: n }, (_, i) => i * 0.25) }];
-  cases.push(["255 sample definitions of 100 bytes", { sidwave: "1.2", samples: { rate: 4000, defs: defs(255, 100), voices: trig(10) }, voices: [], timeline: [{ bars: 4, layers: {} }] }]);
-  cases.push(["255 sample definitions of 400 bytes (over memory)", { sidwave: "1.2", samples: { rate: 4000, defs: defs(255, 400), voices: trig(10) }, voices: [], timeline: [{ bars: 4, layers: {} }] }]);
-  cases.push(["20000 sample triggers", { sidwave: "1.2", cpu: "turbo", samples: { rate: 2000, defs: defs(1, 10), voices: trig(20_000) }, voices: [], timeline: [{ bars: 4096, layers: {} }] }]);
-  cases.push(["20001 sample triggers", { sidwave: "1.2", cpu: "turbo", samples: { rate: 2000, defs: defs(1, 10), voices: [...trig(10_000), { sample: "d0", at_beat: Array.from({ length: 10_001 }, (_, i) => 3000 + i * 0.25) }] }, voices: [], timeline: [{ bars: 4096, layers: {} }] }]);
-  cases.push(["8 kHz synth samples with 16 layers", { sidwave: "1.2", cpu: "turbo", samples: { rate: 8000, defs: { z: { synth: { layers: Array.from({ length: 16 }, (_, i) => ({ osc: "saw", freq: 100 + i * 50, ms: 150 })) } } }, voices: [{ sample: "z", at: [0, 10, 20] }] }, voices: [], timeline: [{ bars: 2, layers: {} }] }]);
+  cases.push(["255 sample definitions of 100 bytes", { sidwave: "1.7", samples: { rate: 4000, defs: defs(255, 100), voices: trig(10) }, voices: [], timeline: [{ bars: 4, layers: {} }] }]);
+  cases.push(["255 sample definitions of 400 bytes (over memory)", { sidwave: "1.7", samples: { rate: 4000, defs: defs(255, 400), voices: trig(10) }, voices: [], timeline: [{ bars: 4, layers: {} }] }]);
+  cases.push(["20000 sample triggers", { sidwave: "1.7", cpu: "turbo", samples: { rate: 2000, defs: defs(1, 10), voices: trig(20_000) }, voices: [], timeline: [{ bars: 4096, layers: {} }] }]);
+  cases.push(["20001 sample triggers", { sidwave: "1.7", cpu: "turbo", samples: { rate: 2000, defs: defs(1, 10), voices: [...trig(10_000), { sample: "d0", at_beat: Array.from({ length: 10_001 }, (_, i) => 3000 + i * 0.25) }] }, voices: [], timeline: [{ bars: 4096, layers: {} }] }]);
+  cases.push(["8 kHz synth samples with 16 layers", { sidwave: "1.7", cpu: "turbo", samples: { rate: 8000, defs: { z: { synth: { layers: Array.from({ length: 16 }, (_, i) => ({ osc: "saw", freq: 100 + i * 50, ms: 150 })) } } }, voices: [{ sample: "z", at: [0, 10, 20] }] }, voices: [], timeline: [{ bars: 2, layers: {} }] }]);
   const copies = Array.from({ length: 8 }, (_, i) => ({ id: 4 + i * 3, [i % 2 ? "echo" : "unison"]: i % 2 ? { voice: 1, delay: 2 + i, volume: 0.5 } : { voice: 1 } }));
-  cases.push(["echo and unison copies across 9 SIDs", { sidwave: "1.2", tempo: 140, cpu: "turbo", sids: { layout: "ultisid8+sockets" }, voices: [voiceDense(1, 16), ...copies], timeline: [{ bars: 16, layers: { v1: "A" } }] }]);
+  cases.push(["echo and unison copies across 9 SIDs", { sidwave: "1.7", tempo: 140, cpu: "turbo", sids: { layout: "ultisid8+sockets" }, voices: [voiceDense(1, 16), ...copies], timeline: [{ bars: 16, layers: { v1: "A" } }] }]);
   return cases;
 }
 
@@ -405,12 +393,12 @@ test("round trip: PSID headers match the document for 1 to 3 SIDs, speeds and cl
     }
     if (i % 7 === 6) sids.reverse();
     const voices = sids.map((_, k) => ({ id: k * 3 + 1, waveform: pick(r, ["pulse", "sawtooth", "triangle"]), patterns: { A: { groove: [pick(r, ["C3", "E4", "G2"]), "-", "D3"] } } }));
-    const doc = { sidwave: "1.2", title: pick(r, ["Round trip", "Ünï ♪ 日本 title that is longer than thirty-two chars", ""]), ...(chance(r, 0.5) ? { author: "Fuzz ä" } : {}),
+    const doc = { sidwave: "1.7", title: pick(r, ["Round trip", "Ünï ♪ 日本 title that is longer than thirty-two chars", ""]), ...(chance(r, 0.5) ? { author: "Fuzz ä" } : {}),
       tempo: int(r, 60, 200), mode: pick(r, ["PAL", "NTSC"]), speed: int(r, 1, 4), sids, cpu: "turbo", voices, timeline: [{ bars: 1, layers: Object.fromEntries(voices.map(({ id }) => [`v${id}`, "A"])) }] };
     check("roundtrip", `psid#${i}`, doc, { loop: i % 2 === 0, maxCalls: 30 });
   }
   // A map without the primary SID at $D400 and a digi score cannot be a PSID.
-  const noPrimary = { sidwave: "1.2", sids: [{ id: "a", address: "$D420" }], voices: [{ id: 1, patterns: { A: { groove: ["C3"] } } }], timeline: [{ bars: 1, layers: { v1: "A" } }] };
+  const noPrimary = { sidwave: "1.7", sids: [{ id: "a", address: "$D420" }], voices: [{ id: 1, patterns: { A: { groove: ["C3"] } } }], timeline: [{ bars: 1, layers: { v1: "A" } }] };
   const noPrimaryResult = exercise(noPrimary, { loop: false, maxCalls: 10 });
   record("roundtrip", "psid without primary SID", noPrimary, false, noPrimaryResult.faults);
   failOnNewFindings("roundtrip");

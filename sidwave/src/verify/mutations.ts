@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { parse as parseYaml } from "yaml";
 import { compileSidwaveToPrg } from "../sidwaveCompiler.js";
 import {
-  isModern, midiToNoteName, noteNameToMidi, parseLayerSequence, parseSidwave, patternBeats,
+  midiToNoteName, noteNameToMidi, parseLayerSequence, parseSidwave, patternBeats,
   type ParsedSidwave, type SidwavePattern,
 } from "../sidwave.js";
 
@@ -307,7 +307,6 @@ function timingShift(ctx: Ctx, kind: MutationKind): MutationOutcome {
 }
 
 function gateLength(ctx: Ctx, kind: MutationKind): MutationOutcome {
-  if (!isModern(ctx.parsed)) return fail("gate_off needs SIDWave 1.2 or later");
   const sites = pitchedSites(ctx, (e) => isPitched(ctx, e) && !(typeof e === "object" && (e.gate_off !== undefined || e.legato || e.glide)))
     .filter((s) => {
       const pattern = ctx.parsed.voices[s.voice]!.patterns![s.pattern]!;
@@ -328,17 +327,15 @@ function gateLength(ctx: Ctx, kind: MutationKind): MutationOutcome {
 
 function tempoDrift(ctx: Ctx, kind: MutationKind): MutationOutcome {
   const factor = 1 + (signOf(ctx) * Number(kind.severity)) / 100;
-  const holder = ctx.raw.song && ctx.raw.tempo === undefined ? ctx.raw.song : ctx.raw;
-  const tempo = Number(holder.tempo);
+  const tempo = Number(ctx.raw.tempo);
   if (!Number.isFinite(tempo)) return fail("the score has no tempo");
   const next = Math.round(tempo * factor * 1000) / 1000;
   if (next < 30 || next > 220) return fail("tempo out of range");
-  holder.tempo = next;
+  ctx.raw.tempo = next;
   return done(ctx, kind, `tempo drift: ${tempo} to ${next}`, ["$.song.tempo"]);
 }
 
 function detuneVoice(ctx: Ctx, kind: MutationKind): MutationOutcome {
-  if (!isModern(ctx.parsed)) return fail("voice detune needs SIDWave 1.2 or later");
   const voices = ctx.parsed.voices.map((v, i) => ({ v, i })).filter(({ v }) => !isDrumVoice(ctx, v) && ctx.raw.voices?.[0] !== undefined
     && [...ctx.firstUse.keys()].some((k) => k.startsWith(`${v.id}:`)));
   const chosen = pick(ctx, voices);

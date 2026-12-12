@@ -1,4 +1,5 @@
-// SIDWave 1.6 compile: named tables with references and jumps (linearised into the 1.5 tables), the filter-table
+// Compile of the player features first introduced in SIDWave 1.6: named tables with references and jumps (linearised
+// into plain instrument tables), the filter-table
 // extensions (lowpass+bandpass, route, voice3_off), the exact frame-grid tempo and more than 63 instruments (INSTX).
 // The player behaviour is checked on emulator traces of the compiled PSID.
 import test from "#test/runner";
@@ -57,7 +58,7 @@ function frequencyChanges(trace) {
 /** The last value of `reg` written in each play call (undefined when the call does not write it). */
 const lastWrites = (trace, reg) => trace.slice(1).map((writes) => writes.filter((w) => w.reg === reg).at(-1)?.value);
 
-const score = ({ version = "1.6", head = "tempo: 120", instruments, groove = "C4 D4 E4 F4", length = 0.5, extra = "", timeline = "timeline:\n  - { bars: 1, layers: { v1: a*2 } }" }) => `sidwave: "${version}"
+const score = ({ version = "1.7", head = "tempo: 120", instruments, groove = "C4 D4 E4 F4", length = 0.5, extra = "", timeline = "timeline:\n  - { bars: 1, layers: { v1: a*2 } }" }) => `sidwave: "${version}"
 title: T
 ${head}
 ${extra}
@@ -160,8 +161,8 @@ test("a song plays on its own grid; frameGridClock keeps the clock of a document
 // Tables, references and jumps
 
 const SHARED = readFileSync(join(FIXTURES, "shared_tables.yaml"), "utf8");
-// The same instruments with every reference and jump written out, as a 1.5 score has to.
-const EXPANDED = SHARED.replace('sidwave: "1.6"', 'sidwave: "1.5"').replace(/tables:\n(?: {2}.*\n)+/, "")
+// The same instruments with every reference and jump written out as plain instrument tables.
+const EXPANDED = SHARED.replace(/tables:\n(?: {2}.*\n)+/, "")
   .replace("kick: { adsr: [0, 9, 0, 0], wavetable: { use: drum_body } }",
     "kick: { adsr: [0, 9, 0, 0], loop: 2, wavetable: [{ wave: noise, note: C6 }, { wave: pulse, note: C3 }, { note: '+0', frames: 2 }, { note: '+12', frames: 2 }] }")
   .replace("lead: { waveform: pulse, pulsetable: { use: lead_pw, step: 1 } }",
@@ -169,19 +170,18 @@ const EXPANDED = SHARED.replace('sidwave: "1.6"', 'sidwave: "1.5"').replace(/tab
   .replace("snare: { adsr: [0, 8, 0, 0], wavetable: { use: kick, step: 1 } }",
     "snare: { adsr: [0, 8, 0, 0], loop: 1, wavetable: [{ wave: pulse, note: C3 }, { note: '+0', frames: 2 }, { note: '+12', frames: 2 }] }");
 
-test("a shared table with a cross-table jump traces like its hand-expanded 1.5 equivalent, call by call", async () => {
+test("a shared table with a cross-table jump traces like its hand-expanded equivalent, call by call", async () => {
   const shared = parseSidwave(SHARED);
   const expanded = parseSidwave(EXPANDED);
-  assert.equal(expanded.version, "1.5");
   assert.equal(expanded.tables, undefined);
   const [a, b] = [await calls(shared, 3), await calls(expanded, 3)];
   assert.ok(a.length > 140);
   assert.deepEqual(a, b);
-  // The player is the 1.5 player: the compiled bytes are the same.
+  // Linearisation leaves nothing for the player to do differently: the compiled bytes are the same.
   assert.deepEqual(compileSidwaveToPrg(shared).prg, compileSidwaveToPrg(expanded).prg);
 });
 
-test("linearizeTables rewrites references and jumps into plain 1.5 tables without changing the document", () => {
+test("linearizeTables rewrites references and jumps into plain instrument tables without changing the document", () => {
   const doc = parseSidwave(SHARED);
   const before = JSON.stringify(doc.instruments);
   const linear = linearizeTables(doc);
@@ -244,7 +244,7 @@ test("a jump between filter or pulse tables with different reset is an error; eq
 });
 
 test("a chain of jumps without a timed step stops linearisation also for a document that bypassed the parser", () => {
-  const doc = { version: "1.6", features16: { jump: "$.instruments.lead.wavetable[0].jump" }, instruments: { lead: { wavetable: [{ jump: { step: 1 } }, { jump: { step: 0 } }] } } };
+  const doc = { version: "1.7", features16: { jump: "$.instruments.lead.wavetable[0].jump" }, instruments: { lead: { wavetable: [{ jump: { step: 1 } }, { jump: { step: 0 } }] } } };
   assert.throws(() => linearizeTables(doc), (error) => error.path === "$.instruments.lead.wavetable" && /jump cycle without a timed step/.test(error.message));
 });
 
@@ -293,7 +293,7 @@ test("voice3_off sets $D418 bit 7 and keeps the volume; a later step clears it",
 test("voice3_off is chip state: it survives the end of the table, rests, new notes and voices without a table", async () => {
   // Voice 1 sets voice3_off on its first note only; then it rests, and plays a note whose table has no voice3_off.
   // Voice 2 plays notes without a filter table throughout.
-  const text = `sidwave: "1.6"
+  const text = `sidwave: "1.7"
 title: T
 tempo: 120
 player: { soft_start: false }
@@ -328,7 +328,7 @@ test("the filter-table extensions are assembled only when a step uses them", () 
   assert.throws(() => addFilterStepExtensions("no patch point", { route: true, voice3Off: false }), /SIDWAVE player code changed/);
   assert.deepEqual(filterStepColumns([{ route: [1, 3] }, { voice3Off: true }, { voice3Off: false }, {}], { route: true, voice3Off: true }),
     [["ft_route", [5, 255, 255, 255]], ["ft_v3", [255, 0x80, 0, 255]]]);
-  // A 1.6 document that uses only the filter extensions needs no table rewrite.
+  // A document that uses only the filter extensions needs no table rewrite.
   const doc = parseSidwave(filterScore("[{ cutoff: 500, route: [1] }]"));
   assert.equal(linearizeTables(doc), doc);
 });
@@ -336,12 +336,12 @@ test("the filter-table extensions are assembled only when a step uses them", () 
 // ---------------------------------------------------------------------------
 // More than 63 instruments
 
-const manyInstruments = (count, version = "1.6") => {
+const manyInstruments = (count) => {
   const names = Array.from({ length: count }, (_, i) => `i${i}`);
   // Each instrument has its own attack/decay byte (1 to count), so the trace shows which one plays.
   const instruments = names.map((name, i) => `  ${name}: { waveform: pulse, adsr: [${((i + 1) >> 4) & 15}, ${(i + 1) & 15}, ${15 - ((i + 1) >> 8)}, 0] }`).join("\n");
   const groove = names.map((name) => `{ note: C4, inst: ${name} }`).join(", ");
-  return `sidwave: "${version}"
+  return `sidwave: "1.7"
 title: Many
 tempo: { frames: [3], row: 0.25 }
 instruments:
@@ -351,10 +351,10 @@ voices:
   - { id: 1, instrument: lead, patterns: { a: { length: 0.25, groove: [${groove}] } } }
 timeline:
   - { bars: ${Math.ceil(count / 16)}, layers: { v1: a } }
-`.replace('tempo: { frames: [3], row: 0.25 }', version === "1.6" ? 'tempo: { frames: [3], row: 0.25 }' : "tempo: 200");
+`;
 };
 
-test("a 70-instrument score compiles in 1.6 and plays each instrument (INSTX for indices 64 and above)", async () => {
+test("a 70-instrument score compiles and plays each instrument (INSTX for indices 64 and above)", async () => {
   const doc = parseSidwave(readFileSync(join(FIXTURES, "many_instruments.yaml"), "utf8"));
   // 70 instruments that play and the voice's default instrument, which no note uses.
   assert.equal(Object.keys(doc.instruments).length, 71);
@@ -367,11 +367,8 @@ test("a 70-instrument score compiles in 1.6 and plays each instrument (INSTX for
   assert.deepEqual(played, Array.from({ length: 70 }, (_, i) => i + 1));
 });
 
-test("the instrument limit is 63 before 1.6 and 255 in 1.6", () => {
-  assert.equal(instrumentLimit({ version: "1.5" }), 63);
-  assert.equal(instrumentLimit({ version: "1.6" }), 255);
-  assert.throws(() => compileSidwaveToPrg(parseSidwave(manyInstruments(64, "1.5"))), /more than 63 distinct voice\/pattern\/effect combinations/);
-  assert.ok(compileSidwaveToPrg(parseSidwave(manyInstruments(63, "1.5"))).prg.length > 0);
+test("the instrument limit is 255", () => {
+  assert.equal(instrumentLimit(), 255);
   // 255 instruments fit (index 0 is the player's placeholder); 256 do not.
   assert.ok(compileSidwaveToPrg(parseSidwave(manyInstruments(255))).prg.length > 0);
   assert.throws(() => compileSidwaveToPrg(parseSidwave(manyInstruments(256))), /more than 255 distinct voice\/pattern\/effect combinations/);
@@ -382,20 +379,20 @@ test("the instrument limit is 63 before 1.6 and 255 in 1.6", () => {
   assert.equal(commands[14], "c_loop");
 });
 
-test("a 1.6 score with at most 63 instruments has no INSTX code", () => {
-  const prg = (version) => compileSidwaveToPrg(parseSidwave(manyInstruments(63, version).replace(/tempo: .*\n/, "tempo: 200\n"))).prg;
-  assert.deepEqual(prg("1.6"), prg("1.5"));
+test("a score with at most 63 instruments emits no INSTX opcode, so the player leaves out its handler", () => {
+  const usesInstx = (count) => arrangeSidwave(parseSidwave(manyInstruments(count))).voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === 0xef));
+  assert.equal(usesInstx(63), false);
+  assert.equal(usesInstx(64), true);
 });
 
 // ---------------------------------------------------------------------------
 // Fixtures
 
-test("every SIDWave 1.6 fixture compiles to a PRG and a PSID", () => {
+test("every fixture in test/fixtures/sidwave-1.6 compiles to a PRG and a PSID", () => {
   const files = readdirSync(FIXTURES).filter((name) => name.endsWith(".yaml"));
   assert.ok(files.length >= 4);
   for (const name of files) {
     const doc = parseSidwave(readFileSync(join(FIXTURES, name), "utf8"));
-    assert.equal(doc.version, "1.6", name);
     assert.ok(compileSidwaveToPrg(doc).prg.length > 0, name);
     assert.ok(compileSid(doc).length > 0, name);
   }

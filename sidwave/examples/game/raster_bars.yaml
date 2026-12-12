@@ -1,7 +1,7 @@
 # Raster bars | 125 BPM | 4/4 | E minor | 1 SID | SIDWave 1.4 with one sound effect
 # Techniques: a looping three-voice tune under a raster bar program, and the effect "pew" that the program starts when the joystick fire button is pressed.
 # Learn: effects are part of the score. The effect is limited to voice 3 (the bass), so the lead and the arpeggio keep playing when it fires; the bass returns when the effect ends.
-sidwave: 1.4
+sidwave: 1.7
 title: Raster Bars
 tempo: 125.31
 mode: PAL

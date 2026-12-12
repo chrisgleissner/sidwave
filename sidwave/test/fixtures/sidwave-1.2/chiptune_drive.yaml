@@ -1,7 +1,7 @@
 # Chip drive | 136.7 BPM | C minor | 1 SID
 # Techniques: Speed 2; bass and wavetable kick/snare interleaved on one voice under a filter owner with section cutoff offsets; one chord arpeggio per bar (minor and major library arps on the diatonic chords); PWM lead with delayed vibrato, slurs and legato glides; a hard-sync break whose source voice is driven silently by source_note while the lead bends; final held C minor chord.
 # Learn: Follow the eight-bar melody (four-bar question, four-bar answer) through the relative-major B section, the sync break and the octave-lifted return, while the bass sequence transposes one pattern per bar to spell the same chords as the arps
-sidwave: 1.2
+sidwave: 1.7
 title: Neon Run
 mode: PAL
 tempo: 136.7

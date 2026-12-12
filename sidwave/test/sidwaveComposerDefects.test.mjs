@@ -19,7 +19,7 @@ const sidplayfpAvailable = !spawnSync("sidplayfp", ["--help"]).error;
 
 function score(voice, extra = {}) {
   return {
-    sidwave: 1.2, mode: "PAL", tempo: 150,
+    sidwave: 1.7, mode: "PAL", tempo: 150,
     voices: [{ id: 1, patterns: { A: { groove: ["A4", "E4", "D4", "G4", "A4", "E4", "A4", "D4"] } }, ...voice }],
     timeline: [{ bars: 2, layers: { v1: "A" } }], end: true, ...extra,
   };
@@ -102,7 +102,7 @@ for (const model of ["6581", "8580"]) {
   });
 }
 
-const reviewScore = `sidwave: 1.2
+const reviewScore = `sidwave: 1.7
 tempo: 150
 meter: 3
 mode: PAL
@@ -246,7 +246,8 @@ test("the documented phase-reset unison mirrors a bass without a reserved channe
   const spec = fs.readFileSync(new URL("../data/sound/sidwave.md", import.meta.url), "utf8");
   const example = spec.match(/When every channel is scored[\s\S]*?```yaml\n([\s\S]*?)```/)?.[1];
   assert.ok(example);
-  const original = parseSidwave(example);
+  // The spec may still declare the retired 1.2, whose scores read the same with the header changed to 1.7.
+  const original = parseSidwave(example.replace(/^sidwave: .*$/m, "sidwave: 1.7"));
   const { notes } = arrangeSidwave(original).voices[0];
   const { calls } = runPrg(compileSidwaveToPrg(original), notes[1].start + 1);
   const { regs: reset } = calls[notes[1].start - 2];
@@ -352,7 +353,7 @@ test("Ultimate pan settings map to the firmware pan law", () => {
 });
 
 test("the reference mixes a narrow-panned SID into both channels", { skip: !sidplayfpAvailable }, () => {
-  const doc = parseSidwave(`sidwave: 1.2
+  const doc = parseSidwave(`sidwave: 1.7
 tempo: 120
 sids:
   - { id: a, address: "$D400", pan: Left 3 }
@@ -369,7 +370,7 @@ timeline: [{ bars: 1, layers: { v1: p } }]
 test("the hard-restart minimum applies to a note's tied length, not its first entry (#37)", () => {
   // At 68.351648 BPM one beat is 44 PAL frames, so an entry of 1/44 beat lasts one frame and 44 entries fill a beat.
   const frames = (groove, extra = {}) => ({
-    sidwave: 1.5, mode: "PAL", tempo: 68.351648,
+    sidwave: 1.7, mode: "PAL", tempo: 68.351648,
     instruments: { keys: { waveform: "pulse", pulse_width: 0.25, adsr: [0, 10, 5, 9] } },
     voices: [{ id: 1, instrument: "keys", patterns: { a: { length: 1 / 44, groove } } }],
     timeline: [{ bars: 1, layers: { v1: "a" } }], ...extra,

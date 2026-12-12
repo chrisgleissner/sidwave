@@ -1,4 +1,4 @@
-// SIDWave 1.4 effects (S4c): the document language, its limits and the generated tables. The run-time behaviour is
+// Sound effects (S4c): the document language, its limits and the generated tables. The run-time behaviour is
 // tested in sidwave14EffectsRuntime.test.mjs and sidwave14EffectsCombos.test.mjs.
 import test from "#test/runner";
 import assert from "#test/assert";
@@ -13,7 +13,7 @@ import { gameMachine } from "./helpers/sidwaveGameHarness.mjs";
 const effectMachineFor = (build) => effectMachine(build);
 
 const BASE = readSidwaveExample("game_songs");
-const BASE13 = `sidwave: 1.3
+const NO_EFFECTS = `sidwave: 1.7
 title: T
 tempo: 120
 voices:
@@ -37,14 +37,6 @@ test("a document without effects and one with an empty effects mapping compile t
   assert.equal(Buffer.compare(a.combined, b.combined), 0);
   assert.equal(b.contract.effects, undefined);
   assert.equal(b.labels.sidwave_effects, undefined);
-});
-
-test("a sidwave 1.2 or 1.3 document with effects is rejected, and the message names the version", () => {
-  for (const base of [BASE13, BASE13.replace("1.3", "1.2"), BASE13.replace("sidwave: 1.3", "sidwave: \"1.3\"")]) {
-    assert.throws(() => parseSidwave(`${base}\neffects:\n  e: { priority: 1, steps: [ { freq: C4 } ] }\n`), /effects require sidwave: 1\.4/);
-  }
-  assert.throws(() => parseSidwave(`${BASE13.replace("sidwave: 1.3\n", "")}\neffects: {}\n`), /effects require sidwave: 1\.4/);
-  assert.equal(parseSidwave(`${BASE13.replace("1.3", "1.4")}\neffects:\n  e: { priority: 1, steps: [ { freq: C4 } ] }\n`).effects.length, 1);
 });
 
 test("limits: 0 to 32 effects, 1 to 255 steps, priority 0 to 15, wait 1 to 255", () => {
@@ -226,12 +218,12 @@ test("the measured cost of the effect engine stays below the compiler's bound", 
   }
 });
 
-test("evidence for the need: a 1.3 player has no entry for events, and a song played as a sound effect restarts the music", () => {
-  // SIDWave 1.3: a PRG has the installer, init and play, and nothing else.
-  const v13 = compileSidwaveToPrg(parseSidwave(BASE13));
-  assert.equal(v13.sfxAddress, undefined);
-  assert.deepEqual([v13.entryAddress, v13.initAddress, v13.playAddress], [0x080d, 0x0810, 0x0813]);
-  // SIDWave 1.4 songs: the shot is a fourth song. Starting it with init resets the player, so the title tune that was
+test("evidence for the need: a player without effects has no entry for events, and a song played as a sound effect restarts the music", () => {
+  // Without effects a PRG has the installer, init and play, and nothing else.
+  const plain = compileSidwaveToPrg(parseSidwave(NO_EFFECTS));
+  assert.equal(plain.sfxAddress, undefined);
+  assert.deepEqual([plain.entryAddress, plain.initAddress, plain.playAddress], [0x080d, 0x0810, 0x0813]);
+  // With songs instead of effects, the shot is a fourth song. Starting it with init resets the player, so the title tune that was
   // playing cannot continue where it was: after init(0) it plays its first call again.
   const text = `${BASE}  - { name: shot, loop: false, tempo: 220, timeline: [ { bars: 1, layers: { v1: run } } ] }\n`;
   const build = compileSidwave(parseSidwave(text), { target: "game", origin: 0x1000, measure: false });
@@ -297,7 +289,7 @@ test("every YAML example in the effects chapter of the specification and the REA
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const sources = [
     spec.slice(spec.indexOf("### Effects"), spec.indexOf("## SIDWave 1.5")),
-    readme.slice(readme.indexOf("### Sound effects (SIDWave 1.4)"), readme.indexOf("### Example game programs")),
+    readme.slice(readme.indexOf("### Sound effects"), readme.indexOf("### Example game programs")),
   ];
   let count = 0;
   for (const source of sources) {

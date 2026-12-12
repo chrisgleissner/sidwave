@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// CheeseCutter 2.x import: a .ct song becomes a SIDWave score (version 1.6, or lower with `maxVersion`) plus a report. The decoding follows the behaviour of
+// CheeseCutter 2.x import: a .ct song becomes a SIDWave score plus a report. The decoding follows the behaviour of
 // CheeseCutter's player (src/c64/player_v4.acme, GPL-2.0): the order lists, the sequence byte stream, the instrument
 // table, the wave, pulse and filter programs. No code is copied; the rules below were derived by reading the player.
 
@@ -16,8 +16,6 @@ export interface CheeseCutterImportOptions {
   /** Subtune, 1-based. Default 1. */
   song?: number;
   mode?: "PAL" | "NTSC";
-  /** The highest SIDWave version the score may declare (default 1.6). Below 1.6 the structure and tempo fall back with typed losses. */
-  maxVersion?: "1.3" | "1.4" | "1.5" | "1.6";
   validate?: boolean;
   /** Longest import in ticks per voice. Default 100,000. */
   maxRows?: number;
@@ -130,7 +128,7 @@ const wavePart = (wave: number): { name?: string; ring: boolean; sync: boolean; 
 };
 const FILTER_TYPES: Record<number, string> = { 0x10: "lowpass", 0x20: "bandpass", 0x40: "highpass", 0x50: "lowpass+highpass", 0x60: "bandpass+highpass", 0x70: "all", 0x30: "lowpass" };
 
-/** Per-instrument conversion, shared with the tests. With `firstFrameHold` (SIDWave 1.6) the restart call keeps the frequency of the previous note (`note: hold`), as the player does. */
+/** Per-instrument conversion, shared with the tests. With `firstFrameHold` the restart call keeps the frequency of the previous note (`note: hold`), as the player does. */
 export function convertCtInstrument(song: CtSong, number: number, multiplier: number, range: { low: number; high: number }, maxMidi: number, chordStart?: number, vibrato?: { depth: number; rate: number }, firstFrameHold = false): { def: Record<string, unknown>; notes: string[] } {
   const O = CT.OFS, image = song.image;
   const inst = song.pointers[O.instrumentTable]!;
@@ -372,7 +370,6 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   const barCount = Math.ceil(totalTicks / (4 * rowsPerBeat));
   if (barCount > 2048) throw new CheeseCutterError(`the song has ${barCount} bars; the limit is 2048`);
   const clamped = 0, notAtBar = changeTicks.filter((tk) => tk % (4 * rowsPerBeat) !== 0).length;
-  const maxVersion = options.maxVersion ?? "1.6";
 
   // Notes.
   const maxMidi = maxSidwaveMidi(mode);
@@ -540,7 +537,7 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   let overLimit = variants.size > MAX_VARIANTS;
   for (const v of overLimit ? [] : [...variants.values()].sort((a, b) => a.inst - b.inst || (a.chord ?? -1) - (b.chord ?? -1))) {
     if (v.inst >= CT.INSTRUMENTS) throw new CheeseCutterError(`instrument ${v.inst} is above the limit of ${CT.INSTRUMENTS - 1}`);
-    const converted = convertCtInstrument(song, v.inst, m, { low: v.low, high: v.high }, maxMidi, v.chord, v.vib, maxVersion === "1.6" && !v.slides);
+    const converted = convertCtInstrument(song, v.inst, m, { low: v.low, high: v.high }, maxMidi, v.chord, v.vib, !v.slides);
     const json = JSON.stringify(converted.def);
     const same = byContent.get(json);
     if (same !== undefined) { renames.set(v.name, same); continue; }
@@ -574,12 +571,11 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   if (pitchedBends) losses.push(`${pitchedBends} slide(s) are not imported because SIDWave cannot bend a note of an instrument whose wavetable sets pitches.`);
   if (tooSmall) losses.push(`${tooSmall} slide(s) move the pitch by less than half a semitone and are not imported.`);
   const title = options.title ?? (song.title || "Imported CheeseCutter song");
-  const tuning = maxVersion >= "1.5" ? ctFrequencyTable(song) : undefined;
-  const needs = maxVersion === "1.6" && Object.values(defs).some((d) => JSON.stringify(d.wavetable ?? []).includes('"hold"')) ? "1.6" : tuning ? "1.5" : "1.3";
+  const tuning = ctFrequencyTable(song);
   let yaml: string;
   try {
     const built = trackerSongToScore({ tempo: rowTempo, ...(m > 1 ? { speed: Math.min(4, m) } : {}), voices: trackerVoices, patterns }, {
-      title, ...(song.author ? { author: song.author } : {}), mode, maxVersion, instrumentDefs: { defs, version: needs },
+      title, ...(song.author ? { author: song.author } : {}), mode, instrumentDefs: defs,
       header: [`Imported from a CheeseCutter 2.x song file (revision ${song.version}) by SIDWave.`, `One pattern row is one sequence row (${rowsPerBeat} rows per beat); see the import report for what was approximated or dropped.`,
         ...(song.release ? [`Release text of the source: ${song.release}`] : [])],
       validate: options.validate === false ? false : needsCompile([{ name: "all", cells: Object.values(patterns).flat() }], defs) ? true : "parse",

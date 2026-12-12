@@ -35,7 +35,6 @@ test("an order list with transpose, repeat and restart at position 4 imports as 
   const bytes = song(PATTERNS, [voice(0, 1, 2, 0), voice(3, 3, 3, 3), voice(4, 4, 4, 4)]);
   const result = importGoatTracker(bytes);
   assert.equal(result.report.layout, "timeline");
-  assert.equal(result.report.version, "1.6");
   const d = doc(result);
   assert.equal(d.loop_to, 3, "the restart names the entry of pattern 2, counted in expanded entries");
   assert.ok(d.timeline.some((entry) => /\+2/.test(entry)) && d.timeline.some((entry) => /\*2/.test(entry)), JSON.stringify(d.timeline));
@@ -142,7 +141,6 @@ test("pattern commands on tie rows become mid-note changes and are restored by t
   const rows = [[C4, 1, 0, 0], [REST, 0, 4, 1], [REST, 0, 0, 0], [REST, 0, 1, 3], [REST, 0, 0, 0], [REST, 0, 5, 0x37], [REST, 0, 6, 0x44], [REST, 0, 7, 0x15], [REST, 0, 0x0b, 0x21], [REST, 0, 0x0c, 0x40], [REST, 0, 0x0d, 0x0a], [REST, 0, 0x0b, 0x20]];
   const result = importGoatTracker(commandSong(rows));
   const d = doc(result);
-  assert.equal(result.report.version, "1.6");
   const groove = d.voices[0].patterns[Object.keys(d.voices[0].patterns)[0]].groove;
   const set = groove.filter((g) => typeof g === "object").map((g) => g.set);
   assert.ok(set.some((s) => s.vibrato?.depth_reg === 8 * 5 || s.vibrato?.depth_reg > 0), "absolute vibrato in register units");
@@ -155,11 +153,6 @@ test("pattern commands on tie rows become mid-note changes and are restored by t
   assert.ok(set.some((s) => s.cutoff === 0x40 << 3));
   assert.ok(set.some((s) => s.volume === 10));
   assert.ok(result.report.losses.some((l) => /ring, sync and test bits/.test(l)));
-  // Written in 1.5 or older the changes are left out with typed losses.
-  const old = importGoatTracker(commandSong(rows), { maxVersion: "1.5" });
-  assert.equal(old.report.version, "1.3");
-  assert.ok(old.report.typedLosses.some((l) => l.kind === "version" && l.requires === "1.6"));
-  assert.ok(!old.yaml.includes("set:"));
 });
 
 test("a note-relative vibrato on a tie row is a semitone depth", () => {
@@ -194,25 +187,18 @@ test("speed-table vibrato of an instrument: absolute values in register units, n
   assert.equal(doc(absolute).instruments.i01_lead.vibrato.depth_reg, 8 * 17);
   const relative = importGoatTracker(song([pad([[C4, 1, 0, 0]])], [[0, LOOP, 0], [0, LOOP, 0], [0, LOOP, 0]], (s) => { s.instruments[1].ptr[3] = 1; s.ltable[3][0] = 0x84; s.rtable[3][0] = 2; }));
   assert.ok(doc(relative).instruments.i01_lead.vibrato.depth > 0 && doc(relative).instruments.i01_lead.vibrato.depth_reg === undefined);
-  const old = importGoatTracker(song([pad([[C4, 1, 0, 0]])], [[0, LOOP, 0], [0, LOOP, 0], [0, LOOP, 0]], (s) => { s.instruments[1].ptr[3] = 1; s.ltable[3][0] = 0x20; s.rtable[3][0] = 8; }), { maxVersion: "1.5" });
-  assert.ok(doc(old).instruments.i01_lead.vibrato.depth > 0);
-  assert.ok(old.report.losses.some((l) => /vibrato is approximated/.test(l)));
 });
 
 test("the filter table keeps low-pass plus band-pass and the routing mask", () => {
-  const withFilter = (options) => importGoatTracker(song([pad([[C4, 1, 0, 0]])], [[0, LOOP, 0], [0, LOOP, 0], [0, LOOP, 0]], (s) => {
+  const withFilter = () => importGoatTracker(song([pad([[C4, 1, 0, 0]])], [[0, LOOP, 0], [0, LOOP, 0], [0, LOOP, 0]], (s) => {
     s.instruments[1].ptr[2] = 1;
     // Parameter row: low-pass plus band-pass (0x30), resonance 4, voices 1 and 3; then cutoff 0x40; then a stop.
     s.ltable[2].set([0xb0, 0x00, 0xff]); s.rtable[2].set([0x45, 0x40, 0x00]);
-  }), options);
+  }));
   const step = doc(withFilter()).instruments.i01_lead.filtertable.steps[0];
   assert.equal(step.type, "lowpass+bandpass");
   assert.deepEqual(step.route, [1, 3]);
   assert.equal(step.resonance, 4);
-  const old = withFilter({ maxVersion: "1.5" });
-  assert.equal(doc(old).instruments.i01_lead.filtertable.steps[0].type, "bandpass");
-  assert.ok(old.report.losses.some((l) => /needs sidwave 1.6/.test(l)));
-  assert.ok(old.report.losses.some((l) => /routes the voice of this instrument only|several voices/.test(l)));
 });
 
 test("a song that has more per-note variants than the compiler holds is imported without the commands that cause them", () => {
@@ -229,16 +215,16 @@ test("a song that has more per-note variants than the compiler holds is imported
   compileSidwaveToPrg(parseSidwave(result.yaml));
 });
 
-test("sidwave import --max-version 1.5 writes a score below 1.6 with typed losses", async () => {
+test("sidwave convert writes a SIDWave 1.7 score with the frame-grid tempo", async () => {
   const out = [], err = [];
   const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-gts-"));
   try {
     fs.writeFileSync(path.join(dir, "a.sng"), song(PATTERNS, [[0, 1, LOOP, 0], [3, 3, LOOP, 0], [4, 4, LOOP, 0]]));
-    const code = await runCli(["convert", "a.sng", "-o", "a.yaml", "--max-version", "1.5", "--to", "sidwave"], { cwd: dir, out: (t) => out.push(t), err: (t) => err.push(t), outBytes: () => {} });
+    const code = await runCli(["convert", "a.sng", "-o", "a.yaml", "--to", "sidwave"], { cwd: dir, out: (t) => out.push(t), err: (t) => err.push(t), outBytes: () => {} });
     assert.equal(code, 0, err.join(""));
     const text = fs.readFileSync(path.join(dir, "a.yaml"), "utf8");
-    assert.match(text, /^sidwave: 1\.[345]$/m);
-    assert.ok(!/frames: \[/.test(text), "the tempo is a BPM below 1.6");
+    assert.match(text, /^sidwave: "1\.7"$/m);
+    assert.match(text, /frames: \[/, "the tempo is a frame grid");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

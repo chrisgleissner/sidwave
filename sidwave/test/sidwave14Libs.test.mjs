@@ -1,4 +1,4 @@
-// SIDWave 1.4 asset libraries: namespaces, pins, confinement, lock and bundle. A score that uses a library compiles to
+// Asset libraries: namespaces, pins, confinement, lock and bundle. A score that uses a library compiles to
 // the bytes of the equivalent flattened score; a score without imports is unchanged.
 import test from "#test/runner";
 import assert from "#test/assert";
@@ -45,10 +45,10 @@ function withProject(fn) {
 
 function writeLib(dir, file, { name = "lib", version = "1.0.0", imports = "", body = "" } = {}) {
   fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
-  fs.writeFileSync(path.join(dir, file), `sidwave: 1.4\nlibrary:\n  name: ${name}\n  version: ${version}\n  licence: CC0-1.0\n  provenance: { author: t, source: original, created: 2026-11-27 }\n${imports}${body}`);
+  fs.writeFileSync(path.join(dir, file), `sidwave: 1.7\nlibrary:\n  name: ${name}\n  version: ${version}\n  licence: CC0-1.0\n  provenance: { author: t, source: original, created: 2026-11-27 }\n${imports}${body}`);
 }
 
-const SCORE_HEAD = "sidwave: 1.4\ntitle: T\ntempo: 120\nmode: PAL\nsids:\n  - { id: sid1, address: \"$D400\", model: \"8580\" }\n";
+const SCORE_HEAD = "sidwave: 1.7\ntitle: T\ntempo: 120\nmode: PAL\nsids:\n  - { id: sid1, address: \"$D400\", model: \"8580\" }\n";
 const SCORE_TAIL = "voices:\n  - { id: 1, instrument: lead, patterns: { a: { length: 1, bars: 1, groove: \"C4 E4 G4 E4\" } } }\ninstruments:\n  lead: { waveform: pulse, adsr: [0, 5, 10, 4], pulse_width: 0.4 }\ntimeline: [{ bars: 1, layers: { v1: a } }]\n";
 const scoreWith = (imports) => `${SCORE_HEAD}imports:\n${imports}\n${SCORE_TAIL}`;
 
@@ -369,11 +369,10 @@ test("a library file must be well formed: version, licence, provenance, allowed 
   withProject(({ dir }) => {
     const file = path.join(dir, "s.yaml");
     fs.writeFileSync(file, scoreWith("  - { as: x, from: ./libs/x.yaml }"));
-    const base = (extra = "") => `sidwave: 1.4\nlibrary:\n  name: x\n  version: 1.0.0\n  licence: CC0-1.0\n  provenance: { author: a, source: s, created: 2026-11-27 }\n${extra}`;
+    const base = (extra = "") => `sidwave: 1.7\nlibrary:\n  name: x\n  version: 1.0.0\n  licence: CC0-1.0\n  provenance: { author: a, source: s, created: 2026-11-27 }\n${extra}`;
     const cases = [
       [base("timeline: []\n"), /\$\.timeline.*not allowed in a library/],
       [base("voices: []\n"), /\$\.voices.*not allowed/],
-      [base().replace("sidwave: 1.4", "sidwave: 1.3"), /requires sidwave: 1\.4/],
       [base().replace("version: 1.0.0", "version: 1.0"), /\$\.library\.version/],
       [base().replace("version: 1.0.0", "version: v1.0.0"), /\$\.library\.version/],
       [base().replace("licence: CC0-1.0", "licence: not a licence!"), /\$\.library\.licence/],
@@ -421,14 +420,12 @@ test("import fields are validated", () => {
   });
 });
 
-test("imports need sidwave 1.4 and a resolver, and a library cannot be compiled as a score", () => {
+test("imports need a resolver, and a library cannot be compiled as a score", () => {
   withProject(({ dir, score }) => {
     const text = fs.readFileSync(score, "utf8");
     expectError(() => parseSidwave(text), /\$\.imports: this score imports libraries, which needs a library resolver/);
-    fs.writeFileSync(score, text.replace("sidwave: 1.4", "sidwave: 1.3"));
-    expectError(() => parseFile(score), /\$\.imports: imports require sidwave: 1\.4/);
     expectError(() => parseSidwave(fs.readFileSync(path.join(dir, "libs", "base.yaml"), "utf8")), /\$\.library: this file is a library/);
-    // Without imports a 1.3 or 1.4 score never needs a resolver.
+    // Without imports a score never needs a resolver.
     assert.ok(parseSidwave(`${SCORE_HEAD}${SCORE_TAIL}`).voices.length === 1);
   });
 });
@@ -618,7 +615,7 @@ test("--allow-dir adds a directory to the library search path", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Older documents are unchanged
+// Scores without imports are unchanged
 
 test("scores without imports keep their recorded bytes when read with a library resolver", () => {
   const hashes = JSON.parse(fs.readFileSync(path.join(here, "fixtures", "sidwave-s4a", "example-hashes.json"), "utf8"));
@@ -634,7 +631,7 @@ test("scores without imports keep their recorded bytes when read with a library 
       assert.equal(sha(compileSidwaveToPrg(doc).prg), hashes[name].prg, name);
       checked++;
     }
-    assert.equal(checked, 14);
+    assert.equal(checked, 13);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -654,7 +651,8 @@ test("the library file and the import shown in the specification load and compil
   const [library, imports] = [...chapter.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
   withProject(({ dir }) => {
     writeLib(dir, "base.yaml", { name: "base", version: "1.0.1", body: "instruments:\n  kick: { waveform: pulse, adsr: [0, 8, 0, 0], wavetable: [{ wave: noise, note: A6 }, { gate: false }] }\n" });
-    fs.writeFileSync(path.join(dir, "my-drums.yaml"), library);
+    // The chapter may still show sidwave: 1.4; a 1.4 library reads the same with the header changed to 1.7.
+    fs.writeFileSync(path.join(dir, "my-drums.yaml"), library.replace(/^sidwave: .*$/m, "sidwave: 1.7"));
     const file = path.join(dir, "s.yaml");
     const doc = parseSidwave(`${SCORE_HEAD}imports:\n  - { as: d, from: ./my-drums.yaml, effects: [pew] }\nvoices:\n  - { id: 1, patterns: {} }\n  - { id: 2, instrument: lead, patterns: { a: { length: 1, bars: 1, groove: "C4 E4 G4 E4" } } }\ninstruments:\n  lead: { waveform: pulse, adsr: [0, 5, 10, 4] }\ntimeline: [{ bars: 1, layers: { v1: d.beat, v2: a } }]\n`,
       confinedReadOptions(dir, [], file));

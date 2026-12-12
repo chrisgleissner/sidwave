@@ -1,7 +1,7 @@
 # Minor synth ballad | 75.19 BPM | A minor | 1 SID
 # Techniques: Broken-chord "harp" with a slow pulse-width drift through a low-pass it owns, fast chord-arpeggio shimmer for the last chorus, section filter offsets that open the harp as the song lifts, slurred PWM lead with glides and delayed vibrato, triangle bass with passing tones and a filtered pulse bass in the choruses, a five-bar coda held on Am(add9).
 # Learn: An eight-bar verse heard twice, a lift to the relative major side (iv-VII-III-VI-ii°-V), an instrumental verse an octave higher, the lift again with shimmering chords, and a quiet return that resolves instead of fading
-sidwave: 1.2
+sidwave: 1.7
 title: A Window in Rain
 tempo: 75.19
 mode: PAL

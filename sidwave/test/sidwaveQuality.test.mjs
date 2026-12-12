@@ -97,7 +97,7 @@ test("silence at a note's edges within the alignment tolerance is not a dropout"
 test("the schedule gives sustain-0 notes their envelope length", async () => {
   const { expectedSchedule } = await import("../src/audio/sidwaveFidelity.js");
   const doc = parseSidwave(JSON.stringify({
-    sidwave: 1.2, mode: "PAL", tempo: 60,
+    sidwave: 1.7, mode: "PAL", tempo: 60,
     instruments: { stab: { waveform: "pulse", adsr: [1, 5, 0, 1] }, pad: { waveform: "pulse", adsr: [1, 5, 8, 1] } },
     voices: [{ id: 1, instrument: "stab", patterns: { A: { groove: ["C4"] } } }, { id: 2, instrument: "pad", patterns: { A: { groove: ["E4"] } } }],
     timeline: [{ bars: 1, layers: { v1: "A", v2: "A" } }],
@@ -136,7 +136,7 @@ test("pitch stability measures deviation within long notes and skips modulated o
 });
 
 const doc = parseSidwave({
-  sidwave: "1.1", title: "t", tempo: 120, mode: "PAL", length_bars: 8,
+  sidwave: "1.7", title: "t", tempo: 120, mode: "PAL", length_bars: 8,
   voices: [{ id: 1, waveform: "pulse", pulse_width: 0.5, adsr: [0, 4, 10, 2], patterns: { p: { type: "arpeggio", notes: ["C4"], length: 4 } } }],
   timeline: [{ section: "a", bars: 8, layers: { v1: "p" } }],
 });

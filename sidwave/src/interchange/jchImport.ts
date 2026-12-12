@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// JCH NewPlayer 20.G import: an editor image becomes a SIDWave 1.3 score plus a report. See doc/interchange.md.
+// JCH NewPlayer 20.G import: an editor image becomes a SIDWave score plus a report. See doc/interchange.md.
 
 import { maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { midiToNoteName } from "../sidwave.js";
@@ -12,8 +12,6 @@ import { trackerSongToScore, type TrackerRow, type TrackerVoice } from "./tracke
 
 export interface JchImportOptions {
   title?: string; mode?: "PAL" | "NTSC"; validate?: boolean; maxRows?: number;
-  /** The highest SIDWave version to write (default 1.6). Below 1.6 the voices are written out with typed losses. */
-  maxVersion?: "1.3" | "1.4" | "1.5" | "1.6";
 }
 export interface JchImportReport {
   format: "jch";
@@ -200,8 +198,8 @@ function importJchStructure(song: JchSong, options: JchImportOptions): JchImport
       });
     }
     return trackerSongToScore({ tempo: { framesPerRow, rowBeats: rb }, voices, patterns: stripped }, {
-      title, mode, header, maxVersion: options.maxVersion ?? "1.6", validate: true,
-      instrumentDefs: { defs, version: "1.3" },
+      title, mode, header, validate: true,
+      instrumentDefs: defs,
     });
   };
   let out: ReturnType<typeof build> | undefined;

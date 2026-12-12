@@ -10,7 +10,7 @@
 # This score needs a second SID at $D420, for example on an Ultimate 64 or in VICE with a second SID enabled.
 #
 # Try this: set `delay_beats` to 0.5 (an eighth note) or 1.5, or make the echo quieter with `volume: 0.3`.
-sidwave: 1.4
+sidwave: 1.7
 title: Lesson 8 - Echo
 tempo: 93.98
 mode: PAL

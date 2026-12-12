@@ -116,7 +116,7 @@ test("the default import keeps 1 call per frame and GoatTracker's default hard-r
 });
 
 const song16 = (tempo, extra = {}) => yaml.stringify({
-  sidwave: 1.3, title: "T", tempo, ...extra,
+  sidwave: 1.7, title: "T", tempo, ...extra,
   instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3] } },
   voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.25, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }],
   timeline: [{ section: "one", bars: 4, layers: { v1: "a" } }],
@@ -144,7 +144,7 @@ test("row lengths follow the score's calls: one tempo command, funk tempo, or a 
   }
   // A grid that only fits 8 rows per beat, and onsets that fit no grid.
   const eighths = exportGoatTracker(parseSidwave(yaml.stringify({
-    sidwave: 1.3, title: "T", tempo: 60,
+    sidwave: 1.7, title: "T", tempo: 60,
     instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.125, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }],
     timeline: [{ section: "one", bars: 1, layers: { v1: "a" } }],
@@ -208,7 +208,7 @@ function withPrograms(text, edit) {
 
 test("program forms without a GoatTracker equivalent are approximated with typed losses", () => {
   const text = yaml.stringify({
-    sidwave: 1.3, title: "Forms", tempo: 125,
+    sidwave: 1.7, title: "Forms", tempo: 125,
     instruments: { a: { waveform: "pulse", adsr: [0, 4, 8, 3] }, b: { waveform: "saw", adsr: [0, 4, 8, 3] }, c: { waveform: "triangle", adsr: [0, 4, 8, 3] } },
     voices: [
       { id: 1, instrument: "a", patterns: { p: { length: 1, bars: 1, groove: "C4 E4 G4 C5" } } },
@@ -278,7 +278,7 @@ test("sidwave import reads --speed and --hard-restart-adsr for GoatTracker songs
     assert.equal((await run("import", "v.sng", "--speed", "9")).code, 2);
     assert.equal((await run("import", "v.sng", "--rows-per-beat", "99")).code, 2);
     const eighths = yaml.stringify({
-      sidwave: 1.3, title: "T", tempo: 60, instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
+      sidwave: 1.7, title: "T", tempo: 60, instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
       voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.125, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }],
       timeline: [{ section: "one", bars: 2, layers: { v1: "a" } }],
     });
@@ -342,7 +342,7 @@ test("SIDWave 1.6 scores export with typed losses, and 255 instruments stop with
 test("convert --verify reads an export at 8 rows per beat back at its own tempo", async () => {
   const { convert } = await import("../src/interchange/convert.js");
   const text = yaml.stringify({
-    sidwave: 1.3, title: "T", tempo: 60, instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
+    sidwave: 1.7, title: "T", tempo: 60, instruments: { lead: { waveform: "saw", adsr: [0, 4, 8, 3] } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.125, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }],
     timeline: [{ section: "one", bars: 2, layers: { v1: "a" } }],
   });
@@ -365,7 +365,7 @@ test("wavetables that do not fit the 255 rows are simplified, longest first, wit
   const names = "abcdefgh".split("");
   names.forEach((n, i) => { instruments[n] = { waveform: "pulse", adsr: [0, 4, 8, 3], wavetable: [{ note: "C4", slide_to: `C${5 + (i % 2)}`, frames: 40 + i }, { note: "C4" }] }; });
   const text = yaml.stringify({
-    sidwave: 1.5, title: "T", tempo: 125.3112, instruments,
+    sidwave: 1.7, title: "T", tempo: 125.3112, instruments,
     voices: [{ id: 1, instrument: "a", patterns: { p: { length: 0.25, bars: 1, groove: names.concat(names).map((n) => `C4@${n}`).join(" ") } } }],
     timeline: [{ section: "one", bars: 4, layers: { v1: "p" } }],
   });

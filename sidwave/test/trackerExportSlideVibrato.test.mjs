@@ -1,4 +1,4 @@
-// Slides and vibratos (in semitones and in register units, SIDWave 1.6) of the CheeseCutter, SID Factory II, SID-Wizard and Furnace
+// Slides and vibratos (in semitones and in register units, SIDWave) of the CheeseCutter, SID Factory II, SID-Wizard and Furnace
 // exporters, and the tempo of the SID Factory II exporter for an uneven tempo list. Only symbols that exist in the base sources are
 // imported, so the tests can run against them and fail by assertion.
 import test from "#test/runner";
@@ -16,7 +16,7 @@ import { parseFurnace } from "../src/interchange/furnace.js";
 import { ctFile, smallSong } from "./helpers/ctFixtures.mjs";
 import { smallSf2 } from "./helpers/sf2Fixtures.mjs";
 
-const score = (instrument, version = "1.6") => parseSidwave(`sidwave: "${version}"
+const score = (instrument) => parseSidwave(`sidwave: "1.7"
 title: T
 tempo: 120
 instruments:
@@ -37,7 +37,7 @@ const codes = (result) => (result.losses ?? result.report?.losses ?? []).map((l)
 const lossTexts = (result) => (result.losses ?? result.report?.losses ?? []).map((l) => (typeof l === "string" ? l : l.message));
 
 test("a slide in semitones is written as wave table steps (or reported once as approximate), not dropped, in every format", () => {
-  const doc = score("{ waveform: saw, adsr: [0, 4, 12, 3], slide: { depth: -3, speed: 6 } }", "1.4");
+  const doc = score("{ waveform: saw, adsr: [0, 4, 12, 3], slide: { depth: -3, speed: 6 } }");
   for (const [format, run] of Object.entries(exporters)) {
     const result = run(doc);
     assert.ok(!codes(result).includes("slide.dropped"), `${format}: the slide is not dropped (${codes(result)})`);
@@ -46,7 +46,7 @@ test("a slide in semitones is written as wave table steps (or reported once as a
 });
 
 test("a slide that starts above the note is written as steps below the note where the format holds negative offsets", () => {
-  const doc = score("{ waveform: saw, adsr: [0, 4, 12, 3], slide: { depth: 3, speed: 6 } }", "1.4");
+  const doc = score("{ waveform: saw, adsr: [0, 4, 12, 3], slide: { depth: 3, speed: 6 } }");
   assert.ok(!codes(exporters.sf2(doc)).includes("slide.dropped"));
   assert.ok(codes(exporters.cheesecutter(doc)).includes("slide.dropped"), "a CheeseCutter wave table adds semitones only upwards");
 });
@@ -70,7 +70,7 @@ test("a vibrato in register units is converted for each format instead of being 
 });
 
 test("SID-Wizard writes the vibrato of an instrument and reads it back with its depth, rate and delay", () => {
-  const doc = score("{ waveform: pulse, pulse_width: 0.5, adsr: [0, 4, 12, 3], vibrato: { depth: 0.5, rate: 5, delay: 6 } }", "1.4");
+  const doc = score("{ waveform: pulse, pulse_width: 0.5, adsr: [0, 4, 12, 3], vibrato: { depth: 0.5, rate: 5, delay: 6 } }");
   const bytes = exportSwm(doc).bytes;
   const instrument = parseSwm(bytes).instruments[0];
   assert.notEqual(instrument.data[5], 0, "the vibrato byte");
@@ -86,7 +86,7 @@ test("SID-Wizard writes the vibrato of an instrument and reads it back with its 
 test("SID Factory II keeps the tempo of a song with an uneven tempo list", () => {
   // A score with the tempo of a bar of 4, 4, 6 frame rows (162.57 and 158.29 BPM in alternate bars).
   const tempos = [162.5661, 158.288].map((bpm, i) => `  - { section: S${i}, bars: 1, tempo: ${bpm}, layers: { v1: a } }`).join("\n");
-  const doc = parseSidwave(`sidwave: "1.4"
+  const doc = parseSidwave(`sidwave: "1.7"
 title: T
 tempo: 162.5661
 instruments:
@@ -104,7 +104,7 @@ ${tempos.replace(/S(\d)/g, "T$1")}
 });
 
 test("a document with a frame grid is exported with its own row lengths by SID Factory II and CheeseCutter", () => {
-  const doc = parseSidwave(`sidwave: "1.6"
+  const doc = parseSidwave(`sidwave: "1.7"
 title: T
 tempo: { frames: [3, 3, 5] }
 instruments:

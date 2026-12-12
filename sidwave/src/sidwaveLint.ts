@@ -3,7 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 
 import type { Arrangement } from "./sidwaveCompiler.js";
-import { isV13, midiToHz, type ParsedSidwave, type SidwaveRamp } from "./sidwave.js";
+import { midiToHz, type ParsedSidwave, type SidwaveRamp } from "./sidwave.js";
 import { digiSpans } from "./sidwaveDigi.js";
 import { cutoffHz } from "./sidwaveFilterModel.js";
 
@@ -492,7 +492,7 @@ export function arrangementReport(doc: ParsedSidwave, arr: Arrangement): string[
     const ids = voices.map((slot) => `v${[...doc.voiceSlots].find(([, v]) => v === slot)?.[0] ?? slot + 1}`);
     // SIDWave 1.3 names the metre of every entry, with its grouping when it is not one group per beat.
     const meter = s.meter ?? doc.song.meterSig ?? { sig: `${doc.song.meter}/4`, groups: [1] };
-    const metre = isV13(doc) ? ` meter ${meter.sig}${meter.groups.some((g) => g > 1) ? ` (${meter.groups.join("+")})` : ""}` : "";
+    const metre = ` meter ${meter.sig}${meter.groups.some((g) => g > 1) ? ` (${meter.groups.join("+")})` : ""}`;
     return `${i + 1} ${s.section || "section"} bars ${first}-${first + bars - 1}${metre} ${clockText(entry.startTime)}-${clockText(entry.endTime)} level ${level} est ${est} ${ids.join(",")}`;
   });
 }

@@ -10,7 +10,7 @@
 # unscored mirror channel, and all six channels are used. LEVEL-NOOP: the library kick and snare have sustain 0; chip volume
 # shapes them. HR-GAP in the second verse: the broken-chord sixteenths re-attack on every beat by design; they use a soft
 # re-gate (hard_restart frames 0), so their release overlaps the next attack and the mix does not drop out.
-sidwave: 1.2
+sidwave: 1.7
 title: Parallax Letters
 tempo: 107.41
 mode: PAL

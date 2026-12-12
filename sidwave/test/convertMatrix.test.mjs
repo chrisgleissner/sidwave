@@ -153,7 +153,7 @@ test("removing the pulse table, the filter table or the waveform from the export
   assert.ok(noWave.waveform.agreement < TIMBRE_FLOORS.sidwave.waveform, `waveform agreement ${noWave.waveform.agreement}`);
 });
 
-const TWO_SONGS = `sidwave: 1.4
+const TWO_SONGS = `sidwave: 1.7
 tempo: 120
 instruments:
   lead: { waveform: pulse, adsr: [1, 5, 10, 4], pulse_width: 0.4 }

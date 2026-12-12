@@ -12,6 +12,7 @@ import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 import { SIDWAVE_SCORE_RESOURCES } from "../src/sidwaveExamples.js";
 import { readExampleScore } from "../src/sidwaveOps.js";
+import { TURBO_AT_NTSC } from "./helpers/retargetKit.mjs";
 
 const NAMES = SIDWAVE_SCORE_RESOURCES.map(({ name }) => name);
 const SLOW = { timeout: 300_000 };
@@ -70,7 +71,7 @@ test("clock: the reported timing error equals the error measured on the two trac
 });
 
 test("clock: frame counts keep their duration to within one frame and add keeps the total change", () => {
-  const source = `sidwave: "1.3"
+  const source = `sidwave: "1.7"
 title: Frames
 tempo: 120
 mode: PAL
@@ -109,7 +110,7 @@ timeline: [s, s]
 });
 
 test("clock: a score that needs a turbo CPU at the other clock declares it and says so", SLOW, () => {
-  const result = retargetSidwave(readExampleScore("chiptune_drive"), { clock: "ntsc" });
+  const result = retargetSidwave(TURBO_AT_NTSC, { clock: "ntsc" });
   assert.equal(YAML.parse(result.text).cpu, "turbo");
   const cpu = result.report.changes.find((c) => c.construct === "cpu");
   assert.equal(cpu.class, "approximate");
@@ -128,7 +129,7 @@ test("model: register cutoffs keep their frequency within the resolution of the 
   }
   assert.ok(curveResolution(2047, "8580") > 0);
   // In a score.
-  const make = (model, cutoffs) => `sidwave: "1.3"
+  const make = (model, cutoffs) => `sidwave: "1.7"
 title: Filter
 tempo: 120
 mode: PAL
@@ -252,7 +253,7 @@ test("SIDs: a digi voice that cannot move to the remaining SID is dropped and re
 
 /** A small modern score with an optional echo copy voice. */
 function small({ echo = false, extra = "" } = {}) {
-  return `sidwave: "1.3"
+  return `sidwave: "1.7"
 title: Small
 tempo: 120
 mode: PAL
@@ -293,10 +294,10 @@ test("optimise: lossless steps make a score over its byte budget smaller with an
   assert.equal(count(result.report.changes, "approximate") + count(result.report.changes, "dropped"), 0);
   assert.equal(measureScore(parseSidwave(result.text)).digest, before.digest);
   assert.ok(!YAML.parse(result.text).samples.defs.junk);
-  assert.deepEqual(result.report.budget.candidates.map((c) => [c.name, c.applied]).slice(0, 2), [["enable-stream-subroutines", false], ["drop-unused-samples", true]]);
+  assert.deepEqual(result.report.budget.candidates.map((c) => [c.name, c.applied])[0], ["drop-unused-samples", true]);
 });
 
-test("optimise: a step that changes the trace is rejected, a budget already met changes nothing", () => {
+test("optimise: a budget already met changes nothing", () => {
   const source = small();
   const measured = measureScore(parseSidwave(source));
   const met = retargetSidwave(source, { budgetBytes: measured.bytes, budgetCycles: measured.cycles.worst });
@@ -304,13 +305,6 @@ test("optimise: a step that changes the trace is rejected, a budget already met 
   assert.equal(met.report.changes.length, 1);
   assert.equal(count(met.report.changes, "approximate") + count(met.report.changes, "dropped"), 0);
   assert.equal(met.report.before.bytes, met.report.after.bytes);
-  // A 1.1 score is upgraded only if the register trace stays identical; here it does not.
-  const old = source.replace('sidwave: "1.3"', 'sidwave: "1.1"').replace(/sections:[\s\S]*$/, "timeline:\n" + Array.from({ length: 8 }, () => "  - { bars: 2, layers: { v1: a, v2: b } }").join("\n") + "\n")
-    .replace("pulsetable: { loop: 1, steps: [{ set: 0.3 }, { add: 10, frames: 8 }, { add: -10, frames: 8 }, { add: 5, frames: 8 }, { add: -5, frames: 8 }, { add: 5, frames: 8 }] }", "");
-  const attempt = retargetSidwave(old, { budgetBytes: 100 });
-  const candidate = attempt.report.budget.candidates.find((c) => c.name === "enable-stream-subroutines");
-  assert.equal(candidate.applied, false);
-  assert.match(candidate.reason, /register trace changes|no byte or cycle gain|does not apply/);
 });
 
 test("optimise: an impossible budget is infeasible with the best numbers, and no lossy step runs without allowChanges", () => {
@@ -393,7 +387,7 @@ test("sidwave retarget: exit codes follow the CLI contract", () => {
   try {
     const ok = run(dir, "retarget", "song.yaml", "--clock", "ntsc", "-o", "out.yaml");
     assert.equal(ok.code, EXIT_OK, ok.err);
-    assert.equal(YAML.parse(fs.readFileSync(path.join(dir, "out.yaml"), "utf8")).song.mode, "NTSC");
+    assert.equal(YAML.parse(fs.readFileSync(path.join(dir, "out.yaml"), "utf8")).mode, "NTSC");
     assert.match(ok.out, /retarget: ok;/);
     // Not overwritten without --force.
     assert.equal(run(dir, "retarget", "song.yaml", "--clock", "pal", "-o", "out.yaml").code, EXIT_USAGE);

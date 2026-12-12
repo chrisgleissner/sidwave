@@ -2,10 +2,13 @@
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 
-import { midiToNoteName, noteNameToMidi, type SidwaveDocument, type SidwaveGrooveNote, type SystemMode } from "../sidwave.js";
-import { maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
+import { type SystemMode } from "../sidwave.js";
 import { composeSidwave } from "../compose/compose.js";
 
+/**
+ * The styles of `sidwave generate`. Each selects a default profile (DEFAULT_COMPOSER2_PROFILES). The tempo, speed, bass
+ * and drum fields described the version 1 generator, which sidwave 0.13.0 removed; they are kept for callers that read them.
+ */
 export const MUSIC_STYLES = {
   chiptune: { tempo: 130, speed: 2, bass: "lib:filter_bass", drumLine: "kB.hO.sB.hOkBhs." },
   ambient: { tempo: 80, speed: 1, bass: "lib:filter_bass", drumLine: "B..h..O...sB..k." },
@@ -15,7 +18,7 @@ export const MUSIC_STYLES = {
 export const DEFAULT_MUSIC_SEED = 65;
 export type MusicStyle = keyof typeof MUSIC_STYLES;
 
-/** Composer 2 profile used when `composer: 2` is given without a `profile`, by style. */
+/** The composer profile used for a style when no `profile` is given. */
 export const DEFAULT_COMPOSER2_PROFILES: Record<MusicStyle, string> = {
   chiptune: "chip-aaba-minor",
   ambient: "soft-aaba-minor",
@@ -24,199 +27,54 @@ export const DEFAULT_COMPOSER2_PROFILES: Record<MusicStyle, string> = {
 
 export interface GenerateOptions {
   /**
-   * Composer version. Omitted or 1 selects the original generator, whose output is unchanged. 2 selects the composer with
-   * form, harmony, melody, counterpoint, motif development, rhythm and instrumentation (see `compose/`); it uses `root`,
-   * `style` (to choose a default profile), `seed` and `system`, and ignores `intervals`, `steps`, `tempoMs`,
-   * `waveform` and `preset`.
+   * Composer version. Only 2 exists: the composer with form, harmony, melody, counterpoint, motif development, rhythm
+   * and instrumentation (see `compose/`). The version 1 generator was removed in sidwave 0.13.0, because it wrote
+   * SIDWave 1.1; sidwave 0.12.1 still has it.
    */
-  composer?: 1 | 2;
-  /** Composer 2 only: the name of a profile from `PROFILES`. */
-  profile?: string;
-  /** Composer 2 only: largest cycles for one player call (default 80 % of a video frame divided by the speed). */
-  cycleBudget?: number;
-  root: string;
+  composer?: 2;
+  /**
+   * @deprecated Options of the version 1 generator, which sidwave 0.13.0 removed. With `composer: 2` they are ignored
+   * as in 0.12 (`preset: "classic"` silently, the others with a warning). Without `composer` they are refused, because
+   * in 0.12 such a call ran the version 1 generator and the profile composer writes another score.
+   */
+  preset?: "classic" | "expression";
+  /** @deprecated See `preset`. */
   intervals?: number[];
+  /** @deprecated See `preset`. */
   steps?: number;
+  /** @deprecated See `preset`. */
   tempoMs?: number;
+  /** @deprecated See `preset`. */
   waveform?: "pulse" | "saw" | "tri" | "noise";
-  preset: "classic" | "expression";
+  /** The name of a profile from `PROFILES`; default the profile of `style`. */
+  profile?: string;
+  /** Largest cycles for one player call (default 80 % of a video frame divided by the speed). */
+  cycleBudget?: number;
+  /** Tonic; only the pitch class matters. */
+  root: string;
   style: MusicStyle;
   seed: number;
   system: SystemMode;
 }
 
-type Entry = string | SidwaveGrooveNote;
-type Chord = { degree: number; name: string; minor: boolean };
-const HARMONIES = [
-  { mode: "minor", scale: [0, 2, 3, 5, 7, 8, 10], chords: [{ degree: 0, name: "i", minor: true }, { degree: 5, name: "VI", minor: false }, { degree: 2, name: "III", minor: false }, { degree: 6, name: "VII", minor: false }] },
-  { mode: "major", scale: [0, 2, 4, 5, 7, 9, 11], chords: [{ degree: 0, name: "I", minor: false }, { degree: 4, name: "V", minor: false }, { degree: 5, name: "vi", minor: true }, { degree: 3, name: "IV", minor: false }] },
-] as const;
-const DRUMS: Record<string, string> = { k: "lib:kick", h: "lib:hat", s: "lib:snare" };
-const EXPRESSION_MS = [250, 180, 180, 400];
-
-// Mulberry32. Keep all arithmetic in the same 32-bit sequence on Bun and Node.
-function randomSource(seed: number): () => number {
-  return () => {
-    seed = (seed + 0x6d2b79f5) >>> 0;
-    let x = Math.imul(seed ^ (seed >>> 15), seed | 1);
-    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
-    return ((x ^ (x >>> 14)) >>> 0) / 0x100000000;
-  };
-}
-
-const pitchClass = (midi: number) => ((midi % 12) + 12) % 12;
-
+/** Composes a seeded SIDWave score with composer 2. */
 export function generateSidwave(options: GenerateOptions) {
-  if (options.composer === 2) {
-    const result = composeSidwave({
-      profile: options.profile ?? DEFAULT_COMPOSER2_PROFILES[options.style], seed: options.seed, system: options.system,
-      root: options.root, ...(options.cycleBudget === undefined ? {} : { cycleBudget: options.cycleBudget }),
-    });
-    // Options of the version 1 generator that composer 2 does not use are reported, not dropped silently.
-    const warnings = [...result.warnings];
-    for (const name of ["steps", "tempoMs", "intervals", "waveform"] as const) {
-      if (options[name] !== undefined) warnings.push(`option "${name}" belongs to the version 1 generator and is ignored by composer 2`);
-    }
-    if (options.preset === "expression") warnings.push(`option "preset: expression" belongs to the version 1 generator and is ignored by composer 2`);
-    if (options.profile !== undefined && options.style !== undefined) warnings.push(`option "style" only selects a default profile and is ignored because profile "${options.profile}" was given`);
-    return { ...result, warnings };
+  if ((options.composer as number | undefined) !== undefined && options.composer !== 2) {
+    throw new Error(`composer ${String(options.composer)} was removed in sidwave 0.13.0; use composer 2, or sidwave 0.12.1 for the version 1 generator`);
   }
-  const { style, system, seed, preset } = options;
-  const { tempo, bass, drumLine } = MUSIC_STYLES[style];
-  const random = randomSource(seed);
-  const harmony = HARMONIES[random() < 0.5 ? 0 : 1]!;
-  const { scale, chords, mode } = harmony;
-  const root = noteNameToMidi(options.root)!;
-  const tonic = pitchClass(root);
-  const maxMidi = maxSidwaveMidi(system);
-  // Keep an octave above the lead root available, even when the caller chooses a high key.
-  const leadRoot = Math.max(36 + tonic, Math.min(root, 72 + tonic));
-  const customLength = options.steps !== undefined || options.tempoMs !== undefined || options.intervals !== undefined;
-  const steps = options.steps ?? (customLength ? 16 : undefined);
-  const beatMs = 60_000 / tempo;
-  const durations = steps === undefined ? [] : Array.from({ length: steps }, (_, i) =>
-    preset === "expression" ? EXPRESSION_MS[i % EXPRESSION_MS.length]! : options.tempoMs ?? beatMs / 2,
-  );
-  const totalMs = durations.reduce((sum, value) => sum + value, 0);
-  const bars = steps === undefined ? 8 : Math.max(1, Math.ceil(totalMs / (4 * beatMs) - 1e-9));
-  const shortest = durations.length > 0 ? Math.min(...durations) : Infinity;
-  // The legacy 20 ms setting still fits three player calls and a hard restart.
-  const speed = Math.max(MUSIC_STYLES[style].speed, Math.ceil(3_000 / (shortest * sidwaveFrameRate(system))));
-  const lead: Entry[] = [];
-  const leadTimeline: Array<{ t: number; note: string; durationMs: number }> = [];
-  const backing: Entry[] = [];
-  const chordEntries: Entry[] = [];
-
-  const chordAt = (bar: number): Chord => chords[bar % chords.length]!;
-  const scaleNote = (degree: number) => leadRoot + scale[degree % scale.length]! + 12 * Math.floor(degree / scale.length);
-  let position = 2;
-  function walk(chord: Chord, accent: boolean): number {
-    const allowed = Array.from({ length: 10 }, (_, i) => i).filter((degree) => {
-      const chordTone = [0, 2, 4].some((offset) => (chord.degree + offset) % 7 === degree % 7);
-      const distance = Math.abs(position - degree);
-      return (!accent || chordTone) && distance > 0 && distance <= (accent ? 3 : 2);
-    });
-    position = allowed[Math.floor(random() * allowed.length)] ?? position;
-    return scaleNote(position);
+  const legacy = (["preset", "steps", "tempoMs", "intervals", "waveform"] as const).filter((name) => options[name] !== undefined);
+  if (options.composer === undefined && legacy.length) {
+    throw new Error(`generateSidwave without composer ran the version 1 generator, which sidwave 0.13.0 removed (options: ${legacy.join(", ")}); pass composer: 2 for the profile composer, which writes a different score, or use sidwave 0.12.1`);
   }
-
-  const leadInstrument = options.waveform && options.waveform !== "pulse" ? "custom_lead" : "lib:lead_pwm";
-  const articulation = (midi: number, len: number, connected: boolean, inst?: string): SidwaveGrooveNote => ({
-    note: midiToNoteName(midi), len, ...(inst ? { inst } : {}),
-    ...(connected ? { legato: true, portamento: style === "ambient" ? 7 : 4 } : {}),
+  const result = composeSidwave({
+    profile: options.profile ?? DEFAULT_COMPOSER2_PROFILES[options.style], seed: options.seed, system: options.system,
+    root: options.root, ...(options.cycleBudget === undefined ? {} : { cycleBudget: options.cycleBudget }),
   });
-
-  for (let bar = 0; bar < bars; bar += 1) {
-    const chord = chordAt(bar);
-    const chordPitch = pitchClass(tonic + scale[chord.degree]!);
-    const bassRoot = 36 + chordPitch;
-    const bassCells = bar % 4 === 3 && style !== "ambient" ? drumLine.slice(0, -4) + "Ohsk" : drumLine;
-    for (const cell of bassCells) {
-      if (cell in DRUMS) backing.push(`C3@${DRUMS[cell]}`);
-      else if (cell === ".") backing.push("-");
-      else {
-        const pitch = midiToNoteName(bassRoot + (cell === "O" ? 12 : 0));
-        backing.push(style === "funk" && cell === "O" ? `${pitch}@lib:sync_lead` : pitch);
-      }
-    }
-    const chordNote = midiToNoteName(48 + chordPitch);
-    const arp = `lib:chip_arp_${chord.minor ? "minor" : "major"}`;
-    if (style === "ambient") {
-      chordEntries.push({ note: chordNote, len: 2, inst: "lib:pad_slow" }, { note: chordNote, len: 1.5, inst: arp }, `${chordNote}@ambient_bell`);
-    } else {
-      chordEntries.push({ note: chordNote, len: 1.5, inst: arp }, "-", { note: chordNote, len: 1, inst: arp }, "-", { note: chordNote, len: 0.5, inst: arp });
-    }
+  const warnings = [...result.warnings];
+  for (const name of legacy) {
+    if (name === "preset" && options.preset === "classic") continue;
+    warnings.push(`option "${name === "preset" ? `preset: ${options.preset}` : name}" belongs to the version 1 generator and is ignored by composer 2`);
   }
-
-  let leadRest = 0.5;
-  if (steps !== undefined) {
-    let t = 0;
-    for (const [i, durationMs] of durations.entries()) {
-      const chord = chordAt(Math.floor(t / (4 * beatMs)));
-      const interval = options.intervals?.[i % options.intervals.length];
-      let midi = interval === undefined ? walk(chord, i % 4 === 0) : root + interval;
-      if (midi < 12) midi = 12 + pitchClass(midi);
-      const note = midiToNoteName(midi);
-      const len = durationMs / beatMs;
-      // At very short spacings a full hard restart would eat most of each note.
-      lead.push(articulation(midi, len, i % 4 !== 0 && options.waveform !== "noise"));
-      leadTimeline.push({ t, note, durationMs });
-      t += durationMs;
-    }
-    const remaining = bars * 4 - totalMs / beatMs;
-    if (remaining >= 1 / 64) {
-      leadRest = remaining;
-      lead.push("-");
-    } else if (remaining > 0) {
-      const last = lead[lead.length - 1] as SidwaveGrooveNote;
-      last.len! += remaining;
-    }
-  } else {
-    const hook: Entry[][] = [];
-    const rhythm = preset === "expression" ? [1, 0.25, 0.75, 0.5, 1] :
-      style === "ambient" ? [1.5, 0.5, 1.5] : style === "funk" ? [0.5, 0.25, 0.75, 0.5, 1.5] : [0.75, 0.25, 0.5, 1, 1];
-    for (let bar = 0; bar < bars; bar += 1) {
-      if (bar === 4 || bar === 5) {
-        lead.push(...hook[bar - 4]!);
-        continue;
-      }
-      const chord = chordAt(bar);
-      const phrase: Entry[] = rhythm.map((len, i) => {
-        const cadence = bar === 7 && i === rhythm.length - 1;
-        const midi = cadence ? scaleNote(0) : walk(chord, i === 0 || i === rhythm.length - 1);
-        const bell = style === "ambient" && i === 0 && bar % 2 === 1 && !options.waveform;
-        return articulation(midi, len, i > 0 && i % 2 === 1 && options.waveform !== "noise", bell ? "ambient_bell" : undefined);
-      });
-      phrase.push("-");
-      if (bar < 2) hook.push(phrase);
-      lead.push(...phrase);
-    }
-  }
-
-  const instruments = {
-    ...(leadInstrument === "custom_lead" ? { custom_lead: { waveform: options.waveform, adsr: [1, 5, 9, 3] } } : {}),
-    ...(style === "ambient" ? { ambient_bell: {
-      waveform: "tri" as const,
-      adsr: [0, 4, 7, 5],
-      wavetable: [{ wave: "tri" as const, note: "+12" }, { wave: "tri" as const }],
-    } } : {}),
-  };
-  const score: SidwaveDocument = {
-    sidwave: "1.1", title: `Signal ${seed.toString(16).toUpperCase()} | ${style}`, tempo, mode: system, speed,
-    ...(Object.keys(instruments).length ? { instruments } : {}),
-    voices: [
-      { id: 1, name: "Bass and drums", instrument: bass, patterns: { Bass: { length: 0.25, groove: backing } } },
-      { id: 2, name: "Harmony", patterns: { Chords: { length: 0.5, groove: chordEntries } } },
-      { id: 3, name: "Lead", instrument: leadInstrument, patterns: {
-        Lead: {
-          length: leadRest, groove: lead,
-          fx: { ...(options.waveform !== "noise" && lead.every((entry) => typeof entry === "string" || noteNameToMidi(entry.note)! < maxMidi)
-            ? { vibrato: { depth: style === "ambient" ? 0.18 : 0.32, rate: style === "ambient" ? 3 : 5, delay: style === "ambient" ? 10 : 6 } } : {}) },
-        },
-      } },
-    ],
-    timeline: [{ section: "Composition", bars, layers: { v1: "Bass", v2: "Chords", v3: "Lead" } }],
-  };
-  const key = `${midiToNoteName(12 + tonic).slice(0, -1)} ${mode}`;
-  return { score, key, progression: chords.map(({ name }) => name), tempo, bars, speed, leadTimeline };
+  if (options.profile !== undefined && options.style !== undefined) warnings.push(`option "style" only selects a default profile and is ignored because profile "${options.profile}" was given`);
+  return { ...result, warnings };
 }

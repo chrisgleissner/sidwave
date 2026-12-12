@@ -15,7 +15,7 @@ const bar = (...notes) => ({ length: 1, groove: notes.map((n) => (n === "-" ? "-
 
 function score({ patterns, timeline, bassPatterns, role, meter }) {
   return YAML.stringify({
-    sidwave: "1.4", title: "Test", tempo: 120, mode: "PAL", ...(meter ? { meter } : {}), instruments: INSTRUMENTS,
+    sidwave: "1.7", title: "Test", tempo: 120, mode: "PAL", ...(meter ? { meter } : {}), instruments: INSTRUMENTS,
     voices: [{ id: 1, instrument: "lead", ...(role ? { role } : {}), patterns }, ...(bassPatterns ? [{ id: 2, instrument: "bass", patterns: bassPatterns }] : [])],
     timeline,
   });
@@ -89,7 +89,7 @@ test("motifs: a four-note figure that recurs in two voices is found with its loc
 test("metre: the declared metre is observed in a score, and a waltz accent pattern is detected as three beats", () => {
   const waltz = () => ({ length: 1, groove: [{ note: "C3", len: 1 }, "-", "E4"] });
   const text = YAML.stringify({
-    sidwave: "1.4", title: "Waltz", tempo: 120, mode: "PAL", meter: 3, instruments: INSTRUMENTS,
+    sidwave: "1.7", title: "Waltz", tempo: 120, mode: "PAL", meter: 3, instruments: INSTRUMENTS,
     voices: [{ id: 1, instrument: "lead", patterns: { W: waltz() } }], timeline: [{ section: "A", bars: 16, layers: { v1: "W*16" } }],
   });
   const model = modelOf(text);

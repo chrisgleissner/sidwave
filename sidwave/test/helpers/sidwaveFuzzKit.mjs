@@ -43,18 +43,15 @@ const ODD = [-1, 0, 16, 256, 65536, 1e9, -0.5, 0.001, "7", "x", "", null, true, 
 
 export function genDoc(r, { chaos = 0, big = false, badInstruments = 0 } = {}) {
   const odd = (value) => (chaos > 0 && chance(r, chaos) ? pick(r, ODD) : value);
-  const version = weighted(r, [["1.0", 2], ["1.1", 3], ["1.2", 5]]);
-  const modern = version === "1.2";
   const doc = {};
-  doc.sidwave = chance(r, 0.5) ? Number(version) === 1 ? 1.0 : version : version;
-  if (typeof doc.sidwave === "string" && chance(r, 0.5)) doc.sidwave = Number(version);
+  doc.sidwave = chance(r, 0.5) ? 1.7 : "1.7";
   if (chance(r, 0.8)) doc.title = pick(r, ["Fuzz", "Ünïcode ♪ title", "x".repeat(40), "", "T".repeat(3)]);
   if (chance(r, 0.5)) doc.author = pick(r, ["A", "Author with a long name that exceeds thirty-two characters", "日本語"]);
   doc.tempo = odd(chance(r, 0.15) ? pick(r, [30, 220, 219.5, 31]) : int(r, 60, 200));
   doc.mode = chance(r, 0.5) ? "PAL" : "NTSC";
   if (chance(r, 0.6)) doc.speed = odd(int(r, 1, 4));
-  if (modern && chance(r, 0.2)) doc.meter = 3;
-  if (modern && chance(r, 0.25)) doc.cpu = "turbo";
+  if (chance(r, 0.2)) doc.meter = 3;
+  if (chance(r, 0.25)) doc.cpu = "turbo";
   if (chance(r, 0.15)) {
     doc.global_fx = {};
     if (chance(r, 0.6)) doc.global_fx.reverb_sim = { depth: pick(r, [0.1, 0.5, 1]), delay_frames: odd(int(r, 1, 50)) };
@@ -64,7 +61,7 @@ export function genDoc(r, { chaos = 0, big = false, badInstruments = 0 } = {}) {
   // SID map
   let sids;
   let sidIds = ["sid1"];
-  const sidMode = weighted(r, [["default", modern ? 4 : 8], ["list", modern ? 3 : 1], ["layout", modern ? 3 : 0.3]]);
+  const sidMode = weighted(r, [["default", 4], ["list", 3], ["layout", 3]]);
   if (sidMode === "list") {
     const count = big ? int(r, 4, 10) : weighted(r, [[1, 2], [2, 4], [3, 3], [4, 1.5], [int(r, 5, 10), 1.5]]);
     const addrs = [];
@@ -101,7 +98,7 @@ export function genDoc(r, { chaos = 0, big = false, badInstruments = 0 } = {}) {
     const count = int(r, 1, 4);
     for (let i = 0; i < count; i++) {
       const name = pick(r, ["bass", "lead", "pad", "hit", "x1", "Zz"]);
-      doc.instruments[name] = genInstrument(r, odd, modern);
+      doc.instruments[name] = genInstrument(r, odd);
       if (badInstruments > 0 && chance(r, badInstruments)) { Object.assign(doc.instruments[name], badInstrumentField(r)); badName = name; }
       if (!instNames.includes(name)) instNames.push(name);
     }
@@ -109,7 +106,7 @@ export function genDoc(r, { chaos = 0, big = false, badInstruments = 0 } = {}) {
   const instRef = () => (instNames.length && chance(r, 0.5) ? pick(r, instNames) : pick(r, LIB));
 
   // Voices
-  const voiceCount = big ? capacity : Math.min(capacity, weighted(r, [[1, 3], [2, 4], [3, 5], [int(r, 4, 12), modern ? 2 : 0], [int(r, 13, 30), modern ? 1 : 0]]));
+  const voiceCount = big ? capacity : Math.min(capacity, weighted(r, [[1, 3], [2, 4], [3, 5], [int(r, 4, 12), 2], [int(r, 13, 30), 1]]));
   const slots = Array.from({ length: capacity }, (_, i) => i).sort(() => r() - 0.5).slice(0, voiceCount);
   if (!big && chance(r, 0.5)) slots.sort((a, b) => a - b);
   doc.voices = [];
@@ -124,16 +121,16 @@ export function genDoc(r, { chaos = 0, big = false, badInstruments = 0 } = {}) {
     if (chance(r, 0.3)) voice.pulse_width = odd(pick(r, [0.1, 0.5, 0.9, 2048, 4094, 100]));
     if (chance(r, 0.4)) voice.adsr = [0, 1, 2, 3].map(() => odd(int(r, 0, 15)));
     if (chance(r, 0.4)) voice.instrument = instRef();
-    if (modern && chance(r, 0.1)) voice.detune = odd(int(r, -100, 100));
+    if (chance(r, 0.1)) voice.detune = odd(int(r, -100, 100));
     voice.patterns = {};
     const names = ["A", "B", "C", "Lead", "p1"].slice(0, int(r, 1, 3));
-    for (const name of names) voice.patterns[name] = genPattern(r, odd, modern, instRef);
+    for (const name of names) voice.patterns[name] = genPattern(r, odd, instRef);
     doc.voices.push(voice);
     players.push({ voice, id: voice.id ?? slot + 1, slot, names });
   }
   if (badName && doc.voices.length) doc.voices[0].instrument = badName;
   // Echo and unison copies replace the pattern set of an extra voice.
-  if (modern && players.length && chance(r, 0.3)) {
+  if (players.length && chance(r, 0.3)) {
     const used = new Set(slots);
     for (let n = 0; n < int(r, 1, 3); n++) {
       const slot = Array.from({ length: capacity }, (_, i) => i).find((s) => !used.has(s) && chance(r, 0.5));
@@ -156,7 +153,7 @@ export function genDoc(r, { chaos = 0, big = false, badInstruments = 0 } = {}) {
     const section = { bars: odd(big ? int(r, 4, 32) : weighted(r, [[1, 3], [2, 4], [4, 3], [8, 2], [int(r, 9, 40), 0.3]])) };
     if (chance(r, 0.5)) section.section = pick(r, ["Intro", "", "Ünï", "s".repeat(80)]);
     if (chance(r, 0.15)) section.tempo = int(r, 40, 210);
-    if (chance(r, 0.1)) section.swing = pick(r, [0, 0.25, 0.5]);
+    if (chance(r, 0.1)) section.swing = pick(r, [0.5, 0.6, 0.75]);
     section.layers = {};
     for (const p of players) {
       if (!chance(r, big ? 0.95 : 0.7)) { if (chance(r, 0.3)) section.layers[`v${p.id}`] = "-"; continue; }
@@ -167,7 +164,7 @@ export function genDoc(r, { chaos = 0, big = false, badInstruments = 0 } = {}) {
   if (chance(r, 0.1)) doc.length_bars = odd(int(r, 1, 20));
 
   // Samples (digis)
-  if (modern && chance(r, big ? 0.9 : 0.2)) {
+  if (chance(r, big ? 0.9 : 0.2)) {
     const rate = weighted(r, [[int(r, 16, 500), 1], [int(r, 500, 3000), 3], [int(r, 3000, 8000), 2], [8000, 1], [4000, 2]]);
     const defs = {};
     const loops = [];
@@ -223,7 +220,7 @@ export function genRound2Doc(r, i) {
     { synth: { osc: "triangle", freq: 330, ms: 40, gain: 0.35, env: { a: 2, s: 0.75, r: 10 } } },
   ]);
   const doc = {
-    sidwave: "1.2", title: "Round 2 grammar", mode: pick(r, ["PAL", "NTSC"]),
+    sidwave: "1.7", title: "Round 2 grammar", mode: pick(r, ["PAL", "NTSC"]),
     tempo: int(r, 82, 128), meter, speed: int(r, 1, 4), cpu: "turbo", accent: int(r, 0, 8),
     sids: [
       { id: "main", address: "$D400", model, pan: "Left 5", filter: { owner: "v1", route: [1, 2] } },
@@ -280,7 +277,7 @@ function filterEnv(r, odd, local) {
   return env;
 }
 
-function genInstrument(r, odd, modern) {
+function genInstrument(r, odd) {
   const inst = {};
   if (chance(r, 0.6)) inst.waveform = pick(r, WAVES);
   if (chance(r, 0.5)) inst.adsr = [0, 1, 2, 3].map(() => odd(int(r, 0, 15)));
@@ -315,7 +312,7 @@ function genInstrument(r, odd, modern) {
   if (chance(r, 0.15)) inst.legato = chance(r, 0.5);
   if (chance(r, 0.1)) inst.ring = true;
   if (chance(r, 0.1)) inst.sync = true;
-  if (modern && chance(r, 0.25)) {
+  if (chance(r, 0.25)) {
     const frames = odd(int(r, 0, 5));
     inst.hard_restart = frames === 0 ? { frames: 0 } : { frames, ...(chance(r, 0.5) ? { adsr: [0, 1, 2, 3].map(() => int(r, 0, 15)) } : {}), ...(chance(r, 0.4) ? { test: true } : {}) };
   }
@@ -341,8 +338,8 @@ function genNote(r, wide) {
   return noteName(int(r, lo, hi));
 }
 
-function genGrooveEntry(r, odd, modern, instRef, wide) {
-  const kind = weighted(r, [["note", 6], ["rest", 2], ["tie", 1.5], ["inst", 2], ["obj", 3], ["chord", modern ? 1.5 : 0.2], ["arpobj", modern ? 1 : 0.2], ["dot", 0.3]]);
+function genGrooveEntry(r, odd, instRef, wide) {
+  const kind = weighted(r, [["note", 6], ["rest", 2], ["tie", 1.5], ["inst", 2], ["obj", 3], ["chord", 1.5], ["arpobj", 1], ["dot", 0.3]]);
   if (kind === "note") return genNote(r, wide);
   if (kind === "rest") return "-";
   if (kind === "dot") return ".";
@@ -358,7 +355,7 @@ function genGrooveEntry(r, odd, modern, instRef, wide) {
   if (chance(r, 0.3)) e.inst = instRef();
   if (chance(r, 0.4)) e.len = odd(pick(r, [0.25, 0.5, 1, 1.5, 2, 4]));
   if (chance(r, 0.3)) e.legato = chance(r, 0.7);
-  const style = weighted(r, [["none", 5], ["porta", 1], ["slide_from", 1], ["bend", modern ? 1.5 : 0], ["gate_off", modern ? 1 : 0]]);
+  const style = weighted(r, [["none", 5], ["porta", 1], ["slide_from", 1], ["bend", 1.5], ["gate_off", 1]]);
   if (style === "porta") e.portamento = odd(int(r, 0, 20));
   else if (style === "slide_from") { e.slide_from = genNote(r, false); if (chance(r, 0.5)) e.portamento = int(r, 1, 10); }
   else if (style === "bend") e.bend = { to: chance(r, 0.5) ? int(r, -12, 12) : genNote(r, false), frames: odd(int(r, 1, 20)) };
@@ -366,12 +363,12 @@ function genGrooveEntry(r, odd, modern, instRef, wide) {
   return e;
 }
 
-function genPattern(r, odd, modern, instRef) {
+function genPattern(r, odd, instRef) {
   const type = weighted(r, [["groove", 6], ["drums", 1.5], ["arp", 2], ["motif", 2]]);
   const wide = chance(r, 0.05);
   const pattern = {};
   if (chance(r, 0.7)) pattern.length = odd(pick(r, [0.25, 0.5, 0.5, 1, 1, 1.5, 2, 0.125, 4, 1 / 64]));
-  if (type === "groove") pattern.groove = Array.from({ length: weighted(r, [[int(r, 1, 6), 3], [int(r, 7, 16), 3], [int(r, 17, 64), 1]]) }, () => genGrooveEntry(r, odd, modern, instRef, wide));
+  if (type === "groove") pattern.groove = Array.from({ length: weighted(r, [[int(r, 1, 6), 3], [int(r, 7, 16), 3], [int(r, 17, 64), 1]]) }, () => genGrooveEntry(r, odd, instRef, wide));
   else if (type === "drums") {
     const letters = ["k", "s", "h", "x"].slice(0, int(r, 1, 4));
     pattern.drums = { kit: Object.fromEntries(letters.map((l) => [l, pick(r, LIB)])), steps: Array.from({ length: int(r, 1, 24) }, () => (chance(r, 0.4) ? "." : pick(r, letters))).join("") };
@@ -380,7 +377,7 @@ function genPattern(r, odd, modern, instRef) {
     pattern.notes = Array.from({ length: int(r, 1, 6) }, () => genNote(r, wide));
     if (chance(r, 0.6)) pattern.frame_rate = odd(int(r, 1, 8));
   } else {
-    pattern.motif = Array.from({ length: int(r, 1, 10) }, () => pick(r, [genNote(r, false), "0", "4", "7", "12", "-", "~", "Cm9", "Am7", "pad", "F", "Gsus4"])).join(pick(r, [" ", ",", ", "]));
+    pattern.motif = Array.from({ length: int(r, 1, 10) }, () => pick(r, [genNote(r, false), "0", "4", "7", "12", "-", "~", "Cm9", "Am7", "F", "Gsus4"])).join(pick(r, [" ", ",", ", "]));
     if (chance(r, 0.4)) pattern.root = genNote(r, false);
   }
   if (chance(r, 0.3)) pattern.transpositions = Array.from({ length: int(r, 1, 4) }, () => int(r, -12, 12));
@@ -466,7 +463,7 @@ function checkCompiled(doc, c, fault) {
   if (!(c.totalFrames > 0)) fault("compile-result-empty-song", `totalFrames = ${c.totalFrames}`);
   const copies = doc.songs && doc.songs.length > 1 ? doc.songs.length : 1;
   if (c.streamBytes.length !== doc.voices.length * copies && c.streamBytes.length !== doc.sids.length * 3 * copies) fault("compile-result-stream-count", `${c.streamBytes.length} streams for ${doc.voices.length} voices`);
-  if (c.requiresTurbo && !doc.cpu && doc.sids.length > 0 && c.warnings.length === 0 && doc.version === "1.2") fault("turbo-needed-but-not-declared", `estimate ${c.worstCaseCyclesPerCall}`);
+  if (c.requiresTurbo && !doc.cpu && doc.sids.length > 0 && c.warnings.length === 0) fault("turbo-needed-but-not-declared", `estimate ${c.worstCaseCyclesPerCall}`);
 }
 
 export function emulate(doc, compiled, { loop, maxCalls }, fault, stats = {}) {
