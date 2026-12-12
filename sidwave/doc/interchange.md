@@ -691,7 +691,7 @@ and `siddump` source is read by reconstruct with a 4 s horizon. The tables are p
 | sf2 | sidwave | 1.00 | 1.00 | 1.00 | 1.00 | exact on the fixture; the fixture song has one tempo and plain instruments |
 | sf2 | midi | 1.00 | 1.00 | 1.00 | 1.00 | exact on the fixture; the fixture song has one tempo and plain instruments |
 | sf2 | musicxml | 1.00 | 1.00 | 1.00 | 1.00 | exact on the fixture; the fixture song has one tempo and plain instruments |
-| sf2 | goattracker | 1.00 | 1.00 | 1.00 | 1.00 | exact on the fixture; the fixture song has one tempo and plain instruments |
+| sf2 | goattracker | 1.00 | 1.00 | 0.95 | 1.00 | exact on the small fixtures (one tempo, plain instruments); the structure fixture alternates two row lengths, and the GoatTracker re-import follows the exported rows, so note ends move by up to a frame (measured 0.954) |
 | sf2 | furnace | 1.00 | 1.00 | 0.96 | 1.00 | exact on the small fixtures (one tempo, plain instruments); the structure fixture alternates two row lengths, which the target writes as one row length, so note ends move by up to a frame |
 | sf2 | sidwizard | 1.00 | 1.00 | 0.96 | 1.00 | exact on the small fixtures (one tempo, plain instruments); the structure fixture alternates two row lengths, which the target writes as one row length, so note ends move by up to a frame |
 | sf2 | cheesecutter | 1.00 | 1.00 | 0.96 | 1.00 | exact on the small fixtures (one tempo, plain instruments); the structure fixture alternates two row lengths, which the target writes as one row length, so note ends move by up to a frame |
@@ -746,8 +746,8 @@ and `siddump` source is read by reconstruct with a 4 s horizon. The tables are p
 | abc | goattracker | 1.00 | 1.00 | 0.95 | 1.00 | the tracker's row grid shortens some note ends |
 | abc | furnace | 1.00 | 1.00 | 0.97 | 1.00 | the tracker's row grid shortens some note ends |
 | abc | sidwizard | 1.00 | 1.00 | 0.97 | 1.00 | the tracker's row grid shortens some note ends |
-| abc | cheesecutter | 1.00 | 1.00 | 0.97 | 1.00 | the tracker's row grid shortens some note ends |
-| abc | sf2 | 1.00 | 1.00 | 0.97 | 1.00 | the tracker's row grid shortens some note ends |
+| abc | cheesecutter | 0.93 | 0.93 | 0.97 | 1.00 | the tracker's row grid shortens some note ends; the exported speed list has 25 row lengths, which the re-import approximates with a frame grid of at most 16 counts, so 2 of 29 note starts are more than one frame off (measured note F1 0.931) |
+| abc | sf2 | 0.89 | 0.89 | 0.97 | 1.00 | the tracker's row grid shortens some note ends; the re-import keeps the exported row lengths exactly, and 3 of 29 note starts of those rows are more than one frame (the onset tolerance) from the source (measured note F1 0.897) |
 <!-- quality:abc:end -->
 
 <!-- quality:goattracker:start -->

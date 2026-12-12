@@ -10,10 +10,9 @@ import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 import { exportEvents } from "../src/interchange/events.js";
 import { Sf2Error, packSequence, parseSf2, readOrderList, readSequence } from "../src/interchange/sf2.js";
 import { importSf2, sf2Vibrato } from "../src/interchange/sf2Import.js";
+import { bestFrameGrid } from "../src/interchange/trackerScore.js";
 // A namespace import, so that this file still loads (and its assertions run) against sources without sf2FrequencyTable.
 import * as sf2 from "../src/interchange/sf2.js";
-// The same for sf2ChainGrid.
-import * as sf2Import from "../src/interchange/sf2Import.js";
 import { exportSf2 } from "../src/interchange/sf2Export.js";
 import { InterchangeInputError } from "../src/interchange/errors.js";
 import { runCli } from "../src/cli.js";
@@ -581,15 +580,17 @@ test("a track whose sequences are all empty plays a rest pattern, and rows of on
   assert.ok(fast.report.losses.some((l) => /hard restart/.test(l)));
 });
 
-test("a tempo chain longer than 16 values becomes a frame grid with the same mean row length", () => {
+test("bestFrameGrid: a tempo chain longer than 16 values becomes a frame grid with the same mean row length", () => {
   // 28 rows of 277 frames (25 x 10 and 3 x 9), as the exporter writes 76 BPM. The grid of the most common count, [10],
   // would make the song 1 % slower and move the row starts by 12 frames over four periods.
   const chain = Array.from({ length: 28 }, (_, k) => (k % 9 === 4 ? 9 : 10));
   assert.equal(chain.reduce((s, v) => s + v, 0), 277);
-  const grid = sf2Import.sf2ChainGrid(chain);
+  const grid = bestFrameGrid(Array.from({ length: 4 * chain.length }, (_, k) => chain[k % chain.length]));
   assert.ok(grid.frames.length <= 16);
   let a = 0, b = 0, worst = 0;
   for (let k = 0; k < 4 * chain.length; k++) { a += chain[k % chain.length]; b += grid.frames[k % grid.frames.length]; worst = Math.max(worst, Math.abs(a - b)); }
   assert.ok(worst <= 1, `row starts move by up to ${worst} frames with the grid ${grid.frames.join(", ")}`);
-  assert.equal(grid.mismatches, chain.filter((v, k) => v !== grid.frames[k % grid.frames.length]).length);
+  let differ = 0;
+  for (let k = 0; k < 4 * chain.length; k++) if (chain[k % chain.length] !== grid.frames[k % grid.frames.length]) differ++;
+  assert.equal(grid.mismatches, differ);
 });

@@ -450,22 +450,41 @@ export function expandTrackerVoice(song: TrackerSong, index: number, rows: numbe
 
 /**
  * The frame grid (`tempo: { frames }`, at most 16 counts) that matches a list of per-row frame counts best. A list that
- * repeats with a period of up to 16 gives that period exactly. Otherwise the period with the fewest rows that differ from the
- * most common count of their phase is used, and `mismatches` counts those rows.
+ * repeats with a period of up to 16 gives that period exactly. Otherwise there are two kinds of candidates: for each period,
+ * the most common count of each phase, and the counts that spread the mean row length of the list evenly over the period.
+ * The candidate whose row starts move least from the row starts of the list is used, so that the song keeps its length: a
+ * grid that matches most rows but has another mean row length moves every later note further. `mismatches` counts the
+ * rows that differ from the grid.
  */
 export function bestFrameGrid(perRow: readonly number[], max = 16): { frames: number[]; mismatches: number } {
-  let best: { frames: number[]; mismatches: number } | undefined;
-  for (let p = 1; p <= Math.min(max, perRow.length) && best?.mismatches !== 0; p++) {
+  const periods = Math.min(max, perRow.length);
+  const candidates: number[][] = [];
+  for (let p = 1; p <= periods; p++) {
     const frames: number[] = [];
-    let mismatches = 0;
     for (let phase = 0; phase < p; phase++) {
       const counts = new Map<number, number>();
       for (let k = phase; k < perRow.length; k += p) counts.set(perRow[k]!, (counts.get(perRow[k]!) ?? 0) + 1);
-      const [value, n] = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]!;
-      frames.push(value);
-      mismatches += [...counts.values()].reduce((s, c) => s + c, 0) - n;
+      frames.push([...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0]);
     }
-    if (!best || mismatches < best.mismatches) best = { frames, mismatches };
+    candidates.push(frames);
   }
-  return best!;
+  const mean = perRow.reduce((s, v) => s + v, 0) / perRow.length;
+  for (let p = 1; p <= periods; p++) {
+    const total = Math.round(mean * p);
+    const even = Array.from({ length: p }, (_, k) => Math.round(((k + 1) * total) / p) - Math.round((k * total) / p));
+    if (even.every((v) => v >= 1)) candidates.push(even);
+  }
+  const mismatchesOf = (frames: readonly number[]) => perRow.reduce((n, v, k) => n + (v === frames[k % frames.length] ? 0 : 1), 0);
+  const drift = (frames: readonly number[]): number => {
+    let a = 0, b = 0, worst = 0;
+    perRow.forEach((v, k) => { a += v; b += frames[k % frames.length]!; worst = Math.max(worst, Math.abs(a - b)); });
+    return worst;
+  };
+  // Fewest moved frames first, then fewest differing rows, then the shortest grid.
+  let best = candidates[0]!, bestKey = [drift(best), mismatchesOf(best), best.length];
+  for (const c of candidates.slice(1)) {
+    const key = [drift(c), mismatchesOf(c), c.length];
+    if (key[0]! < bestKey[0]! || (key[0] === bestKey[0] && (key[1]! < bestKey[1]! || (key[1] === bestKey[1] && key[2]! < bestKey[2]!)))) { best = c; bestKey = key; }
+  }
+  return { frames: best, mismatches: bestKey[1]! };
 }

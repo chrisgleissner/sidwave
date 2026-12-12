@@ -263,9 +263,9 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
   // The row clock: the tempo chain as exact frame counts, one row a quarter beat. Every order list entry becomes an entry of
   // the tracker song (a shared pattern per distinct sequence and entry state); the builder keeps the structure.
   const rowsPerBeat = 4;
-  // The tempo chain repeats; up to 16 values it is the frame grid, a longer one is approximated (sf2ChainGrid).
+  // The tempo chain repeats; up to 16 values it is the frame grid, a longer one is approximated over four of its periods.
   const chainFrames = chain.map((v) => v + 1);
-  const grid = chainFrames.length <= 16 ? { frames: chainFrames, mismatches: 0 } : sf2ChainGrid(chainFrames);
+  const grid = chainFrames.length <= 16 ? { frames: chainFrames, mismatches: 0 } : bestFrameGrid(Array.from({ length: chainFrames.length * 4 }, (_, k) => chainFrames[k % chainFrames.length]!));
   const rowTempo: TrackerTempo = { framesPerRow: grid.frames, rowBeats: 1 / rowsPerBeat };
   if (grid.mismatches) losses.push(`The tempo table has ${chain.length} values; the frame grid keeps at most 16, and ${grid.mismatches} of the ${chain.length} values differ from the grid of ${grid.frames.join(", ")}.`);
   const minT = Math.min(...rowTempo.framesPerRow), maxT = Math.max(...rowTempo.framesPerRow);
@@ -523,31 +523,3 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
 }
 
 
-/**
- * The frame grid of at most 16 counts for a repeating tempo chain longer than 16 values. Candidates are the grid with the
- * most common count per phase (`bestFrameGrid`) and, for each period of 1 to 16 rows, the counts that spread the chain's
- * mean row length evenly over the period. The candidate whose row starts move least from the chain's row starts over four
- * periods of the chain is used, so that the song keeps its length: a grid that matches most rows but has another mean row
- * length moves every later note further. `mismatches` counts the chain values that differ from the grid.
- */
-export function sf2ChainGrid(chainFrames: readonly number[]): { frames: number[]; mismatches: number } {
-  const n = chainFrames.length;
-  const rows = Array.from({ length: n * 4 }, (_, k) => chainFrames[k % n]!);
-  const mean = chainFrames.reduce((s, v) => s + v, 0) / n;
-  const candidates: number[][] = [bestFrameGrid(rows).frames];
-  for (let p = 1; p <= 16; p++) {
-    const total = Math.round(mean * p);
-    candidates.push(Array.from({ length: p }, (_, k) => Math.round(((k + 1) * total) / p) - Math.round((k * total) / p)));
-  }
-  const drift = (frames: readonly number[]): number => {
-    let a = 0, b = 0, worst = 0;
-    rows.forEach((v, k) => { a += v; b += frames[k % frames.length]!; worst = Math.max(worst, Math.abs(a - b)); });
-    return worst;
-  };
-  let best = candidates[0]!, bestDrift = drift(best);
-  for (const c of candidates.slice(1)) {
-    const d = drift(c);
-    if (d < bestDrift || (d === bestDrift && c.length < best.length)) { best = c; bestDrift = d; }
-  }
-  return { frames: best, mismatches: chainFrames.filter((v, k) => v !== best[k % best.length]).length };
-}
