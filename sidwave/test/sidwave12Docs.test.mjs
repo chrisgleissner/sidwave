@@ -10,12 +10,14 @@ import { cutoffHz, resolveCutoff } from "../src/sidwaveFilterModel.js";
 const spec = fs.readFileSync(new URL("../data/sound/sidwave.md", import.meta.url), "utf8");
 const schema = JSON.parse(fs.readFileSync(new URL("../data/sound/sidwave.schema.json", import.meta.url), "utf8"));
 
-test("the LLM quick reference is short and its skeleton compiles", () => {
-  const section = spec.slice(spec.indexOf("## LLM Prompt Template"));
-  assert.ok(section.split(/\s+/).length < 1100, "well under 1,500 tokens");
-  const yaml = /```yaml\n([\s\S]*?)```/.exec(section)[1];
+test("the LLM quick card is short, its skeleton compiles, and the specification points to it", () => {
+  const card = fs.readFileSync(new URL("../data/sound/sidwave-quick.md", import.meta.url), "utf8");
+  assert.ok(card.split(/\s+/).length < 1100, "well under 1,500 tokens");
+  const yaml = /```yaml\n([\s\S]*?)```/.exec(card)[1];
+  assert.match(yaml, /^sidwave: 1\.7$/m);
   const compiled = compileSidwaveToPrg(parseSidwave(yaml));
   assert.ok(compiled.arrangement.length === 6 && compiled.durationSeconds > 60);
+  assert.ok(spec.includes("](sidwave-quick.md)"));
 });
 
 test("the schema describes every 1.2 field of this round", () => {
@@ -34,12 +36,12 @@ test("the schema describes every 1.2 field of this round", () => {
   assert.ok(voice.digi && voice.level && voice.role && voice.center);
 });
 
-test("the spec documents every lint code, the filter curve source and the library version dependence", () => {
+test("the spec documents every lint code, the filter curve source and the library drums", () => {
   for (const code of ["SEQ-CUT", "LOOP-TIE", "LEVEL-NOOP", "FLAT", "REPEAT", "VOL-STEP", "HR-GAP", "HR-SHORT", "TABLE-CUT", "FILTER-SHARED",
     "FILTER-IGNORED", "FILTER-MODEL", "FILTER-BASS", "FILTER-MUTED", "FILTER-STEP", "PW-EDGE", "ARP-FAST", "NO-BASS", "DUP", "CLASH",
     "TEMPO-GRID", "RINGSYNC-SRC", "ONE-SIDE", "DIGI-SHARED"]) assert.ok(spec.includes(`\`${code}\``), code);
   assert.match(spec, /f0_points_6581/);
-  assert.match(spec, /1\.2 document gets the revised library drums|revised library drums/);
+  assert.match(spec, /`lib:kick` \| Triangle falling from E3 to G#1 in 5 frames/);
 });
 
 test("filter model: 8580 reaches 12.5 kHz, the 6581 table is non-linear, Hz round-trips to register units", () => {

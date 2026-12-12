@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import test from "#test/runner";
 import assert from "#test/assert";
-import { parseMotif, parseSidwave } from "../src/sidwave.js";
+import { parseChordArp, parseMotif, parseSidwave } from "../src/sidwave.js";
 import { hzToSidFrequency, maxSidwaveMidi } from "../src/sidwaveCompiler.js";
 
 const spec = readFileSync(new URL("../data/sound/sidwave.md", import.meta.url), "utf8");
@@ -42,53 +42,56 @@ test("specification: the PAL and NTSC note ranges match the 16-bit frequency reg
   assert.equal(notes, noteName(107));
 });
 
-test("specification: chord symbols and the digit rule match parseMotif", () => {
-  const line = must(/chord symbols, expanded to their chord tones in the octave of `root`: (.*)/, "the chord list")[1];
-  const listed = [...line.split(". A digit")[0].matchAll(/`([^`]+)`/g)].flatMap((m) => m[1].split("/"));
-  for (const wanted of ["Cm6", "Cmaj9"]) assert.ok(listed.includes(wanted), `${wanted} is listed in the specification`);
-  for (const bad of ["C6", "C7", "C9"]) assert.ok(!listed.includes(bad), `${bad} is not listed as a chord`);
-  for (const symbol of listed) assert.ok(parseMotif(symbol, "C3", "$.motif").length >= 3, `${symbol} expands to at least three notes`);
-  assert.match(line, /`C6` and `C7` are the notes C6 and C7 and `C9` is rejected/);
+test("specification: the chord quality table matches the parser, and the digit rule matches parseMotif", () => {
+  const table = must(/Chord symbols \(root letter[\s\S]*?\n\n((?:\|.*\n)+)/, "the chord quality table")[1];
+  const rows = table.split("\n").filter((row) => row.startsWith("| ") && !row.startsWith("| Quality") && !row.startsWith("| ---"));
+  const listed = new Map();
+  for (const row of rows) {
+    const cells = row.split("|").slice(1, -1).map((c) => c.trim());
+    for (let i = 0; i + 1 < cells.length; i += 2) {
+      if (cells[i] === "") continue;
+      listed.set(cells[i] === "(none)" ? "" : cells[i].replace(/`/g, ""), cells[i + 1].split(" ").map(Number));
+    }
+  }
+  assert.equal(listed.size, 17);
+  for (const [quality, tones] of listed) {
+    // Chord arpeggios start at the root in octave 3: C3 is MIDI 48.
+    const arp = parseChordArp({ chord: `C${quality}` }, "$");
+    assert.deepEqual(arp.offsets, tones, `C${quality}`);
+    // In a motif, 6, 7 and 9 after the root letter are octaves; every other quality expands to its tones.
+    if (!["6", "7", "9"].includes(quality)) assert.deepEqual(parseMotif(`C${quality}`, "C3", "$.motif"), tones.map((t) => 48 + t), `C${quality}`);
+  }
+  must(/A digit directly after the root letter is an octave number, so `C6` and `C7` are\s+notes/, "the digit rule");
   assert.deepEqual(parseMotif("C6", "C3", "$.motif"), [84]);
   assert.deepEqual(parseMotif("C7", "C3", "$.motif"), [96]);
   assert.throws(() => parseMotif("C9", "C3", "$.motif"), /outside the supported range/);
 });
 
-test("specification: player accepts init, and imports are accepted from 1.4 on", () => {
+test("specification: player accepts only its four keys, and a score accepts imports", () => {
   must(/accepts only `soft_start`, `idle_writes`, `start` and `init`/, "the player keys");
-  const init = 'player: { init: [{ reg: "$D40C", value: 15 }] }\n';
-  assert.doesNotThrow(() => parseSidwave(score("1.5", init)));
-  assert.doesNotThrow(() => parseSidwave(score("1.6", init)));
-  assert.throws(() => parseSidwave(score("1.5", 'player: { bogus: 1 }\n')), /bogus/);
-
-  must(/A `sidwave: 1\.4` \(or later\) score may import libraries/, "imports in 1.4 or later");
-  must(/library is a SIDWave file with `sidwave: 1\.4`, `1\.5` or `1\.6`/, "library versions");
-  must(/`imports` in a document older than `sidwave: 1\.4` is rejected/, "imports in an old document");
+  assert.doesNotThrow(() => parseSidwave(score("1.7", 'player: { init: [{ reg: "$D40C", value: 15 }] }\n')));
+  assert.throws(() => parseSidwave(score("1.7", "player: { bogus: 1 }\n")), /bogus/);
   const imports = "imports:\n  - { as: x, from: ./x.yaml }\n";
-  const options = { imports: () => ({ score: parseYamlless(), libraries: [] }) };
-  function parseYamlless() {
-    return { sidwave: "1.4", title: "T", tempo: 120, voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 1, bars: 1, groove: "A4 - C5 -" } } }], instruments: { lead: { waveform: "pulse", adsr: [0, 4, 12, 3] } }, timeline: [{ section: "Main", bars: 2, layers: { v1: "a" } }] };
-  }
-  for (const version of ["1.4", "1.5", "1.6"]) assert.doesNotThrow(() => parseSidwave(score(version, imports), options), `imports accepted in ${version}`);
-  assert.throws(() => parseSidwave(score("1.3", imports), options), /imports require sidwave: 1\.4 or later/);
+  const options = { imports: () => ({ score: { sidwave: "1.7", title: "T", tempo: 120, voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 1, bars: 1, groove: "A4 - C5 -" } } }], instruments: { lead: { waveform: "pulse", adsr: [0, 4, 12, 3] } }, timeline: [{ section: "Main", bars: 2, layers: { v1: "a" } }] }, libraries: [] }) };
+  assert.doesNotThrow(() => parseSidwave(score("1.7", imports), options));
 });
 
-test("specification: the song limits speed 8 (1.5) and tempo 900 (1.6) match validation", () => {
-  const speed = must(/`speed` up to (\d+) in `sidwave: 1\.5`/, "the 1.5 speed limit");
-  const tempo = must(/`tempo` up to (\d+) in `sidwave: 1\.6`/, "the 1.6 tempo limit");
-  const speedTable = must(/from 1 to 4 \(to (\d+) in 1\.5;/, "the speed row");
-  const tempoTable = must(/30[\u2013-]220 \(30[\u2013-](\d+) in 1\.6/, "the tempo row");
-  // The limits seen by the validator: accepted at the limit, rejected one above it.
-  assert.doesNotThrow(() => parseSidwave(score("1.5", "speed: 8\n")));
-  assert.throws(() => parseSidwave(score("1.5", "speed: 9\n")), /speed/);
-  assert.throws(() => parseSidwave(score("1.4", "speed: 5\n")), /speed/);
-  assert.doesNotThrow(() => parseSidwave(score("1.6", "", "tempo: 900\n")));
-  assert.throws(() => parseSidwave(score("1.6", "", "tempo: 901\n")), /tempo/);
-  assert.throws(() => parseSidwave(score("1.5", "", "tempo: 900\n")), /tempo/);
+test("specification: the speed and tempo ranges of the document table match validation, also in songs", () => {
+  const speed = must(/\| `speed` \| 1\.\.(\d+) \|/, "the speed row");
+  const tempo = must(/\| `tempo` \| 30\.\.(\d+), or a frame grid \|/, "the tempo row");
   assert.equal(Number(speed[1]), 8);
-  assert.equal(Number(speedTable[1]), 8);
   assert.equal(Number(tempo[1]), 900);
-  assert.equal(Number(tempoTable[1]), 900);
+  assert.doesNotThrow(() => parseSidwave(score("1.7", "speed: 8\n")));
+  assert.throws(() => parseSidwave(score("1.7", "speed: 9\n")), /speed/);
+  assert.doesNotThrow(() => parseSidwave(score("1.7", "", "tempo: 900\n")));
+  assert.throws(() => parseSidwave(score("1.7", "", "tempo: 901\n")), /tempo/);
+  assert.throws(() => parseSidwave(score("1.7", "", "tempo: 29\n")), /tempo/);
+  // The song table says "as the document": a song accepts the same limits.
+  must(/\| `tempo`, `speed` \| as the document \|/, "the song tempo and speed row");
+  const song = (field) => score("1.7").replace(/timeline:\n.*\n$/, `songs:\n  - { name: s, ${field}, timeline: [{ bars: 1, layers: { v1: a } }] }\n`);
+  assert.doesNotThrow(() => parseSidwave(song("speed: 8")));
+  assert.doesNotThrow(() => parseSidwave(song("tempo: 900")));
+  assert.throws(() => parseSidwave(song("speed: 9")), /speed/);
 });
 
 test("a frequency of B7 does not fit the 16-bit register on PAL and is clamped, but fits on NTSC", () => {

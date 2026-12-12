@@ -291,12 +291,12 @@ test("sfx keeps the interrupt and decimal flags of the caller, and only the cont
   assert.ok(withFx.contract.maxStackBytes === null || withFx.contract.maxStackBytes <= 16);
 });
 
-test("every YAML example in the effects chapter of the specification and the README parses and compiles with the effects it shows", async () => {
+test("the effects example of the specification and the README example parse and compile with the effects they show", async () => {
   const fs = await import("node:fs");
   const spec = fs.readFileSync(new URL("../data/sound/sidwave.md", import.meta.url), "utf8");
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
   const sources = [
-    spec.slice(spec.indexOf("### Effects"), spec.indexOf("## SIDWave 1.5")),
+    spec.slice(spec.indexOf("### Example: effects"), spec.indexOf("### Example: tracks")),
     readme.slice(readme.indexOf("### Sound effects (SIDWave 1.4)"), readme.indexOf("### Example game programs")),
   ];
   let count = 0;

@@ -640,30 +640,35 @@ test("scores without imports keep their recorded bytes when read with a library 
   }
 });
 
-test("the spec and the schema describe imports and library files", () => {
+test("the spec and the schema describe imports and library files, and the design rationale records the decisions", () => {
   const spec = fs.readFileSync(path.join(here, "..", "data", "sound", "sidwave.md"), "utf8");
+  const rationale = fs.readFileSync(path.join(here, "..", "doc", "design", "language-rationale.md"), "utf8");
   const schema = JSON.parse(fs.readFileSync(path.join(here, "..", "data", "sound", "sidwave.schema.json"), "utf8"));
   assert.ok(schema.properties.imports && schema.$defs.import.properties.sha256 && schema.$defs.libraryFile.properties.library);
-  assert.ok(spec.includes("## Asset libraries (SIDWave 1.4)"));
-  for (const word of ["Observed need", "Rejected alternative", "sidwave lock", "sidwave bundle", "pkg:", "sha256"]) assert.ok(spec.includes(word), word);
+  assert.ok(spec.includes("## Asset libraries"));
+  for (const word of ["sidwave lock", "sidwave bundle", "pkg:", "sha256"]) assert.ok(spec.includes(word), word);
+  const libraries = rationale.slice(rationale.indexOf("## Asset libraries"));
+  for (const word of ["Observed need", "Rejected alternative"]) assert.ok(libraries.includes(word), word);
 });
 
 test("the library file and the import shown in the specification load and compile", () => {
   const spec = fs.readFileSync(path.join(here, "..", "data", "sound", "sidwave.md"), "utf8");
-  const chapter = spec.slice(spec.indexOf("## Asset libraries (SIDWave 1.4)"), spec.indexOf("## Authoring and Validation"));
+  const chapter = spec.slice(spec.indexOf("### Example: asset library"), spec.indexOf("## Playable examples"));
   const [library, imports] = [...chapter.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
   withProject(({ dir }) => {
-    writeLib(dir, "base.yaml", { name: "base", version: "1.0.1", body: "instruments:\n  kick: { waveform: pulse, adsr: [0, 8, 0, 0], wavetable: [{ wave: noise, note: A6 }, { gate: false }] }\n" });
     fs.writeFileSync(path.join(dir, "my-drums.yaml"), library);
     const file = path.join(dir, "s.yaml");
-    const doc = parseSidwave(`${SCORE_HEAD}imports:\n  - { as: d, from: ./my-drums.yaml, effects: [pew] }\nvoices:\n  - { id: 1, patterns: {} }\n  - { id: 2, instrument: lead, patterns: { a: { length: 1, bars: 1, groove: "C4 E4 G4 E4" } } }\ninstruments:\n  lead: { waveform: pulse, adsr: [0, 5, 10, 4] }\ntimeline: [{ bars: 1, layers: { v1: d.beat, v2: a } }]\n`,
+    const doc = parseSidwave(`${SCORE_HEAD.replace("sidwave: 1.4", "sidwave: 1.7")}imports:\n  - { as: d, from: ./my-drums.yaml, effects: [pew] }\nvoices:\n  - { id: 1, patterns: {} }\n  - { id: 2, instrument: lead, patterns: { a: { length: 1, bars: 1, groove: "C4 E4 G4 E4" } } }\ninstruments:\n  lead: { waveform: pulse, adsr: [0, 5, 10, 4] }\ntimeline: [{ bars: 1, layers: { v1: d.beat, v2: a } }]\n`,
       confinedReadOptions(dir, [], file));
-    assert.deepEqual(doc.libraries.map((l) => l.name), ["my-drums", "base"]);
+    assert.deepEqual(doc.libraries.map((l) => l.name), ["my-drums"]);
     assert.equal(doc.effects[0].name, "d_pew");
     assert.ok(compileSidwaveBytes(doc).bytes.length > 0);
-    // The import lines of the specification are well formed.
-    const entries = readImportEntries(YAML.parse(imports.replace("<64 hexadecimal digits>", "0".repeat(64))).imports);
-    assert.deepEqual(entries.map((e) => e.as), ["drums", "pads"]);
+    // The score of the specification imports the library with a pin that matches its text.
+    fs.writeFileSync(path.join(dir, "score.yaml"), imports);
+    const entries = readImportEntries(YAML.parse(imports).imports);
+    assert.deepEqual(entries.map((e) => e.as), ["drums"]);
+    const pinned = parseSidwave(imports, confinedReadOptions(dir, [], path.join(dir, "score.yaml")));
+    assert.equal(pinned.libraries[0].sha256, entries[0].sha256);
   });
 });
 

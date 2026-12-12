@@ -1186,9 +1186,9 @@ test("SIDWAVE three voices with wave and pulse tables and one filter table fit t
 });
 
 
-test("SIDWAVE 1.1 authoring example plays within the three-voice CPU and memory budgets", () => {
+test("SIDWAVE note-options example of the specification plays within the three-voice CPU and memory budgets", () => {
   const spec = fs.readFileSync(new URL("../data/sound/sidwave.md", import.meta.url), "utf8");
-  const example = /```yaml\n(sidwave: 1\.1\n[\s\S]*?)```/.exec(spec)[1];
+  const example = /```yaml\n(sidwave: 1\.7\ntitle: Pattern text and note options\n[\s\S]*?)```/.exec(spec)[1];
   const { compiled, sid } = compile(example);
   const baseline = compile(example.replace(/, portamento: \d+|, legato: true|^    portamento: \d+\n/gm, "")).compiled;
   const { maxPlayCycles, strayWrites } = runPsid(sid, compiled.totalFrames * 2);
