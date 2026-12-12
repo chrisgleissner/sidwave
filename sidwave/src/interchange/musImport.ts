@@ -3,7 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 // Compute! Sidplayer import: runs the three command streams of a MUS file (and of its STR file) with their state
 // (tempo, envelope, waveform, pulse width, vibrato, portamento, transposition, phrases and repeats), places the notes on
-// a common grid and writes the score through the shared grid score builder (SIDWave 1.3). The byte layout is read by
+// a common grid and writes the score through the shared grid score builder. The byte layout is read by
 // sidplayerMus.ts.
 
 import { maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
@@ -359,7 +359,7 @@ const listOf = (counts: Record<string, number>, names: Set<string>, invert: bool
 /**
  * The filter table step of the Sidplayer filter commands FM (type), RES and FC. The player writes FC to $D416 (the high 8
  * bits of the 11-bit cutoff), RES to the high nibble of $D417 and FM to bits 4 to 6 of $D418 (measured against
- * libsidplayfp). FM 3 (low-pass and band-pass together) becomes `lowpass+bandpass`, a SIDWave 1.6 type.
+ * libsidplayfp). FM 3 (low-pass and band-pass together) becomes `lowpass+bandpass`.
  */
 export function musFilterSweep(fs: number, mode: "PAL" | "NTSC"): number {
   return clamp(Math.round((fs * JIFFIES_PER_SECOND) / sidwaveFrameRate(mode)), -2048, 2047);
@@ -384,7 +384,7 @@ function instrumentDef(k: InstrumentKey, mode: "PAL" | "NTSC"): Record<string, u
   return def;
 }
 
-/** Imports a Compute! Sidplayer MUS file (or a MUS file with its STR file) as SIDWave 1.3 text. See doc/interchange.md. */
+/** Imports a Compute! Sidplayer MUS file (or a MUS file with its STR file) as SIDWave text. See doc/interchange.md. */
 export function importMus(bytes: Uint8Array, options: MusOptions = {}): MusImportResult {
   const mode = options.mode ?? "PAL";
   let file = parseMus(bytes);
@@ -538,7 +538,7 @@ export function importMus(bytes: Uint8Array, options: MusOptions = {}): MusImpor
     try {
       yaml = buildGridScore({
         title, ...(author ? { author } : {}), mode, grid: gridQ / beatQ, bars: gridBars, voices, instruments, header, validate: options.validate !== false,
-        ...(sids ? { sids } : {}), ...(JSON.stringify(instruments).includes("lowpass+bandpass") ? { extra: { sidwave: 1.6 } } : {}),
+        ...(sids ? { sids } : {}),
       });
       break;
     } catch (error) {

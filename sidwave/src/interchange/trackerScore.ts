@@ -4,12 +4,12 @@
 // Shared back end of the tracker importers: a tracker song (per-voice order lists of shared patterns, with transpose,
 // repeat, a loop point and a row tempo) as a SIDWave score that keeps the song structure.
 
-import { SIDWAVE_TEMPO_RANGE } from "../sidwave.js";
+import { SIDWAVE_VERSION } from "../sidwave.js";
 import { sidwaveFrameRate } from "../sidwaveCompiler.js";
 import {
-  GridScoreError, barTempo, buildGridScore, checkScore, scoreText, tokens, type GridBar, type GridCell, type StepLookup,
+  GridScoreError, barTempo, checkScore, scoreText, tokens, type GridCell, type StepLookup,
 } from "./gridScore.js";
-import type { InstrumentProgram, NoteChange, ProgramLoss, ProgramVersion } from "./program/model.js";
+import type { InstrumentProgram, NoteChange, ProgramLoss } from "./program/model.js";
 import { noteChangeToSet, programToScore, type SharedTableKind } from "./program/toScore.js";
 
 /**
@@ -50,9 +50,6 @@ export interface TrackerSong {
   patterns: Record<string, TrackerRow[]>;
 }
 
-/** Versions a tracker score can declare. */
-export type TrackerScoreVersion = Exclude<ProgramVersion, "1.2">;
-
 export interface TrackerScoreOptions {
   title: string;
   author?: string;
@@ -61,15 +58,10 @@ export interface TrackerScoreOptions {
   header?: string[];
   /** The instruments that the rows name, written with `programToScore`. */
   instruments?: Record<string, InstrumentProgram>;
-  /**
-   * Instruments that an importer already wrote as SIDWave definitions, with the lowest version that parses them. They are
-   * added next to `instruments` unchanged (a name in both is an error).
-   */
-  instrumentDefs?: { defs: Record<string, Record<string, unknown>>; version: TrackerScoreVersion };
-  /** Further top-level keys of the score, such as `sids` or `tuning`. `instrumentDefs.version` covers the version they need. */
+  /** Instruments that an importer already wrote as SIDWave definitions. They are added next to `instruments` unchanged (a name in both is an error). */
+  instrumentDefs?: Record<string, Record<string, unknown>>;
+  /** Further top-level keys of the score, such as `sids` or `tuning`. */
   extra?: Record<string, unknown>;
-  /** The highest version the score may declare (default 1.6). Below the needed version the output is flattened with typed losses. */
-  maxVersion?: TrackerScoreVersion;
   /** true (default): parse and compile the result; "parse": parse and arrange it; false: no check. */
   validate?: boolean | "parse";
 }
@@ -78,32 +70,25 @@ export interface TrackerScoreOptions {
 export type TrackerLayout =
   /** Every voice has the same order structure: shared sections on a `timeline` with `+N`, `*count` and `loop_to`. */
   | "timeline"
-  /** Per-voice order lists (SIDWave 1.6 `tracks`), each with its own `loop_to` and tempo. */
-  | "tracks"
-  /** Per-voice order lists below 1.6: the voices written out over the longest voice's first pass, in sections of at most 4 bars. */
-  | "flat";
+  /** Per-voice order lists (SIDWave `tracks`), each with its own `loop_to` and tempo. */
+  | "tracks";
 
 export interface TrackerScore {
   yaml: string;
-  /** The declared version: the lowest that expresses the score as written. */
-  version: TrackerScoreVersion;
   layout: TrackerLayout;
   /**
-   * Typed losses: `version` for structure, tempo and changes that `maxVersion` forbids; `value` for tempo changes that
-   * no SIDWave version places exactly; and the losses of the instruments and `set` changes, with field paths
-   * `instruments.<name>.…` and `patterns.<name>[<row>].…`.
+   * Typed losses: `value` for tempo changes that SIDWave does not place exactly, and the losses of the instruments and
+   * `set` changes, with field paths `instruments.<name>.…` and `patterns.<name>[<row>].…`.
    */
   losses: ProgramLoss[];
 }
 
-const VERSIONS: readonly ProgramVersion[] = ["1.2", "1.3", "1.4", "1.5", "1.6"];
-const later = (a: ProgramVersion, b: ProgramVersion): ProgramVersion => (VERSIONS.indexOf(a) >= VERSIONS.indexOf(b) ? a : b);
 /** Beats per bar that a timeline tries, with the metre each one is written as. */
 const METRES: ReadonlyArray<[number, string]> = [[4, "4/4"], [3, "3/4"], [2, "2/4"]];
 const whole = (value: number): boolean => Math.abs(value - Math.round(value)) < 1e-9;
 const shift = (semitones: number): string => (semitones > 0 ? `+${semitones}` : semitones < 0 ? String(semitones) : "");
 const sameTempo = (a: TrackerTempo, b: TrackerTempo): boolean => a.rowBeats === b.rowBeats && a.framesPerRow.join() === b.framesPerRow.join();
-type TempoValue = number | { frames: number[]; row: number };
+type TempoValue = { frames: number[]; row: number };
 
 /** The tempo of each order entry of one voice. */
 interface VoiceTempo {
@@ -117,7 +102,7 @@ interface VoiceTempo {
 }
 
 /**
- * Writes a tracker song as a SIDWave score that keeps its structure, in the lowest version that expresses it.
+ * Writes a tracker song as a SIDWave score that keeps its structure.
  *
  * - When every voice has the same order structure (as many entries; the same repeat, pattern length and tempo at each
  *   entry; the same loop point), the entries become sections on a `timeline`: one section per distinct set of
@@ -125,21 +110,16 @@ interface VoiceTempo {
  *   (on a tie the smallest in size), the rest of a voice's transpose on its layer reference, `*count` for a repeat and
  *   `loop_to` for the loop point. Pattern lengths must be whole bars of one metre (4/4, 3/4 or 2/4), and with a frame
  *   grid of n frame counts every entry must be a multiple of n rows, because each timeline entry starts the grid again.
- * - Otherwise each voice gets its own order list in `tracks` (1.6) with its own `loop_to` and starting tempo.
- * - Below 1.6 such a song is flattened: the voices are written out over the longest voice's first pass and the whole
- *   score loops to its start; that is a typed `version` loss of field `tracks`.
+ * - Otherwise each voice gets its own order list in `tracks` with its own `loop_to` and starting tempo.
  *
- * Patterns keep their names and lengths. A tempo is a BPM number when the row clock is one whole frame count with an
- * integer BPM inside the 1.3 range, else a 1.6 frame grid; below 1.6 the grid becomes the nearest BPM with a loss.
- * Tempo changes of the order list become section tempos on a timeline. A track and the flattened form keep one tempo
- * per voice, and a tempo change inside a pattern (after its first row) takes effect from the next order entry; both
- * are `value` losses. Mid-note changes (`set`) need 1.6 and are left out with a loss below it. A table that
- * instruments share becomes a named table (1.6). Each voice keeps one row length (`rowBeats`).
+ * Patterns keep their names and lengths. The row clock is always written as a frame grid (`tempo: { frames }`).
+ * Tempo changes of the order list become section tempos on a timeline. A track keeps one tempo per voice, and a tempo
+ * change inside a pattern (after its first row) takes effect from the next order entry; both are `value` losses.
+ * Mid-note changes (`set`) are written as `set` mappings. A table that instruments share becomes a named table. Each
+ * voice keeps one row length (`rowBeats`).
  */
 export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptions): TrackerScore {
   checkSong(song);
-  const maxVersion = options.maxVersion ?? "1.6";
-  const allow16 = maxVersion === "1.6";
   const mode = options.mode ?? "PAL";
   const fps = sidwaveFrameRate(mode);
   const speed = song.speed ?? 1;
@@ -150,7 +130,6 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
     lost.add(loss.field);
     losses.push(loss);
   };
-  let version: ProgramVersion = "1.3";
 
   // Instruments, their named tables, and where each source table step is written (for set jumps into a table).
   const instruments: Record<string, Record<string, unknown>> = {};
@@ -158,9 +137,8 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
   const sharedSteps: Partial<Record<SharedTableKind, Record<string, number[]>>> = {};
   const ownSteps: Record<string, Partial<Record<SharedTableKind, ReadonlyArray<number | undefined>>>> = {};
   for (const [name, program] of Object.entries(options.instruments ?? {})) {
-    const out = programToScore(program, { maxVersion, fps, speed });
+    const out = programToScore(program, { fps, speed });
     instruments[name] = out.def;
-    version = later(version, out.version);
     losses.push(...out.losses.map((l) => ({ ...l, field: `instruments.${name}.${l.field}` })));
     ownSteps[name] = { ...out.stepIndex.own };
     for (const [kind, named] of Object.entries(out.tables ?? {}) as Array<[SharedTableKind, Record<string, Record<string, unknown>>]>) {
@@ -175,30 +153,23 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
     }
   }
   if (options.instrumentDefs) {
-    for (const [name, def] of Object.entries(options.instrumentDefs.defs)) {
+    for (const [name, def] of Object.entries(options.instrumentDefs)) {
       if (instruments[name]) throw new GridScoreError(`the instrument "${name}" is given both as a program and as a definition`);
       instruments[name] = def;
     }
-    version = later(version, options.instrumentDefs.version);
   }
   const stepIndex: StepLookup = (kind, table) => sharedSteps[kind]?.[table] ?? ownSteps[table]?.[kind];
 
-  // The patterns that an order list plays, with their set changes written once (or left out below 1.6).
+  // The patterns that an order list plays, with their set changes written once.
   const patterns: Record<string, TrackerRow[]> = {};
   const sets = new Map<NoteChange, Record<string, unknown> | undefined>();
   for (const name of new Set(song.voices.flatMap((voice) => voice.order.map((e) => e.pattern)))) {
     patterns[name] = song.patterns[name]!.map((row, r) => {
       if (!row.set) return row;
-      if (allow16) {
-        const out = noteChangeToSet(row.set, { maxVersion: "1.6", speed, fps, stepIndex });
-        sets.set(row.set, out.set);
-        losses.push(...out.losses.map((l) => ({ ...l, field: `patterns.${name}[${r}].${l.field}` })));
-        version = "1.6";
-        return row;
-      }
-      lose({ kind: "version", field: `patterns.${name}[${r}].set`, requires: "1.6", message: "a mid-note change (set) requires sidwave: 1.6; the change is left out" });
-      const { set: _set, ...rest } = row;
-      return rest;
+      const out = noteChangeToSet(row.set, { speed, fps, stepIndex });
+      sets.set(row.set, out.set);
+      losses.push(...out.losses.map((l) => ({ ...l, field: `patterns.${name}[${r}].${l.field}` })));
+      return row;
     });
   }
   // A copy per use: a pattern that two voices play would otherwise be written with YAML anchors.
@@ -211,20 +182,15 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
   // A row clock is always written as a frame grid. At the real frame rate (50.12 Hz PAL, 59.83 Hz NTSC) a whole number
   // of frames per row is no whole BPM, and a BPM tempo rounds each onset from its beat position, so rows would land up
   // to one frame off the tracker's rows, differently in a loop pass than in the first pass.
-  const tempoOf = (t: TrackerTempo, field: string): TempoValue => {
-    if (allow16) { version = "1.6"; return { frames: [...t.framesPerRow], row: t.rowBeats }; }
-    const approx = Math.min(SIDWAVE_TEMPO_RANGE.max, Math.max(SIDWAVE_TEMPO_RANGE.min, Math.round(meanBpm(t, fps) * 10000) / 10000));
-    lose({ kind: "version", field, requires: "1.6", message: `a row clock of [${t.framesPerRow.join(", ")}] frames requires sidwave: 1.6 (tempo: { frames }); ${approx} BPM is written, which places rows up to one frame off` });
-    return approx;
-  };
-  const tempoValue = (t: TempoValue) => (typeof t === "number" ? t : barTempo({ tempo: 0, frames: t }));
-  const tempo = tempoOf(song.tempo, "tempo");
+  const tempoOf = (t: TrackerTempo): TempoValue => ({ frames: [...t.framesPerRow], row: t.rowBeats });
+  const tempoValue = (t: TempoValue) => barTempo({ tempo: 0, frames: t });
+  const tempo = tempoOf(song.tempo);
 
   const rowsOf = (entry: TrackerOrderEntry): number => patterns[entry.pattern]!.length;
   const header = options.header ?? [];
   const voiceDefs = () => song.voices.map((voice, i) => voiceDef(voice, i, patterns, voiceTempos[i]!.start.rowBeats, writeSet));
   const head = () => ({
-    sidwave: Number(version), title: options.title.slice(0, 80) || "Imported", ...(options.author ? { author: options.author.slice(0, 80) } : {}),
+    sidwave: SIDWAVE_VERSION, title: options.title.slice(0, 80) || "Imported", ...(options.author ? { author: options.author.slice(0, 80) } : {}),
     tempo: tempoValue(tempo), mode, ...(speed > 1 ? { speed } : {}), ...(options.extra ?? {}),
   });
   // Kit hits inside pitched voices: the kit letter and the instrument it plays.
@@ -235,7 +201,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
     ...(Object.keys(instruments).length ? { instruments } : {}),
     ...(Object.keys(inlineKit).length ? { kit: inlineKit } : {}),
   });
-  /** Losses for the tempo changes of voices that keep one tempo (tracks and the flattened form). */
+  /** Losses for the tempo changes of voices that keep one tempo (tracks). */
   const keepOneTempo = () => voiceTempos.forEach((vt, k) => vt.at.forEach((t, i) => {
     if (!sameTempo(t, i ? vt.at[i - 1]! : vt.start)) {
       lose({ kind: "value", field: `voices[${k}].order[${i}].tempo`, message: "a tempo change inside a per-voice order list has no SIDWave form; the voice keeps its tempo" });
@@ -255,10 +221,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
       const common = mostCommonTranspose(entries.map((e) => e.transpose));
       const layers = Object.fromEntries(entries.map((e, k) => [`v${k + 1}`, `${e.pattern}${shift(e.transpose - common)}`]));
       const bars = Math.round((rowsOf(lead) * vt.start.rowBeats) / beatsPerBar);
-      // A tempo that lasts over several entries is reported once, at the entry that sets it.
-      let from = i;
-      while (from > 0 && sameTempo(vt.at[from - 1]!, vt.at[i]!)) from--;
-      const own = sameTempo(vt.at[i]!, song.tempo) ? {} : { tempo: tempoValue(tempoOf(vt.at[i]!, `voices[0].order[${from}].tempo`)) };
+      const own = sameTempo(vt.at[i]!, song.tempo) ? {} : { tempo: tempoValue(tempoOf(vt.at[i]!)) };
       const key = JSON.stringify([bars, own, layers]);
       let name = names.get(key);
       if (!name) {
@@ -281,54 +244,22 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
     return finish(doc, "timeline");
   }
 
-  if (allow16) {
-    keepOneTempo();
-    const tracks = Object.fromEntries(song.voices.map((voice, i) => {
-      const play = voice.order.map((e) => `${e.pattern}${shift(e.transpose)}${e.repeat > 1 ? `*${e.repeat}` : ""}`).join(" ");
-      // loop_to counts the items of the expanded list, so a repeated entry counts as many items as it repeats.
-      const loopItem = 1 + voice.order.slice(0, voice.loopTo).reduce((n, e) => n + e.repeat, 0);
-      const start = voiceTempos[i]!.start;
-      const own = sameTempo(start, song.tempo) ? {} : { tempo: tempoValue(tempoOf(start, `voices[${i}].tempo`)) };
-      return [`v${i + 1}`, { play, ...(loopItem > 1 ? { loop_to: loopItem } : {}), ...own }];
-    }));
-    version = "1.6";
-    return finish({ ...head(), ...body(), voices: voiceDefs(), tracks }, "tracks");
-  }
-
-  // Below 1.6: write the voices out over the longest first pass, in whole 4/4 bars, at the song tempo.
-  const barRows = 4 / song.tempo.rowBeats;
-  if (!whole(barRows)) throw new GridScoreError(`a row of ${song.tempo.rowBeats} beats does not divide a 4/4 bar; the song cannot be written out below sidwave: 1.6`);
-  voiceTempos.forEach((vt, i) => {
-    if (!sameTempo(vt.start, song.tempo)) {
-      lose({ kind: "version", field: `voices[${i}].tempo`, requires: "1.6", message: "a tempo of one voice requires sidwave: 1.6 (tracks); the voice plays at the song tempo" });
-    }
-  });
   keepOneTempo();
-  const pass = Math.max(...song.voices.map((voice) => voice.order.reduce((n, e) => n + rowsOf(e) * e.repeat, 0)));
-  const bars = Math.ceil(pass / barRows);
-  lose({
-    kind: "version", field: "tracks", requires: "1.6",
-    message: `per-voice order lists (tracks) require sidwave: 1.6; the voices are written out for ${bars} bars and the whole score loops to its start`,
-  });
-  const grid: GridBar[] = Array.from({ length: bars }, () => ({ cells: Math.round(barRows), sig: "4/4", tempo: tempo as number }));
-  const yaml = buildGridScore({
-    title: options.title, ...(options.author ? { author: options.author } : {}), mode, grid: song.tempo.rowBeats, bars: grid,
-    voices: song.voices.map((voice, i) => ({ name: voice.name ?? `Voice ${i + 1}`, cells: expandTrackerVoice({ ...song, patterns }, i, bars * Math.round(barRows)) })),
-    instruments, header, validate: options.validate ?? true, minVersion: version, losses, ...(speed > 1 ? { speed } : {}), ...(options.extra ? { extra: options.extra } : {}),
-  });
-  return { yaml, version: version as TrackerScoreVersion, layout: "flat", losses };
+  const tracks = Object.fromEntries(song.voices.map((voice, i) => {
+    const play = voice.order.map((e) => `${e.pattern}${shift(e.transpose)}${e.repeat > 1 ? `*${e.repeat}` : ""}`).join(" ");
+    // loop_to counts the items of the expanded list, so a repeated entry counts as many items as it repeats.
+    const loopItem = 1 + voice.order.slice(0, voice.loopTo).reduce((n, e) => n + e.repeat, 0);
+    const start = voiceTempos[i]!.start;
+    const own = sameTempo(start, song.tempo) ? {} : { tempo: tempoValue(tempoOf(start)) };
+    return [`v${i + 1}`, { play, ...(loopItem > 1 ? { loop_to: loopItem } : {}), ...own }];
+  }));
+  return finish({ ...head(), ...body(), voices: voiceDefs(), tracks }, "tracks");
 
   function finish(doc: Record<string, unknown>, layout: TrackerLayout): TrackerScore {
-    doc.sidwave = Number(version);
     const text = scoreText(doc, header, ["sections.*", "tracks.*"]);
     checkScore(doc, text, options.validate ?? true);
-    return { yaml: text, version: version as TrackerScoreVersion, layout, losses };
+    return { yaml: text, layout, losses };
   }
-}
-
-/** The BPM of a row clock at the real frame rate `fps`: 60 x fps x rowBeats / mean frames per row. */
-function meanBpm(t: TrackerTempo, fps: number): number {
-  return (60 * fps * t.rowBeats) / (t.framesPerRow.reduce((a, b) => a + b, 0) / t.framesPerRow.length);
 }
 
 /** The most common of the transposes; on a tie the smallest in size (then the lower one). */

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// Standard MIDI File import: type 0 and 1 files become a SIDWave 1.3 score (YAML text) plus a report.
+// Standard MIDI File import: type 0 and 1 files become a SIDWave score (YAML text) plus a report.
 
 import yaml, { isMap, isScalar, isSeq } from "yaml";
-import { SidwaveValidationError, midiToNoteName, parseSidwave } from "../sidwave.js";
+import { SIDWAVE_VERSION, SidwaveValidationError, midiToNoteName, parseSidwave } from "../sidwave.js";
 import { compileSidwaveToPrg, maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { IMPORT_DRUMS, instrumentForProgram, type ImportInstrument } from "./gm.js";
 import { benefitsFromTwoVoices, countUnknownHits, selectDrumHits, sidList, type DrumGroup, type DrumHit } from "./drumVoices.js";
@@ -454,7 +454,7 @@ export function importMidi(bytes: Uint8Array, options: MidiImportOptions = {}): 
     });
   }
   const doc: Record<string, unknown> = {
-    sidwave: 1.3, title: title.slice(0, 80), tempo: firstTempo, mode, ...(songSig === "4/4" ? {} : { meter: songSig === "3/4" ? 3 : songSig }),
+    sidwave: SIDWAVE_VERSION, title: title.slice(0, 80), tempo: firstTempo, mode, ...(songSig === "4/4" ? {} : { meter: songSig === "3/4" ? 3 : songSig }),
     ...(instruments.size ? { instruments: Object.fromEntries([...instruments.values()].map(({ name, ...rest }) => [name, rest])) } : {}),
     ...(sidCount > 1 ? { sids: sidList(slots.length) } : {}),
     voices: voiceDefs, timeline,

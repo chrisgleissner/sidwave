@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// Furnace import (C64 SID subset): .fur modules become a SIDWave 1.3 score plus a report.
+// Furnace import (C64 SID subset): .fur modules become a SIDWave score plus a report.
 
 import { midiToNoteName } from "../sidwave.js";
 import { maxSidwaveMidi } from "../sidwaveCompiler.js";
@@ -11,8 +11,6 @@ import type { NoteChange } from "./program/model.js";
 
 export interface FurnaceImportOptions {
   title?: string; mode?: "PAL" | "NTSC"; validate?: boolean; maxRows?: number;
-  /** The highest SIDWave version to write (default 1.6). Below 1.6 mid-note changes are left out with a typed loss. */
-  maxVersion?: "1.3" | "1.4" | "1.5" | "1.6";
 }
 export interface FurnaceImportReport {
   format: "furnace";
@@ -121,7 +119,6 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
   // Effect commands. Furnace SID effects: 04xy vibrato (x speed, y depth), 10xx waveform, 11xx coarse cutoff, 12xx coarse pulse
   // width, 13xx resonance. A new note takes waveform and pulse width from its instrument, so those two become an instrument
   // of its own; the cutoff and resonance of a new note and every effect of a sounding note become a mid-note change.
-  const allowSet = (options.maxVersion ?? "1.6") === "1.6";
   const notImported = new Map<string, number>();
   const noteLoss = (what: string): void => { notImported.set(what, (notImported.get(what) ?? 0) + 1); };
   const EFFECT_NAMES: Record<number, string> = { 0: "arpeggio", 1: "slide up", 2: "slide down", 3: "portamento", 0xa: "volume slide", 0xb: "jump to order", 0xd: "jump to next pattern", 0xf: "speed", 0x14: "filter mode", 0x15: "envelope reset time" };
@@ -181,8 +178,7 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
         sounding = true;
         notes++;
       } else if (row.note !== undefined) sounding = false;
-      else if (sounding) cells[r] = { kind: "tie", ...(change.set && allowSet ? { set: change.set } : {}) };
-      if (change.set && !(row.note !== undefined && row.note < 180) && !allowSet) noteLoss("mid-note changes need sidwave 1.6");
+      else if (sounding) cells[r] = { kind: "tie", ...(change.set ? { set: change.set } : {}) };
     }
     voices.push({ name: `Channel ${c + 1}`, cells });
     reports.push({ id: c + 1, notes, octaveShifted: shifted });

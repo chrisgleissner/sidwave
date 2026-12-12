@@ -6,7 +6,7 @@
 // notes land on the call at which the SID-Wizard player starts them. Mapping and losses: doc/interchange.md.
 
 import yaml, { isMap, isScalar, isSeq } from "yaml";
-import { SidwaveValidationError, midiToNoteName, parseSidwave } from "../sidwave.js";
+import { SIDWAVE_VERSION, SidwaveValidationError, midiToNoteName, parseSidwave } from "../sidwave.js";
 import { compileSidwaveToPrg, maxSidwaveMidi } from "../sidwaveCompiler.js";
 import { GridScoreError } from "./gridScore.js";
 import { trackerSongToScore, type TrackerRow, type TrackerTempo, type TrackerVoice } from "./trackerScore.js";
@@ -21,8 +21,6 @@ export interface SwmImportOptions {
   /** Longest song imported, in seconds. Default 600. */
   maxSeconds?: number;
   validate?: boolean;
-  /** The highest SIDWave version to write (default 1.6). Below 1.6 the tracks are written out with typed losses. */
-  maxVersion?: "1.3" | "1.4" | "1.5" | "1.6";
 }
 
 export interface SwmImportReport {
@@ -176,7 +174,7 @@ export function importSwm(input: Uint8Array, options: SwmImportOptions = {}): Sw
 
 /** True when a one-note score with the instrument at `pitch` is accepted by the compiler. */
 function instrumentFits(instrument: Record<string, unknown>, pitch: number, mode: "PAL" | "NTSC"): boolean {
-  const text = yaml.stringify({ sidwave: "1.4", title: "fit", tempo: 100, mode, instruments: { i: instrument }, voices: [{ id: 1, instrument: "i", patterns: { a: { length: 1, bars: 1, groove: `${midiToNoteName(pitch)} ~ - -` } } }], timeline: [{ section: "s", bars: 1, layers: { v1: "a" } }] });
+  const text = yaml.stringify({ sidwave: SIDWAVE_VERSION, title: "fit", tempo: 100, mode, instruments: { i: instrument }, voices: [{ id: 1, instrument: "i", patterns: { a: { length: 1, bars: 1, groove: `${midiToNoteName(pitch)} ~ - -` } } }], timeline: [{ section: "s", bars: 1, layers: { v1: "a" } }] });
   try { compileSidwaveToPrg(parseSidwave(text)); return true; } catch (error) { if (error instanceof SidwaveValidationError) return false; throw error; }
 }
 
@@ -406,9 +404,9 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
   let out: ReturnType<typeof trackerSongToScore>;
   try {
     out = trackerSongToScore({ tempo: row16, voices, patterns, ...(speed > 1 ? { speed } : {}) }, {
-      title, ...(author ? { author } : {}), mode, validate: true, maxVersion: options.maxVersion ?? "1.6",
+      title, ...(author ? { author } : {}), mode, validate: true,
       header: [`Imported from a SID-Wizard ${m.kind.toUpperCase()} module (subtune ${subtune} of ${subtunes}) by SIDWave.`, `One pattern row is ${rb} beats on a frame grid; see the import report for what was approximated or dropped.`],
-      instrumentDefs: { defs, version: "1.4" },
+      instrumentDefs: defs,
     });
   } catch (error) {
     if (error instanceof GridScoreError || error instanceof SidwaveValidationError) return undefined;
@@ -657,7 +655,7 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
   const title = options.title ?? (authorTitle || "Imported SID-Wizard module");
   const author = m.author.includes(":") ? m.author.split(":")[0]!.trim() : m.author.trim();
   const doc: Record<string, unknown> = {
-    sidwave: "1.4", title: title.slice(0, 80), ...(author ? { author: author.slice(0, 80) } : {}), tempo: Math.round(bpm * 1e6) / 1e6, mode,
+    sidwave: SIDWAVE_VERSION, title: title.slice(0, 80), ...(author ? { author: author.slice(0, 80) } : {}), tempo: Math.round(bpm * 1e6) / 1e6, mode,
     ...(m.speed > 1 ? { speed: m.speed } : {}),
     ...(m.kind === "sws" ? { sids: [{ id: "sid1", address: "$D400" }, { id: "sid2", address: "$D420" }] } : {}),
     ...(Object.keys(instruments).length ? { instruments } : {}), voices: voiceDefs, timeline,
@@ -704,7 +702,7 @@ export function importSwi(input: Uint8Array, options: SwmImportOptions = {}): Sw
     }
   }
   const doc: Record<string, unknown> = {
-    sidwave: "1.4", title: options.title ?? (swi.instrument.name.trim() || "SID-Wizard instrument"), tempo: 100, mode,
+    sidwave: SIDWAVE_VERSION, title: options.title ?? (swi.instrument.name.trim() || "SID-Wizard instrument"), tempo: 100, mode,
     instruments: { inst: conv.yaml },
     voices: [{ id: 1, name: "Instrument", instrument: "inst", patterns: { a: { length: 1, bars: 1, groove: "C4 ~ - -" } } }],
     timeline: [{ section: "demo", bars: 1, layers: { v1: "a" } }],

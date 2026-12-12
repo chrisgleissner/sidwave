@@ -115,7 +115,7 @@ export function programFromArrangement(
   const chip = arrangement.chips?.[sid];
   return programFromCompiled(arrangement.instruments[index]!, {
     callRate: arrangement.fps, speed: doc.speed, name: at.name,
-    // The definition as the compiler sees it: SIDWave 1.6 references and jumps linearised into plain tables.
+    // The definition as the compiler sees it: SIDWave table references and jumps linearised into plain tables.
     def: definitionOf(linearizeTables(at.definitions ?? doc), at.name), model: doc.sids[sid]?.model,
     ...(chip?.owner !== undefined && chip.route !== undefined ? { ownerRoute: chip.route } : {}),
   });
@@ -142,7 +142,7 @@ function compileProbe(doc: ParsedSidwave, name: string, sid: number): { probe: P
   const model = doc.sids[sid]?.model;
   const probe: ParsedSidwave = {
     ...template,
-    // SIDWave 1.6 table references and jumps are resolved against the document's own tables before the probe is built.
+    // SIDWave table references and jumps are resolved against the document's own tables before the probe is built.
     instruments: linearizeTables(doc).instruments,
     voices: template.voices.map((voice) => ({ ...voice, instrument: name })),
     sids: template.sids.map((entry) => ({ ...entry, ...(model ? { model } : {}) })),
@@ -342,7 +342,7 @@ function registerTable(
       for (let i = g.from; i < g.to; i++) calls += steps[i]!.frames;
       const extra: Partial<FilterStep> = filter ? {
         ...(s.resonance !== undefined ? { resonance: s.resonance } : {}), ...(s.type !== undefined ? { type: s.type } : {}),
-        // SIDWave 1.6: the routing as the $D417 mask (channel n is bit n-1) and the voice-3 mute bit.
+        // The routing as the $D417 mask (channel n is bit n-1) and the voice-3 mute bit.
         ...(s.route !== undefined ? { route: s.route.reduce((bits, channel) => bits | (1 << (channel - 1)), 0) } : {}),
         ...(s.voice3Off !== undefined ? { voice3Off: s.voice3Off } : {}),
       } : {};

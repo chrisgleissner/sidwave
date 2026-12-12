@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// MOD import: a ProTracker-family module becomes a SIDWave 1.3 score plus a report. See doc/interchange.md for the mapping.
+// MOD import: a ProTracker-family module becomes a SIDWave score plus a report. See doc/interchange.md for the mapping.
 
 import { maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { IMPORT_DRUMS } from "./gm.js";

@@ -294,7 +294,7 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
   for (const v of voices) for (const n of v.notes) frames.push(frameOf(n.on.time), frameOf(n.off.time));
   frames.push(frameOf(score.durationSeconds));
   // Row grid: a constant row length, or a repeating list of row lengths (the speed list of the player) that keeps the tempo.
-  // A document with a frame grid (SIDWave 1.6, as the importers write it) is exported with its own row lengths.
+  // A document with a frame grid (as the importers write it) is exported with its own row lengths.
   const documentGrid = doc.tempoGrid && multiplier === 1 ? gridFromFrames(doc.tempoGrid.frames, frames, Math.round(score.durationSeconds * frameRate), 3, 12) : undefined;
   const grid = documentGrid ?? planRowGrid(score, frames, { minRow: 3, maxRow: 12, maxChain: 100, frameRate });
   const rowFrames = grid.rowFrames, best = grid.error;
@@ -474,7 +474,7 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
   if (filterDropped) losses.push(loss(LossCode.FILTER_DROPPED, "lost", `${filterDropped} filter table(s) do not fit the 63 entries of the filter program and are not exported.`, { count: filterDropped }));
   if (vibratoDelayed) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${vibratoDelayed} vibrato(s) start after a delay in the score; the command table has no delay, so they start with the note.`, { count: vibratoDelayed }));
   if (vibratoUnwritten) losses.push(loss(LossCode.VIBRATO_DROPPED, "lost", `${vibratoUnwritten} vibrato(s) cannot be written (the command table is full) and are not exported.`, { count: vibratoUnwritten }));
-  if (vibratoRegister) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${vibratoRegister} vibrato(s) in register units (SIDWave 1.6 depth_reg) are converted to semitones at the pitch of each note.`, { count: vibratoRegister }));
+  if (vibratoRegister) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${vibratoRegister} vibrato(s) in register units (SIDWave depth_reg) are converted to semitones at the pitch of each note.`, { count: vibratoRegister }));
   if (vibratoNotes) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", "Vibrato fade is not kept; a vibrato is one command per note with the depth and rate rounded to the steps of the command table.", { count: vibratoNotes }));
   if (slidesWritten) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${slidesWritten} slide(s) are written as wave table steps of whole semitones.`, { count: slidesWritten }));
   if (usedSlide) losses.push(loss(LossCode.SLIDE_DROPPED, "lost", "Instrument slides are not exported (a CheeseCutter wave table adds semitones only upwards, so only a slide that starts above the note, or a slide in register units, is written as wave steps).", { count: usedSlide }));

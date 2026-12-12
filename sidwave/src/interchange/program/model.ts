@@ -10,14 +10,11 @@ export type Adsr = [number, number, number, number];
 /**
  * Waveform name. The canonical names are `triangle`, `saw`, `pulse` and `noise`, joined with `+` in that order for a
  * combined waveform (`triangle+saw`); this is the naming of `ExportedInstrument.waveform`. Wavetable steps may also be
- * `none` (SIDWave 1.5: no waveform bits).
+ * `none` (no waveform bits).
  */
 export type WaveformName = string;
 
-/** SIDWave versions that `programToScore` can target. 1.0 and 1.1 instruments compile with other rules and are never emitted. */
-export type ProgramVersion = "1.2" | "1.3" | "1.4" | "1.5" | "1.6";
-
-/** A jump step of a table program: playback continues at step `jump` of the same table, without taking time (SIDWave 1.6). */
+/** A jump step of a table program: playback continues at step `jump` of the same table, without taking time. */
 export interface JumpStep { jump: number }
 
 /**
@@ -32,11 +29,11 @@ export interface TableProgram<S> {
   loop?: number;
   /** True when every attack restarts the table (the default); false keeps it running across notes (SIDWave `reset: false`). */
   reset: boolean;
-  /** Pulse tables only: an `add` wraps modulo 4096 instead of clamping to 1..4094 (SIDWave 1.5 `wrap`). */
+  /** Pulse tables only: an `add` wraps modulo 4096 instead of clamping to 1..4094 (SIDWave `wrap`). */
   wrap?: boolean;
-  /** Name of a shared SIDWave 1.6 table this program comes from (`{ use: name }`). Emitted inline before 1.6. */
+  /** Name of a shared SIDWave table this program comes from (`{ use: name }`). */
   sharedName?: string;
-  /** Zero-based step that playback starts at (SIDWave 1.6 `{ use, step }`); default 0. */
+  /** Zero-based step that playback starts at (SIDWave `{ use, step }`); default 0. */
   start?: number;
 }
 
@@ -46,9 +43,9 @@ export type WavePitch =
   | { rel: number }
   /** An absolute MIDI note (SIDWave `note: C5`). */
   | { abs: number }
-  /** An exact 16-bit frequency register value (SIDWave 1.5 `reg`). */
+  /** An exact 16-bit frequency register value (SIDWave `reg`). */
   | { reg: number }
-  /** Keeps the frequency register from before the step (SIDWave 1.6 `note: hold`). */
+  /** Keeps the frequency register from before the step (SIDWave `note: hold`). */
   | "hold";
 
 /**
@@ -79,7 +76,7 @@ export interface WaveStep {
 
 /** One pulse table step: exactly one of `set` and `add` is present. */
 export interface PulseStep {
-  /** Pulse width register value 0..4094 (0 requires SIDWave 1.5). */
+  /** Pulse width register value 0..4094 (0 in a table step). */
   set?: number;
   /** Change of the pulse width per application, in register units. */
   add?: number;
@@ -104,9 +101,9 @@ export interface FilterStep {
   resonance?: number;
   /** Filter type as the `$D418` bits 4-6: `$10` low-pass, `$20` band-pass, `$40` high-pass and their combinations. */
   type?: number;
-  /** Routing mask (`$D417` low nibble, bit 0 = channel 1); SIDWave 1.6 `route`. */
+  /** Routing mask (`$D417` low nibble, bit 0 = channel 1); SIDWave `route`. */
   route?: number;
-  /** `$D418` bit 7; SIDWave 1.6 `voice3_off`. */
+  /** `$D418` bit 7; SIDWave `voice3_off`. */
   voice3Off?: boolean;
   /** Player calls the step lasts, at least 1. */
   calls: number;
@@ -120,7 +117,7 @@ export type ProgramVibrato =
    * comes from a definition that compiles to the same player values, else they are read back from `exact`.
    */
   | { kind: "semitone"; depth: number; rateHz: number; delayCalls: number; fadeCalls?: number; exact?: VibratoPlayerValues }
-  /** SIDWave 1.6 `depth_reg`: ±`depth` frequency register units, with a quarter period of `quarterCalls` calls. */
+  /** SIDWave `depth_reg`: ±`depth` frequency register units, with a quarter period of `quarterCalls` calls. */
   | { kind: "register"; depth: number; quarterCalls: number; delayCalls: number };
 
 /** The vibrato values the SIDWave player uses, so an exporter need not quantise the depth and rate again. */
@@ -139,14 +136,14 @@ export interface VibratoPlayerValues {
 export type ProgramSlide =
   /** SIDWave `slide: { depth, speed }`: the note starts `semitones` away from its pitch and reaches it after `calls`. */
   | { kind: "semitone"; semitones: number; calls: number }
-  /** SIDWave 1.6 `slide: { add, wrap }`: `add` register units per call for the rest of the note. */
+  /** SIDWave `slide: { add, wrap }`: `add` register units per call for the rest of the note. */
   | { kind: "register"; add: number; wrap: boolean };
 
 /** Portamento of an instrument. */
 export type ProgramPortamento =
   /** SIDWave `portamento: N`: the glide to a new note lasts `calls`. */
   | { kind: "calls"; calls: number }
-  /** SIDWave 1.6 `portamento: { add }`: `add` register units per call toward the target. */
+  /** SIDWave `portamento: { add }`: `add` register units per call toward the target. */
   | { kind: "register"; add: number };
 
 /** Hard restart before each attack. */
@@ -155,7 +152,7 @@ export interface ProgramHardRestart {
   calls: number;
   adsr: Adsr;
   test: boolean;
-  /** `none`: the restart also clears the waveform bits (SIDWave 1.5 `hard_restart.wave: none`). */
+  /** `none`: the restart also clears the waveform bits (SIDWave `hard_restart.wave: none`). */
   wave?: "none";
 }
 
@@ -171,7 +168,7 @@ export interface InstrumentProgram {
   adsr: Adsr;
   /**
    * The gate-off before each attack that does not continue a legato note. Always explicit: without a written
-   * `hard_restart` the player restarts for 2 frames (2 x speed calls from SIDWave 1.2 on, 2 calls before) with ADSR 0
+   * `hard_restart` the player restarts for 2 frames (2 x speed calls) with ADSR 0
    * and no TEST. `none`: the note only closes its gate (SIDWave `hard_restart: { frames: 0 }`). A legato instrument
    * keeps its hard restart; the player skips it only between two notes that continue legato.
    */
@@ -205,7 +202,7 @@ export interface InstrumentProgram {
 }
 
 /**
- * A mid-note change, the converter form of the SIDWave 1.6 `set` on a tie (`{ note: "~", set: {...} }`). `call` is
+ * A mid-note change, the converter form of the SIDWave `set` on a tie (`{ note: "~", set: {...} }`). `call` is
  * the player call, counted from the note's attack, at which the change applies.
  */
 export interface NoteChange {
@@ -225,8 +222,6 @@ export interface NoteChange {
 
 /** Why `programToScore` could not write a part of a program exactly. */
 export type ProgramLossKind =
-  /** The part needs a SIDWave version above `maxVersion`; the output holds the closest older form or leaves it out. */
-  | "version"
   /** No SIDWave version expresses the value; the output holds the closest value or leaves it out. */
   | "value"
   /** The duration in calls has no exact `frames` or `calls` form at the target speed. */
@@ -237,8 +232,6 @@ export interface ProgramLoss {
   kind: ProgramLossKind;
   /** Path of the affected part of the program, such as `wave.steps[2].pitch` or `vibrato`. */
   field: string;
-  /** For kind `version`: the version that would express the part exactly. */
-  requires?: ProgramVersion;
   message: string;
 }
 

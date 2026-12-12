@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// GoatTracker import: GTS!, GTS2 and GTS3-GTS5 song files become a SIDWave 1.3 score plus a report. One import path:
+// GoatTracker import: GTS!, GTS2 and GTS3-GTS5 song files become a SIDWave score plus a report. One import path:
 // every version is first converted to the GTS5 model (goattracker.ts), as GoatTracker's own loader does.
 
 import { midiToNoteName } from "../sidwave.js";
@@ -35,8 +35,6 @@ export interface GoatTrackerImportOptions {
    * and 1 on which every complete bar plays between 30 and 220 BPM.
    */
   rowsPerBeat?: number;
-  /** The highest SIDWave version the score may declare (default 1.6). Below 1.6 the 1.6 forms fall back, with typed losses. */
-  maxVersion?: "1.3" | "1.4" | "1.5" | "1.6";
 }
 
 export interface GoatTrackerImportReport {
@@ -56,10 +54,8 @@ export interface GoatTrackerImportReport {
   commands: Record<string, number>;
   losses: string[];
   warnings: string[];
-  /** How the order lists were written: shared sections on a timeline, per-voice tracks, or flattened below 1.6. */
+  /** How the order lists were written: shared sections on a timeline, or per-voice tracks. */
   layout: string;
-  /** The SIDWave version the score declares. */
-  version: string;
   /** The losses of the score builder, with their kinds and field paths. */
   typedLosses: ProgramLoss[];
 }
@@ -109,7 +105,6 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   const losses: string[] = [];
   const commands = new Map<string, number>();
   const count = (name: string, n = 1) => commands.set(name, (commands.get(name) ?? 0) + n);
-  const allow16 = (options.maxVersion ?? "1.6") === "1.6";
   const loopEntries: number[] = [];
 
   // The order list of each channel: one unit per played pattern (a REPEAT entry gives several units), and the flat rows of
@@ -373,7 +368,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
         bake ? unit.trans : "", changes.join(";")].join("|");
       let variant = variants.get(key);
       if (!variant) {
-        const built = buildRows({ song, pattern, length: unit.length, trans: bake ? unit.trans : 0, bake, maxMidi, state, fps, speed, allow16, noteVibrato, setAdsr, names: instrumentNames,
+        const built = buildRows({ song, pattern, length: unit.length, trans: bake ? unit.trans : 0, bake, maxMidi, state, fps, speed, noteVibrato, setAdsr, names: instrumentNames,
           tempoOf: (k) => (k > 0 && regimes[unit.start + k] !== regimes[unit.start + k - 1] ? tempoAt(unit.start + k) : undefined),
           ticksOf: (k) => rowTicks[unit.start + k]! });
         const n = (variantCount.get(`${unit.number}:${unit.offset}`) ?? 0) + 1;
@@ -448,7 +443,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   const defs: Record<string, Record<string, unknown>> = {};
   const instReports: GoatTrackerImportReport["instruments"] = [];
   for (const [number, uses] of [...usedInstr].sort((a, b) => a[0] - b[0])) {
-    const converted = convertInstrument(song, number, { fps, speed, hrAdsr, allow16 }, pitchRange.get(number)!, maxMidi);
+    const converted = convertInstrument(song, number, { fps, speed, hrAdsr }, pitchRange.get(number)!, maxMidi);
     const name = instrumentNames.get(number)!;
     defs[name] = converted.def;
     instReports.push({ number, name: song.instruments[number]!.name, sidwave: name, notes: uses, approximations: converted.notes });
@@ -459,7 +454,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   const title = options.title ?? (song.name || "Imported GoatTracker song");
   const tempoStart = tempoAt(0);
   const built = trackerSongToScore({ tempo: tempoStart, ...(speed > 1 ? { speed } : {}), voices: trackerVoices, patterns }, {
-    title, ...(song.author ? { author: song.author } : {}), mode, instrumentDefs: { defs, version: allow16 ? "1.6" : "1.3" }, ...(options.maxVersion ? { maxVersion: options.maxVersion } : {}),
+    title, ...(song.author ? { author: song.author } : {}), mode, instrumentDefs: defs,
     header: [`Imported from a ${song.family} song file (${song.magic}) by SIDWave.`, `One pattern row is ${rowsPerBeat === 1 ? "one beat" : `1/${rowsPerBeat} of a beat`}; see the import report for what was approximated or dropped.`,
       ...(song.copyright ? [`Copyright text of the source: ${song.copyright.replace(/[\r\n]/g, " ")}`] : [])],
     validate: options.validate !== false,
@@ -475,7 +470,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
       rows: totalRows, rowsPerBeat, bars: barCount, voices: voiceReports, instruments: instReports,
       tempo: { initialTicksPerRow: initialTicks, changes: tempoChanges, changesNotAtBarLine: changeRows.filter((r) => r % barRows !== 0).length, funkTempo: funkRows, perChannelTempo: perChannel, ticksPerRowRange: [minT, maxT], clamped: clampedRegimes.size, singleDrift },
       loop: loops, commands: Object.fromEntries(commands), losses: [...new Set(losses)], warnings,
-      layout: built.layout, version: built.version, typedLosses: built.losses,
+      layout: built.layout, typedLosses: built.losses,
     },
   };
   };
@@ -605,7 +600,6 @@ interface BuildContext {
   state: ChannelState;
   fps: number;
   speed: number;
-  allow16: boolean;
   /** Write a vibrato command on a note row as a per-note vibrato. */
   noteVibrato: boolean;
   /** Write the AD and SR commands as envelope changes. */
@@ -793,8 +787,8 @@ function semitonesPerRegister(): number {
   return 261.6256 * (2 ** (1 / 12) - 1) * 16777216 / 985248;
 }
 
-function convertInstrument(song: GtSong, number: number, player: { fps: number; speed: number; hrAdsr: number; allow16: boolean }, range: { low: number; high: number }, maxMidi: number): { def: Record<string, unknown>; notes: string[] } {
-  const { fps, speed, hrAdsr, allow16 } = player;
+function convertInstrument(song: GtSong, number: number, player: { fps: number; speed: number; hrAdsr: number }, range: { low: number; high: number }, maxMidi: number): { def: Record<string, unknown>; notes: string[] } {
+  const { fps, speed, hrAdsr } = player;
   const inst: GtInstrument = song.instruments[number]!;
   const notes: string[] = [];
   let tooLong = 0;
@@ -915,7 +909,6 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
     const steps: Array<Record<string, unknown>> = [];
     const indexOf = new Map<number, number>();
     let cutoff = 0, resonance = 8, type = "lowpass";
-    let routedOther = false;
     const calls: number[] = [];
     // A parameter row takes no call of its own when no cutoff row follows it: the next step carries its type and
     // resonance (gt2reloc differential: the next row runs in the same player call).
@@ -926,15 +919,10 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
       calls.push(fl[k]! > 0 && fl[k]! < 0x80 ? fl[k]! : 1);
       if (fl[k]! >= 0x80) {
         let t = FILTER_TYPES[fl[k]! & 0x70] ?? "lowpass";
-        if ((fl[k]! & 0x70) === 0x30) {
-          if (allow16) t = "lowpass+bandpass";
-          else notes.push("a filter step selects low-pass plus band-pass, which needs sidwave 1.6; it uses band-pass.");
-        }
+        if ((fl[k]! & 0x70) === 0x30) t = "lowpass+bandpass";
         type = t; resonance = fr[k]! >> 4;
-        // SIDWave 1.6 keeps the routing mask; before it a step routes the voice of its instrument only.
         const mask = fr[k]! & 7;
-        const routing = allow16 ? { route: [1, 2, 3].filter((channel) => mask & (1 << (channel - 1))) } : {};
-        if (!allow16 && mask !== 0 && mask !== 1 && mask !== 2 && mask !== 4) routedOther = true;
+        const routing = { route: [1, 2, 3].filter((channel) => mask & (1 << (channel - 1))) };
         let step: Record<string, unknown>;
         if (k + 1 < seg.end && fl[k + 1] === 0x00) { cutoff = fr[k + 1]! << 3; indexOf.set(k + 1, steps.length); step = { cutoff, resonance, type, ...routing }; k++; }
         else { pending = { resonance, type, ...routing }; calls.pop(); continue; }
@@ -950,7 +938,6 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
       const loop = indexOf.get(target);
       if (target >= 0 && loop === undefined) notes.push("the filter table jumps outside its own steps; the jump is not imported.");
       def.filtertable = { steps, ...(loop === undefined ? {} : { loop }) };
-      if (routedOther) notes.push("the filter routing selects several voices; SIDWave routes the voice of this instrument only.");
     }
   }
   // Vibrato (speed table) and hard restart.
@@ -958,7 +945,7 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
     const v = speedTableVibrato(song, inst.ptr[GT.STBL], fps);
     if (v) {
       const delay = inst.vibdelay > 1 ? { delay: Math.min(255, Math.max(1, Math.round(inst.vibdelay / speed))) } : {};
-      if (v.absolute && allow16) {
+      if (v.absolute) {
         // The register swing is exact: the compiler recovers the quarter period from the rate with six decimals.
         def.vibrato = { depth_reg: v.depthRegister, rate: Math.round(fps / (4 * v.quarterCalls) * 1e6) / 1e6, ...delay };
       } else {

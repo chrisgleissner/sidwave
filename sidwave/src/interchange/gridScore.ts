@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// Shared back end of the MusicXML, GoatTracker and Furnace importers: monophonic note grids to SIDWave 1.3 text (1.6 when a cell
-// has a mid-note `set` or a bar has a frame grid).
+// Shared back end of the MusicXML, GoatTracker and Furnace importers: monophonic note grids to SIDWave text.
 
 import yaml, { isMap, isScalar, isSeq } from "yaml";
-import { SidwaveValidationError, midiToNoteName, parseSidwave } from "../sidwave.js";
+import { SIDWAVE_VERSION, SidwaveValidationError, midiToNoteName, parseSidwave } from "../sidwave.js";
 import { arrangeSidwave, compileSidwaveToPrg, sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { InterchangeInputError } from "./errors.js";
 import { IMPORT_DRUMS } from "./gm.js";
-import type { NoteChange, ProgramLoss, ProgramVersion } from "./program/model.js";
+import type { NoteChange, ProgramLoss } from "./program/model.js";
 import { noteChangeToSet, type SharedTableKind } from "./program/toScore.js";
 
 export class GridScoreError extends InterchangeInputError {
@@ -42,10 +41,10 @@ export interface GridCell {
   legato?: boolean;
   /** Player calls before the written end of the note at which the gate closes (SIDWave `gate_off`). */
   gateOff?: number;
-  /** Per-note vibrato (SIDWave 1.3). */
+  /** Per-note vibrato. */
   vibrato?: { depth: number; rate: number; delay?: number };
   /**
-   * A mid-note change at the start of the cell (SIDWave 1.6 `set`): on a tie it is written as `{ note: "~", set }`, on a
+   * A mid-note change at the start of the cell (SIDWave `set`): on a tie it is written as `{ note: "~", set }`, on a
    * legato note as the note's `set`. `call` of the change is not used; the cell gives the time.
    */
   set?: NoteChange;
@@ -58,7 +57,7 @@ export interface GridBar {
   /** Beats per minute. With `frames` it is only the tempo of reports. */
   tempo: number;
   /**
-   * An exact frame grid (SIDWave 1.6 `tempo: { frames, row }`): row k of a section lasts `frames[k mod n]` video frames,
+   * An exact frame grid (SIDWave `tempo: { frames, row }`): row k of a section lasts `frames[k mod n]` video frames,
    * and a row is `row` beats. Every section starts the grid at its first row, so a caller that needs the grid to run on
    * over several bars gives bars whose row count is a multiple of `frames.length`.
    */
@@ -93,8 +92,6 @@ export interface GridScoreInput {
   losses?: ProgramLoss[];
   /** Maps the table jumps of `set` changes to written steps; default: steps are written as they are. */
   stepIndex?: StepLookup;
-  /** The lowest version to declare, for instruments that need a later version than 1.3. Default 1.3. */
-  minVersion?: ProgramVersion;
 }
 
 type Token = string | Record<string, unknown>;
@@ -108,7 +105,7 @@ export type StepLookup = (kind: SharedTableKind, table: string) => ReadonlyArray
 /** A SetWriter for a score in `mode` that reports its losses to `losses` and maps table jumps through `stepIndex`. */
 export function setWriter(mode: "PAL" | "NTSC", speed: number, losses: ProgramLoss[] | undefined, stepIndex?: StepLookup): SetWriter {
   return (change) => {
-    const out = noteChangeToSet(change, { maxVersion: "1.6", speed, fps: sidwaveFrameRate(mode), ...(stepIndex ? { stepIndex } : {}) });
+    const out = noteChangeToSet(change, { speed, fps: sidwaveFrameRate(mode), ...(stepIndex ? { stepIndex } : {}) });
     losses?.push(...out.losses);
     return out.set;
   };
@@ -179,13 +176,11 @@ const mostCommon = <T>(values: T[]): T | undefined => {
 };
 
 /**
- * Builds SIDWave text from per-voice cells. Sections break at every tempo or metre change and after 4 bars. The score
- * declares 1.3 (or `minVersion`), and 1.6 when a cell has a `set` change or a bar has a frame grid.
+ * Builds SIDWave text from per-voice cells. Sections break at every tempo or metre change and after 4 bars.
  */
 export function buildGridScore(input: GridScoreInput): string {
   const { bars, voices, grid } = input;
   const writeSet = setWriter(input.mode, input.speed ?? 1, input.losses, input.stepIndex);
-  const v16 = bars.some((bar) => bar.frames) || voices.some((voice) => voice.cells.some((cell) => cell.set));
   const starts: number[] = [];
   let total = 0;
   for (const bar of bars) { starts.push(total); total += bar.cells; }
@@ -239,7 +234,7 @@ export function buildGridScore(input: GridScoreInput): string {
     ...(levelOf[i] !== 15 ? { level: levelOf[i] } : {}), patterns: patterns[i],
   }));
   const doc: Record<string, unknown> = {
-    sidwave: v16 ? 1.6 : Math.max(1.3, Number(input.minVersion ?? 1.3)), title: input.title.slice(0, 80) || "Imported", ...(input.author ? { author: input.author.slice(0, 80) } : {}),
+    sidwave: SIDWAVE_VERSION, title: input.title.slice(0, 80) || "Imported", ...(input.author ? { author: input.author.slice(0, 80) } : {}),
     tempo: firstTempo, mode: input.mode, ...(songSig === "4/4" ? {} : { meter: songSig === "3/4" ? 3 : songSig }),
     ...(input.speed && input.speed > 1 ? { speed: input.speed } : {}),
     ...(input.sids ? { sids: input.sids } : {}), ...(Object.keys(inlineKit).length ? { kit: inlineKit } : {}), ...(input.extra ?? {}),
