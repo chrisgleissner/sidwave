@@ -229,7 +229,7 @@ const RULES: Array<[RegExp, string, LossSeverity]> = [
   [/^Only the \d+ tracks of the driver are exported/i, "voices.dropped", "lost"],
   [/^Command ".*" .*not imported/i, "command.dropped", "lost"],
   [/effect command\(s\).* dropped|commands are not imported/i, "command.dropped", "lost"],
-  [/first frame of a note/i, "timing.approximated", "approx"],
+  [/first frame of a note|^Main volume and the global filter are approximated/i, "timing.approximated", "approx"],
   [/on a continuing note are not heard/i, "effects.legato", "lost"],
   [/^The file holds \d+ songs/i, "songs.dropped", "lost"],
   [/pulse width modulation is described/i, "pulse.modulation", "info"],

@@ -8,6 +8,10 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 - GoatTracker import keeps the song structure and the pattern commands: order lists with transpose, repeat and restart become shared sections or per-voice tracks with `loop_to`, tempo commands (including funk tempo) become the exact frame grid of SIDWave 1.6, portamento, vibrato, AD, SR, waveform, filter and volume commands become mid-note changes and legato portamento, absolute speed-table vibrato is written as `depth_reg`, and the filter table keeps low-pass plus band-pass and the routing mask. `sidwave convert --max-version` below 1.6 falls back with typed losses.
 
+### Changed
+
+- SID Factory II and CheeseCutter import build the score through `trackerSongToScore`. Each order list entry stays an entry (a shared pattern per sequence and entry state, with its transposition), each voice keeps its own list and loop point (`tracks`, or a `timeline` when the voices share one structure), and the tempo is an exact frame grid (`tempo: { frames }`, at most 16 counts) instead of a mean BPM per bar. A score that needs SIDWave 1.6 declares it; with `--max-version` below 1.6 the structure is written out, the tempo becomes a BPM, and the report lists the losses. The report no longer lists padded tracks, a loop that is not at the start, or a mean tempo. The first frame of a note is a `note: hold` wavetable step (except for SF2 instruments with an arpeggio, and instruments that a slide bends), and the frequency table stored in the SID Factory II driver or the CheeseCutter player is written as `tuning.registers`.
+
 ## 0.12.1 - 2026-12-10
 
 ### Fixed

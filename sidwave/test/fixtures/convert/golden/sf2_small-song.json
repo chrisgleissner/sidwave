@@ -25,17 +25,10 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
    }
   ]
  },
@@ -44,17 +37,10 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
    }
   ]
  },
@@ -84,17 +70,10 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
    },
    {
     "stage": "write",
@@ -152,17 +131,10 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
    },
    {
     "stage": "write",
@@ -227,17 +199,17 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "An absolute wavetable note outside C#0..B-7 is limited to that range."
    },
    {
     "stage": "write",
@@ -281,17 +253,10 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
    },
    {
     "stage": "write",
@@ -320,13 +285,6 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.quantised",
-    "severity": "info",
-    "count": 1,
-    "message": "The module runs at 50.125 ticks per second (the frame rate is 50.125) so that a row of 6 ticks has the length of a sixteenth note at the score's tempo; macro values are one per tick."
    }
   ]
  },
@@ -335,17 +293,10 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
    },
    {
     "stage": "plan",
@@ -368,17 +319,10 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
    },
    {
     "stage": "plan",
@@ -394,17 +338,10 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
    },
    {
     "stage": "write",
@@ -427,17 +364,10 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
    },
    {
     "stage": "plan",
@@ -448,10 +378,17 @@
    },
    {
     "stage": "write",
+    "code": "basic.modulation.dropped",
+    "severity": "lost",
+    "count": 12,
+    "message": "12 notes change pitch, waveform or pulse width while sounding (wavetable, vibrato, arpeggio, glide, pulse sweep); the program holds one value of each per note."
+   },
+   {
+    "stage": "write",
     "code": "basic.filter.sampled",
     "severity": "approx",
-    "count": 12,
-    "message": "12 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+    "count": 11,
+    "message": "11 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
    },
    {
     "stage": "write",
@@ -488,17 +425,10 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
    },
    {
     "stage": "write",
@@ -556,17 +486,10 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
    },
    {
     "stage": "plan",
@@ -631,17 +554,10 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
    },
    {
     "stage": "write",
@@ -657,17 +573,10 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The tracks have 16, 16, 2 ticks in their first pass; shorter tracks are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
-    "message": "The first frame of a note, main volume and the global filter are approximated."
+    "message": "Main volume and the global filter are approximated."
    },
    {
     "stage": "plan",

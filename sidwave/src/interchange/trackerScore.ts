@@ -66,6 +66,8 @@ export interface TrackerScoreOptions {
    * added next to `instruments` unchanged (a name in both is an error).
    */
   instrumentDefs?: { defs: Record<string, Record<string, unknown>>; version: TrackerScoreVersion };
+  /** Further top-level keys of the score, such as `sids` or `tuning`. `instrumentDefs.version` covers the version they need. */
+  extra?: Record<string, unknown>;
   /** The highest version the score may declare (default 1.6). Below the needed version the output is flattened with typed losses. */
   maxVersion?: TrackerScoreVersion;
   /** true (default): parse and compile the result; "parse": parse and arrange it; false: no check. */
@@ -223,7 +225,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
   const voiceDefs = () => song.voices.map((voice, i) => voiceDef(voice, i, patterns, voiceTempos[i]!.start.rowBeats, writeSet));
   const head = () => ({
     sidwave: Number(version), title: options.title.slice(0, 80) || "Imported", ...(options.author ? { author: options.author.slice(0, 80) } : {}),
-    tempo: tempoValue(tempo), mode, ...(speed > 1 ? { speed } : {}),
+    tempo: tempoValue(tempo), mode, ...(speed > 1 ? { speed } : {}), ...(options.extra ?? {}),
   });
   // Kit hits inside pitched voices: the kit letter and the instrument it plays.
   const inlineKit: Record<string, string> = {};
@@ -312,7 +314,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
   const yaml = buildGridScore({
     title: options.title, ...(options.author ? { author: options.author } : {}), mode, grid: song.tempo.rowBeats, bars: grid,
     voices: song.voices.map((voice, i) => ({ name: voice.name ?? `Voice ${i + 1}`, cells: expandTrackerVoice({ ...song, patterns }, i, bars * Math.round(barRows)) })),
-    instruments, header, validate: options.validate ?? true, minVersion: version, losses, ...(speed > 1 ? { speed } : {}),
+    instruments, header, validate: options.validate ?? true, minVersion: version, losses, ...(speed > 1 ? { speed } : {}), ...(options.extra ? { extra: options.extra } : {}),
   });
   return { yaml, version: version as TrackerScoreVersion, layout: "flat", losses };
 
@@ -444,4 +446,45 @@ export function expandTrackerVoice(song: TrackerSong, index: number, rows: numbe
     }
   }
   return out;
+}
+
+/**
+ * The frame grid (`tempo: { frames }`, at most 16 counts) that matches a list of per-row frame counts best. A list that
+ * repeats with a period of up to 16 gives that period exactly. Otherwise there are two kinds of candidates: for each period,
+ * the most common count of each phase, and the counts that spread the mean row length of the list evenly over the period.
+ * The candidate whose row starts move least from the row starts of the list is used, so that the song keeps its length: a
+ * grid that matches most rows but has another mean row length moves every later note further. `mismatches` counts the
+ * rows that differ from the grid.
+ */
+export function bestFrameGrid(perRow: readonly number[], max = 16): { frames: number[]; mismatches: number } {
+  const periods = Math.min(max, perRow.length);
+  const candidates: number[][] = [];
+  for (let p = 1; p <= periods; p++) {
+    const frames: number[] = [];
+    for (let phase = 0; phase < p; phase++) {
+      const counts = new Map<number, number>();
+      for (let k = phase; k < perRow.length; k += p) counts.set(perRow[k]!, (counts.get(perRow[k]!) ?? 0) + 1);
+      frames.push([...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0]);
+    }
+    candidates.push(frames);
+  }
+  const mean = perRow.reduce((s, v) => s + v, 0) / perRow.length;
+  for (let p = 1; p <= periods; p++) {
+    const total = Math.round(mean * p);
+    const even = Array.from({ length: p }, (_, k) => Math.round(((k + 1) * total) / p) - Math.round((k * total) / p));
+    if (even.every((v) => v >= 1)) candidates.push(even);
+  }
+  const mismatchesOf = (frames: readonly number[]) => perRow.reduce((n, v, k) => n + (v === frames[k % frames.length] ? 0 : 1), 0);
+  const drift = (frames: readonly number[]): number => {
+    let a = 0, b = 0, worst = 0;
+    perRow.forEach((v, k) => { a += v; b += frames[k % frames.length]!; worst = Math.max(worst, Math.abs(a - b)); });
+    return worst;
+  };
+  // Fewest moved frames first, then fewest differing rows, then the shortest grid.
+  let best = candidates[0]!, bestKey = [drift(best), mismatchesOf(best), best.length];
+  for (const c of candidates.slice(1)) {
+    const key = [drift(c), mismatchesOf(c), c.length];
+    if (key[0]! < bestKey[0]! || (key[0] === bestKey[0] && (key[1]! < bestKey[1]! || (key[1] === bestKey[1] && key[2]! < bestKey[2]!)))) { best = c; bestKey = key; }
+  }
+  return { frames: best, mismatches: bestKey[1]! };
 }

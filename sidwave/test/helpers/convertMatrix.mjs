@@ -11,8 +11,8 @@ import { parseSidwave } from "../../src/sidwave.ts";
 import { compileSidwaveBytes } from "../../src/sidwaveOps.ts";
 import { gts } from "./gtFixtures.mjs";
 import { fur228 } from "./furFixtures.mjs";
-import { ctFile, smallSong } from "./ctFixtures.mjs";
-import { smallSf2 } from "./sf2Fixtures.mjs";
+import { ctFile, smallSong, speedListSong, structureSong } from "./ctFixtures.mjs";
+import { smallSf2, structureSf2, tempoSf2 } from "./sf2Fixtures.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const FIXTURE_DIR = path.join(root, "test/fixtures/convert");
@@ -44,8 +44,8 @@ const FIXTURES = {
   jch: [["hand-built", () => read("test/fixtures/jch/hand-built.prg")]],
   mus: ["durations", "phrases", "stereo"].map((n) => [n, () => read(`test/fixtures/mus/${n}.mus`)]),
   mod: [["four-channel", () => read("test/fixtures/mod/four-channel.mod")], ["effects", () => read("test/fixtures/mod/effects.mod")]],
-  cheesecutter: [["small-song", () => Buffer.from(ctFile(smallSong()))]],
-  sf2: [["small-song", () => Buffer.from(smallSf2())]],
+  cheesecutter: [["small-song", () => Buffer.from(ctFile(smallSong()))], ["structure", () => Buffer.from(ctFile(structureSong()))], ["loop-middle", () => Buffer.from(ctFile(speedListSong({ speed: 5 })))]],
+  sf2: [["small-song", () => Buffer.from(smallSf2())], ["structure", () => Buffer.from(structureSf2())], ["transposed-riff", () => Buffer.from(tempoSf2({ tempo: [3, 0x7f] }))]],
   sid: [["fuer-elise", () => Buffer.from(compileSidwaveBytes(parseSidwave(read("test/fixtures/sidwave-1.0/fuer-elise.yaml").toString("utf8")), { format: "sid" }).bytes)]],
   "vice-dump": [["fur-elise", () => read("test/fixtures/traces/fur-elise.vice-dump.txt")]],
   siddump: [["fur-elise", () => read("test/fixtures/traces/fur-elise.siddump.txt")]],

@@ -22,7 +22,7 @@ export const SID_FACTORY_II: FormatDefinition = {
   // again without them, so without the check it could return a score that SIDWave rejects.
   read: (bytes, ctx) => {
     let result;
-    try { result = importSf2(bytes, { ...(ctx.song === undefined ? {} : { song: ctx.song }), ...(ctx.title === undefined ? {} : { title: ctx.title }), ...(ctx.mode ? { mode: ctx.mode } : {}) }); } catch (error) {
+    try { result = importSf2(bytes, { ...(ctx.song === undefined ? {} : { song: ctx.song }), ...(ctx.title === undefined ? {} : { title: ctx.title }), ...(ctx.mode ? { mode: ctx.mode } : {}), ...(ctx.maxVersion ? { maxVersion: ctx.maxVersion } : {}) }); } catch (error) {
       if (error instanceof RangeError) throw new InterchangeUsageError(error.message);
       throw error;
     }

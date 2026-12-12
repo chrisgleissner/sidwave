@@ -10,10 +10,13 @@ import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 import { exportEvents } from "../src/interchange/events.js";
 import { Sf2Error, packSequence, parseSf2, readOrderList, readSequence } from "../src/interchange/sf2.js";
 import { importSf2, sf2Vibrato } from "../src/interchange/sf2Import.js";
+import { bestFrameGrid } from "../src/interchange/trackerScore.js";
+// A namespace import, so that this file still loads (and its assertions run) against sources without sf2FrequencyTable.
+import * as sf2 from "../src/interchange/sf2.js";
 import { exportSf2 } from "../src/interchange/sf2Export.js";
 import { InterchangeInputError } from "../src/interchange/errors.js";
 import { runCli } from "../src/cli.js";
-import { L, seqBytes, sf2File, smallSf2 } from "./helpers/sf2Fixtures.mjs";
+import { L, seqBytes, sf2File, smallSf2, structureSf2, tempoSf2 } from "./helpers/sf2Fixtures.mjs";
 import { psidFromSf2 } from "./helpers/sf2Differential.mjs";
 import { compareVoices } from "./helpers/roundTrip.mjs";
 import { assertQuality } from "./helpers/quality.mjs";
@@ -417,7 +420,7 @@ test("differential: the driver inside each driver 11 example song against the im
   }
   // The lowest voice (0.28, Pipes and Pearls voice 2) releases its gate with a wave program on a continuing note, which a
   // SIDWave legato note cannot do.
-  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.279, gateSong: 0.558, gateMedian: 0.952, noteSong: 0.162, noteMedian: 0.704 });
+  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.279, gateSong: 0.6, gateMedian: 0.98, noteSong: 0.162, noteMedian: 0.85 });
   console.log(`# sf2 quality: ${rows.length} songs, ${summary.voices} voices, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 
@@ -443,7 +446,7 @@ test("differential: each driver 11 example song exported with itself as driver, 
     console.log(`# export of ${path.basename(file)}: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)} (of ${diff.agree.both.join('/')} calls with both gates on), best shift ${diff.agree.bestShift}`);
     rows.push({ name: path.basename(file), gate: diff.agree.gate, note: diff.agree.pitch, both: diff.agree.both });
   }
-  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.722, gateSong: 0.842, gateMedian: 0.976, noteSong: 0.103, noteMedian: 0.754 });
+  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.722, gateSong: 0.842, gateMedian: 0.976, noteSong: 0.54, noteMedian: 0.9 });
   console.log(`# sf2 export quality: ${rows.length} songs, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 
@@ -510,4 +513,84 @@ test("round trip on the example songs: import, export with the original as drive
   console.log(`# sf2 round trip: ${songs} songs export and import again; ${matched} of ${notes} notes equal (the rest are C0 notes)`);
   assert.ok(songs >= 54, `only ${songs} songs`);
   assert.ok(matched / notes >= 0.999, `${matched} of ${notes}`);
+});
+
+test("order lists keep their structure: own lists, transposition, loop into the middle, exact frame tempo", () => {
+  const result = importSf2(structureSf2());
+  const doc = yaml.parse(result.yaml);
+  assert.equal(doc.sidwave, 1.6);
+  assert.deepEqual(doc.tempo, { frames: [5, 4] });
+  assert.deepEqual(doc.tracks.v1, { play: "01 02+5 01 02-3", loop_to: 2 });
+  assert.equal(doc.tracks.v2.play, "03 03 03+12");
+  assert.equal(doc.tracks.v2.loop_to, undefined);
+  assert.deepEqual(doc.tracks.v3, { play: "02 01", loop_to: 2 });
+  assert.deepEqual(result.report.loop, [{ voice: 1, entry: 1 }, { voice: 2, entry: 0 }, { voice: 3, entry: 1 }]);
+  assert.ok(!result.report.losses.some((l) => /padded|loops back/.test(l)));
+  assert.ok(compileSidwaveToPrg(parseSidwave(result.yaml)).prg.length > 0);
+});
+
+test("aligned order lists become a timeline and an alternating tempo table a frame grid", () => {
+  const doc = yaml.parse(importSf2(smallSf2({ tracks: [[[0, 1], [0, 1]], [[0, 2], [0, 2]], [[0, 2], [2, 2]]] })).yaml);
+  assert.ok(doc.timeline && !doc.tracks, "three tracks of the same structure share sections");
+  const tempo = yaml.parse(importSf2(tempoSf2()).yaml);
+  assert.deepEqual(tempo.tempo, { frames: [4, 3, 3, 3] });
+  assert.deepEqual(tempo.tracks.v1, { play: "01 01 01+3 01-2 01+7", loop_to: 3 });
+});
+
+test("the first frame of a note keeps the previous pitch (note: hold) and the driver frequency table is written as tuning.registers", () => {
+  const bytes = Uint8Array.from(smallSf2());
+  const at = 0x1100 - L.load + 2;
+  for (let i = 0; i < 96; i++) {
+    const reg = Math.min(65535, Math.round((440 * 2 ** ((i - 57) / 12) * 16777216) / 985248) + (i === 50 ? 7 : 0));
+    bytes[at + i] = reg >> 8; bytes[at + 96 + i] = reg & 255;
+  }
+  const table = sf2.sf2FrequencyTable(parseSf2(bytes));
+  assert.equal(table.C0, 278);
+  assert.equal(table.D4, 5001 + 7);
+  assert.equal(table.B7, 65535);
+  assert.equal(sf2.sf2FrequencyTable(parseSf2(smallSf2())), undefined, "the hand-built fixtures hold no table");
+  const doc = yaml.parse(importSf2(bytes).yaml);
+  assert.equal(doc.tuning.registers.D4, 5001 + 7);
+  assert.equal(Object.keys(doc.tuning.registers).length, 96);
+  const inst = Object.values(doc.instruments).find((i) => i.wavetable?.[0]?.note === "hold");
+  assert.ok(inst, "an instrument starts its wavetable with a hold step");
+  assert.equal(inst.wavetable[0].frames, 1);
+  // An arpeggio keeps running through the first frame in the driver, so its variants start without a hold step.
+  const arp = yaml.parse(importSf2(structureSf2()).yaml);
+  assert.ok(Object.entries(arp.instruments).some(([name, i]) => /_a\d+s\d+$/.test(name) && i.wavetable[0].note !== "hold"));
+});
+
+test("--max-version below 1.6 falls back with typed losses: no tracks, no frame tempo, no hold", () => {
+  const result = importSf2(structureSf2(), { maxVersion: "1.5" });
+  const doc = yaml.parse(result.yaml);
+  assert.ok(doc.sidwave <= 1.5);
+  assert.ok(!doc.tracks, "the voices are written out and the score loops");
+  assert.equal(typeof doc.tempo, "number");
+  assert.ok(!JSON.stringify(doc.instruments).includes('"hold"'));
+  assert.ok(result.report.losses.some((l) => /tracks|sidwave: 1\.6/.test(l)));
+  assert.ok(compileSidwaveToPrg(parseSidwave(result.yaml)).prg.length > 0);
+});
+
+test("a track whose sequences are all empty plays a rest pattern, and rows of one frame use a restart of zero frames", () => {
+  const bytes = smallSf2({ tracks: [[[0, 1]], [[0, 2]], [[0, 3]]], sequences: { 3: seqBytes([]) } });
+  const doc = yaml.parse(importSf2(bytes).yaml);
+  assert.ok(compileSidwaveToPrg(parseSidwave(importSf2(bytes).yaml)).prg.length > 0);
+  assert.ok(JSON.stringify(doc).includes("rest"));
+  const fast = importSf2(smallSf2({ tempo: [0, 0x7f] }));
+  assert.ok(fast.report.losses.some((l) => /hard restart/.test(l)));
+});
+
+test("bestFrameGrid: a tempo chain longer than 16 values becomes a frame grid with the same mean row length", () => {
+  // 28 rows of 277 frames (25 x 10 and 3 x 9), as the exporter writes 76 BPM. The grid of the most common count, [10],
+  // would make the song 1 % slower and move the row starts by 12 frames over four periods.
+  const chain = Array.from({ length: 28 }, (_, k) => (k % 9 === 4 ? 9 : 10));
+  assert.equal(chain.reduce((s, v) => s + v, 0), 277);
+  const grid = bestFrameGrid(Array.from({ length: 4 * chain.length }, (_, k) => chain[k % chain.length]));
+  assert.ok(grid.frames.length <= 16);
+  let a = 0, b = 0, worst = 0;
+  for (let k = 0; k < 4 * chain.length; k++) { a += chain[k % chain.length]; b += grid.frames[k % grid.frames.length]; worst = Math.max(worst, Math.abs(a - b)); }
+  assert.ok(worst <= 1, `row starts move by up to ${worst} frames with the grid ${grid.frames.join(", ")}`);
+  let differ = 0;
+  for (let k = 0; k < 4 * chain.length; k++) if (chain[k % chain.length] !== grid.frames[k % grid.frames.length]) differ++;
+  assert.equal(grid.mismatches, differ);
 });

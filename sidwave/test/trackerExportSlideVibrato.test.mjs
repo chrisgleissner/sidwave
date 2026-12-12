@@ -98,9 +98,9 @@ ${tempos}
 ${tempos.replace(/S(\d)/g, "T$1")}
 `);
   const back = importSf2(exportSf2(doc, { driver: smallSf2() }).bytes).yaml;
-  const mean = /^tempo: ([\d.]+)/m.exec(back);
-  assert.ok(mean, "the tempo is read back");
-  assert.ok(Math.abs(Number(mean[1]) / 160.4 - 1) < 0.03, `read back as ${mean[1]} BPM`);
+  // The importer writes `tempo: <bpm>` or a frame grid (`tempo: { frames }`); `song.tempo` is the BPM in both cases.
+  const mean = parseSidwave(back).song.tempo;
+  assert.ok(Math.abs(mean / 160.4 - 1) < 0.03, `read back as ${mean} BPM`);
 });
 
 test("a document with a frame grid is exported with its own row lengths by SID Factory II and CheeseCutter", () => {

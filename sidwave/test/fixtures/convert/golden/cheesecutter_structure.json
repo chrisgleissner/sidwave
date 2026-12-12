@@ -1,0 +1,622 @@
+{
+ "cheesecutter:structure -> sidwave": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 468
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 208
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 468,
+   "notes": {
+    "matched": 48,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   }
+  ]
+ },
+ "cheesecutter:structure -> sid": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   }
+  ]
+ },
+ "cheesecutter:structure -> midi": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.436,
+    "compared": 468
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 468
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 468,
+   "notes": {
+    "matched": 48,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend is not written (use --bend); glides, slides and vibrato are lost."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+   }
+  ]
+ },
+ "cheesecutter:structure -> musicxml": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.436,
+    "compared": 468
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 468
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 468,
+   "notes": {
+    "matched": 48,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend, glides, slides and vibrato are not written."
+   },
+   {
+    "stage": "write",
+    "code": "notation.durations",
+    "severity": "info",
+    "count": 1,
+    "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   }
+  ]
+ },
+ "cheesecutter:structure -> goattracker": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.991,
+    "compared": 468
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 208
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 468,
+   "notes": {
+    "matched": 48,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "An absolute wavetable note outside C#0..B-7 is limited to that range."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "info",
+    "count": 1,
+    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0000 or gt2reloc -A0000."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+   }
+  ]
+ },
+ "cheesecutter:structure -> furnace": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.949,
+    "compared": 468
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 208
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 468,
+   "notes": {
+    "matched": 48,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 2,
+    "message": "Vibrato fade is not kept; the vibrato effect (04xy) has the speed and depth rounded to 15 steps each."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "cheesecutter:structure -> prg": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 2,
+    "message": "The title and the author are not stored in the target."
+   }
+  ]
+ },
+ "cheesecutter:structure -> events": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   }
+  ]
+ },
+ "cheesecutter:structure -> basic": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 2,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "basic.modulation.dropped",
+    "severity": "lost",
+    "count": 43,
+    "message": "43 notes change pitch, waveform or pulse width while sounding (wavetable, vibrato, arpeggio, glide, pulse sweep); the program holds one value of each per note."
+   },
+   {
+    "stage": "write",
+    "code": "basic.filter.sampled",
+    "severity": "approx",
+    "count": 11,
+    "message": "11 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+   },
+   {
+    "stage": "write",
+    "code": "basic.timing.jiffy",
+    "severity": "approx",
+    "count": 32,
+    "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 7 ms mean, 39 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 28 gate-offs shortly before the next note of a voice are written together with that note."
+   },
+   {
+    "stage": "write",
+    "code": "basic.timing.dense",
+    "severity": "approx",
+    "count": 2,
+    "message": "2 events are too dense for BASIC V2 and are delayed by more than 25 ms, at most 39 ms (predicted). --voices 2 or 1 writes fewer registers."
+   }
+  ]
+ },
+ "cheesecutter:structure -> cheesecutter": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.957,
+    "compared": 468
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 208
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 468,
+   "notes": {
+    "matched": 48,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 2,
+    "message": "Vibrato fade is not kept; a vibrato is one command per note with the depth and rate rounded to the steps of the command table."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "cheesecutter:structure -> sf2": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.949,
+    "compared": 468
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 208
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 468,
+   "notes": {
+    "matched": 48,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 2,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "pulse.modulation",
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "cheesecutter:structure -> sidwizard": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.949,
+    "compared": 468
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 208
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 468,
+   "notes": {
+    "matched": 48,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 1,
+    "message": "0 glides and 1 instrument with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 vibrato(s) are written with the depth and rate rounded to the two nibbles of the instrument (a vibrato in register units is converted at middle C; a fade is not kept; the delay is at most 127 calls)."
+   },
+   {
+    "stage": "write",
+    "code": "glide.dropped",
+    "severity": "lost",
+    "count": 2,
+    "message": "2 notes carry bends, chord arpeggios, legato or an early gate-off that SID-Wizard rows of this export do not express."
+   },
+   {
+    "stage": "write",
+    "code": "expression.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Note velocities (2 distinct values) are not exported; the module plays at full volume."
+   }
+  ]
+ }
+}

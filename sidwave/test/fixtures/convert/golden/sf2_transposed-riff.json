@@ -1,0 +1,573 @@
+{
+ "sf2:transposed-riff -> sidwave": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 478
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 416
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 478,
+   "notes": {
+    "matched": 42,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Main volume and the global filter are approximated."
+   }
+  ]
+ },
+ "sf2:transposed-riff -> sid": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Main volume and the global filter are approximated."
+   }
+  ]
+ },
+ "sf2:transposed-riff -> midi": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.865,
+    "compared": 481
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 481
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 481,
+   "notes": {
+    "matched": 42,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 32,
+    "message": "32 glides and 0 instruments with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend is not written (use --bend); glides, slides and vibrato are lost."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation and sync are not written; each instrument becomes a General MIDI program."
+   }
+  ]
+ },
+ "sf2:transposed-riff -> musicxml": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.865,
+    "compared": 481
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 481
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 481,
+   "notes": {
+    "matched": 42,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 32,
+    "message": "32 glides and 0 instruments with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.mapped",
+    "severity": "approx",
+    "count": 1,
+    "message": "ADSR envelopes, waveforms, pulse width, ring modulation, sync, filter and wavetables are not written; each instrument becomes a General MIDI program in the part list."
+   },
+   {
+    "stage": "write",
+    "code": "bend.not-written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitch bend, glides, slides and vibrato are not written."
+   },
+   {
+    "stage": "write",
+    "code": "notation.durations",
+    "severity": "info",
+    "count": 1,
+    "message": "Durations are written in ticks without a note type (quarter, eighth); a notation program engraves them from the duration."
+   }
+  ]
+ },
+ "sf2:transposed-riff -> goattracker": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.994,
+    "compared": 481
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 418
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 481,
+   "notes": {
+    "matched": 42,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "write",
+    "code": "glide.dropped",
+    "severity": "lost",
+    "count": 32,
+    "message": "32 glides and portamento notes are exported as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "An absolute wavetable note outside C#0..B-7 is limited to that range."
+   },
+   {
+    "stage": "write",
+    "code": "hard-restart.approximated",
+    "severity": "info",
+    "count": 1,
+    "message": "GoatTracker uses one hard-restart ADSR for all instruments and stores it outside the song file: play the file with goattrk2 -A0F00 or gt2reloc -A0F00."
+   },
+   {
+    "stage": "write",
+    "code": "volume.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+   }
+  ]
+ },
+ "sf2:transposed-riff -> furnace": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.988,
+    "compared": 481
+   },
+   "pulse": {
+    "agreement": 0.995,
+    "compared": 418
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 481,
+   "notes": {
+    "matched": 42,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "sf2:transposed-riff -> prg": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   }
+  ]
+ },
+ "sf2:transposed-riff -> events": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 32,
+    "message": "32 glides and 0 instruments with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   }
+  ]
+ },
+ "sf2:transposed-riff -> basic": {
+  "ok": true,
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "basic.modulation.dropped",
+    "severity": "lost",
+    "count": 40,
+    "message": "40 notes change pitch, waveform or pulse width while sounding (wavetable, vibrato, arpeggio, glide, pulse sweep); the program holds one value of each per note."
+   },
+   {
+    "stage": "write",
+    "code": "basic.filter.sampled",
+    "severity": "approx",
+    "count": 12,
+    "message": "12 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+   },
+   {
+    "stage": "write",
+    "code": "basic.timing.jiffy",
+    "severity": "approx",
+    "count": 33,
+    "message": "Records are timed with TI (60 Hz, 16.7 ms steps) and the interpreter writes one register about every 10 ms: predicted note start error 5 ms mean, 17 ms maximum; the phase of TI adds up to 17 ms, and gate-offs are less exact than note starts. 31 gate-offs shortly before the next note of a voice are written together with that note."
+   }
+  ]
+ },
+ "sf2:transposed-riff -> cheesecutter": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.992,
+    "compared": 481
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 418
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 481,
+   "notes": {
+    "matched": 42,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 32,
+    "message": "32 glides and 0 instruments with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "glide.dropped",
+    "severity": "lost",
+    "count": 32,
+    "message": "32 glides and portamento notes are exported as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "sf2:transposed-riff -> sf2": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.992,
+    "compared": 481
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 418
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 481,
+   "notes": {
+    "matched": 42,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 32,
+    "message": "32 glides and 0 instruments with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "plan",
+    "code": "metadata.dropped",
+    "severity": "info",
+    "count": 1,
+    "message": "The title and the author are not stored in the target."
+   },
+   {
+    "stage": "write",
+    "code": "pitch.written",
+    "severity": "info",
+    "count": 1,
+    "message": "Pitches are the written notes; vibrato, arpeggio wavetables and slides are described per instrument."
+   },
+   {
+    "stage": "write",
+    "code": "glide.dropped",
+    "severity": "lost",
+    "count": 32,
+    "message": "32 glides and portamento notes are exported as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 1,
+    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+   },
+   {
+    "stage": "write",
+    "code": "timing.row-grid",
+    "severity": "approx",
+    "count": 1,
+    "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   }
+  ]
+ },
+ "sf2:transposed-riff -> sidwizard": {
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 0.875,
+    "compared": 545
+   },
+   "pulse": {
+    "agreement": 0.871,
+    "compared": 482
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 545,
+   "notes": {
+    "matched": 42,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "Main volume and the global filter are approximated."
+   },
+   {
+    "stage": "plan",
+    "code": "bend.dropped",
+    "severity": "lost",
+    "count": 32,
+    "message": "32 glides and 0 instruments with vibrato or slides are written as plain notes."
+   },
+   {
+    "stage": "write",
+    "code": "glide.dropped",
+    "severity": "lost",
+    "count": 32,
+    "message": "32 notes carry bends, chord arpeggios, legato or an early gate-off that SID-Wizard rows of this export do not express."
+   },
+   {
+    "stage": "write",
+    "code": "expression.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Note velocities (2 distinct values) are not exported; the module plays at full volume."
+   }
+  ]
+ }
+}

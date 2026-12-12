@@ -25,13 +25,6 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
@@ -42,13 +35,6 @@
  "cheesecutter:small-song -> sid": {
   "ok": true,
   "losses": [
-   {
-    "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
    {
     "stage": "read",
     "code": "timing.approximated",
@@ -82,13 +68,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
    {
     "stage": "read",
     "code": "timing.approximated",
@@ -150,13 +129,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
    {
     "stage": "read",
     "code": "timing.approximated",
@@ -227,17 +199,17 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
     "message": "The waveform of the first frame of a note (the hard restart waveform), master volume, the exact frame offsets inside a row and the global filter are approximated."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "An absolute wavetable note outside C#0..B-7 is limited to that range."
    },
    {
     "stage": "write",
@@ -281,13 +253,6 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
@@ -320,26 +285,12 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.quantised",
-    "severity": "info",
-    "count": 1,
-    "message": "The module runs at 50.125 ticks per second (the frame rate is 50.125) so that a row of 6 ticks has the length of a sixteenth note at the score's tempo; macro values are one per tick."
    }
   ]
  },
  "cheesecutter:small-song -> wav": {
   "ok": true,
   "losses": [
-   {
-    "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
    {
     "stage": "read",
     "code": "timing.approximated",
@@ -368,13 +319,6 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
@@ -392,13 +336,6 @@
  "cheesecutter:small-song -> events": {
   "ok": true,
   "losses": [
-   {
-    "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
    {
     "stage": "read",
     "code": "timing.approximated",
@@ -427,13 +364,6 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
@@ -450,15 +380,15 @@
     "stage": "write",
     "code": "basic.modulation.dropped",
     "severity": "lost",
-    "count": 8,
-    "message": "8 notes change pitch, waveform or pulse width while sounding (wavetable, vibrato, arpeggio, glide, pulse sweep); the program holds one value of each per note."
+    "count": 12,
+    "message": "12 notes change pitch, waveform or pulse width while sounding (wavetable, vibrato, arpeggio, glide, pulse sweep); the program holds one value of each per note."
    },
    {
     "stage": "write",
     "code": "basic.filter.sampled",
     "severity": "approx",
-    "count": 12,
-    "message": "12 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
+    "count": 11,
+    "message": "11 changes of the filter or volume registers between note starts are not written; the values are updated at note starts only."
    },
    {
     "stage": "write",
@@ -493,13 +423,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
    {
     "stage": "read",
     "code": "timing.approximated",
@@ -561,13 +484,6 @@
    }
   },
   "losses": [
-   {
-    "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
    {
     "stage": "read",
     "code": "timing.approximated",
@@ -638,13 +554,6 @@
   "losses": [
    {
     "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
-   {
-    "stage": "read",
     "code": "timing.approximated",
     "severity": "approx",
     "count": 1,
@@ -662,13 +571,6 @@
  "cheesecutter:small-song -> vice-dump": {
   "ok": true,
   "losses": [
-   {
-    "stage": "read",
-    "code": "rows.padded",
-    "severity": "info",
-    "count": 1,
-    "message": "The voices have 16, 16, 2 ticks in their first pass; shorter voices are padded with rests."
-   },
    {
     "stage": "read",
     "code": "timing.approximated",

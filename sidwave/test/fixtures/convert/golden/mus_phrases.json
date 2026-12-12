@@ -495,11 +495,11 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.942,
+    "agreement": 0.939,
     "compared": 643
    },
    "pulse": {
-    "agreement": 0.984,
+    "agreement": 0.983,
     "compared": 643
    },
    "cutoff": {

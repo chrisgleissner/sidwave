@@ -453,12 +453,12 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.706,
+    "agreement": 0.704,
     "compared": 2898
    },
    "pulse": {
-    "agreement": 0.968,
-    "compared": 1890
+    "agreement": 0.961,
+    "compared": 1893
    },
    "cutoff": {
     "agreement": 0.29,

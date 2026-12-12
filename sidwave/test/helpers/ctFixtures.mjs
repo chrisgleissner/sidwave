@@ -78,3 +78,41 @@ export function smallSong(extra = {}) {
     ...extra,
   });
 }
+
+const rows16 = (notes, inst) => rowsToSequence(notes.map((note, i) => ({ note, ...(i === 0 ? { inst } : {}) })));
+
+/**
+ * Structure fixture: the voices have different order list lengths and loop points (voice 1 loops into the middle), a
+ * sequence is played at several transpositions, instruments share wave and pulse programs, a chord command and a vibrato
+ * command run on held notes, and a speed command changes the row length.
+ */
+export function structureSong() {
+  const lead = rowsToSequence([{ note: 36, inst: 0, cmd: 0x81 }, { note: 0 }, { note: 0 }, { note: 40, tied: true }, { note: 43, inst: 0 }, { note: 0 }, { note: 0 }, { note: 1 }, { note: 48, inst: 2, cmd: 1 }, { note: 0 }, { note: 0 }, { note: 0 }, { note: 43, inst: 2 }, { note: 0 }, { note: 0 }, { note: 1 }]);
+  const answer = rowsToSequence([{ note: 43, inst: 0 }, { note: 0 }, { note: 0 }, { note: 0 }, { note: 40, inst: 0 }, { note: 0 }, { note: 0 }, { note: 1 }, { note: 36, inst: 0 }, { note: 0 }, { note: 0 }, { note: 0 }, { note: 31, inst: 0, cmd: 0xf3 }, { note: 0 }, { note: 0 }, { note: 1 }]);
+  const bass = rows16([24, 0, 0, 0, 24, 0, 31, 1, 24, 0, 0, 0, 29, 0, 31, 1], 1);
+  return ctInflated({
+    sequences: { 1: lead, 2: answer, 3: bass },
+    orders: [orderList([[0, 1], [5, 2], [0, 1], [-3, 2]], 1), orderList([[0, 3], [0, 3], [12, 3]], 0), orderList([[0, 3], [0, 3]], 0)],
+    instruments: { 0: [0x08, 0xa5, 0x80, 0x41, 0, 1, 0, 1], 1: [0x0a, 0x89, 0x00, 0x21, 0, 0, 0, 3], 2: [0x08, 0xa5, 0x80, 0x41, 0, 1, 0, 5] },
+    wave: [[0x00, 0x41], [0x7e, 0x00], [0x00, 0x21], [0x7e, 0x00], [0x00, 0x41], [0x0c, 0x00], [0x7e, 0x00]],
+    pulse: [[0x20, 0x08, 0x88, 0x7f]],
+    chord: [0x00, 0x04, 0x07, 0x80], chordIndex: [0, 0],
+    cmds: { 1: [2, 0x04, 0x03] },
+    speed: 5,
+  });
+}
+
+/** Speed fixture: a speed below 2 takes the row length from the chord table list (3, 2, 2, 2), over a loop that restarts at the second entry. */
+export function speedListSong(extra = {}) {
+  const riff = rowsToSequence([{ note: 36, inst: 0 }, { note: 0 }, { note: 40, inst: 0 }, { note: 0 }, { note: 43, inst: 0 }, { note: 0 }, { note: 48, inst: 0 }, { note: 1 }, { note: 36, inst: 0 }, { note: 0 }, { note: 40, inst: 0 }, { note: 0 }, { note: 43, inst: 0 }, { note: 0 }, { note: 48, inst: 0 }, { note: 1 }]);
+  return ctInflated({
+    sequences: { 1: riff, 2: rows16([24, 0, 0, 0, 24, 0, 31, 1, 24, 0, 0, 0, 24, 0, 31, 1], 1) },
+    orders: [orderList([[0, 1], [0, 1], [7, 1]], 1), orderList([[0, 2], [0, 2], [0, 2]], 0), orderList([[0, 1]], 0)],
+    instruments: { 0: [0x08, 0xa5, 0x80, 0x41, 0, 1, 0, 1], 1: [0x0a, 0x89, 0x00, 0x21, 0, 0, 0, 3] },
+    wave: [[0x00, 0x41], [0x7e, 0x00], [0x00, 0x21], [0x7e, 0x00]],
+    pulse: [[0x20, 0x08, 0x88, 0x7f]],
+    chord: [0x03, 0x02, 0x02, 0x02, 0x80], chordIndex: [0, 0],
+    speed: 1,
+    ...extra,
+  });
+}

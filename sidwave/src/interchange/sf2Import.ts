@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// SID Factory II import (driver 11.xx): an .sf2 song becomes a SIDWave 1.3 score plus a report. The file layout is in sf2.ts. The
+// SID Factory II import (driver 11.xx): an .sf2 song becomes a SIDWave score (version 1.6, or lower with `maxVersion`) plus a report. The file layout is in sf2.ts. The
 // table semantics follow the driver notes of SID Factory II (dist/documentation/notes_driver11.txt, GPL-2.0) and
 // were checked against the driver stored in each file (see doc/interchange.md). No code is copied.
 
 import { midiToNoteName } from "../sidwave.js";
 import { maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
-import { SF2, Sf2Error, cell, parseSf2, readOrderList, readSequence, requireDriver11Layout, songCount, tableOf, type Sf2Event, type Sf2Song } from "./sf2.js";
-import { buildGridScore, ignoredInstrumentChanges, needsCompile, resolveMotion, type GridBar, type GridCell, type GridVoice } from "./gridScore.js";
+import { SF2, Sf2Error, cell, sf2FrequencyTable, parseSf2, readOrderList, readSequence, requireDriver11Layout, songCount, tableOf, type Sf2Event, type Sf2Song } from "./sf2.js";
+import { ignoredInstrumentChanges, needsCompile, resolveMotion, type GridCell, type GridVoice } from "./gridScore.js";
+import { bestFrameGrid, trackerSongToScore, type TrackerOrderEntry, type TrackerRow, type TrackerTempo, type TrackerVoice } from "./trackerScore.js";
 
 export interface Sf2ImportOptions {
   title?: string;
   /** Song, 1-based. Default 1. */
   song?: number;
   mode?: "PAL" | "NTSC";
+  /** The highest SIDWave version the score may declare (default 1.6). Below 1.6 the structure and tempo fall back with typed losses. */
+  maxVersion?: "1.3" | "1.4" | "1.5" | "1.6";
   validate?: boolean;
   /** Longest import in ticks per track. Default 100,000. */
   maxRows?: number;
@@ -70,13 +73,11 @@ export function driver11Tables(song: Sf2Song): Record<"cmd" | "instr" | "wave" |
 /** An instrument is converted once per effect it is played with. */
 export interface Sf2Variant { instrument: number; adsr?: [number, number]; arp?: { start: number; speed: number }; vibrato?: { depth: number; rate: number }; wave?: number }
 
-/*
- * TODO (SIDWave 1.5): the driver's own frequency table can be written as `tuning.registers`, and the first frame of a note (the
- * previous pitch while the restart waveform is written) as a wavetable `reg` step. Both would remove the two largest remaining
- * note disagreements. Until then the importers write the equal-tempered pitch and skip the first frame.
+/**
+ * Converts one instrument of a driver 11 song. With `firstFrameHold` (SIDWave 1.6) the first frame of a note keeps the
+ * frequency register of the previous note, as the driver does while it writes the first waveform (`note: hold`).
  */
-/** Converts one instrument of a driver 11 song. */
-export function convertSf2Instrument(song: Sf2Song, number: number, variant: Sf2Variant, range: { low: number; high: number }, maxMidi: number, fps: number, softRestart = false, noPulseTable = false, noFilterTable = false): { def: Record<string, unknown>; notes: string[] } {
+export function convertSf2Instrument(song: Sf2Song, number: number, variant: Sf2Variant, range: { low: number; high: number }, maxMidi: number, fps: number, softRestart = false, noPulseTable = false, noFilterTable = false, firstFrameHold = false): { def: Record<string, unknown>; notes: string[] } {
   const t = driver11Tables(song);
   const notes: string[] = [];
   const col = (c: number): number => cell(song, t.instr!, number, c);
@@ -85,7 +86,7 @@ export function convertSf2Instrument(song: Sf2Song, number: number, variant: Sf2
   const def: Record<string, unknown> = { adsr: variant.adsr ? [variant.adsr[0] >> 4, variant.adsr[0] & 15, variant.adsr[1] >> 4, variant.adsr[1] & 15] : [ad >> 4, ad & 15, sr >> 4, sr & 15] };
   // Wave program, one row per frame; a row with semitones 0 takes the arpeggio value when a command set one.
   const wave = t.wave!;
-  interface Frame { wave: number; semis: number; absolute: boolean }
+  interface Frame { wave: number; semis: number; absolute: boolean; hold?: boolean }
   const frames: Frame[] = [];
   const seen = new Map<string, number>();
   let pos = waveIdx, loopStart = -1, arpPos = variant.arp ? variant.arp.start : -1, arpCount = 0, arpValue = 0;
@@ -115,12 +116,15 @@ export function convertSf2Instrument(song: Sf2Song, number: number, variant: Sf2
     pos = jumpsOnSelf ? row : Math.min(wave.rows - 1, row + 1);
     if (arpPos >= 0 && ++arpCount >= variant.arp!.speed + 1) { arpCount = 0; arpStep(); }
   }
-  interface Run { wave: number; semis: number; absolute: boolean; calls: number }
+  if (firstFrameHold && !variant.arp && frames.length) {
+    if (loopStart === 0) { frames.unshift({ ...frames[0]!, hold: true }); loopStart = 1; } else frames[0]!.hold = true;
+  }
+  interface Run { wave: number; semis: number; absolute: boolean; hold?: boolean; calls: number }
   const runs: Run[] = [];
   const runStart: number[] = [];
   frames.forEach((f, i) => {
     const last = runs[runs.length - 1];
-    if (last && last.wave === f.wave && last.semis === f.semis && last.absolute === f.absolute && i !== loopStart && last.calls < 255) last.calls++;
+    if (last && last.wave === f.wave && last.semis === f.semis && last.absolute === f.absolute && last.hold === f.hold && i !== loopStart && last.calls < 255) last.calls++;
     else runs.push({ ...f, calls: 1 });
     runStart[i] = runs.length - 1;
   });
@@ -128,7 +132,7 @@ export function convertSf2Instrument(song: Sf2Song, number: number, variant: Sf2
   const steps: Array<Record<string, unknown>> = [];
   for (const r of runs) {
     let noteSpec: string | undefined;
-    if (r.absolute) { const m = 12 + r.semis; if (m > maxMidi) clamped++; noteSpec = midiToNoteName(Math.min(maxMidi, m)); } else {
+    if (r.hold) noteSpec = "hold"; else if (r.absolute) { const m = 12 + r.semis; if (m > maxMidi) clamped++; noteSpec = midiToNoteName(Math.min(maxMidi, m)); } else {
       const off = Math.max(12 - range.low, Math.min(maxMidi - range.high, r.semis));
       if (off !== r.semis) clamped++;
       noteSpec = off === 0 ? undefined : `+${off}`;
@@ -256,60 +260,23 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
   for (let r = tempoRow; r < t.tempo.rows && chain.length < 64; r++) { const v = cell(song, t.tempo, r, 0); if (v === 0x7f) break; chain.push(v); }
   if (chain.length === 0) throw new Sf2Error(`the init table points to tempo row ${tempoRow}, which holds no tempo value`);
 
-  // Rows per track: order list entries in order, one event per tick.
-  interface Placed { tick: number; ev: Sf2Event; trans: number; instrument: number }
-  const placed: Placed[][] = [];
-  const reports: Array<{ sequences: number; loop: number }> = [];
-  for (let v = 0; v < song.music.tracks; v++) {
-    const ol = readOrderList(song, v);
-    const rows: Placed[] = [];
-    let tick = 0, instrument = 0;
-    for (const e of ol.entries) {
-      if (e.sequence >= song.music.sequenceCount) throw new Sf2Error(`track ${v + 1}: sequence ${e.sequence} is above the number of sequences (${song.music.sequenceCount})`);
-      for (const ev of readSequence(song, e.sequence)) {
-        if (ev.instrument !== 0x80 && ev.instrument !== 0x90) instrument = ev.instrument & 0x1f;
-        rows.push({ tick: tick++, ev, trans: e.transposition, instrument });
-      }
-      if (tick > maxRows) throw new Sf2Error(`the song has more than ${maxRows} ticks in track ${v + 1}`);
-    }
-    placed.push(rows);
-    reports.push({ sequences: ol.entries.length, loop: ol.loop });
-  }
-  const lengths = placed.map((r) => r.length);
-  const totalTicks = Math.max(...lengths);
-  if (totalTicks === 0) throw new Sf2Error("the song has no events");
-  if (new Set(lengths).size > 1) losses.push(`The tracks have ${lengths.join(", ")} ticks in their first pass; shorter tracks are padded with rests.`);
-  const loops = reports.flatMap((r, v) => (r.loop >= 0 ? [{ voice: v + 1, entry: r.loop }] : []));
-  if (loops.some((l) => l.entry !== 0)) losses.push("A track loops back to an order list position other than the start; SIDWave loops the whole score, so the intro plays again on each pass.");
-
-  const framesPerTick: number[] = [];
-  for (let k = 0; k < totalTicks; k++) framesPerTick.push(chain[k % chain.length]! + 1);
-  const minT = Math.min(...framesPerTick), maxT = Math.max(...framesPerTick);
+  // The row clock: the tempo chain as exact frame counts, one row a quarter beat. Every order list entry becomes an entry of
+  // the tracker song (a shared pattern per distinct sequence and entry state); the builder keeps the structure.
+  const rowsPerBeat = 4;
+  // The tempo chain repeats; up to 16 values it is the frame grid, a longer one is approximated over four of its periods.
+  const chainFrames = chain.map((v) => v + 1);
+  const grid = chainFrames.length <= 16 ? { frames: chainFrames, mismatches: 0 } : bestFrameGrid(Array.from({ length: chainFrames.length * 4 }, (_, k) => chainFrames[k % chainFrames.length]!));
+  const rowTempo: TrackerTempo = { framesPerRow: grid.frames, rowBeats: 1 / rowsPerBeat };
+  if (grid.mismatches) losses.push(`The tempo table has ${chain.length} values; the frame grid keeps at most 16, and ${grid.mismatches} of the ${chain.length} values differ from the grid of ${grid.frames.join(", ")}.`);
+  const minT = Math.min(...rowTempo.framesPerRow), maxT = Math.max(...rowTempo.framesPerRow);
   const alternating = chain.length > 1 && minT !== maxT;
-  if (alternating) losses.push("The tempo table holds several values; each bar takes the mean row length, so rows are within a frame of their true start.");
-  const bpmOf = (f: number, rpb: number): number => 60 * fps / (rpb * f);
-  let rowsPerBeat = 4;
-  for (const candidate of [4, 2, 8, 1]) if (bpmOf(minT, candidate) <= 220 && bpmOf(maxT, candidate) >= 30) { rowsPerBeat = candidate; break; }
-  const barRows = 4 * rowsPerBeat;
-  const barCount = Math.ceil(totalTicks / barRows);
-  if (barCount > 2048) throw new Sf2Error(`the song has ${barCount} bars; the limit is 2048`);
-  const totalCells = barCount * barRows;
-  const bars: GridBar[] = [];
-  let clamped = 0;
-  for (let b = 0; b < barCount; b++) {
-    let sum = 0, n = 0;
-    for (let k = b * barRows; k < Math.min(totalTicks, (b + 1) * barRows); k++) { sum += framesPerTick[k]!; n++; }
-    const raw = bpmOf(n ? sum / n : framesPerTick[totalTicks - 1]!, rowsPerBeat);
-    const bpm = Math.round(Math.max(30, Math.min(220, raw)) * 10000) / 10000;
-    if (bpm !== Math.round(raw * 10000) / 10000) clamped++;
-    bars.push({ cells: barRows, sig: "4/4", tempo: bpm });
-  }
-  if (clamped) losses.push(`${clamped} bar(s) have a row length outside the SIDWave tempo range of 30 to 220 BPM and are clamped.`);
+  const framesOfRow = (k: number): number => rowTempo.framesPerRow[k % rowTempo.framesPerRow.length]!;
 
   const maxMidi = maxSidwaveMidi(mode);
-  interface Variant extends Sf2Variant { uses: number; name: string; low: number; high: number; key: string }
+  const maxVersion = options.maxVersion ?? "1.6";
+  interface Variant extends Sf2Variant { uses: number; name: string; low: number; high: number; key: string; slides?: boolean }
   const variants = new Map<string, Variant>();
-  const variantOf = (v: Sf2Variant, pitch: number): Variant => {
+  const variantOf = (v: Sf2Variant, pitch: number, slides = false): Variant => {
     const key = JSON.stringify(v);
     let x = variants.get(key);
     if (!x) {
@@ -317,90 +284,143 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
       x = { ...v, uses: 0, name: `i${String(v.instrument).padStart(2, "0")}${suffix}`, low: pitch, high: pitch, key };
       variants.set(key, x);
     }
-    x.uses++; x.low = Math.min(x.low, pitch); x.high = Math.max(x.high, pitch);
+    x.uses++; if (slides) x.slides = true; x.low = Math.min(x.low, pitch); x.high = Math.max(x.high, pitch);
     return x;
   };
   const cmdOf = (index: number): { type: number; xx: number; yy: number } => ({ type: cell(song, t.cmd!, index, 0), xx: cell(song, t.cmd!, index, 1), yy: cell(song, t.cmd!, index, 2) });
   const vibratoOf = (xx: number, yy: number): { depth: number; rate: number } | undefined => sf2Vibrato(xx, yy, fps);
-  const frameStart: number[] = [0];
-  for (const f of framesPerTick) frameStart.push(frameStart[frameStart.length - 1]! + f);
-  const voices: GridVoice[] = [];
+
+  // One pattern per distinct (sequence, transposition if the notes had to be moved by octaves, rows): the rows of a
+  // sequence depend on the state that the track carries into it (sounding note, effects, instrument), so a sequence that is
+  // entered in another state is another pattern.
+  const patterns: Record<string, TrackerRow[]> = {};
+  const patternNames = new Map<string, string>();
+  const versionsOf = new Map<number, number>();
+  const trackerVoices: TrackerVoice[] = [];
   const voiceReports: Sf2ImportReport["voices"] = [];
+  const firstPass: number[] = [], loopOf: number[] = [];
   for (let v = 0; v < song.music.tracks; v++) {
-    const cells: GridCell[] = Array.from({ length: totalCells }, () => ({ kind: "rest" as const }));
-    let sounding = false, lastPitch = -1, notes = 0, shifted = 0, legatoNotes = 0, lastInstrument = 0;
+    const ol = readOrderList(song, v);
+    const order: TrackerOrderEntry[] = [];
+    const entryStart: number[] = [];
+    let ticks = 0, sounding = false, lastPitch = -1, notes = 0, shifted = 0, legatoNotes = 0, lastInstrument = 0, instrument = 0;
     let arp: Sf2Variant["arp"], vib: Sf2Variant["vibrato"], wave: number | undefined, local: [number, number] | undefined;
     let slide: number | undefined, porta: number | undefined;
-    /** Slide or portamento of the note started at `pitch`; resolved to SIDWave `bend` and `portamento` when the grid is final. */
-    const motion = (pitch: number, from: number): Partial<GridCell> => {
-      if (porta !== undefined && from >= 0 && from !== pitch) return { portaRate: porta, portaFrom: from };
-      if (slide !== undefined) return { slideRate: slide };
-      return {};
+    /** The variant that started the sounding note: a legato slide bends this instrument, so it must stay free of pitch steps. */
+    let soundVar: { slides?: boolean } | undefined;
+    const noteVariant = <V extends { slides?: boolean }>(variant: V, legato: boolean, slides: boolean): V => {
+      if (!legato || !soundVar) soundVar = variant; else if (slides) soundVar.slides = true;
+      return variant;
     };
-    /**
-     * Applies a command to the state of the track. The driver holds one pitch effect at a time: slide (T0), vibrato (T1),
-     * portamento (T2) and arpeggio (T3) replace each other. T8 sets the ADSR and Tb the wave program of the note.
-     */
-    const apply = (c: { type: number; xx: number; yy: number }): void => {
-      const value = (c.xx << 8) | c.yy;
-      if (c.type <= 3) { slide = undefined; vib = undefined; porta = undefined; arp = undefined; }
-      if (c.type === 0) slide = value >= 0x8000 ? value - 0x10000 : value;
-      else if (c.type === 1 && options.vibrato !== false) vib = vibratoOf(c.xx, c.yy);
-      else if (c.type === 2) porta = value >= 0x8000 || value === 0 ? undefined : value;
-      else if (c.type === 3 && options.arpeggios !== false) arp = { start: c.yy, speed: c.xx };
-      else if (c.type === 0xb) wave = c.yy;
-      else if (c.type === 8 && options.localAdsr !== false) local = [c.xx, c.yy];
-    };
-    /** The part of the state that selects the instrument variant. */
-    const effectKey = (): string => JSON.stringify([arp, vib, wave, local]);
-    const current = (instrument: number): Sf2Variant => ({ instrument, ...(local ? { adsr: local } : {}), ...(arp ? { arp } : {}), ...(vib ? { vibrato: vib } : {}), ...(wave !== undefined ? { wave } : {}) });
-    for (const { tick, ev, trans, instrument } of placed[v]!) {
-      if (tick >= totalCells) break;
-      const cmd = ev.command !== 0x80 ? cmdOf(ev.command) : undefined;
-      if (cmd) {
-        const imported = cmd.type === 0 || cmd.type === 2 || (cmd.type === 8 && options.localAdsr !== false) || (cmd.type === 1 && options.vibrato !== false) || (cmd.type === 3 && options.arpeggios !== false) || cmd.type === 0xb;
-        if (!imported) count(COMMAND_NAMES[cmd.type] ?? `command ${cmd.type}`);
-      }
-      if (ev.note >= 1 && ev.note <= 0x6f) {
-        let pitch = 12 + ev.note + trans;
-        const original = pitch;
-        while (pitch < 12) pitch += 12;
-        while (pitch > maxMidi) pitch -= 12;
-        if (pitch !== original) shifted++;
-        const tied = ev.tied && sounding;
-        const before = effectKey();
-        // As measured in the driver: a note of a new pitch (tied or not) ends a slide and a vibrato; a note that is not tied
-        // also ends the local ADSR and the wave program, and one that sets an instrument ends arpeggio and portamento.
-        if (!tied || pitch !== lastPitch) { slide = undefined; vib = undefined; }
-        if (!tied) {
-          wave = undefined; local = undefined;
-          if (ev.instrument !== 0x80 && ev.instrument !== 0x90) { arp = undefined; porta = undefined; }
+    for (const e of ol.entries) {
+      entryStart.push(order.length);
+      if (e.sequence >= song.music.sequenceCount) throw new Sf2Error(`track ${v + 1}: sequence ${e.sequence} is above the number of sequences (${song.music.sequenceCount})`);
+      const events = readSequence(song, e.sequence);
+      if (events.length === 0) continue;
+      ticks += events.length;
+      if (ticks > maxRows) throw new Sf2Error(`the song has more than ${maxRows} ticks in track ${v + 1}`);
+      const trans = e.transposition;
+      const played = events.filter((ev) => ev.note >= 1 && ev.note <= 0x6f).map((ev) => 12 + ev.note + trans);
+      const folded = played.some((p) => p < 12 || p > maxMidi);
+      const rows: TrackerRow[] = events.map(() => ({ kind: "rest" as const }));
+      /**
+       * Slide or portamento of the note started at `pitch`; resolved to SIDWave `bend` and `portamento` when the pattern is final.
+       * Pitches in a pattern are relative to the transposition of its order entry, so a portamento start is too.
+       */
+      const rel = folded ? 0 : trans;
+      const motion = (pitch: number, from: number): Partial<GridCell> => {
+        if (porta !== undefined && from >= 0 && from !== pitch) return { portaRate: porta, portaFrom: from - rel };
+        if (slide !== undefined) return { slideRate: slide };
+        return {};
+      };
+      /**
+       * Applies a command to the state of the track. The driver holds one pitch effect at a time: slide (T0), vibrato (T1),
+       * portamento (T2) and arpeggio (T3) replace each other. T8 sets the ADSR and Tb the wave program of the note.
+       */
+      const apply = (c: { type: number; xx: number; yy: number }): void => {
+        const value = (c.xx << 8) | c.yy;
+        if (c.type <= 3) { slide = undefined; vib = undefined; porta = undefined; arp = undefined; }
+        if (c.type === 0) slide = value >= 0x8000 ? value - 0x10000 : value;
+        else if (c.type === 1 && options.vibrato !== false) vib = vibratoOf(c.xx, c.yy);
+        else if (c.type === 2) porta = value >= 0x8000 || value === 0 ? undefined : value;
+        else if (c.type === 3 && options.arpeggios !== false) arp = { start: c.yy, speed: c.xx };
+        else if (c.type === 0xb) wave = c.yy;
+        else if (c.type === 8 && options.localAdsr !== false) local = [c.xx, c.yy];
+      };
+      /** The part of the state that selects the instrument variant. */
+      const effectKey = (): string => JSON.stringify([arp, vib, wave, local]);
+      const current = (inst: number): Sf2Variant => ({ instrument: inst, ...(local ? { adsr: local } : {}), ...(arp ? { arp } : {}), ...(vib ? { vibrato: vib } : {}), ...(wave !== undefined ? { wave } : {}) });
+      events.forEach((ev, tick) => {
+        if (ev.instrument !== 0x80 && ev.instrument !== 0x90) instrument = ev.instrument & 0x1f;
+        const cmd = ev.command !== 0x80 ? cmdOf(ev.command) : undefined;
+        if (cmd) {
+          const imported = cmd.type === 0 || cmd.type === 2 || (cmd.type === 8 && options.localAdsr !== false) || (cmd.type === 1 && options.vibrato !== false) || (cmd.type === 3 && options.arpeggios !== false) || cmd.type === 0xb;
+          if (!imported) count(COMMAND_NAMES[cmd.type] ?? `command ${cmd.type}`);
         }
-        if (cmd) apply(cmd);
-        const moving = porta !== undefined || slide !== undefined;
-        if (tied && pitch === lastPitch && effectKey() === before && !cmd) cells[tick] = { kind: "tie" };
-        else {
-          if (tied) legatoNotes++;
-          cells[tick] = { kind: "note", pitch, level: 15, inst: variantOf(current(instrument), pitch).name, ...(tied ? { legato: true } : {}), ...(moving ? motion(pitch, lastPitch) : {}) };
-          notes++;
+        if (ev.note >= 1 && ev.note <= 0x6f) {
+          let pitch = 12 + ev.note + trans;
+          const original = pitch;
+          while (pitch < 12) pitch += 12;
+          while (pitch > maxMidi) pitch -= 12;
+          if (pitch !== original) shifted++;
+          const tied = ev.tied && sounding;
+          const before = effectKey();
+          // As measured in the driver: a note of a new pitch (tied or not) ends a slide and a vibrato; a note that is not tied
+          // also ends the local ADSR and the wave program, and one that sets an instrument ends arpeggio and portamento.
+          if (!tied || pitch !== lastPitch) { slide = undefined; vib = undefined; }
+          if (!tied) {
+            wave = undefined; local = undefined;
+            if (ev.instrument !== 0x80 && ev.instrument !== 0x90) { arp = undefined; porta = undefined; }
+          }
+          if (cmd) apply(cmd);
+          const moving = porta !== undefined || slide !== undefined;
+          if (tied && pitch === lastPitch && effectKey() === before && !cmd) rows[tick] = { kind: "tie" };
+          else {
+            if (tied) legatoNotes++;
+            rows[tick] = { kind: "note", pitch: pitch - rel, level: 15, inst: noteVariant(variantOf(current(instrument), pitch, slide !== undefined), tied, slide !== undefined).name, ...(tied ? { legato: true } : {}), ...(moving ? motion(pitch, lastPitch) : {}) };
+            notes++;
+          }
+          sounding = true; lastPitch = pitch; lastInstrument = instrument;
+        } else if (ev.note === 0) sounding = false;
+        else if (ev.note === 0x7e) {
+          const before = effectKey();
+          if (cmd) apply(cmd);
+          if (sounding && cmd) {
+            const hold: Partial<GridCell> = cmd.type === 0 ? motion(lastPitch, -1) : {};
+            if (effectKey() !== before || hold.slideRate !== undefined) {
+              rows[tick] = { kind: "note", pitch: lastPitch - rel, level: 15, inst: noteVariant(variantOf(current(lastInstrument), lastPitch, hold.slideRate !== undefined), true, hold.slideRate !== undefined).name, legato: true, ...hold };
+              legatoNotes++;
+            } else rows[tick] = { kind: "tie" };
+          } else if (sounding) rows[tick] = { kind: "tie" };
         }
-        sounding = true; lastPitch = pitch; lastInstrument = instrument;
-      } else if (ev.note === 0) sounding = false;
-      else if (ev.note === 0x7e) {
-        const before = effectKey();
-        if (cmd) apply(cmd);
-        if (sounding && cmd) {
-          const hold: Partial<GridCell> = cmd.type === 0 ? motion(lastPitch, -1) : {};
-          if (effectKey() !== before || hold.slideRate !== undefined) {
-            cells[tick] = { kind: "note", pitch: lastPitch, level: 15, inst: variantOf(current(lastInstrument), lastPitch).name, legato: true, ...hold };
-            legatoNotes++;
-          } else cells[tick] = { kind: "tie" };
-        } else if (sounding) cells[tick] = { kind: "tie" };
+      });
+      const key = `${e.sequence}|${folded ? trans : ""}|${JSON.stringify(rows)}`;
+      let name = patternNames.get(key);
+      if (name === undefined) {
+        const n = versionsOf.get(e.sequence) ?? 0;
+        versionsOf.set(e.sequence, n + 1);
+        name = `${e.sequence.toString(16).padStart(2, "0")}${n ? `_${n}` : ""}`;
+        patternNames.set(key, name);
+        patterns[name] = rows;
       }
+      order.push({ pattern: name, transpose: folded ? 0 : trans, repeat: 1 });
     }
-    voices.push({ name: `Track ${v + 1}`, cells });
-    voiceReports.push({ id: v + 1, sequences: reports[v]!.sequences, notes, octaveShifted: shifted, legato: legatoNotes });
+    if (order.length === 0) {
+      patterns.rest ??= [{ kind: "rest" }, { kind: "rest" }, { kind: "rest" }, { kind: "rest" }];
+      order.push({ pattern: "rest", transpose: 0, repeat: 1 });
+    }
+    // The loop target is an entry of the list; a list that ends the song (no loop) restarts at its first entry, as the score does.
+    const target = ol.loop >= 0 && ol.loop < entryStart.length ? entryStart[ol.loop]! : 0;
+    trackerVoices.push({ name: `Track ${v + 1}`, order, loopTo: Math.min(target, order.length - 1) });
+    firstPass.push(ticks);
+    loopOf.push(ol.loop);
+    voiceReports.push({ id: v + 1, sequences: ol.entries.length, notes, octaveShifted: shifted, legato: legatoNotes });
   }
+  const totalTicks = Math.max(...firstPass);
+  if (totalTicks === 0) throw new Sf2Error("the song has no events");
+  const loops = loopOf.flatMap((entry, v) => (entry >= 0 ? [{ voice: v + 1, entry }] : []));
+  const barCount = Math.ceil(totalTicks / (4 * rowsPerBeat));
+  const clamped = 0;
   const shiftedTotal = voiceReports.reduce((n, x) => n + x.octaveShifted, 0);
   if (shiftedTotal) losses.push(`${shiftedTotal} notes are outside the SIDWave range and were moved by octaves.`);
   for (const [name, n] of commands) losses.push(`Command "${name}" (${n} uses) is not imported.`);
@@ -413,7 +433,7 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
   let overLimit = variants.size > MAX_VARIANTS;
   for (const x of overLimit ? [] : [...variants.values()].sort((a, b) => a.instrument - b.instrument || a.name.localeCompare(b.name))) {
     if (x.instrument >= (t.instr!.rows)) throw new Sf2Error(`instrument ${x.instrument} is above the number of instruments (${t.instr!.rows})`);
-    const converted = convertSf2Instrument(song, x.instrument, x, { low: x.low, high: x.high }, maxMidi, fps, options.softRestart === true, options.pulseTables === false, options.filterTables === false);
+    const converted = convertSf2Instrument(song, x.instrument, x, { low: x.low, high: x.high }, maxMidi, fps, options.softRestart === true, options.pulseTables === false, options.filterTables === false, maxVersion === "1.6" && !x.slides);
     const json = JSON.stringify(converted.def);
     const same = byContent.get(json);
     if (same !== undefined) { renames.set(x.name, same); continue; }
@@ -441,21 +461,36 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
     }
     throw new Sf2Error("the song uses more than 63 instruments (counting effect variants); SIDWave allows 63");
   }
-  if (renames.size) for (const voice of voices) for (const c of voice.cells) if (c.inst && renames.has(c.inst)) c.inst = renames.get(c.inst)!;
-  const resolved = resolveMotion(voices, frameStart, defs, mode, maxMidi);
-  const ignored = ignoredInstrumentChanges(voices);
+  if (renames.size) for (const rows of Object.values(patterns)) for (const c of rows) if (c.inst && renames.has(c.inst)) c.inst = renames.get(c.inst)!;
+  let ignored = 0, pitchedBends = 0, tooSmall = 0;
+  for (const rows of Object.values(patterns)) {
+    const frameStart: number[] = [0];
+    rows.forEach((_, k) => frameStart.push(frameStart[k]! + framesOfRow(k)));
+    const cells: GridVoice[] = [{ name: "pattern", cells: rows }];
+    const resolved = resolveMotion(cells, frameStart, defs, mode, maxMidi);
+    pitchedBends += resolved.pitchedBends; tooSmall += resolved.tooSmall;
+    ignored += ignoredInstrumentChanges(cells);
+  }
   if (ignored) losses.push(`${ignored} change(s) of arpeggio, vibrato, wave program or ADSR on a continuing note are not heard: a SIDWave legato note keeps its instrument.`);
-  if (resolved.pitchedBends) losses.push(`${resolved.pitchedBends} slide(s) are not imported because SIDWave cannot bend a note of an instrument whose wavetable sets pitches.`);
-  if (resolved.tooSmall) losses.push(`${resolved.tooSmall} slide(s) move the pitch by less than half a semitone and are not imported.`);
-  losses.push("The first frame of a note, main volume and the global filter are approximated.");
+  if (pitchedBends) losses.push(`${pitchedBends} slide(s) are not imported because SIDWave cannot bend a note of an instrument whose wavetable sets pitches.`);
+  if (tooSmall) losses.push(`${tooSmall} slide(s) move the pitch by less than half a semitone and are not imported.`);
+  losses.push(maxVersion === "1.6" ? "Main volume and the global filter are approximated." : "The first frame of a note, main volume and the global filter are approximated.");
 
   const title = options.title ?? "Imported SID Factory II song";
+  const tuning = maxVersion >= "1.5" ? sf2FrequencyTable(song) : undefined;
+  const needs = maxVersion === "1.6" && Object.values(defs).some((d) => JSON.stringify(d.wavetable ?? []).includes('"hold"')) ? "1.6" : tuning ? "1.5" : "1.3";
+  const allRows = Object.values(patterns).flat();
   let yaml: string;
-  try { yaml = buildGridScore({
-    title, mode, grid: 1 / rowsPerBeat, bars, voices, instruments: defs,
-    header: [`Imported from a SID Factory II song file (driver ${song.driver.major}.${song.driver.minor}.${song.driver.revision}) by SIDWave.`, `One grid cell is one sequence row (${rowsPerBeat} rows per beat); see the import report for what was approximated or dropped.`],
-    validate: options.validate === false ? false : needsCompile(voices, defs) ? true : "parse", ...(sidCount > 1 ? { sids: sidList(sidCount) } : {}),
-  }); } catch (error) {
+  try {
+    const built = trackerSongToScore({ tempo: rowTempo, voices: trackerVoices, patterns }, {
+      title, mode, maxVersion, instrumentDefs: { defs, version: needs },
+      header: [`Imported from a SID Factory II song file (driver ${song.driver.major}.${song.driver.minor}.${song.driver.revision}) by SIDWave.`, `One pattern row is one sequence row (${rowsPerBeat} rows per beat); see the import report for what was approximated or not imported.`],
+      validate: options.validate === false ? false : needsCompile([{ name: "all", cells: allRows }], defs) ? true : "parse",
+      extra: { ...(sidCount > 1 ? { sids: sidList(sidCount) } : {}), ...(tuning ? { tuning: { registers: tuning } } : {}) },
+    });
+    yaml = built.yaml;
+    for (const loss of built.losses) losses.push(loss.message);
+  } catch (error) {
     if (error instanceof Error && /exceeds 255 steps/.test(error.message) && options.arpeggios !== false && [...variants.values()].some((x) => x.arp)) {
       const again = importSf2(bytes, { ...options, arpeggios: false });
       again.report.losses.unshift("Arpeggio commands are not imported: the arpeggio variants of the instruments exceed the 255 wavetable steps SIDWave allows in one score.");
@@ -486,3 +521,5 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
     },
   };
 }
+
+
