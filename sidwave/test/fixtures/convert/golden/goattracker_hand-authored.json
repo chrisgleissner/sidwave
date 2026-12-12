@@ -242,13 +242,6 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.quantised",
-    "severity": "info",
-    "count": 1,
-    "message": "The module runs at 50.125 ticks per second (the frame rate is 50.125) so that a row of 6 ticks has the length of a sixteenth note at the score's tempo; macro values are one per tick."
    }
   ]
  },
