@@ -13,7 +13,7 @@ npx sidwave examples chiptune_drive -o .              # write an example score
 npx sidwave compile chiptune_drive.yaml               # compile it to chiptune_drive.prg
 ```
 
-Requires Node.js 20.19 or later. Runtime dependencies: `yaml` and `6502-toolkit`. The optional peer dependency `libsidplayfp-wasm` is needed to render, trace, verify or reconstruct SID tunes and for local playback (see [Engine](#engine)); with npx, run `npx -p sidwave -p libsidplayfp-wasm sidwave <command>`.
+Requires Node.js 22.12 or later. Runtime dependencies: `yaml` and `6502-toolkit`. The optional peer dependency `libsidplayfp-wasm` is needed to render, trace, verify or reconstruct SID tunes and for local playback (see [Engine](#engine)); with npx, run `npx -p sidwave -p libsidplayfp-wasm sidwave <command>`.
 
 Version 0.9.0 is the first release. Before 1.0.0, a minor version may contain breaking changes. The main limitations are listed under [Status and limitations](https://github.com/chrisgleissner/sidwave#status-and-limitations).
 
@@ -499,8 +499,8 @@ The thresholds come from `data/verify/a1-rules.json`, which `scripts/calibrate-a
 
 - The package follows semantic versioning from 1.0.0. Before 1.0.0, a minor version may contain breaking changes. They are listed in [CHANGELOG.md](CHANGELOG.md).
 - A deprecated export or option is announced in the changelog one minor release before it is removed.
-- Supported runtimes: Node.js 20.19 or later (the oldest version in CI is 20) and Bun 1.4.5 or later. The package uses Node.js modules (`node:fs`, `node:buffer`) and is not meant for browsers; the player it compiles runs on a C64.
-- The package is ESM only. On Node.js 20.19 and later, 22.12 and later, and all later versions, `require("sidwave")` loads it through `require(esm)`. On older versions, use `await import("sidwave")`.
+- Supported runtimes: Node.js 22.12 or later (the oldest version in CI is 22) and Bun 1.4.5 or later. The package uses Node.js modules (`node:fs`, `node:buffer`) and is not meant for browsers; the player it compiles runs on a C64.
+- The package is ESM only. `require("sidwave")` loads it through `require(esm)`.
 
 ## More
 

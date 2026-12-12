@@ -92,7 +92,7 @@ The compiler measures the player's cost and reports it. `worstCaseCyclesPerCall`
 
 ## Install and first tune
 
-SIDWave needs Node.js 20.19 or later.
+SIDWave needs Node.js 22.12 or later.
 
 ```sh
 npm install sidwave

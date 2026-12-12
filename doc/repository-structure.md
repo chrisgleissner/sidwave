@@ -10,7 +10,7 @@
 | `6502-toolkit/` | npm package `6502-toolkit` (MIT): 6502 assembler, disassembler, opcode table, PETSCII, I/O range and PRG helpers. |
 | `scripts/` | Repository scripts: coverage gate, clean-consumer, consumer type and fresh-clone checks, performance measurement, A1 calibration, composer evaluation and the reconstruction corpus. |
 | `package.json` | Private workspace root (`sidwave`, `6502-toolkit`): `build`, `test`, `test:bun`, `coverage`, `pack`, `check:consumer`, `check:types`, `check:fresh-clone`. |
-| `.github/workflows/ci.yaml` | CI: tests on Node 20 and 24 and on Bun, coverage gate, pack and clean-install smoke test. |
+| `.github/workflows/ci.yaml` | CI: tests on Node 22 and 24 and on Bun, coverage gate, pack and clean-install smoke test. |
 | `.github/workflows/release.yaml` | Publishes one package to npm when a tag `<package>@<version>` is pushed. |
 | `doc/` | Repository-level documentation (this file). |
 

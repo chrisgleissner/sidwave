@@ -10,7 +10,7 @@
     "6502-toolkit"
   ],
   "engines": {
-    "node": ">=20.19"
+    "node": ">=22.12"
   },
   "scripts": {
     "build": "tsc -b 6502-toolkit sidwave",

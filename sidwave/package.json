@@ -169,7 +169,7 @@
     "directory": "sidwave"
   },
   "engines": {
-    "node": ">=20.19"
+    "node": ">=22.12"
   },
   "dependencies": {
     "6502-toolkit": "^0.10.0",

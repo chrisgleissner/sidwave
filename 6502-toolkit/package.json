@@ -79,7 +79,7 @@
     "directory": "6502-toolkit"
   },
   "engines": {
-    "node": ">=20.19"
+    "node": ">=22.12"
   },
   "homepage": "https://github.com/chrisgleissner/sidwave/tree/main/6502-toolkit#readme",
   "bugs": {
