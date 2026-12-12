@@ -11,7 +11,7 @@ import type { SampleStats } from "./sidwavePcm.js";
 import { addDigiPlayer, digiCyclesPerCall, digiDataAsm, digiPeakCycles, digiPeriod, validateDigiRate } from "./sidwaveDigi.js";
 import { buildSamplerBank, SAMPLER_OPCODE, samplerCommandCycles, samplerEmbeddedBytes, samplerFrameCommands, samplerFrames, samplerFrameWrites, samplerHits, samplerPlayerAsm, type SamplerBank, type SamplerBankEntry, type SamplerConfig, type SamplerEvents, type SamplerSpan } from "./sidwaveSampler.js";
 import { AssemblyError, assemblyToPrgDetailed } from "6502-toolkit/assembler";
-import { isModern, isV13, isV15, patternBeats, sectionBarBeats, type GlobalTable } from "./sidwave.js";
+import { sectionBarBeats, type GlobalTable } from "./sidwave.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidwave16/index.js";
 import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidwave16/tables.js";
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidwave16/instruments.js";
@@ -28,7 +28,6 @@ import {
   midiToNoteName,
   noteNameToMidi,
   parseFilterMod,
-  parseLayerRef,
   parseMotif,
   parseChordArp,
 } from "./sidwave.js";
@@ -39,7 +38,7 @@ export const SIDWAVE_PRG_ENTRY = 0x080d;
 export const SIDWAVE_INIT_ADDRESS = 0x0810;
 /** PSID play routine, called once per video frame. */
 export const SIDWAVE_PLAY_ADDRESS = 0x0813;
-/** SIDWave 1.4, a PRG or PSID with `effects`: the sound effect entry (`JMP sfx`; A = effect index, Y = voice 1-3 or $FF). */
+/** A PRG or PSID with `effects`: the sound effect entry (`JMP sfx`; A = effect index, Y = voice 1-3 or $FF). */
 export const SIDWAVE_SFX_ADDRESS = 0x0816;
 export const SIDWAVE_LOAD_ADDRESS = 0x0801;
 /** The player and its data must end below the I/O area at $D000. */
@@ -122,15 +121,15 @@ export interface CompileResult {
   irqAddress: number;
   digiNmiAddress?: number;
   digiChainAddress?: number;
-  /** SIDWave 1.4, a document with several songs: the facts of each song, in the order of the document. */
+  /** A document with several songs: the facts of each song, in the order of the document. */
   songs?: SongSummary[];
-  /** SIDWave 1.4: the song the PRG plays (0-based). */
+  /** The song the PRG plays (0-based). */
   startSong?: number;
-  /** SIDWave 1.4, a document with `effects`: address of the sound effect entry ({@link SIDWAVE_SFX_ADDRESS}). */
+  /** A document with `effects`: address of the sound effect entry ({@link SIDWAVE_SFX_ADDRESS}). */
   sfxAddress?: number;
-  /** SIDWave 1.4: the effects of the document in index order (the index is the value in A of the `sfx` entry). */
+  /** The effects of the document in index order (the index is the value in A of the `sfx` entry). */
   effects?: EffectSummary[];
-  /** SIDWave 1.7: the Ultimate Audio sampler of the program; absent for a score without one. */
+  /** The Ultimate Audio sampler of the program; absent for a score without one. */
   sampler?: SamplerSummary;
 }
 
@@ -271,7 +270,7 @@ interface PreparedPlayer {
 export interface SidwaveCompileOptions {
   loop?: boolean;
   compress?: boolean;
-  /** SIDWave 1.4, a document with several songs: the song the PRG plays (0-based, default 0). */
+  /** A document with several songs: the song the PRG plays (0-based, default 0). */
   song?: number;
   /**
    * SIDWave 1.7: `off` compiles the score without its Ultimate Audio sampler voices, which is the program a machine
@@ -279,7 +278,7 @@ export interface SidwaveCompileOptions {
    */
   sampler?: "on" | "off";
   /**
-   * SIDWave 1.7: the beat at which this score starts in a longer piece, for a program that compiles windows of the piece.
+   * The beat at which this score starts in a longer piece, for a program that compiles windows of the piece.
    * The hardware voice of a sampler hit with several voices depends on its absolute beat, so every window then assigns a
    * hit the same voice. Default 0.
    */
@@ -303,7 +302,7 @@ function preparePlayer(doc: ParsedSidwave, options: SidwaveCompileOptions, plann
   doc = samplerView(doc, options);
   const prepared = preparePlayerCore(doc, options, planned);
   if (!doc.effects?.length || planned) return prepared;
-  // SIDWave 1.4 effects: the engine adds its own worst case to every play call and takes part in the budget check.
+  // effects: the engine adds its own worst case to every play call and takes part in the budget check.
   const { arrangement } = prepared;
   // A centred voice sounds on a second channel that the effect engine does not write, so it cannot carry effects.
   const centred = new Set((arrangement.mirrors ?? []).map(([source]) => source).filter((source) => source < 3));
@@ -365,7 +364,7 @@ function preparePlayerCore(doc: ParsedSidwave, { loop = true, compress = true, s
       loopFrame === previous.loopFrame && sameStreamEvents(v.events, previous.events)) rejectOversize();
     const tokens = encodeVoiceTokens(v.events, total, loopFrame);
     let bytes: StreamByte[];
-    if (!isModern(doc) || !compress) {
+    if (!compress) {
       bytes = [];
       for (const token of tokens) { if (!token.length) loopOffsets[i] = bytes.length; bytes.push(...token); }
     } else {
@@ -405,7 +404,7 @@ function preparePlayerCore(doc: ParsedSidwave, { loop = true, compress = true, s
 }
 
 /**
- * SIDWave 1.4: arranges every song of the document against one shared instrument table, packs each song's voice
+ * Arranges every song of the document against one shared instrument table, packs each song's voice
  * streams, and builds the arrangement the player is generated from. The result's own fields are the union of the
  * songs (every feature any song uses, the instruments of all songs); `songs` holds what is specific to each song.
  */
@@ -599,13 +598,12 @@ function measuredCalls(arrangement: Arrangement, loop: boolean): { calls: number
 }
 
 /**
- * SIDWave 1.5: the worst call of the assembled player on the bundled 6502 emulator, over init and the calls of
+ * The worst call of the assembled player on the bundled 6502 emulator, over init and the calls of
  * measuredCalls (the player has no input, so these calls are the ones it will make), plus the table variation when not
- * every alignment was run. It stops at the first call above `limit`. Undefined for what is not measured: documents before
- * 1.5, several songs, effects, samples, and songs longer than MEASURED_MAX_CALLS.
+ * every alignment was run. It stops at the first call above `limit`. Undefined for what is not measured: several songs, effects, samples, and songs longer than MEASURED_MAX_CALLS.
  */
 function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, turboOnly }: PreparedPlayer, limit: number): number | undefined {
-  if (!isV15(doc) || arrangement.songs || arrangement.effects || arrangement.samples || arrangement.perVoiceLoops) return undefined;
+  if (arrangement.songs || arrangement.effects || arrangement.samples || arrangement.perVoiceLoops) return undefined;
   const { calls, aligned } = measuredCalls(arrangement, loop);
   if (calls > MEASURED_MAX_CALLS) return undefined;
   const extra = aligned ? 0 : GLOBAL_TABLE_VARIATION_CYCLES;
@@ -681,7 +679,6 @@ function compilePlayer(doc: ParsedSidwave, options: SidwaveCompileOptions,
   checkPlayerFits(prepared);
   const sampleBytes = [...(arrangement.samples?.defs.values() ?? [])].reduce((sum, sample) => sum + sample.data.length, 0);
   const warnings: string[] = [];
-  for (const field of doc.ignoredFields ?? []) warnings.push(`${field} has no effect before sidwave: 1.2 and was ignored`);
   if (arrangement.findings) {
     lintPlan(doc, arrangement);
     for (const finding of arrangement.findings.list()) warnings.push(formatFinding(finding));
@@ -766,7 +763,7 @@ export interface SidwaveSamplerWrites {
 }
 
 /**
- * SIDWave 1.7: resolves the sampler voices of one song of `doc` to register writes per player call, as the compiled
+ * Resolves the sampler voices of one song of `doc` to register writes per player call, as the compiled
  * player writes them, with no limit from the PRG's memory. A program that plays its own register stream (SID Noel)
  * allocates the whole piece once with this function and merges the writes by absolute call. Undefined for a document
  * without a sampler.
@@ -874,16 +871,16 @@ export interface SidwaveGameImage {
   /** Play calls per second of music, and play calls per video frame (the score's speed; song 0's with several songs). */
   framesPerSecond: number;
   playCallsPerFrame: number;
-  /** SIDWave 1.4, several songs: what is specific to each song. `totalFrames`, `loop` and `loopFrame` above are song 0's. */
+  /** Several songs: what is specific to each song. `totalFrames`, `loop` and `loopFrame` above are song 0's. */
   songs?: Array<SongSummary & { loopFrame?: number }>;
   estimatedWorstCycles: number;
   streamBytes: number[];
   arrangement?: string[];
   lint?: SidwaveFinding[];
   warnings: string[];
-  /** SIDWave 1.4: the sound effects behind the `sfx` entry, in index order. */
+  /** The sound effects behind the `sfx` entry, in index order. */
   effects?: EffectSummary[];
-  /** SIDWave 1.7: the Ultimate Audio sampler; the game loads the bank and calls `installAddress` before init. */
+  /** The Ultimate Audio sampler; the game loads the bank and calls `installAddress` before init. */
   sampler?: SamplerSummary;
 }
 
@@ -1013,7 +1010,6 @@ export function compileSidwaveGameImage(doc: ParsedSidwave, layout: SidwaveGameL
   const dataStart = layout.dataOrigin;
   const { ranges: ramRanges, patched } = gameRamRanges(asm, assembled.symbols, imageEnd);
   const warnings: string[] = [];
-  for (const field of doc.ignoredFields ?? []) warnings.push(`${field} has no effect before sidwave: 1.2 and was ignored`);
   if (arrangement.findings) {
     lintPlan(doc, arrangement);
     for (const finding of arrangement.findings.list()) warnings.push(formatFinding(finding));
@@ -1228,7 +1224,7 @@ export function maxSidwaveMidi(system: SystemMode): number {
 
 function waveformToCtrl(w: string): number {
   const wf = (w || "pulse").toLowerCase();
-  // SIDWave 1.5 wavetable steps: no waveform bits (test, gate, ring and sync alone).
+  // wavetable steps: no waveform bits (test, gate, ring and sync alone).
   if (wf === "none") return 0;
   if (wf.includes("tri") && wf.includes("saw") && wf.includes("pulse")) return 0x70;
   if (wf.includes("tri") && wf.includes("pulse")) return 0x50;
@@ -1260,11 +1256,11 @@ export interface Instrument {
   vibRate: number; // phase increment per frame (256 = one cycle)
   vibDelay: number;
   /**
-   * SIDWave 1.3 vibrato fade: 16-bit increment per call of the fade level, ceil(65536 / fade calls). The player
+   * vibrato fade: 16-bit increment per call of the fade level, ceil(65536 / fade calls). The player
    * scales the triangle by the level's high byte / 256 until the level overflows, then plays the full depth.
    */
   vibFade?: number;
-  /** SIDWave 1.6 `vibrato.depth_reg`: depth N in register units, quarter period in calls, step N / quarter in 16.8. */
+  /** `vibrato.depth_reg`: depth N in register units, quarter period in calls, step N / quarter in 16.8. */
   vibRegDepth?: number;
   vibRegQuarter?: number;
   vibRegStep?: number;
@@ -1274,7 +1270,7 @@ export interface Instrument {
   slideSpeed: number;
   /** round(65536 / speed): the player's per-frame slide step is magnitude x slideRecip / 256 (16.8 fixed point). */
   slideRecip: number;
-  /** SIDWave 1.6 `slide: { add, wrap }`: register units added per call (0: a stopped slide that holds its offset). */
+  /** `slide: { add, wrap }`: register units added per call (0: a stopped slide that holds its offset). */
   slideAdd?: number;
   slideWrap?: boolean;
   filter: number;
@@ -1295,9 +1291,9 @@ export interface ArrangedNote {
   inst: number;
   legato?: boolean;
   portamento?: number;
-  /** SIDWave 1.6 `portamento: { add }`: register units per call toward the note. */
+  /** `portamento: { add }`: register units per call toward the note. */
   portamentoAdd?: number;
-  /** SIDWave 1.6 `set` on the note's ties (or on the legato note itself), in frame order. */
+  /** `set` on the note's ties (or on the legato note itself), in frame order. */
   sets?: SetEvent[];
   glideFrom?: number;
   gateOff?: number;
@@ -1314,14 +1310,14 @@ export interface ArrangedNote {
   release?: number;
   /** Fade window applied to this note's sustain level, if any. */
   fade?: { start: number; end: number };
-  /** SIDWave 1.3: a chord-arp entry and the accent flag, which a follower with its own instrument needs. */
+  /** A chord-arp entry and the accent flag, which a follower with its own instrument needs. */
   chord?: { offsets: number[]; speed: number };
   accented?: boolean;
   /** Name of the instrument as written in the score (`lib:` prefix for the built-in library); used by the exporters. */
   instrumentName?: string;
 }
 
-/** A length check of a modern note that runs once ties have extended the note to its full length. */
+/** A length check of a note that runs once ties have extended the note to its full length. */
 interface LengthCheck {
   path: string;
   minFrames: number;
@@ -1356,34 +1352,34 @@ export interface Arrangement {
   totalFrames: number;
   system: SystemMode;
   instruments: Instrument[];
-  /** `loop` (SIDWave 1.6 tracks): this voice's own stream length and loop target, in player calls. */
+  /** `loop` (tracks): this voice's own stream length and loop target, in player calls. */
   voices: Array<{ notes: ArrangedNote[]; events: StreamEvent[]; loop?: { total: number; frame: number; once?: boolean } }>;
-  /** SIDWave 1.6 tracks: every voice loops on its own `voices[].loop`; `totalFrames` is the longest first pass. */
+  /** tracks: every voice loops on its own `voices[].loop`; `totalFrames` is the longest first pass. */
   perVoiceLoops?: boolean;
   chips?: ChipArrangement[];
   turbo?: boolean;
   softVolume?: boolean;
-  /** SIDWave 1.5 `player.idle_writes: false`: a voice that has not played a note writes no register. */
+  /** `player.idle_writes: false`: a voice that has not played a note writes no register. */
   idleSilent?: boolean;
-  /** SIDWave 1.5 `player.idle_writes: control`: a voice that has not played a note writes only its control register. */
+  /** `player.idle_writes: control`: a voice that has not played a note writes only its control register. */
   idleControl?: boolean;
-  /** SIDWave 1.5 `player.start`: the register writes of the first player calls. */
+  /** `player.start`: the register writes of the first player calls. */
   startSteps?: Array<Array<{ reg: number; value: number }>>;
-  /** SIDWave 1.5 `player.init`: register writes at the end of init. */
+  /** `player.init`: register writes at the end of init. */
   initWrites?: Array<{ reg: number; value: number }>;
-  /** SIDWave 1.5 `global_table`: per-call values of the filter and volume registers. */
+  /** `global_table`: per-call values of the filter and volume registers. */
   globalTable?: GlobalTable;
-  /** SIDWave 1.5 `tuning`: the 96 register values C0..B7 of the document's clock; absent without a tuning. */
+  /** `tuning`: the 96 register values C0..B7 of the document's clock; absent without a tuning. */
   noteTable?: number[];
   clock?: TimelineClock;
   findings?: SidwaveFindings;
   loopOffsets?: number[];
   explicitEnd?: boolean;
-  /** SIDWave 1.4: the sound effects built into the player. */
+  /** The sound effects built into the player. */
   effects?: ParsedEffect[];
-  /** SIDWave 1.4, several songs: every song's own arrangement and stream layout. The other fields are the union of the songs. */
+  /** Several songs: every song's own arrangement and stream layout. The other fields are the union of the songs. */
   songs?: ArrangedSong[];
-  /** SIDWave 1.4: the song the PRG plays and the PSID starts with (0-based). */
+  /** The song the PRG plays and the PSID starts with (0-based). */
   startSong?: number;
   /** CALL commands in the voice streams (stream subroutines). */
   streamCalls?: number;
@@ -1393,7 +1389,7 @@ export interface Arrangement {
   endTail?: number;
   tuning?: number[];
   samples?: SidwaveSamples;
-  /** SIDWave 1.7: the Ultimate Audio sampler and its register work per player call. */
+  /** The Ultimate Audio sampler and its register work per player call. */
   sampler?: { config: SamplerConfig; events: SamplerEvents };
   filter: { base: number; sweep: number; stepFixed: number; resonance: number; mode: number; used: boolean };
 }
@@ -1429,8 +1425,8 @@ const MAX_NOTES_PER_VOICE = 20_000;
 export type InstrumentPool = ReturnType<typeof createInstrumentPool>;
 
 /**
- * `limit` is the highest instrument index: 63 for documents before SIDWave 1.6, whose INST opcode carries the index in
- * its low six bits, and 255 in 1.6, where the INSTX opcode selects the indices 64 to 255 (see `instrumentLimit`).
+ * `limit` is the highest instrument index (see `instrumentLimit`). The INST opcode carries indices up to 63 in its low
+ * six bits; the INSTX opcode selects the indices 64 to 255.
  */
 export function createInstrumentPool(limit = 63) {
   // Instrument 0 is a neutral placeholder: voices that have not played a note yet use it, so they are not routed to the filter.
@@ -1498,8 +1494,8 @@ function resolveCenterMirrors(doc: ParsedSidwave): Array<[number, number]> {
 }
 
 /**
- * The vibrato of a note with a per-note `vibrato` (1.3): the note's fields over the instrument's or pattern's. A depth
- * field of the note replaces the other depth field of the base (SIDWave 1.6: `depth_reg` removes `depth` and `depth`
+ * The vibrato of a note with a per-note `vibrato`: the note's fields over the instrument's or pattern's. A depth
+ * field of the note replaces the other depth field of the base (`depth_reg` removes `depth` and `depth`
  * removes `depth_reg`), so the result never holds both.
  */
 export function mergeNoteVibrato(base: Record<string, any> | undefined, note: Record<string, any>): Record<string, any> {
@@ -1509,9 +1505,9 @@ export function mergeNoteVibrato(base: Record<string, any> | undefined, note: Re
   return Object.assign(merged, note);
 }
 
-/** Arranges one song of a document. `pool` lets several songs share one instrument table (SIDWave 1.4 songs). */
+/** Arranges one song of a document. `pool` lets several songs share one instrument table (songs). */
 export function arrangeSidwave(doc: ParsedSidwave, pool?: InstrumentPool): Arrangement {
-  if (!isModern(doc) || !doc.end) return arrangeAll(doc, 0, undefined, pool);
+  if (!doc.end) return arrangeAll(doc, 0, undefined, pool);
   // The release tail depends on the instruments that sound at the last bar line, so arrange once to find it.
   const probe = arrangeAll(doc, 0);
   if (!doc.end.release) return probe;
@@ -1536,7 +1532,7 @@ export function arrangeSidwave(doc: ParsedSidwave, pool?: InstrumentPool): Arran
 
 function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrangement, chip: number) => void,
   sharedPool?: InstrumentPool): Arrangement {
-  // SIDWave 1.6 seams (src/sidwave16/index.ts); each returns its input when the document does not use its constructs.
+  // seams (src/sidwave16/index.ts); each returns its input when the document does not use its constructs.
   const tracked = arrangeTracks(doc, {
     endTail, onPart, pool: sharedPool, createPool: () => createInstrumentPool(instrumentLimit(doc)), arrangeChip,
     findings: new SidwaveFindings(), fps: sidwaveFrameRate(doc.song.mode) * doc.speed, filterModOp: OP.FILTERMOD,
@@ -1545,15 +1541,12 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
   doc = linearizeTables(doc);
   doc = preparePlayerFeatures(doc);
   const first = doc.sids[0]!;
-  const extended = isModern(doc) || doc.sids.length > 1 || first.address !== 0xd400 || first.volume !== 15 ||
-    first.filter || doc.cpu || doc.voices.some(({ id }) => doc.voiceSlots.get(id) !== id - 1);
-  if (!extended) return arrangeChip(doc, createInstrumentPool(instrumentLimit(doc)));
 
   const pool = sharedPool ?? createInstrumentPool(instrumentLimit(doc));
   const mirrors = resolveCenterMirrors(doc);
-  const findings = isModern(doc) ? new SidwaveFindings() : undefined;
+  const findings = new SidwaveFindings();
   const clockFps = sidwaveFrameRate(doc.song.mode) * doc.speed;
-  const clock = isModern(doc) ? frameGridClock(doc, makeTimelineClock(doc, clockFps), clockFps) : undefined;
+  const clock = frameGridClock(doc, makeTimelineClock(doc, clockFps), clockFps);
   const parts = doc.sids.map((sid, chip) => {
     const idByChannel = new Map<number, number>();
     const voices = doc.voices.flatMap((voice) => {
@@ -1612,7 +1605,7 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
       };
     }),
     turbo: doc.cpu === "turbo",
-    softVolume: isModern(doc) && doc.player?.softStart !== false,
+    softVolume: doc.player?.softStart !== false,
     ...(doc.player?.idleWrites === false ? { idleSilent: true } : {}),
     ...(doc.player?.idleWrites === "control" ? { idleControl: true } : {}),
     ...(doc.player?.start ? { startSteps: doc.player.start } : {}),
@@ -1631,7 +1624,7 @@ function noteTableOf(doc: ParsedSidwave): number[] {
 }
 
 /**
- * SIDWave 1.7: the sampler's register work per player call, as stream commands in the first voice's stream (after the
+ * The sampler's register work per player call, as stream commands in the first voice's stream (after the
  * CIA2 sample commands of the same call). The hits come from the same clock as the notes.
  */
 function arrangeSampler(doc: ParsedSidwave, timing: Arrangement, voices: Arrangement["voices"]): Arrangement["sampler"] {
@@ -1787,7 +1780,7 @@ function arrangeDoubles(
 }
 
 /**
- * SIDWave 1.3 follower: the source voice's pitched notes, shifted by delay or delay_beats (as an echo) and by
+ * follower: the source voice's pitched notes, shifted by delay or delay_beats (as an echo) and by
  * transpose semitones, with the follower's own instrument and level when it sets them. Kit and drum notes and the
  * silent notes that drive a sync or ring source are not copied.
  */
@@ -1857,7 +1850,7 @@ function followNotes(
         }
         if (owner !== undefined && owner !== slot) fx.filtertable = undefined;
         const built = buildInstrument({ id: voice.id, waveform: (named.waveform ?? named.wave ?? "pulse") as any,
-          pulse_width: named.pulse_width, adsr: named.adsr ?? [2, 2, 10, 3] }, fx, [], 0, 0, timing.fps, true, doc.speed, midi, sid.model);
+          pulse_width: named.pulse_width, adsr: named.adsr ?? [2, 2, 10, 3] }, fx, [], 0, 0, timing.fps, doc.speed, midi, sid.model);
         index = pool.instIndex({ ...built, arp: sourceInst.arp, arpSpeed: sourceInst.arpSpeed, filter: filter(built) });
         shapes.set(key, index);
       }
@@ -1913,7 +1906,6 @@ function arrangeChip(
   clock?: TimelineClock, findings?: SidwaveFindings, sid?: ParsedSidwave["sids"][number], endTail = 0,
   emitStart = true,
 ): Arrangement {
-  const modern = isModern(doc);
   const system: SystemMode = doc.song.mode ?? "PAL";
   const fps = sidwaveFrameRate(system) * doc.speed;
   const framesPerBeat = (fps * 60) / doc.song.tempo;
@@ -1921,7 +1913,7 @@ function arrangeChip(
   const maxMidi = maxSidwaveMidi(system);
   const totalBars = doc.song.length_bars;
   const beatsPerBar = doc.song.meter;
-  // Expand the timeline, cycling it when length_bars exceeds it and truncating when shorter. A SIDWave 1.3
+  // Expand the timeline, cycling it when length_bars exceeds it and truncating when shorter. A
   // section counts its bars in its own metre.
   const sections: Array<{ index: number; startBeat: number; endBeat: number; meter: number }> = [];
   for (let bar = 0, beat = 0, i = 0; bar < totalBars; i += 1) {
@@ -1934,7 +1926,7 @@ function arrangeChip(
   }
   const barOf = (beat: number) => clock ? clock.barOf(beat) : Math.floor(beat / beatsPerBar) + 1;
   const musicFrames = frameAt(sections[sections.length - 1]!.endBeat);
-  const end = modern ? doc.end : undefined;
+  const end = doc.end;
   // Notes sounding at the last bar line are held for end.hold_beats; the release tail follows.
   const holdFrames = end && clock ? clock.frameAt(clock.endBeat + end.holdBeats) - musicFrames : 0;
   const totalFrames = musicFrames + holdFrames + endTail;
@@ -1946,15 +1938,15 @@ function arrangeChip(
 
   const voicesById = new Map<number, SidwaveVoice>(doc.voices.map((v) => [v.id, v]));
   // filter.owner: only the owner's tables run and the routing bits are written once (static route).
-  const ownerChannel = modern && sid?.filter?.owner !== undefined
+  const ownerChannel = sid?.filter?.owner !== undefined
     ? [...(idByChannel ?? [])].find(([, voiceId]) => voiceId === sid.filter!.owner)?.[0] : undefined;
   const ownerRoute = ownerChannel === undefined ? undefined : (sid!.filter!.route ?? [ownerChannel]).map((slot) => slot);
   const notes: ArrangedNote[][] = [[], [], []];
-  // Length checks of modern notes whose own entry is too short; ties may still extend them, so they run after arranging.
+  // Length checks of notes whose own entry is too short; ties may still extend them, so they run after arranging.
   const lengthChecks = new Map<ArrangedNote, LengthCheck>();
   const globals: GlobalEvent[] = [];
   if (sidMod && emitStart) {
-    const unitFrames = { steps: framesPerBeat, beats: framesPerBeat, bars: beatsPerBar * framesPerBeat, frames: modern ? doc.speed : 1 }[sidMod.unit];
+    const unitFrames = { steps: framesPerBeat, beats: framesPerBeat, bars: beatsPerBar * framesPerBeat, frames: doc.speed }[sidMod.unit];
     const count = Math.max(1, Math.min(0xffff, Math.round(sidMod.amount * unitFrames)));
     globals.push({ frame: 0, kind: "filtermod", step: Math.round(sidMod.sweep * 32 / count), count });
   }
@@ -1966,7 +1958,7 @@ function arrangeChip(
   const reverb = gfx.reverb_sim as { depth: number; delay_frames: number } | undefined;
 
 
-  // SIDWave 1.6 `set`: the instrument field builders for the variants that a SET selects.
+  // `set`: the instrument field builders for the variants that a SET selects.
   const setContext = (midi: number): SetContext => ({
     instruments, instIndex,
     vibrato: (vibrato, path) => vibratoFields(vibrato, fps, doc.speed, path),
@@ -1997,16 +1989,8 @@ function arrangeChip(
       const voice = voicesById.get(id);
       if (!voice) continue;
       const patterns = voice.patterns ?? {};
-      const legacy = parseLayerRef(ref, Object.keys(patterns));
       const patPath = `${secPath}.layers.v${idByChannel?.get(id) ?? id}`;
-      const passes = modern ? timelinePatternPasses(ref, patterns, sec.startBeat, sec.endBeat, sec.meter, patPath)
-        : (function* () {
-            if (!legacy.pattern) return;
-            const length = patternBeats(patterns[legacy.pattern]!);
-            for (let repetition = 0; sec.startBeat + repetition * length < sec.endBeat - BEAT_EPS; repetition++) {
-              yield { ...legacy, beat: sec.startBeat + repetition * length, length, repetition, sequence: false, cut: false };
-            }
-          })();
+      const passes = timelinePatternPasses(ref, patterns, sec.startBeat, sec.endBeat, sec.meter, patPath);
       let hasPattern = false;
       let hasFilterMod = false;
       const out = notes[id - 1]!;
@@ -2028,7 +2012,7 @@ function arrangeChip(
         const lengthBeats = pattern.length ?? 1;
         let prepared = patternsBySource.get(pattern);
         if (!prepared) {
-          const entries = patternEntries(pattern, patPath, modern);
+          const entries = patternEntries(pattern, patPath);
           const durations = entries.map((entry) => entry.kind === "note" ? entry.len ?? lengthBeats : lengthBeats);
           prepared = { entries, durations, variableLength: durations.some((duration) => duration !== lengthBeats) };
           patternsBySource.set(pattern, prepared);
@@ -2037,7 +2021,7 @@ function arrangeChip(
         const transpositions = pattern.transpositions ?? [0];
         const tr = transpositions[pass.repetition % transpositions.length]! + pass.transpose + (section.transpose ?? 0);
         if (filterMod) {
-          const unitFrames = { steps: lengthBeats * framesPerBeat, beats: framesPerBeat, bars: sec.meter * framesPerBeat, frames: modern ? doc.speed : 1 }[filterMod.unit];
+          const unitFrames = { steps: lengthBeats * framesPerBeat, beats: framesPerBeat, bars: sec.meter * framesPerBeat, frames: doc.speed }[filterMod.unit];
           const count = Math.max(1, Math.min(0xffff, Math.round(filterMod.amount * unitFrames)));
           // Offset and step are in cutoff x 32 units and signed 24-bit in the player, so the full ±2047 range ramps smoothly.
           const step = Math.round((filterMod.sweep * 32) / count);
@@ -2064,13 +2048,6 @@ function arrangeChip(
               throw new SidwaveValidationError(`${patPath}.groove[${k}]`, "set on a tie after a rest: there is no sounding note");
             }
             continue;
-          }
-          if (!modern && f1 - f0 < SIDWAVE_MIN_NOTE_FRAMES) {
-            if (truncated) continue;
-            throw new SidwaveValidationError(
-              patPath,
-              `each entry lasts ${(duration * framesPerBeat).toFixed(2)} frames at ${doc.song.tempo} BPM; the player needs at least ${SIDWAVE_MIN_NOTE_FRAMES} frames per note (one sounding frame plus the ${SIDWAVE_HARD_RESTART_FRAMES}-frame hard restart); raise 'length' or lower the tempo`,
-            );
           }
           const transpose = entry.kitNote ? 0 : tr;
           const base = entry.notes[0]! + transpose;
@@ -2106,7 +2083,7 @@ function arrangeChip(
           }
           const instrumentName = entry.instrument ?? voice.instrument;
           const isLibrary = instrumentName?.startsWith("lib:");
-          const bank = isLibrary ? (modern ? MODERN_LIBRARY : SIDWAVE_INSTRUMENT_LIBRARY) : doc.instruments;
+          const bank = isLibrary ? MODERN_LIBRARY : doc.instruments;
           const key = isLibrary ? instrumentName!.slice(4) : instrumentName;
           const namedInstrument = key && Object.prototype.hasOwnProperty.call(bank, key) ? bank[key] : undefined;
           if (instrumentName && !namedInstrument) throw new SidwaveValidationError(`${patPath}.instrument`, `instrument ${JSON.stringify(instrumentName)} is not defined`);
@@ -2135,39 +2112,39 @@ function arrangeChip(
               fx.wavetable = offsets.map((offset) => ({ note: offset < 0 ? String(offset) : `+${offset}`, frames: entry.chord!.speed }));
               fx.loop = 0;
             }
-            if (modern && voice.center) {
+            if (voice.center) {
               // Both copies restart with TEST set so their oscillators start in phase.
               const hr = fx.hard_restart as { frames?: number; adsr?: number[] } | undefined;
               fx.hard_restart = { frames: hr?.frames || SIDWAVE_HARD_RESTART_FRAMES, adsr: hr?.adsr ?? [0, 0, 0, 0], test: true };
             }
-            if (modern && ownerChannel !== undefined && id !== ownerChannel && fx.filtertable) {
+            if (ownerChannel !== undefined && id !== ownerChannel && fx.filtertable) {
               fx.filtertable = undefined;
               findings?.once("FILTER-IGNORED", String(instrumentName ?? `v${id}`), `bar ${barOf(b)} v${idByChannel?.get(id) ?? id}`, "Move the filter table to the owner voice or remove it");
             }
-            if (modern && !sid?.model && !isLibrary && JSON.stringify(fx.filtertable ?? "").includes('"hz"')) {
+            if (!sid?.model && !isLibrary && JSON.stringify(fx.filtertable ?? "").includes('"hz"')) {
               throw new SidwaveValidationError(`${patPath}.instrument`, "declare sids[].model before using a cutoff in Hz");
             }
-            // The pitch only reaches the instrument through a wavetable of a modern score. Without one, every pitch of the
+            // The pitch only reaches the instrument through a wavetable. Without one, every pitch of the
             // entry yields an equal instrument, so it is built, serialised and pooled once.
             const pitchFreeKey = `${id}:${routed}`;
-            const pitchFree = !modern || !fx.wavetable;
+            const pitchFree = !fx.wavetable;
             inst = pitchFree ? shapes.get(pitchFreeKey) : undefined;
             if (!inst) {
-              inst = buildInstrument(instVoice, fx, entry.arp ? offsets : [], entry.arp ? entry.arpSpeed : 0, routed, fps, modern, doc.speed, base, sid?.model);
+              inst = buildInstrument(instVoice, fx, entry.arp ? offsets : [], entry.arp ? entry.arpSpeed : 0, routed, fps, doc.speed, base, sid?.model);
               if (pitchFree) shapes.set(pitchFreeKey, inst);
             }
             shapes.set(shapeKey, inst);
           }
           const previous = out[out.length - 1];
           const legato = (entry.legato ?? namedInstrument?.legato) && previous?.end === f0 && f0 !== clock?.loopFrame;
-          const minFrames = legato ? 1 : (inst.restart?.frames ?? SIDWAVE_HARD_RESTART_FRAMES) + (modern ? doc.speed : 1);
-          // A modern note's minimum covers its tied length, which is known only once the following entries are arranged.
+          const minFrames = legato ? 1 : (inst.restart?.frames ?? SIDWAVE_HARD_RESTART_FRAMES) + doc.speed;
+          // A note's minimum covers its tied length, which is known only once the following entries are arranged.
           // A note cut by the section end is dropped as before.
-          if (modern && !entry.bend && f1 - f0 < minFrames && truncated) continue;
+          if (!entry.bend && f1 - f0 < minFrames && truncated) continue;
           let midi = base;
           let glideFrom: number | undefined;
           let portamento = entry.portamento ?? (entry.glide ? namedInstrument?.portamento || 3 : namedInstrument?.portamento);
-          // SIDWave 1.6 `portamento: { add }` (also `set.portamento` of a legato note) glides at a fixed rate.
+          // `portamento: { add }` (also `set.portamento` of a legato note) glides at a fixed rate.
           let portamentoAdd: number | undefined = legato && entry.set?.portamento ? entry.set.portamento.add : undefined;
           if (typeof portamento === "object") {
             portamentoAdd ??= (portamento as { add: number }).add;
@@ -2181,7 +2158,7 @@ function arrangeChip(
             glideFrom = entry.slideFrom + transpose;
             portamento ||= inst.slideSpeed || SIDWAVE_HARD_RESTART_FRAMES * 2;
           }
-          if (modern && portamento) portamento = Math.min(255, portamento * doc.speed);
+          if (portamento) portamento = Math.min(255, portamento * doc.speed);
           if (glideFrom !== undefined) {
             if (midi < 12 || midi > maxMidi || glideFrom < 12 || glideFrom > maxMidi) {
               throw new SidwaveValidationError(patPath, "bend or slide_from lies outside the playable note range");
@@ -2191,14 +2168,10 @@ function arrangeChip(
             }
             // The explicit glide supplies its own initial offset and duration.
             inst = { ...inst, slideSemis: 0, slideSpeed: 0, slideRecip: 0 };
-            if (!modern && portamento >= f1 - f0) throw new SidwaveValidationError(patPath, "bend or slide_from must reach its target during the note");
           }
-          const gateOff = entry.gateOff === undefined ? undefined : entry.gateOff * (modern ? doc.speed : 1);
-          if (!modern && gateOff !== undefined && gateOff >= f1 - f0) {
-            throw new SidwaveValidationError(patPath, "gate_off must leave at least one sounding frame");
-          }
+          const gateOff = entry.gateOff === undefined ? undefined : entry.gateOff * doc.speed;
           // Only an entry that fails a check on its own length needs the check again on its tied length.
-          const check: LengthCheck | undefined = modern && (entry.bend || f1 - f0 < minFrames ||
+          const check: LengthCheck | undefined = (entry.bend || f1 - f0 < minFrames ||
             (glideFrom !== undefined && portamento >= f1 - f0) || (gateOff !== undefined && gateOff >= f1 - f0))
             ? { path: patPath, minFrames, glide: glideFrom !== undefined, gateOff } : undefined;
           if (out.length >= MAX_NOTES_PER_VOICE) {
@@ -2219,12 +2192,10 @@ function arrangeChip(
             entry.level !== undefined || entry.accented || !!voice.center;
           if (mark && !sustain && (!transient || targetedLevel)) findings?.once("LEVEL-NOOP", instrumentName ?? `v${voiceId}`, `bar ${barOf(b)} v${voiceId}`, "Use chip volume or a kit variant for sustain-zero sounds");
           const sounding = legato ? instruments[previous!.inst]! : inst;
-          if (modern) {
-            checkDetunedPitch(midi, sounding, voice.detune ?? 0, system, patPath);
-            if (glideFrom !== undefined && voice.detune) checkDetunedPitch(glideFrom, sounding, voice.detune, system, patPath);
-            if (glideFrom !== undefined && sounding.wavetable?.some((step) => step.note !== undefined)) {
-              throw new SidwaveValidationError(patPath, "bend and slide_from require a wavetable without pitch steps");
-            }
+          checkDetunedPitch(midi, sounding, voice.detune ?? 0, system, patPath);
+          if (glideFrom !== undefined && voice.detune) checkDetunedPitch(glideFrom, sounding, voice.detune, system, patPath);
+          if (glideFrom !== undefined && sounding.wavetable?.some((step) => step.note !== undefined)) {
+            throw new SidwaveValidationError(patPath, "bend and slide_from require a wavetable without pitch steps");
           }
           const arranged: ArrangedNote = {
             start: f0, end: f1, midi,
@@ -2233,11 +2204,11 @@ function arrangeChip(
             percussion,
             portamento, glideFrom, gateOff,
             ...(portamentoAdd ? { portamentoAdd } : {}),
-            ...(modern ? { sustain: mark && !legato ? effective : legato ? previous?.sustain : undefined, beat: b,
-              section: sec.index, path: `bar ${barOf(b)} v${voiceId}`,
-              volume: rampValue(section.volume?.[sid?.id ?? ""], volume, b - sec.startBeat, sec.endBeat - sec.startBeat, sec.meter) } : {}),
-            ...(isV13(doc) && entry.chord ? { chord: { offsets, speed: entry.chord.speed } } : {}),
-            ...(isV13(doc) && entry.accented ? { accented: true } : {}),
+            sustain: mark && !legato ? effective : legato ? previous?.sustain : undefined, beat: b,
+            section: sec.index, path: `bar ${barOf(b)} v${voiceId}`,
+            volume: rampValue(section.volume?.[sid?.id ?? ""], volume, b - sec.startBeat, sec.endBeat - sec.startBeat, sec.meter),
+            ...(entry.chord ? { chord: { offsets, speed: entry.chord.speed } } : {}),
+            ...(entry.accented ? { accented: true } : {}),
             ...(instrumentName ? { instrumentName } : {}),
           };
           out.push(arranged);
@@ -2248,16 +2219,7 @@ function arrangeChip(
       if (hasFilterMod) globals.push({ frame: ef, kind: "filtermod", step: 0, count: 0 });
     }
 
-    // Master volume fade when every sounding voice of the section fades.
-    if (!modern && fading.length > 0 && fading.length === active.length) {
-      for (let beat = sec.startBeat; beat < sec.endBeat - BEAT_EPS; beat += 1) {
-        const f = frameAt(beat);
-        globals.push({ frame: f, kind: "volume", value: Math.round(volume * (1 - (f - sf) / (ef - sf))) });
-      }
-      globals.push({ frame: ef, kind: "volume", value: volume });
-    }
-
-    if (modern && sid && (doc.timeline.some((s) => s.volume?.[sid.id] !== undefined))) {
+    if (sid && (doc.timeline.some((s) => s.volume?.[sid.id] !== undefined))) {
       const ramp = section.volume?.[sid.id];
       const span = sec.endBeat - sec.startBeat;
       if (typeof ramp === "object" && Math.abs(ramp.to - (ramp.from ?? volume)) > (ramp.bars ?? span / sec.meter) * sec.meter) {
@@ -2274,7 +2236,7 @@ function arrangeChip(
       }
     }
 
-    if (modern && sid && doc.timeline.some((t) => t.filter?.[sid.id] !== undefined)) {
+    if (sid && doc.timeline.some((t) => t.filter?.[sid.id] !== undefined)) {
       // Section cutoff offset (register units) and resonance: absolute state at every section start, ramps stepped per beat.
       const move = section.filter?.[sid.id];
       const span = sec.endBeat - sec.startBeat;
@@ -2295,7 +2257,7 @@ function arrangeChip(
     });
     if (reverb && active.length > 0 && tgt) {
       const src = Math.min(...active);
-      const delay = reverb.delay_frames * (modern ? doc.speed : 1);
+      const delay = reverb.delay_frames * doc.speed;
       for (const n of notes[src - 1]!) {
         if (n.start < sf || n.start >= ef) continue;
         const start = n.start + delay;
@@ -2319,7 +2281,7 @@ function arrangeChip(
     }
   }
 
-  if (modern) {
+  {
     // source_note: hidden, silent notes keep the source oscillator (the preceding channel) at the pitch that
     // sets the pitch of a sync or ring voice. A waveform of 0 keeps the channel inaudible.
     let hiddenInst = -1;
@@ -2365,7 +2327,7 @@ function arrangeChip(
     events: buildVoiceEvents(list, instruments, totalFrames, framesPerBeat, v === 0 ? globals : [], voicesById.get(v + 1)?.detune, clock?.loopFrame, end ? musicFrames : undefined),
   }));
 
-  if (modern && fenv && typeof fenv.cutoff_base === "string" && !sid?.model) {
+  if (fenv && typeof fenv.cutoff_base === "string" && !sid?.model) {
     throw new SidwaveValidationError("$.filter_env.cutoff_base", "declare sids[].model before using a cutoff in Hz");
   }
   const base = fenv ? resolveCutoff(fenv.cutoff_base, sid?.model, "$.filter_env.cutoff_base") : 1024;
@@ -2400,7 +2362,7 @@ type PatternEntry =
     vibrato?: SidwaveGrooveNote["vibrato"]; set?: SidwaveGrooveNote["set"];
   } & ({ arp: false; arpSpeed: 0 } | { arp: true; arpSpeed: number }));
 
-function patternEntries(pattern: SidwavePattern, path: string, modern: boolean): PatternEntry[] {
+function patternEntries(pattern: SidwavePattern, path: string): PatternEntry[] {
   const p = pattern as any;
   if (p.type === "arpeggio" || Array.isArray(p.notes)) {
     const midis = (p.notes as string[]).map((n) => noteNameToMidi(n)!);
@@ -2415,21 +2377,21 @@ function patternEntries(pattern: SidwavePattern, path: string, modern: boolean):
           return { kind: "note", notes: [chord.base], arp: false, arpSpeed: 0, chord, instrument: raw.inst, len: raw.len,
             legato: raw.legato, level: raw.level, accented: raw.accented, glide: raw.glide };
         }
-        // SIDWave 1.6: a tie in object form carries `set`.
+        // A tie in object form carries `set`.
         if (isTieToken(raw.note)) return { kind: "tie", set: raw.set };
         const { note, inst: instrument, len, legato, slide_from } = raw;
-        // A 1.6 `portamento: { add }` stops at the player seam (src/sidwave16/player.ts) before notes are arranged.
+        // A `portamento: { add }` stops at the player seam (src/sidwave16/player.ts) before notes are arranged.
         const portamento = raw.portamento as number | undefined;
         return { kind: "note", notes: [noteNameToMidi(note)!], arp: false, arpSpeed: 0, instrument, len, legato, portamento,
           level: raw.level, accented: raw.accented, glide: raw.glide, kitNote: raw.kitNote,
-          bend: raw.bend, slideFrom: modern && slide_from ? noteNameToMidi(slide_from) : undefined, gateOff: raw.gate_off,
+          bend: raw.bend, slideFrom: slide_from ? noteNameToMidi(slide_from) : undefined, gateOff: raw.gate_off,
           ...(raw.vibrato ? { vibrato: raw.vibrato } : {}), ...(raw.set ? { set: raw.set } : {}),
         };
       }
       const tok = String(raw).trim();
       if (isRestToken(tok)) return { kind: "rest" };
       if (isTieToken(tok)) return { kind: "tie" };
-      if (modern && tok.endsWith("@arp")) {
+      if (tok.endsWith("@arp")) {
         const chord = parseChordArp({ chord: tok.slice(0, -4) }, path);
         return { kind: "note", notes: [chord.base], arp: false, arpSpeed: 0, chord };
       }
@@ -2489,12 +2451,12 @@ function scaleRegisterTable(table: SidwaveRegisterTable | undefined, speed: numb
   return { steps, loop, reset: table.reset, ...(table.wrap ? { wrap: true } : {}) };
 }
 
-function buildInstrument(voice: SidwaveVoice, fx: Record<string, any>, arp: number[], arpSpeed: number, filter: number, fps: number, modern: boolean,
+function buildInstrument(voice: SidwaveVoice, fx: Record<string, any>, arp: number[], arpSpeed: number, filter: number, fps: number,
   speed = 1, midi = 60, model?: ParsedSidwave["sids"][number]["model"]): Instrument {
   const adsr = voice.adsr ?? [2, 2, 10, 3];
   const wave = waveformToCtrl(voice.waveform ?? "pulse");
   const baseWidth = voice.pulse_width ?? 0x800;
-  const pw = fx.pulsetable && baseWidth > 0 && (modern ? baseWidth < 1 : baseWidth <= 1)
+  const pw = fx.pulsetable && baseWidth > 0 && baseWidth < 1
     ? Math.min(4094, Math.max(1, Math.round(baseWidth * 4095))) : baseWidth;
   let pwStep = 0;
   let pwMin = pw;
@@ -2508,10 +2470,10 @@ function buildInstrument(voice: SidwaveVoice, fx: Record<string, any>, arp: numb
   }
   const vib = fx.vibrato;
   const slide = fx.slide;
-  const factor = modern ? speed : 1;
+  const factor = speed;
   const slideAdd = slide?.add !== undefined ? slide as { add: number; wrap: boolean } : undefined;
   const slideSpeed = slide && !slideAdd ? Math.min(255, Number(slide.speed) * factor) : 0;
-  const waves = modern ? scaleWaveTable(fx.wavetable, fx.loop, factor, midi) : { steps: fx.wavetable, loop: fx.loop };
+  const waves = scaleWaveTable(fx.wavetable, fx.loop, factor, midi);
   const slideRecip = slideSpeed > 1 ? Math.round(65536 / slideSpeed) : 0;
   return {
     ad: ((adsr[0] & 0xf) << 4) | (adsr[1] & 0xf),
@@ -2531,10 +2493,10 @@ function buildInstrument(voice: SidwaveVoice, fx: Record<string, any>, arp: numb
     filter,
     wavetable: Array.isArray(waves.steps) ? waves.steps.map((s: any) => ({ ...s })) : undefined,
     waveloop: waves.loop,
-    pulsetable: modern ? scaleRegisterTable(fx.pulsetable, factor) : fx.pulsetable,
-    filtertable: modern ? scaleRegisterTable(fx.filtertable, factor, model) : fx.filtertable,
-    ...(modern && fx.source_note ? { sourceNote: String(fx.source_note) } : {}),
-    restart: modern && (fx.hard_restart || speed !== 1) ? {
+    pulsetable: scaleRegisterTable(fx.pulsetable, factor),
+    filtertable: scaleRegisterTable(fx.filtertable, factor, model),
+    ...(fx.source_note ? { sourceNote: String(fx.source_note) } : {}),
+    restart: (fx.hard_restart || speed !== 1) ? {
       frames: (fx.hard_restart?.frames ?? SIDWAVE_HARD_RESTART_FRAMES) * factor,
       ad: ((fx.hard_restart?.adsr?.[0] ?? 0) << 4) | (fx.hard_restart?.adsr?.[1] ?? 0),
       sr: ((fx.hard_restart?.adsr?.[2] ?? 0) << 4) | (fx.hard_restart?.adsr?.[3] ?? 0),
@@ -2546,7 +2508,7 @@ function buildInstrument(voice: SidwaveVoice, fx: Record<string, any>, arp: numb
 
 /**
  * The instrument vibrato fields of a vibrato mapping. `depth` gives the semitone amplitude factors of the 1.x player;
- * SIDWave 1.6 `depth_reg` gives the register-unit triangle (`registerVibrato`) and leaves the 1.x fields at zero.
+ * `depth_reg` gives the register-unit triangle (`registerVibrato`) and leaves the 1.x fields at zero.
  */
 export function vibratoFields(vib: Record<string, any> | undefined, fps: number, factor: number, path: string): Pick<Instrument, "vibUp" | "vibDown" | "vibRate" | "vibDelay" | "vibFade" | "vibRegDepth" | "vibRegQuarter" | "vibRegStep"> {
   const vibDelay = vib ? Math.min(255, Number(vib.delay ?? 0) * factor) : 0;
@@ -2687,7 +2649,7 @@ export function mantissaShift(k: number): [number, number] {
 export const OP = {
   NOTE: 0x00, // + note index 0..95 (C0..B7)
   INST: 0x60, // + instrument 0..63
-  INSTX: 0xef, // instrument nn, 64..255 (SIDWave 1.6)
+  INSTX: 0xef, // instrument nn, 64..255 
   WAIT: 0xa0, // + frames-1, 1..64 frames
   GATEOFF: 0xe0,
   HARDRESTART: 0xe1,
@@ -2705,7 +2667,7 @@ export const OP = {
   FILTEROFFSET: 0xeb, // section cutoff offset (signed 24-bit, cutoff x 32), resonance + 1 (0 = table value)
 } as const;
 
-// SIDWave 1.6 `set` follows the note command of its frame (a legato pitch change) and precedes the sustain writes.
+// `set` follows the note command of its frame (a legato pitch change) and precedes the sustain writes.
 const ORDER = { gate: 0, filterReset: 1, inst: 2, note: 3, set: 3.5, sustain: 4, filterStart: 5, volume: 6, sample: 7 } as const;
 
 function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], total: number, framesPerBeat: number, globals: GlobalEvent[], cents = 0, loopFrame?: number, gateFrame?: number): StreamEvent[] {
@@ -2750,7 +2712,7 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
         bytes.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
       }
     } else if (n.portamentoAdd && origin !== undefined) {
-      // SIDWave 1.6 `portamento: { add }`: the PORTAMENTO command with a step of exactly `add` units per call. The
+      // `portamento: { add }`: the PORTAMENTO command with a step of exactly `add` units per call. The
       // offset clamps at zero, so the glide ends exactly on the note; the count covers the longer of the two clocks.
       const magnitudes = (["PAL", "NTSC"] as const).map((system) => Math.abs(hzToSidFrequency(midiToHz(origin + cents / 100), system) - hzToSidFrequency(midiToHz(n.midi + cents / 100), system)));
       const calls = Math.max(...magnitudes.map((magnitude) => Math.ceil(magnitude / n.portamentoAdd!)));
@@ -2961,7 +2923,7 @@ export function compressVoiceTokens(tokens: number[][], voice: number, setLoopOf
 // Upper bounds for the NMOS 6502 paths in PLAYER_CODE, including indexed
 // reads and taken branches crossing a page. Costs for instrument-dependent
 // paths are charged only when the corresponding feature is in the score.
-/** SIDWave 1.6 per-voice cycles per call, measured on the bundled emulator (see the spec's 1.6 cost table). */
+/** Per-voice cycles per call, measured on the bundled emulator (see the cost table of the specification). */
 const PLAYER16_CYCLES = { regVibrato: 150, slideAdd: 120, hold: 40, ctrlOverride: 75 } as const;
 
 function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
@@ -2991,12 +2953,12 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
   for (const [slot, { events, notes, loop: own }] of arr.voices.entries()) {
     const chip = arr.chips?.[Math.floor(slot / 3)];
     if (chip && !events.length && !(slot % 3 === 0 && chip.filter.used)) continue;
-    // SIDWave 1.6 tracks: the voices loop on their own periods, so their bursts can meet on any call. Each voice
+    // tracks: the voices loop on their own periods, so their bursts can meet on any call. Each voice
     // contributes its own worst burst instead of the bursts of one shared timeline.
     if (arr.perVoiceLoops) { voicePeaks += peak(); bursts = new Map(); }
     const loopTotal = arr.perVoiceLoops ? own!.total : arr.totalFrames;
     const used = [...new Set(notes.flatMap((note) => note.sets ? noteInstruments(note) : [note.inst]).map((inst) => arr.instruments[inst]!))];
-    // SIDWave 1.6 per-call costs (spec cost table): register-unit vibrato, free slide, `note: hold` and the SET override.
+    // per-call costs (spec cost table): register-unit vibrato, free slide, `note: hold` and the SET override.
     if (used.some((inst) => inst.vibRegQuarter)) regular += PLAYER16_CYCLES.regVibrato;
     if (used.some((inst) => inst.slideAdd !== undefined)) regular += PLAYER16_CYCLES.slideAdd;
     if (used.some((inst) => inst.wavetable?.some((step) => step.note === "hold"))) regular += PLAYER16_CYCLES.hold;
@@ -3008,7 +2970,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
     if (used.some((inst) => inst.pulsetable?.steps.some((step) => step.cadence))) regular += 25;
     if (used.some((inst) => inst.pulsetable?.wrap)) regular += 14; // wrap branch of the pulse table tick
     if (used.some((inst) => inst.filtertable?.steps.some((step) => step.cadence))) regular += 25;
-    // SIDWave 1.6 filter-table route and voice3_off: the step load and the $D417/$D418 merge (spec cost table).
+    // filter-table route and voice3_off: the step load and the $D417/$D418 merge (spec cost table).
     const filterSteps = filterStepExtensions(used.map((inst) => inst.filtertable));
     regular += (filterSteps.route ? 32 : 0) + (filterSteps.voice3Off ? 28 : 0);
     if (arr.samples) regular += 16;
@@ -3628,9 +3590,9 @@ turbo_hold_hi: .byte >${hold("PAL")}, >${hold("NTSC")}
 turbo_required: .byte ${turboOnly & 1}, ${turboOnly >> 1}`);
 }
 
-/** 1.2 owns the actual level per chip. g_vol remains the musical target. */
+/** The actual level per chip. g_vol remains the musical target. */
 function addSoftVolume(code: string, count: number, speed: number, loop: boolean, speedFromSong = false, resetParity = false): string {
-  // The chip starts silent and ramps to its configured volume (one step per call, the 1.2 start-up behaviour);
+  // The chip starts silent and ramps to its configured volume (one step per call);
   // every later change slews one step per two video frames.
   code = code.replace("  lda chip_volume,x\n  ldy #$18\n  sta (sid_io),y\n", "")
     .replace("  sta chip_g_vol,x\n  lda #0\n", `  sta chip_g_vol,x
@@ -3865,7 +3827,7 @@ turbo_count_overflow:
 `;
 }
 
-/** The old 1.0/1.1 template stays byte stable. Specialize the 1.2 player. */
+/** Removes the code of the per-voice effects that no instrument uses. */
 function omitUnusedVoiceEffects(code: string, insts: Instrument[], hasPortamento: boolean): string {
   const arpeggio = insts.some((inst) => inst.arp.length);
   const slide = insts.some((inst) => inst.slideSpeed);
@@ -3903,7 +3865,7 @@ function omitUnusedVoiceEffects(code: string, insts: Instrument[], hasPortamento
 }
 
 /**
- * SIDWave 1.3 vibrato fade. A note start clears the 16-bit fade level and arms it when the instrument has a fade
+ * vibrato fade. A note start clears the 16-bit fade level and arms it when the instrument has a fade
  * step. While armed, the triangle factor (0..126) is scaled by the level's high byte / 256 with one 8x8 multiply.
  * The level advances with the vibrato phase, so it starts after the delay; its overflow disarms the fade and the
  * vibrato plays at full depth. The template without a fade is left untouched, so other scores keep their bytes.
@@ -4042,7 +4004,7 @@ ${banks.join("\n")}
 `;
 }
 
-/** SIDWave 1.5 `player.init`: writes the listed registers of the first SID at the end of init, while the I/O area is mapped in. */
+/** `player.init`: writes the listed registers of the first SID at the end of init, while the I/O area is mapped in. */
 function addInitWrites(code: string, writes: Array<{ reg: number; value: number }>, address: number): string {
   const start = code.indexOf("\ninit_core:\n");
   const end = code.indexOf("  pla\n  sta $01\n", start);
@@ -4073,7 +4035,7 @@ function globalTableBytes(table: GlobalTable): number[] {
 }
 
 /**
- * SIDWave 1.5 `global_table`: the player's own writes of the registers that the table sets are removed from the play routine,
+ * `global_table`: the player's own writes of the registers that the table sets are removed from the play routine,
  * and `gt_tick` writes the table's values once per call after the voices. init restarts the table; a song loop does not.
  */
 function addGlobalTable(code: string, table: GlobalTable, address: number): string {
@@ -4186,7 +4148,7 @@ function maskFilterRoute(code: string): string {
 }
 
 /**
- * SIDWave 1.4 effects: hooks the effect engine into the player. The music's register write of a voice that an effect
+ * effects: hooks the effect engine into the player. The music's register write of a voice that an effect
  * owns goes to a shadow instead of the SID, `play` runs the effects after the music, `init` and `stop` cancel them,
  * and the end of a play-once song stops them. Without effects none of this is present, so the bytes do not change.
  */
@@ -4250,7 +4212,7 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const fMin = Math.min(fBase, fEnd);
   const fMax = Math.max(fBase, fEnd);
   const fDir = f.sweep < 0 ? 1 : 0;
-  // SIDWave 1.4: with several songs, init selects the song and copies what differs between songs over the player's labels.
+  // With several songs, init selects the song and copies what differs between songs over the player's labels.
   const songs = arr.songs;
   const speeds = songs?.map((part) => part.speed) ?? [];
   const speedsDiffer = speeds.some((speed) => speed !== speeds[0]);
@@ -4461,7 +4423,7 @@ init_core:`);
     playerCode += onceCode;
   }
   if (arr.startSteps) {
-    // SIDWave 1.5 `player.start`: each of the first calls writes its listed registers and does nothing else; the song starts after them.
+    // `player.start`: each of the first calls writes its listed registers and does nothing else; the song starts after them.
     // The entry of the player is a jump to the start chain. The last step rewrites that jump to the normal player, so the chain costs 3 cycles per call afterwards; init restores it.
     const label = loop ? "play" : "play_tick";
     if (!playerCode.includes(`\n${label}:\n`) || !playerCode.includes("  sta $01\n  ldy #95\n  cpx #0\n")) throw new Error("SIDWAVE player code changed: the start patch point was not found");
@@ -4706,7 +4668,7 @@ c_ret:
       const sync = s.sync ?? Boolean(inst.wave & 2);
       const ctrl = wave | (s.gate === false ? 0 : 1) | (ring ? 4 : 0) | (sync ? 2 : 0) | (s.test ? 8 : 0);
       const n = s.note === undefined ? "" : String(s.note);
-      // Mode 4 (SIDWave 1.6 `note: hold`) keeps the frequency that the voice wrote on the previous call.
+      // Mode 4 (`note: hold`) keeps the frequency that the voice wrote on the previous call.
       const mode = !n ? 0 : n === "hold" ? 4 : /^[+-]/.test(n) ? 1 : 2;
       const note = mode === 0 || mode === 4 ? 0 : mode === 1 ? (Number(n) & 255) : (noteNameToMidi(n)! - 12);
       wt.push({ ctrl, note, mode: s.hz === undefined && s.reg === undefined ? mode : 3, frames: Number(s.frames ?? 1), hz: s.hz, reg: s.reg, setsWave: s.wave !== undefined });
@@ -4722,7 +4684,7 @@ c_ret:
     col("wt_note", wt.length ? wt.map((s) => s.note) : [0]);
     col("wt_mode", wt.length ? wt.map((s) => s.mode) : [0]);
     col("wt_frames", wt.length ? wt.map((s) => s.frames) : [1]);
-    // SIDWave 1.6: a step that sets `wave` ends the waveform part of a SET override.
+    // A step that sets `wave` ends the waveform part of a SET override.
     if (use16.ctrlOverride) col("wt_setw", wt.length ? wt.map((s) => Number(s.setsWave)) : [0]);
     if (hasRawWavePitch) for (const system of ["PAL", "NTSC"] as const) {
       const freq = wt.map(({ hz, reg }) => reg !== undefined ? reg : hz === undefined ? 0 : hzToSidFrequency(hz, system));

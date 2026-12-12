@@ -7,7 +7,7 @@ import { readExampleScore } from "../src/sidwaveOps.ts";
 import { eventQueue, sandbox, sleep, within } from "./helpers/playKit.mjs";
 
 const SCORE = [
-  "sidwave: 1.2", "title: Watched", "tempo: 120",
+  "sidwave: 1.7", "title: Watched", "tempo: 120",
   "voices:", "  - id: 1", "    patterns:", "      A: { groove: [C4, E4], length: 2 }",
   "sections:", "  one: { layers: { v1: A } }", "  two: { layers: { v1: A } }",
   "timeline: [one, two]", "",
@@ -134,10 +134,10 @@ test("rapid saves give one build, and saves without a change or of other files g
 });
 
 test("a change of an imported library restarts the playback, also after the library was broken", async () => {
-  const library = (tempoNote) => `sidwave: 1.4\nlibrary: { name: kit, version: 1.0.0, licence: CC0-1.0, provenance: { author: test, source: test, created: 2026-01-01 } }\ninstruments:\n  lead: { waveform: pulse, adsr: [0, 0, 15, ${tempoNote}] }\n`;
+  const library = (tempoNote) => `sidwave: 1.7\nlibrary: { name: kit, version: 1.0.0, licence: CC0-1.0, provenance: { author: test, source: test, created: 2026-01-01 } }\ninstruments:\n  lead: { waveform: pulse, adsr: [0, 0, 15, ${tempoNote}] }\n`;
   const box = sandbox("sidwave-watch-lib-");
   box.write("kit.yaml", library(1));
-  const score = SCORE.replace("sidwave: 1.2", "sidwave: 1.4\nimports:\n  - { from: ./libs/kit.yaml, as: kit }").replace("  - id: 1", "  - id: 1\n    instrument: kit.lead");
+  const score = SCORE.replace("sidwave: 1.7", "sidwave: 1.7\nimports:\n  - { from: ./libs/kit.yaml, as: kit }").replace("  - id: 1", "  - id: 1\n    instrument: kit.lead");
   fs.mkdirSync(path.join(box.dir, "libs"));
   fs.renameSync(path.join(box.dir, "kit.yaml"), path.join(box.dir, "libs", "kit.yaml"));
   const file = box.write("song.yaml", score);

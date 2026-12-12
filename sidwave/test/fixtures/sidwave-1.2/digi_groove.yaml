@@ -1,7 +1,7 @@
 # Electro digi groove | 107.41 BPM | F minor | 2 SIDs
 # Techniques: Synthesised CIA2 PCM drums (808-style kick, snare, clap, hat and a formant vocal stab) triggered by a digi voice on its own SID, so the volume-register samples never modulate the pitched voices; resonant saw bass under a filter owner, chord-symbol arpeggios, PWM lead with delayed vibrato, section volume and filter dynamics, play-once ending.
 # Learn: Samples are described with synth: and placed with sample:<name> kit keys in an ordinary drum pattern, so they follow sections, sequences and the tempo; the pitched SID carries the harmony (Fm Fm Db Eb | Bbm Fm Db C)
-sidwave: 1.2
+sidwave: 1.7
 title: Paper Circuit
 tempo: 107.41
 mode: PAL

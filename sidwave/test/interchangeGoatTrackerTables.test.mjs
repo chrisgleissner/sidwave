@@ -46,7 +46,7 @@ test("legato (gate timer bit 6) is read as legato and written back", () => {
   const { def } = withInstrument({ gatetimer: 0x40 | 2, firstwave: 0xff });
   assert.equal(def.legato, true);
   assert.ok(def.hard_restart && def.hard_restart.frames === 2);
-  const text = `sidwave: 1.5\ntitle: T\ntempo: 120\ninstruments:\n  lead: { waveform: pulse, adsr: [0, 4, 8, 3], legato: true }\nvoices:\n  - { id: 1, instrument: lead, patterns: { a: { length: 0.25, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }\ntimeline:\n  - { section: one, bars: 1, layers: { v1: a } }\n`;
+  const text = `sidwave: 1.7\ntitle: T\ntempo: 120\ninstruments:\n  lead: { waveform: pulse, adsr: [0, 4, 8, 3], legato: true }\nvoices:\n  - { id: 1, instrument: lead, patterns: { a: { length: 0.25, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }\ntimeline:\n  - { section: one, bars: 1, layers: { v1: a } }\n`;
   const exported = exportGoatTracker(parseSidwave(text));
   const song = parseGoatTracker(exported.bytes);
   assert.equal(song.instruments[1].gatetimer & 0x40, 0x40);
@@ -90,7 +90,7 @@ test("steps and vibrato delays beyond 255 frames are reported, not cut silently"
 });
 
 test("a pulse table that loops to its first modulation step does not set the width again; a filter loop target repeats its parameters", () => {
-  const text = (extra) => `sidwave: 1.5\ntitle: T\ntempo: 120\ninstruments:\n  lead:\n    waveform: pulse\n    adsr: [0, 4, 8, 3]\n    pulse_width: 1000\n${extra}\nvoices:\n  - { id: 1, instrument: lead, patterns: { a: { length: 0.25, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }\ntimeline:\n  - { section: one, bars: 1, layers: { v1: a } }\n`;
+  const text = (extra) => `sidwave: 1.7\ntitle: T\ntempo: 120\ninstruments:\n  lead:\n    waveform: pulse\n    adsr: [0, 4, 8, 3]\n    pulse_width: 1000\n${extra}\nvoices:\n  - { id: 1, instrument: lead, patterns: { a: { length: 0.25, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4 C4 E4 G4 E4 C5 G4 E4 C4" } } }\ntimeline:\n  - { section: one, bars: 1, layers: { v1: a } }\n`;
   const exported = exportGoatTracker(parseSidwave(text("    pulsetable: { loop: 0, steps: [{ add: 20, frames: 4 }, { add: -20, frames: 4 }] }")));
   const song = parseGoatTracker(exported.bytes);
   const start = song.instruments[1].ptr[1];
@@ -123,7 +123,7 @@ test("exported drum instruments import as kit hits of an instrument named after 
 
 /** A one-voice score; `instruments` are extra instruments, `groove` plays them. */
 const scoreText = (instruments, groove, kit) => yaml.stringify({
-  sidwave: 1.5, title: "T", tempo: 120, ...(kit ? { kit } : {}), instruments,
+  sidwave: 1.7, title: "T", tempo: 120, ...(kit ? { kit } : {}), instruments,
   voices: [{ id: 1, instrument: Object.keys(instruments)[0], patterns: { a: { length: 0.25, bars: 1, groove } } }],
   timeline: [{ section: "one", bars: 1, layers: { v1: "a" } }],
 });

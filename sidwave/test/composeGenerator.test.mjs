@@ -97,19 +97,18 @@ test("composer 2 is deterministic per seed and profile, and different seeds give
   assert.notEqual(JSON.stringify(composeSidwave({ profile: "chip-aaba-major", seed: 5 }).score), a);
 });
 
-test("composer 2 is opt-in through generateSidwave and leaves the default generator alone", () => {
-  const base = { root: "C3", preset: "classic", style: "chiptune", seed: 9, system: "PAL" };
-  const v1 = generateSidwave(base);
-  assert.equal(v1.bars, 8);
-  assert.equal(v1.score.timeline.length, 1);
-  const v2 = generateSidwave({ ...base, composer: 2 });
+test("generateSidwave composes with composer 2 and refuses the removed composer 1", () => {
+  const base = { root: "C3", style: "chiptune", seed: 9, system: "PAL" };
+  const v2 = generateSidwave(base);
   assert.ok(v2.score.timeline.length > 1);
-  assert.equal(v2.score.sidwave, "1.2");
+  assert.equal(v2.score.sidwave, "1.7");
   assert.ok(v2.profile && v2.sections.length > 1);
   assert.equal(JSON.stringify(generateSidwave({ ...base, composer: 2 })), JSON.stringify(v2));
-  const named = generateSidwave({ ...base, composer: 2, profile: "waltz-aaba-minor" });
+  assert.equal(JSON.stringify(generateSidwave(base)), JSON.stringify(v2));
+  const named = generateSidwave({ ...base, profile: "waltz-aaba-minor" });
   assert.equal(named.score.meter, 3);
-  assert.throws(() => generateSidwave({ ...base, composer: 2, profile: "no-such-profile" }), /unknown composer profile/);
+  assert.throws(() => generateSidwave({ ...base, profile: "no-such-profile" }), /unknown composer profile/);
+  assert.throws(() => generateSidwave({ ...base, composer: 1 }), /composer 1 was removed in sidwave 0\.13\.0.*sidwave 0\.12\.1/);
 });
 
 test("every profile composes a valid, lint-clean, in-budget score that compiles to a PRG and a PSID", { timeout: 300_000 }, () => {

@@ -16,7 +16,7 @@ const voices = `voices:
   - { id: 1, instrument: lead, ${patterns(["C3", "D3", "E3", "F3", "G3"], "a", "b", "c", "d", "e")} }
   - { id: 2, instrument: lead, ${patterns(["C4", "D4", "E4", "F4", "G4"], "a", "b", "c", "d", "e")} }
   - { id: 3, instrument: lead, ${patterns(["C5", "D5", "E5", "F5", "G5"], "a", "b", "c", "d", "e")} }`;
-const head = `sidwave: "1.6"
+const head = `sidwave: "1.7"
 title: T
 tempo: { frames: [4], row: 1 }
 instruments:
@@ -141,7 +141,7 @@ test("a track with loop: false plays once and then stays silent while the others
 });
 
 test("a tracks song compiles inside a document with several songs and each song keeps its own timing", async () => {
-  const text = `sidwave: "1.6"
+  const text = `sidwave: "1.7"
 title: T
 tempo: 120
 instruments:
@@ -197,7 +197,7 @@ test("tracks on a second SID arrange with one voice stream per channel of both S
 });
 
 test("a filter table on a track voice routes the SID's filter and an owner and route are kept", () => {
-  const text = `sidwave: "1.6"
+  const text = `sidwave: "1.7"
 title: T
 tempo: { frames: [4], row: 1 }
 sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1, 3] } }]
@@ -304,7 +304,7 @@ test("a frame grid with loop_to 1 runs continuously over items with an odd numbe
 const PAL_FPS = 50.12454212;
 const C4 = hzToSidFrequency(midiToHz(60), "PAL");
 const E4 = hzToSidFrequency(midiToHz(64), "PAL");
-const playerScore = ({ instruments, groove, length = 0.25, patterns = "", play = "a" }) => `sidwave: "1.6"
+const playerScore = ({ instruments, groove, length = 0.25, patterns = "", play = "a" }) => `sidwave: "1.7"
 title: T
 tempo: 120
 player: { soft_start: false }

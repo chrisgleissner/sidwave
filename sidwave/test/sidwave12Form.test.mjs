@@ -1,4 +1,4 @@
-// SIDWave 1.2 round 2: arrangement (pattern text, sequences, named sections, timeline, loop_to), acceptance
+// Arrangement (pattern text, sequences, named sections, timeline, loop_to), acceptance
 // fixtures A1 to A3, and the stream-subroutine memory fixture. Register writes come from the 6502 emulator.
 import test from "#test/runner";
 import assert from "#test/assert";
@@ -7,7 +7,7 @@ import { SKELETON } from "./helpers/sidwave12Fixtures.mjs";
 import { arrangeSidwave, compileSidwaveToPrg, SIDWAVE_MEMORY_END, sidwaveFrameRate } from "../src/sidwaveCompiler.js";
 import { parseSidwave, SidwaveValidationError } from "../src/sidwave.js";
 
-const head = (extra = "") => `sidwave: 1.2\ntitle: T\ntempo: 120\n${extra}sids: [{ id: sid1, address: "$D400", model: "8580" }]\n`;
+const head = (extra = "") => `sidwave: 1.7\ntitle: T\ntempo: 120\n${extra}sids: [{ id: sid1, address: "$D400", model: "8580" }]\n`;
 const one = (groove, { bars, length = 0.25, extra = "", section = "bars: 1" } = {}) => `${head(extra)}instruments: { p: { waveform: pulse, adsr: [0, 4, 10, 4] } }
 voices: [{ id: 1, instrument: p, patterns: { a: { length: ${length}, ${bars ? `bars: ${bars}, ` : ""}groove: ${JSON.stringify(groove)} } } }]
 sections: { s: { ${section}, layers: { v1: a } } }
@@ -23,17 +23,21 @@ test("pattern text: groove accepts a space-separated string and rests do not nee
 });
 
 test("pattern text: every bar of a '|' pattern must last one bar, and bars: N is checked", () => {
-  assert.throws(() => parseSidwave(one("C4 C4 C4 C4 | C4 C4 C4", { length: 1, section: "bars: 2" })), /group 2 lasts 3 beats; expected 4/);
-  assert.throws(() => parseSidwave(one("C4 C4 C4 C4 | C4 C4 C4 C4", { length: 1, bars: 3, section: "bars: 2" })), /pattern lasts 8 beats; expected 12/);
+  assert.throws(() => parseSidwave(one("C4 C4 C4 C4 | C4 C4 C4", { length: 1, section: "bars: 2" })), /group 2 lasts 3 beats; section "s" \(\$\.timeline\[0\]\) plays it in 4\/4, which needs 4 beats per bar/);
+  assert.throws(() => parseSidwave(one("C4 C4 C4 C4 | C4 C4 C4 C4", { length: 1, bars: 3, section: "bars: 2" })), /pattern a lasts 8 beats; section "s" \(\$\.timeline\[0\]\) plays it in 4\/4, which needs 12 beats for 3 bars/);
   assert.doesNotThrow(() => parseSidwave(one("C4 C4 C4 C4 | C4 C4 C4 C4", { length: 1, bars: 2, section: "bars: 2" })));
   const error = (() => { try { parseSidwave(one("C4 C4 C4 C4 | C4", { length: 1 })); } catch (e) { return e; } })();
   assert.ok(error instanceof SidwaveValidationError && /patterns\.a/.test(error.message), "names the pattern");
 });
 
-test("pattern text: unknown motif words are rejected in 1.2 and ignored in 1.1", () => {
-  const motif = (version) => `sidwave: ${version}\ntitle: T\ntempo: 120\nvoices: [{ id: 1, patterns: { a: { motif: "pad C4 E4 G4 -", length: 1 } } }]\ntimeline: [{ bars: 1, layers: { v1: a } }]\n`;
-  assert.doesNotThrow(() => parseSidwave(motif("1.1")));
-  assert.throws(() => parseSidwave(motif("1.2")), /unrecognised motif token "pad"/);
+test("pattern text: unknown motif words are rejected", () => {
+  const motif = `sidwave: 1.7
+title: T
+tempo: 120
+voices: [{ id: 1, patterns: { a: { motif: "pad C4 E4 G4 -", length: 1 } } }]
+timeline: [{ bars: 1, layers: { v1: a } }]
+`;
+  assert.throws(() => parseSidwave(motif), /unrecognised motif token "pad"/);
 });
 
 test("pattern text: a slur makes every note after the first legato, across a bar line", () => {
@@ -163,14 +167,14 @@ loop_to: m
 test("arrangement report lists form, time, level and estimated loudness per timeline entry", () => {
   const compiled = compileSidwaveToPrg(parseSidwave(SKELETON));
   assert.equal(compiled.arrangement.length, 6);
-  assert.match(compiled.arrangement[2], /^3 chorus bars 13-20 0:23-0:38 level ff est -?\d+\.\d dB v1,v2,v3$/);
+  assert.match(compiled.arrangement[2], /^3 chorus bars 13-20 meter 4\/4 0:23-0:38 level ff est -?\d+\.\d dB v1,v2,v3$/);
   assert.match(compiled.arrangement[5], /level mf>pp/);
   assert.ok(compiled.durationSeconds > 76 && compiled.durationSeconds < 79);
   assert.equal(compiled.streamBytes.length, 3);
 });
 
 /** A1: three voices, one SID, 96 bars in at most 6,000 bytes of YAML. */
-export const A1 = `sidwave: 1.2
+export const A1 = `sidwave: 1.7
 title: Long form
 tempo: 118
 sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]
@@ -234,7 +238,7 @@ export function a2Document(tempo = 125, notesPerBar = 8) {
     return `  - { id: ${v}, waveform: ${["pulse", "sawtooth", "triangle"][v % 3]}, adsr: [0, 4, 7, 3], patterns: { p: { length: ${4 / notesPerBar}, groove: "${groove}" } } }`;
   });
   const layers = Array.from({ length: 24 }, (_, i) => `v${i + 1}: "p*32"`).join(", ");
-  return `sidwave: 1.2\ntitle: A2\ntempo: ${tempo}\ncpu: turbo\nsids: { layout: ultisid8 }\nvoices:\n${voices.join("\n")}\nsections:\n  main: { bars: 64, layers: { ${layers} } }\ntimeline: [main]\n`;
+  return `sidwave: 1.7\ntitle: A2\ntempo: ${tempo}\ncpu: turbo\nsids: { layout: ultisid8 }\nvoices:\n${voices.join("\n")}\nsections:\n  main: { bars: 64, layers: { ${layers} } }\ntimeline: [main]\n`;
 }
 
 test("A2: 24 voices of 2-bar patterns over 64 bars fit below $D000 with stream subroutines, and streamBytes is reported per voice", () => {
@@ -252,7 +256,7 @@ test("A2: 24 voices of 2-bar patterns over 64 bars fit below $D000 with stream s
 
 test("A3: after 128 bars every voice's bar-128 onset falls on the same player call, computed from the absolute beat", () => {
   const voices = Array.from({ length: 6 }, (_, i) => `  - { id: ${i + 1}, waveform: pulse, patterns: { a: { length: 1, groove: "C4 - E4 -" } } }`).join("\n");
-  const source = `sidwave: 1.2\ntitle: Drift\ntempo: 123\nsids: [{ id: sid1, address: "$D400" }, { id: sid2, address: "$D420" }]\nvoices:\n${voices}\nsections:\n  main: { bars: 128, layers: { ${Array.from({ length: 6 }, (_, i) => `v${i + 1}: a`).join(", ")} } }\ntimeline: [main]\n`;
+  const source = `sidwave: 1.7\ntitle: Drift\ntempo: 123\nsids: [{ id: sid1, address: "$D400" }, { id: sid2, address: "$D420" }]\nvoices:\n${voices}\nsections:\n  main: { bars: 128, layers: { ${Array.from({ length: 6 }, (_, i) => `v${i + 1}: a`).join(", ")} } }\ntimeline: [main]\n`;
   const arr = arrangeSidwave(parseSidwave(source));
   const fps = sidwaveFrameRate("PAL");
   const expected = Math.round(127 * 4 * 60 / 123 * fps);

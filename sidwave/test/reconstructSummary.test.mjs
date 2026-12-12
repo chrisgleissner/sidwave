@@ -76,7 +76,7 @@ test("the one-line summary uses K of M calls too", () => {
 });
 
 test("withTurbo appends a warning and cpu: turbo, and the result still parses", () => {
-  const base = `sidwave: "1.4"\ntitle: T\ntempo: 120\nvoices:\n  - { id: 1, instrument: lead, patterns: { a: { length: 1, bars: 1, groove: "A4 - C5 -" } } }\ninstruments:\n  lead: { waveform: pulse }\ntimeline:\n  - { section: Main, bars: 4, layers: { v1: a } }\n`;
+  const base = `sidwave: "1.7"\ntitle: T\ntempo: 120\nvoices:\n  - { id: 1, instrument: lead, patterns: { a: { length: 1, bars: 1, groove: "A4 - C5 -" } } }\ninstruments:\n  lead: { waveform: pulse }\ntimeline:\n  - { section: Main, bars: 4, layers: { v1: a } }\n`;
   const text = withTurbo(base);
   assert.match(text, /# Warning: does not run at 1 MHz/);
   assert.equal(parseSidwave(text).cpu, "turbo");

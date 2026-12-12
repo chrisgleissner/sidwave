@@ -11,17 +11,17 @@
 # (or in a folder given with `--allow-dir`); the sidwave command never reads libraries from the network.
 #
 # Try this: play the "fill" section first in `timeline`, or write your own kit pattern in libs/chip_kit.yaml (then run `sidwave lock` again).
-sidwave: 1.4
+sidwave: 1.7
 title: Lesson 3 - Drums
 tempo: 107.41
 mode: PAL
 imports:
-  - { as: kit, from: ./libs/chip_kit.yaml, version: "^1.0.0", sha256: 0108b8d40862ad5cf295e8593cd2ad8876225925256082dd9fb73231302a9337 }
+  - { as: kit, from: ./libs/chip_kit.yaml, version: "^1.0.0", sha256: 8f932c587e6ad237354a23c8e03c8a2e2a2774db99fa21f869bf0f1d4f996f0b }
 sids:
   - { id: sid1, address: "$D400", model: "8580" }
 instruments:
-  lead: { waveform: pulse, pulse_width: 0.4, adsr: [1, 6, 10, 5] }
-  bass: { waveform: sawtooth, adsr: [0, 6, 8, 4] }
+  lead: { waveform: pulse, pulse_width: 0.4, adsr: [ 1, 6, 10, 5 ] }
+  bass: { waveform: sawtooth, adsr: [ 0, 6, 8, 4 ] }
 voices:
   - id: 1
     name: Melody
@@ -34,8 +34,8 @@ voices:
     patterns:
       root: { length: 0.5, bars: 1, groove: "A2 A2 - A2 A2 - A3 A2" }
   - id: 3
-    name: Drums                     # voice 3 has no pattern of its own: it plays the kit's patterns
+    name: Drums # voice 3 has no pattern of its own: it plays the kit's patterns
 sections:
   groove: { bars: 2, level: mf, layers: { v1: riff, v2: root, v3: kit.beat } }
   fill: { bars: 1, level: ff, layers: { v1: riff, v2: root, v3: kit.fill } }
-timeline: [groove, groove, fill]
+timeline: [ groove, groove, fill ]

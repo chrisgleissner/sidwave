@@ -15,7 +15,7 @@ const PAL_FPS = 50.12454212;
 const C4 = hzToSidFrequency(midiToHz(60), "PAL");
 const E4 = hzToSidFrequency(midiToHz(64), "PAL");
 
-const score = ({ instruments, groove, length = 0.25, extra = "", bars = 1, patterns = "", layers = "a" }) => `sidwave: "1.6"
+const score = ({ instruments, groove, length = 0.25, extra = "", bars = 1, patterns = "", layers = "a" }) => `sidwave: "1.7"
 title: T
 tempo: 120
 player: { soft_start: false }

@@ -1,7 +1,7 @@
 # Combined-feature score at speed 2 (shrunk, 150 evaluations): the vibrato fit fails for one note of lead3 (pulse table, vibrato depth 0.15 delay 4, hard restart with test bit).
 # Register-state differing calls by class: pitch:24; first: {"class":"pitch","call":275,"timeSeconds":2.7426120124070286,"voice":3,"register":14,"expected":14,"observed":10}; call count mismatch: undefined
 # Unsupported: pitch: instrument i3: the frequency registers of 1 notes are not equal-temperament pitches and no vibrato reproduces them
-sidwave: "1.4"
+sidwave: 1.7
 title: combined 2
 tempo: 130
 mode: PAL

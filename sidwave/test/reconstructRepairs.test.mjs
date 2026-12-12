@@ -65,17 +65,17 @@ test("a note longer than a pattern block is laid out without a negative length (
   assert.equal(r.report.compile?.ok, true, r.report.compile?.error);
 });
 
-test("a score with speed 5 recovers to a compilable 1.5 score and keeps the call rate", async () => {
+test("a score with speed 5 recovers to a compilable score and keeps the call rate", async () => {
   const unit = 1 / 80;
   const score = {
-    sidwave: "1.5", title: "five", tempo: 60 * 50.1245 / 16, mode: "PAL", speed: 5,
+    sidwave: "1.7", title: "five", tempo: 60 * 50.1245 / 16, mode: "PAL", speed: 5,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 12, 3], hard_restart: { frames: 0 } } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: unit, bars: 1, groove: Array.from({ length: 16 }, (_, i) => ({ note: i % 2 ? "C5" : "A4", len: 0.25 })) } } }],
     timeline: [{ section: "Main", bars: 2, layers: { v1: "a" } }],
   };
   const r = await roundTrip(score, 3);
   assert.equal(r.report.compile?.ok, true, r.report.compile?.error);
-  assert.equal(r.report.recovery.languageVersion, "1.5");
+  assert.equal(r.report.recovery.languageVersion, "1.7");
   assert.equal(r.report.recovery.speed, 5);
   assert.equal(r.report.callRate.callsPerFrame, 5);
 });
@@ -83,7 +83,7 @@ test("a score with speed 5 recovers to a compilable 1.5 score and keeps the call
 test("a score with speed 5 round trips with the register state exact", { timeout: 120_000 }, async () => {
   const unit = 1 / 80;
   const score = {
-    sidwave: "1.5", title: "five", tempo: 60 * 50.1245 / 16, mode: "PAL", speed: 5,
+    sidwave: "1.7", title: "five", tempo: 60 * 50.1245 / 16, mode: "PAL", speed: 5,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 12, 3], hard_restart: { frames: 0 } } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: unit, bars: 1, groove: Array.from({ length: 16 }, (_, i) => ({ note: i % 2 ? "C5" : "A4", len: 0.25 })) } } }],
     timeline: [{ section: "Main", bars: 2, layers: { v1: "a" } }],
@@ -94,12 +94,11 @@ test("a score with speed 5 round trips with the register state exact", { timeout
 
 test("exact note registers: a score with tuning.registers round trips with the same registers in the recovered tuning", async () => {
   const score = buildScore("basic", 2);
-  score.sidwave = "1.5";
   score.tuning = { registers: { C4: 4400, G4: 6700, E3: "$0900" } };
   const r = await roundTrip(score, 4);
   assert.equal(r.report.compile?.ok, true, r.report.compile?.error);
   const recovered = YAML.parse(r.score);
-  assert.equal(recovered.sidwave, "1.5");
+  assert.equal(recovered.sidwave, "1.7");
   const got = recovered.tuning?.registers ?? {};
   // The recovered table may name another note for a register (the nearest free slot), but it holds every register the source played.
   const values = Object.values(got);
@@ -163,7 +162,6 @@ test("existing exact round trips stay exact (basic, seed 1)", async () => {
 
 test("a pulse width that wraps modulo 4096 or reaches 0 is recovered as a wrap table and round trips in the pulse class", async () => {
   const score = buildScore("basic", 4);
-  score.sidwave = "1.5";
   score.instruments[score.voices[0].instrument] = {
     waveform: "pulse", adsr: [0, 4, 12, 3],
     pulsetable: { wrap: true, steps: [{ set: 3900, calls: 1 }, { add: 150, calls: 3 }, { add: -90, calls: 6 }] },
@@ -187,23 +185,12 @@ test("foldLoop takes linear time for constant and periodic step lists of 16000 s
   }
 });
 
-test("1.5 constructs in a 1.4 document name the version: pulse width 0, wavetable reg, speed 5, rows below 1/64 beat, songs speed", () => {
-  const base = (version, extra = "", inst = "{ waveform: pulse }", len = 1) => `sidwave: "${version}"\ntitle: T\ntempo: 120\n${extra}voices:\n  - { id: 1, instrument: lead, patterns: { a: { length: ${len}, bars: 1, groove: "A4 - C5 -" } } }\ninstruments:\n  lead: ${inst}\ntimeline:\n  - { section: Main, bars: 4, layers: { v1: a } }\n`;
-  assert.throws(() => parseSidwave(base("1.4", "", "{ waveform: pulse, pulsetable: [{ set: 0 }] }")), /sidwave: 1\.5/);
-  assert.throws(() => parseSidwave(base("1.4", "", "{ waveform: pulse, wavetable: [{ reg: 4000 }] }")), /reg.*sidwave: 1\.5/);
-  assert.throws(() => parseSidwave(base("1.4", "speed: 5\n")), /\$\.speed.*sidwave: 1\.5/);
-  assert.throws(() => parseSidwave(base("1.4", "", "{ waveform: pulse }", 0.01)), /sidwave: 1\.5/);
-  const songs = (version, speed) => `sidwave: "${version}"\ntitle: T\ntempo: 120\nspeed: ${speed}\nvoices:\n  - { id: 1, instrument: lead, patterns: { a: { length: 1, bars: 1, groove: "A4 - C5 -" } } }\ninstruments:\n  lead: { waveform: pulse }\nsections:\n  s: { bars: 1, layers: { v1: a } }\nsongs:\n  - { name: one, timeline: [{ section: s, bars: 1, layers: { v1: a } }], speed: ${speed} }\n`;
-  assert.throws(() => parseSidwave(songs("1.4", 6)), /speed/);
-  assert.equal(parseSidwave(songs("1.5", 6)).songs[0].speed, 6);
-});
-
 for (const speed of [2, 4, 8]) {
   test(`a score with speed ${speed} round trips with the register state exact`, {
     timeout: 120_000,
   }, async () => {
     const score = {
-      sidwave: "1.5", title: "multi", tempo: 60 * 50.1245 / 16, mode: "PAL", speed,
+      sidwave: "1.7", title: "multi", tempo: 60 * 50.1245 / 16, mode: "PAL", speed,
       instruments: { lead: { waveform: "pulse", adsr: [0, 4, 12, 3], hard_restart: { frames: 0 } } },
       voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 1 / (16 * speed), bars: 1, groove: Array.from({ length: 16 }, (_, i) => ({ note: i % 2 ? "C5" : "A4", len: 0.25 })) } } }],
       timeline: [{ section: "Main", bars: 2, layers: { v1: "a" } }],

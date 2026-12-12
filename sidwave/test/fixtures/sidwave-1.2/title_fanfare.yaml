@@ -1,7 +1,7 @@
 # Heroic title fanfare | 125.31 BPM | Eb major | 2 SIDs, 5 voices
 # Techniques: Saw brass through one filter owner per SID (attack "blat" sweep, then a section cutoff swell), a centred pulse contrabass mirrored on both SIDs, pitch-sliding wavetable timpani with a 16th roll into a crash, chip volume crescendo, delayed vibrato on the held chord and a released, ringing ending.
 # Learn: Call (I), answer (IV-V), drop back and build (vi-IV-ii6-V7) with a timpani roll, then land on a root-position tonic held for a full bar and let it ring out
-sidwave: 1.2
+sidwave: 1.7
 title: The Gate Opens
 tempo: 125.31
 mode: PAL

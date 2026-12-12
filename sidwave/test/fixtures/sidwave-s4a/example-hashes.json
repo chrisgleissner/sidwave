@@ -63,10 +63,5 @@
     "prg": "ab5d495f32e0e69d5106e45284a10eea5edf0be6348e8e4d3201e9853b666dc4",
     "prgNoLoop": "ab5d495f32e0e69d5106e45284a10eea5edf0be6348e8e4d3201e9853b666dc4",
     "sid": "error: Invalid SIDWAVE at $.sids: PSID supports at most 3 SID chips; use PRG output for more than 3 SIDs"
-  },
-  "fuer_elise": {
-    "prg": "eb6cfa38039cdf03348586528190bcbafae5fb1ca15373463e0c96f1c86c4121",
-    "prgNoLoop": "41b52252d93d029e0809cc5fdcd8de2de0078c226882e9e5dccc5de9a7cf9b55",
-    "sid": "277ac7eab5c53a63f3ee740455811eab50007fde0ea6e83462a5c994fcc5152b"
   }
 }

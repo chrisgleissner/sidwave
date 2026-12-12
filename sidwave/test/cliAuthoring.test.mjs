@@ -237,10 +237,17 @@ test("the default transform check finds the cycle budget and the memory size, li
   const cycles = message(() => compileSidwaveToPrg(parseSidwave(noTurbo), { loop: false }));
   assert.match(cycles, /use cpu: turbo/);
   assert.equal(message(() => checkSidwaveCompiles(parseSidwave(noTurbo), { loop: false })), cycles, "the same message as the compiler");
-  // A song that does not fit below $D000.
-  const long = formatSidwave(YAML.stringify(generateSidwave({ composer: 1, root: "C3", preset: "classic", style: "funk", seed: 1, system: "PAL", steps: 260 * 8 }).score));
+  // A song that does not fit below $D000: six voices with 500 different four-bar patterns of pseudo-random sixteenths,
+  // which the stream subroutines cannot share.
+  const notes = ["C3", "D3", "E3", "F3", "G3", "A3", "B3", "C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"];
+  let seed = 1;
+  const next = () => notes[(seed = (seed * 1103515245 + 12345) % 2147483648) % notes.length];
+  const patterns = () => Object.fromEntries(Array.from({ length: 500 }, (_, k) => [`p${k}`, { length: 16, groove: Array.from({ length: 64 }, next).join(" ") }]));
+  const voices = Array.from({ length: 6 }, (_, v) => ({ id: v + 1, patterns: patterns() }));
+  const long = YAML.stringify({ sidwave: 1.7, title: "long", tempo: 120, cpu: "turbo", sids: { layout: "ultisid8+sockets" }, voices,
+    timeline: Array.from({ length: 500 }, (_, k) => ({ bars: 4, layers: Object.fromEntries(voices.map(({ id }) => [`v${id}`, `p${k}`])) })) });
   const size = message(() => compileSidwaveToPrg(parseSidwave(long), { loop: false }));
-  assert.match(size, /the compiled song needs/);
+  assert.match(size, /past the \$D000 limit/);
   assert.equal(message(() => checkSidwaveCompiles(parseSidwave(long), { loop: false })), size);
   const { dir, done } = sandbox();
   try {
@@ -298,7 +305,7 @@ test("the default transform check finds a player that is too big because of its 
   const voices = Array.from({ length: 30 }, (_, v) => ({ id: v + 1, detune: v + 1, instrument: `i${v}`,
     patterns: { p: { length: 1, groove: Array.from({ length: 128 }, (_, k) => notes[(k * 7 + v + k * k) % notes.length]).join(" ") } } }));
   const sid = (i) => `sid${(i % 10) + 1}`;
-  const text = YAML.stringify({ sidwave: 1.4, title: "big", tempo: 120, mode: "PAL", cpu: "turbo",
+  const text = YAML.stringify({ sidwave: 1.7, title: "big", tempo: 120, mode: "PAL", cpu: "turbo",
     sids: { layout: "ultisid8+sockets", pan: "wide" }, instruments, voices,
     samples: { rate: 500, defs: { k: { synth: { osc: "noise", ms: 4, seed: 1 } } },
       triggers: Array.from({ length: 250 }, (_, i) => ({ sid: sid(i), sample: "k", pitch: Math.floor(i / 10) - 12, at: [i * 2] })) },
@@ -595,7 +602,7 @@ test("file errors name the path; /dev/null needs no --force", () => {
 
 // ---- generate --------------------------------------------------------------------------------------------------
 
-const direct = (options) => formatSidwave(YAML.stringify(generateSidwave({ root: "C3", preset: "classic", system: "PAL", ...options }).score));
+const direct = (options) => formatSidwave(YAML.stringify(generateSidwave({ root: "C3", system: "PAL", ...options }).score));
 
 test("generate prints the score of generateSidwave, deterministically for a seed", () => {
   const { dir, done } = sandbox();
@@ -609,32 +616,29 @@ test("generate prints the score of generateSidwave, deterministically for a seed
     assert.equal(run(dir, "generate", "--style", "funk", "--seed", "5").out, direct({ composer: 2, style: "funk", seed: 5 }));
     assert.equal(run(dir, "generate", "--profile", "soft-arch-lydian", "--seed", "3", "--root", "D3", "--clock", "ntsc").out,
       direct({ composer: 2, profile: "soft-arch-lydian", style: "chiptune", seed: 3, root: "D3", system: "NTSC" }));
-    assert.equal(run(dir, "generate", "--composer", "1", "--style", "ambient", "--seed", "9").out, direct({ composer: 1, style: "ambient", seed: 9 }));
-    assert.match(a.err, /chiptune seed 12, composer 2 \(chip-aaba-minor\)/);
+    assert.match(a.err, /chiptune seed 12 \(chip-aaba-minor\)/);
   } finally { done(); }
 });
 
-test("generate --bars and --minutes need --composer 1 and give the requested length", () => {
+test("generate refuses --composer 1, --bars and --minutes, which were removed with the version 1 generator", () => {
   const { dir, done } = sandbox();
   try {
-    const bars = run(dir, "generate", "--composer", "1", "--bars", "16", "--seed", "2", "--json");
-    assert.equal(bars.code, EXIT_OK);
-    const json = JSON.parse(bars.out);
-    assert.equal(json.result.composer, 1);
-    assert.equal(json.result.bars, 16);
-    assert.equal(json.result.text, direct({ composer: 1, style: "chiptune", seed: 2, steps: 128 }));
-    const minutes = JSON.parse(run(dir, "generate", "--composer", "1", "--minutes", "2", "--style", "ambient", "--json").out);
-    assert.equal(minutes.result.bars, 40, "2 minutes at 80 bpm is 40 bars of four beats");
-    assert.ok(minutes.result.seconds >= 120 && minutes.result.seconds < 125);
-    const eight = run(dir, "generate", "--composer", "1", "--bars", "8", "--seed", "2");
-    assert.equal(eight.out, direct({ composer: 1, style: "chiptune", seed: 2 }), "eight bars is the default composer 1 score");
-    for (const args of [["--bars", "8"], ["--minutes", "1"], ["--composer", "2", "--bars", "8"], ["--composer", "1", "--bars", "4", "--minutes", "1"], ["--composer", "1", "--bars", "0"],
-      ["--composer", "1", "--minutes", "0"], ["--composer", "1", "--minutes", "-1"], ["--composer", "1", "--minutes", "x"], ["--profile", "soft-arch-lydian", "--bars", "4"], ["--composer", "1", "--profile", "soft-arch-lydian"]]) {
+    for (const args of [["--composer", "1"], ["--composer", "1", "--style", "ambient", "--seed", "9"]]) {
       const result = run(dir, "generate", ...args);
       assert.equal(result.code, EXIT_USAGE, args.join(" "));
-      assert.match(result.err, /Run "sidwave generate --help"/);
+      assert.match(result.err, /--composer 1 was removed in sidwave 0\.13\.0.*sidwave 0\.12\.1 from npm/);
+      assert.equal(result.out, "");
     }
-    assert.match(run(dir, "generate", "--bars", "8").err, /need --composer 1/);
+    for (const args of [["--bars", "16"], ["--minutes", "2"], ["--composer", "2", "--bars", "8"], ["--profile", "soft-arch-lydian", "--minutes", "1"]]) {
+      const result = run(dir, "generate", ...args);
+      assert.equal(result.code, EXIT_USAGE, args.join(" "));
+      assert.match(result.err, /--bars and --minutes were removed with composer 1 in sidwave 0\.13\.0/);
+      assert.match(result.err, /sidwave complete <score> --op continue/);
+      assert.equal(result.out, "");
+    }
+    const other = run(dir, "generate", "--composer", "3");
+    assert.equal(other.code, EXIT_USAGE);
+    assert.match(other.err, /--composer must be 2/);
   } finally { done(); }
 });
 

@@ -12,7 +12,7 @@ const load = (name) => parseSidwave(readSidwaveExample(name));
 const build = (name, options) => compileSidwave(load(name), { target: "game", measure: false, ...options });
 const clockOf = (doc) => (doc.song.mode === "NTSC" ? 1 : 0);
 
-// fuer_elise: one SID, legacy 1.0, loops. title_fanfare: one SID with an end (play once). stereo_echo: two SIDs.
+// fuer_elise: one SID, loops. title_fanfare: one SID with an end (play once). stereo_echo: two SIDs.
 const SCORES = ["fuer_elise", "title_fanfare", "stereo_echo"];
 const FRAMES = 600;
 
@@ -102,7 +102,8 @@ for (const name of SCORES) {
     assert.ok([...written].filter(inRam).length > 20);
     // The contract lists the SID chips of the score.
     assert.equal(sidRegisters.length, doc.sids.length);
-    assert.deepEqual(zeroPage.map(({ address, bytes }) => [address, bytes]), doc.sids.length > 1 ? [[0xf0, 2], [0xf2, 2]] : [[0xf0, 2]]);
+    // The stream pointer and the SID pointer, also for the one-SID score.
+    assert.deepEqual(zeroPage.map(({ address, bytes }) => [address, bytes]), [[0xf0, 2], [0xf2, 2]]);
   });
 }
 
@@ -221,8 +222,6 @@ test("invalid layouts are rejected with the option that is wrong", () => {
   // Two SIDs need four zero page bytes.
   assert.throws(() => compileSidwave(load("stereo_echo"), { target: "game", origin: 0x1000, zeroPage: 0xfd, measure: false }),
     /a multi-SID player needs 4 zero page bytes; the highest base is \$FC/);
-  // The same base is fine for one SID, which uses two bytes.
-  assert.ok(compileSidwave(doc, { target: "game", origin: 0x1000, zeroPage: 0xfe, measure: false }).player.length > 1000);
   // Digi samples need the CIA2 NMI that only the PRG installer sets up.
   assert.throws(() => compileSidwave(load("digi_groove"), { target: "game", origin: 0x1000, measure: false }), (error) => error.path === "$.samples");
   // A score of about 50 KB cannot fit above a high origin.
@@ -305,7 +304,7 @@ test("the 12 byte entry table must fit below $D000 for the origin only; a data b
   // $CFF5 is a valid data address (the table is not there); the data does not fit, which the size check reports.
   const data = error({ origin: 0x1000, dataOrigin: 0xcff5 });
   assert.equal(data.path, "$.timeline");
-  assert.match(data.message, /the data would end at \$D6\w\w, past the \$D000 limit/);
+  assert.match(data.message, /the data would end at \$D2\w\w, past the \$D000 limit/);
   // The same address is rejected as an origin.
   assert.equal(error({ origin: 0xcff5 }).path, "$.origin");
   assert.equal(error({ origin: 0x1000, dataOrigin: 0xd000 }).path, "$.dataOrigin");

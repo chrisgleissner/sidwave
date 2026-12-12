@@ -291,7 +291,7 @@ test("ScorePlan keeps the voices with the most notes x range, deterministically,
 });
 
 test("a tempo ramp is reported for single-tempo and stepped targets", async () => {
-  const text = `sidwave: 1.3
+  const text = `sidwave: 1.7
 title: Ramp
 tempo: 100
 instruments:

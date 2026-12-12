@@ -76,7 +76,7 @@ Commands:
              by whole pages (not with --format sid).
   lint       Print the lint findings. Exit 0 unless the score is invalid; with --strict, exit 1 when there is a
              finding that is not an informational note.
-  lock       SIDWave 1.4 libraries: write the sha256 of each library the score imports into its imports (in place
+  lock       Libraries: write the sha256 of each library the score imports into its imports (in place
              unless -o names another file; "-o -" prints the score). The version range of each import is checked.
   bundle     Write the score and every library it depends on into the directory -o (libs/ plus bundle.json with
              hashes, licences and provenance), with the import paths rewritten to relative ones. The bundle compiles
@@ -89,7 +89,7 @@ Options:
   --allow-dir <dir>   Allow "file:" sample sources below <dir>, and library files of "imports" (the library search
                       path). Without it samples must lie below the current
                       directory. May be repeated. The sidwave command never uses the network.
-  --song <n>          Score with songs (SIDWave 1.4): the song the PRG plays and the PSID starts with, 0-based (default 0).
+  --song <n>          Score with songs: the song the PRG plays and the PSID starts with, 0-based (default 0).
   --symbols-all       With --target game: also export every internal label as sidwave_int_<label>.
   --json              Machine-readable output on standard output.
 ${RUN_HELP.options}  -h, --help          Show this text.

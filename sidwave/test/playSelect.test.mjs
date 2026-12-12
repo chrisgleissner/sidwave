@@ -193,7 +193,7 @@ test("sample triggers move with --from-bar, and the local engine plays a score w
 
 test("positional sample triggers move with --from-bar and --loop-section", () => {
   const doc = parseSidwave([
-    "sidwave: 1.2", "title: T", "tempo: 120", "sids: [{ id: chip1, address: '$D400' }]",
+    "sidwave: 1.7", "title: T", "tempo: 120", "sids: [{ id: chip1, address: '$D400' }]",
     "voices:", "  - { id: 1, patterns: { A: { groove: [C4], length: 4 } } }",
     "sections:", "  one: { layers: { v1: A } }", "  two: { layers: { v1: A } }",
     "timeline: [one, two, one]",
@@ -243,7 +243,7 @@ test("--song reaches the importer of a file with several songs", async () => {
 
 test("validation paths and lint positions point at line and column", () => {
   const text = [
-    "sidwave: 1.2", "title: T", "tempo: 120", "voices:", "  - id: 1", "    patterns:", "      A: { groove: [c4:1] }",
+    "sidwave: 1.7", "title: T", "tempo: 120", "voices:", "  - id: 1", "    patterns:", "      A: { groove: [c4:1] }",
     "  - id: 2", "    patterns:", "      B.x: { groove: [e4:1] }", "sections:", "  one:", "    layers: { v1: A }",
     "timeline: [one*2, one]", "",
   ].join("\n");

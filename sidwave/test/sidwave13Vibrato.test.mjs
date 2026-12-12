@@ -4,8 +4,8 @@ import { parseSidwave } from "../src/sidwave.js";
 import { arrangeSidwave, compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 import { playDoc } from "./helpers/sidwaveEmulator.mjs";
 
-const lead = ({ version = "1.3", vibrato, speed = 1, groove = "A4 ~ ~ ~" }) => `
-sidwave: ${version}
+const lead = ({ vibrato, speed = 1, groove = "A4 ~ ~ ~" }) => `
+sidwave: 1.7
 tempo: 60
 speed: ${speed}
 voices:
@@ -19,15 +19,7 @@ end: true
 
 const frequencies = (source, calls) => playDoc(source, calls).calls.map((c) => c.regs[0] | (c.regs[1] << 8));
 
-test("vibrato fade, a fade inside an instrument and a per-note vibrato require sidwave: 1.3", () => {
-  assert.throws(() => parseSidwave(lead({ version: "1.2", vibrato: "{ depth: 1, rate: 5, fade: 20 }" })),
-    /\$\.voices\[0\]\.patterns\.a\.fx\.vibrato\.fade: requires sidwave: 1\.3/);
-  assert.throws(() => parseSidwave({ sidwave: 1.2, tempo: 120, instruments: { l: { vibrato: { depth: 1, rate: 5, fade: 9 } } },
-    voices: [{ id: 1, instrument: "l", patterns: { a: { groove: ["C4"] } } }], timeline: [{ bars: 1, layers: { v1: "a" } }] }),
-  /\$\.instruments\.l\.vibrato\.fade: requires sidwave: 1\.3/);
-  assert.throws(() => parseSidwave({ sidwave: 1.2, tempo: 120,
-    voices: [{ id: 1, patterns: { a: { groove: [{ note: "E5", vibrato: { depth: 0.5 } }] } } }], timeline: [{ bars: 1, layers: { v1: "a" } }] }),
-  /\$\.voices\[0\]\.patterns\.a\.groove\[0\]\.vibrato: requires sidwave: 1\.3/);
+test("vibrato fade is checked against its range", () => {
   assert.throws(() => parseSidwave(lead({ vibrato: "{ depth: 1, rate: 5, fade: 0 }" })), /fade: 0 is below the minimum 1/);
   assert.throws(() => parseSidwave(lead({ vibrato: "{ depth: 1, rate: 5, fade: 256 }" })), /fade: 256 is above the maximum 255/);
 });
@@ -86,7 +78,7 @@ test("the 16-bit fade level reaches full depth on exactly the last call for fade
 
 test("a per-note vibrato merges over the instrument vibrato and becomes its own instrument", () => {
   const doc = parseSidwave({
-    sidwave: 1.3, tempo: 120,
+    sidwave: 1.7, tempo: 120,
     instruments: { l: { waveform: "sawtooth", vibrato: { depth: 0.2, rate: 5, delay: 6 } } },
     voices: [{ id: 1, instrument: "l", patterns: { a: { groove: ["C5", { note: "E5", vibrato: { depth: 0.5, fade: 30 } }, "G5", "C6"] } } }],
     timeline: [{ bars: 1, layers: { v1: "a" } }],
@@ -98,14 +90,14 @@ test("a per-note vibrato merges over the instrument vibrato and becomes its own 
   assert.equal(swelling.vibRate, plain.vibRate);
   assert.equal(swelling.vibDelay, plain.vibDelay);
   assert.ok(swelling.vibUp[0] !== plain.vibUp[0] || swelling.vibUp[1] !== plain.vibUp[1], "the depth comes from the note");
-  assert.throws(() => arrangeSidwave(parseSidwave({ sidwave: 1.3, tempo: 120,
+  assert.throws(() => arrangeSidwave(parseSidwave({ sidwave: 1.7, tempo: 120,
     voices: [{ id: 1, patterns: { a: { groove: [{ note: "E5", vibrato: { depth: 0.5 } }] } } }], timeline: [{ bars: 1, layers: { v1: "a" } }] })),
   /\$\.timeline\[0\]\.layers\.v1\.vibrato: a per-note vibrato needs depth and rate/);
 });
 
 /** Six voices on two SIDs start notes with a fading vibrato on the same call, so the fades run together. */
 const fadeBudget = (fade) => `
-sidwave: 1.3
+sidwave: 1.7
 title: Fade budget
 tempo: 125
 speed: 2

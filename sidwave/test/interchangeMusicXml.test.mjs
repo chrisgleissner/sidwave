@@ -15,7 +15,7 @@ import { runCli } from "../src/cli.js";
 import { readExampleScore } from "../src/sidwaveOps.js";
 
 const SCORE = {
-  sidwave: 1.3, title: "Round trip <&>", author: "Me", tempo: 120,
+  sidwave: 1.7, title: "Round trip <&>", author: "Me", tempo: 120,
   instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5 }, bass: { waveform: "sawtooth", adsr: [0, 5, 9, 3] } },
   voices: [
     { id: 1, instrument: "lead", patterns: { a: { length: 0.5, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4" }, b: { length: 1, bars: 1, groove: "D4 F#4 A4 -" } } },
@@ -75,7 +75,7 @@ test("exported MusicXML is accepted by an independent parser and matches the eve
 
 test("a note across a bar line is tied and a tempo change inside a bar splits the note", () => {
   const doc = parse({
-    sidwave: 1.3, title: "Ties", tempo: 120, voices: [{ id: 1, patterns: { a: { length: 1, bars: 1, groove: "C4 C4 C4 G4" } } }],
+    sidwave: 1.7, title: "Ties", tempo: 120, voices: [{ id: 1, patterns: { a: { length: 1, bars: 1, groove: "C4 C4 C4 G4" } } }],
     timeline: [{ section: "a", bars: 2, layers: { v1: "a" } }],
   });
   const result = exportMusicXml(doc);

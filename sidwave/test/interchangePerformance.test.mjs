@@ -21,7 +21,7 @@ function bigScore(bars) {
   const sections = [];
   for (let i = 0; i < bars; i += 2) sections.push({ section: `s${i}`, bars: 2, tempo: 100 + (i % 7) * 10, layers: { v1: "a", v2: "r" } });
   return parseSidwave(yaml.stringify({
-    sidwave: 1.3, title: "Big", tempo: 120,
+    sidwave: 1.7, title: "Big", tempo: 120,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3] }, bass: { waveform: "sawtooth", adsr: [0, 5, 9, 3] } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 1, bars: 2, groove: "C4 E4 G4 E4 C5 G4 E4 C4" } } },
       { id: 2, instrument: "bass", role: "bass", patterns: { r: { length: 1, bars: 2, groove: "C2 C2 G2 G2 C2 C2 G2 G2" } } }],

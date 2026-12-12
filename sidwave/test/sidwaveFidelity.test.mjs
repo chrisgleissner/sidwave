@@ -116,7 +116,7 @@ test("counts notes of the same pitch sounding at the same time once", () => {
 });
 
 test("expectedSchedule lists timed notes and drum onsets from a compiled song", () => {
-  const { score } = generateSidwave({ root: "C3", preset: "classic", style: "chiptune", seed: DEFAULT_MUSIC_SEED, system: "PAL" });
+  const { score } = generateSidwave({ root: "C3", style: "funk", seed: DEFAULT_MUSIC_SEED, system: "PAL" });
   const doc = parseSidwave(score);
   const sch = expectedSchedule(doc, { pan: { 0: "left" } });
   assert.ok(sch.notes.length > 20);

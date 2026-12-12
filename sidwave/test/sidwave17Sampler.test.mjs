@@ -1,15 +1,14 @@
 // SIDWave 1.7: the Ultimate Audio sampler. Parse and errors, sample conversion, the divider per target, register write
-// order, allocation, the trace, the PSID refusal and the SID-only build, the game build, the render mixer, verify and
-// rule A (a 1.7 document without the sampler compiles to the same bytes as 1.6).
+// order, allocation, the trace, the PSID refusal and the SID-only build, the game build, the render mixer and verify.
 import test from "#test/runner";
 import assert from "#test/assert";
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSidwave } from "../src/sidwave.ts";
 import { compileSidwaveGameImage, compileSidwaveToPrg, sidwaveSamplerEvents } from "../src/sidwaveCompiler.ts";
 import { compileSidwave as compileGame } from "../src/sidwaveGame.ts";
-import { compileSidwaveBytes, confinedReadOptions } from "../src/sidwaveOps.ts";
+import { compileSidwaveBytes } from "../src/sidwaveOps.ts";
 import { traceDocument } from "../src/compose/trace.ts";
 import {
   SAMPLER_ALL_STOP, buildSamplerBank, checkSamplerBank, parseSamplerNote, samplerDivider, samplerPeriod, samplerRate, samplerStartWrites,
@@ -24,7 +23,7 @@ const DEFS = `  defs:
     tone: { synth: { osc: sine, freq: 440, ms: 100 }, rate: 16000, bits: 16, root: A4, loop: { start: 0, end: 800 } }`;
 
 /** A sampler score; `voices` and `layers` replace the sampler voices and their layers. */
-const score = ({ version = "1.7", sampler = `sampler:\n${DEFS}`, voices, layers = "u1: b", bars = 1 } = {}) => `sidwave: "${version}"
+const score = ({ sampler = `sampler:\n${DEFS}`, voices, layers = "u1: b", bars = 1 } = {}) => `sidwave: "1.7"
 title: T
 tempo: 120
 ${sampler}
@@ -40,8 +39,7 @@ const parseError = (text) => { try { parseSidwave(text); } catch (error) { retur
 // ---------------------------------------------------------------------------
 // Parse
 
-test("the sampler needs sidwave 1.7, and a 1.7 document reports its version", () => {
-  assert.match(parseError(score({ version: "1.6" })), /requires sidwave: 1\.7/);
+test("a sampler score parses with its version and its sampler voices", () => {
   assert.equal(parseSidwave(score()).version, "1.7");
   assert.equal(parseSidwave(score()).sampler.voices.length, 1);
 });
@@ -301,52 +299,4 @@ test("trace rows of the sampler carry sid ua and the cycle of their call", () =>
   const text = formatTrace(Float64Array.from([0, 4, 17, 1000, 0, 4, 16, 50000]), "csv", rows.slice(0, 2));
   assert.deepEqual(text.trim().split("\n").slice(0, 4), ["sid,address,value,cycle", `ua,${rows[0].address},${rows[0].value},1000`, `ua,${rows[1].address},${rows[1].value},1000`, "0,4,17,1000"]);
   assert.equal(formatTrace(Float64Array.from([0, 4, 17, 1000]), "csv"), "sid,address,value,cycle\n0,4,17,1000\n");
-});
-
-// ---------------------------------------------------------------------------
-// Rule A for 1.7
-
-function corpus() {
-  const files = [];
-  const walk = (dir) => {
-    for (const name of readdirSync(dir).sort()) {
-      const path = join(dir, name);
-      if (statSync(path).isDirectory()) walk(path);
-      else if (/\.ya?ml$/.test(name)) files.push(path);
-    }
-  };
-  for (const dir of ["data/sound/examples", "examples/game", "test/fixtures"]) walk(join(ROOT, dir));
-  return files.filter((file) => {
-    const text = readFileSync(file, "utf8");
-    return !/^song:/m.test(text) && !/^library:/m.test(text) && /^sidwave:/m.test(text);
-  });
-}
-
-const redeclare = (text, version) => text.replace(/^sidwave:.*$/m, `sidwave: "${version}"`);
-const hex = (bytes) => Buffer.from(bytes).toString("hex");
-const outcome = (run) => { try { return hex(run()); } catch (error) { return `error: ${String(error.message).replace(/sidwave: "?1\.[567]"?/g, "sidwave: V").replace(/1\.6 or 1\.7|1\.6/g, "V")}`; } };
-
-function compiled(text, file) {
-  let doc;
-  try { doc = parseSidwave(text, confinedReadOptions(dirname(file), [], file)); } catch (error) { return { parse: error.message.replace(/1\.[67]/g, "V") }; }
-  const parts = {
-    prg: outcome(() => compileSidwaveBytes(doc, { format: "prg", loop: false }).bytes),
-    prgLoop: outcome(() => compileSidwaveBytes(doc, { format: "prg", loop: true }).bytes),
-    game: outcome(() => compileSidwaveGameImage(doc, { origin: 0x1000, zeroPage: 0xf0 }).player),
-  };
-  for (let song = 0; song < (doc.songs?.length ?? 1); song++) parts[`psid${song}`] = outcome(() => compileSidwaveBytes(doc, { format: "sid", song }).bytes);
-  return parts;
-}
-
-test("rule A: every committed score compiles to the same bytes declared as 1.6 and as 1.7", () => {
-  const files = corpus();
-  assert.ok(files.length >= 40, `corpus has ${files.length} scores`);
-  let parts = 0;
-  for (const file of files) {
-    const text = readFileSync(file, "utf8");
-    const v16 = compiled(redeclare(text, "1.6"), file);
-    assert.deepEqual(compiled(redeclare(text, "1.7"), file), v16, `${relative(ROOT, file)}: 1.6 and 1.7 differ`);
-    parts += Object.values(v16).filter((part) => !part.startsWith("error")).length;
-  }
-  assert.ok(parts >= 100, `${parts} compiled parts`);
 });

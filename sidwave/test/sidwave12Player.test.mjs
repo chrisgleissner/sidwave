@@ -9,7 +9,7 @@ import { midiToHz, noteNameToMidi, parseSidwave, SidwaveValidationError } from "
 
 /** A one-voice 1.2 document on an 8580 at 120 BPM (25.06 frames per beat on PAL). */
 function one({ inst = "adsr: [0, 4, 10, 4]", groove = "C4 - - -", layers = "a", extra = "", sid = "{ id: sid1, address: \"$D400\", model: \"8580\" }", voice = "", section = "bars: 1", instruments = "" } = {}) {
-  return `sidwave: 1.2
+  return `sidwave: 1.7
 title: Probe
 tempo: 120
 ${extra}sids: [${sid}]
@@ -96,7 +96,7 @@ test("volume: a $D418 write is skipped while the value is unchanged", () => {
 });
 
 test("volume: changing the chip volume of a digi SID is an error", () => {
-  const src = `sidwave: 1.2
+  const src = `sidwave: 1.7
 title: Digi
 tempo: 120
 sids: [{ id: sid1, address: "$D400", model: "8580" }]
@@ -110,7 +110,7 @@ timeline: [s]
 
 /** A kick through the library, one note on a voice at the given speed. */
 function kickDoc(speed, lib = "kick") {
-  return `sidwave: 1.2
+  return `sidwave: 1.7
 title: Kick
 tempo: 60
 speed: ${speed}
@@ -180,7 +180,7 @@ test("timing: a pitch slide lands on its target on the last call of the step", (
 });
 
 test("hard restart: at speed 4 the gate-off precedes the attack by at least 32768 cycles", () => {
-  const src = `sidwave: 1.2
+  const src = `sidwave: 1.7
 title: HR
 tempo: 100
 speed: 4
@@ -211,7 +211,7 @@ test("hard restart: frames: 1 is accepted with HR-SHORT and frames: 0 is a soft 
 });
 
 test("filter: only the owner's filter table writes the cutoff and the routing bits never change", () => {
-  const src = `sidwave: 1.2
+  const src = `sidwave: 1.7
 title: Owner
 tempo: 120
 sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1, 3] } }]
@@ -239,7 +239,7 @@ timeline: [s, t]
 });
 
 test("filter: the owner holds its last table value plus the offset while it is silent", () => {
-  const src = `sidwave: 1.2
+  const src = `sidwave: 1.7
 title: Hold
 tempo: 120
 sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]
@@ -259,7 +259,7 @@ timeline: [s, t]
 });
 
 test("end: gates clear after hold_beats, the player stops writing after the tail, durationSeconds includes the tail", () => {
-  const src = `sidwave: 1.2
+  const src = `sidwave: 1.7
 title: End
 tempo: 120
 sids: [{ id: sid1, address: "$D400", model: "8580" }]
@@ -285,7 +285,7 @@ end: { hold_beats: 2, release: true }
 });
 
 test("end: true means no hold and a release tail; a document without end keeps its fade", () => {
-  const body = (end) => `sidwave: 1.2
+  const body = (end) => `sidwave: 1.7
 title: End
 tempo: 120
 sids: [{ id: sid1, address: "$D400", model: "8580" }]
@@ -301,7 +301,7 @@ ${end}`;
 });
 
 test("center: a centred voice writes the same registers to the mirror SID with TEST set and 0.75 level", () => {
-  const src = `sidwave: 1.2
+  const src = `sidwave: 1.7
 title: Centre
 tempo: 120
 sids: { layout: ultisid8, pan: wide }
@@ -329,7 +329,7 @@ timeline: [s]
 });
 
 test("center: the mirror channel must be unscored", () => {
-  const src = `sidwave: 1.2
+  const src = `sidwave: 1.7
 title: Centre
 tempo: 120
 sids: { layout: ultisid8, pan: wide }
@@ -343,7 +343,7 @@ timeline: [s]
 });
 
 test("source_note: a silent source oscillator runs at the requested pitch under a sync voice", () => {
-  const src = `sidwave: 1.2
+  const src = `sidwave: 1.7
 title: Sync
 tempo: 120
 sids: [{ id: sid1, address: "$D400", model: "8580" }]
@@ -370,7 +370,7 @@ timeline: [s]
 });
 
 test("echo: delay_beats follows the tempo and adsr replaces the copy's envelope", () => {
-  const src = `sidwave: 1.2
+  const src = `sidwave: 1.7
 title: Echo
 tempo: 120
 sids: [{ id: sid1, address: "$D400", model: "8580" }, { id: sid2, address: "$D420", model: "8580" }]
@@ -392,7 +392,7 @@ timeline: [s]
 });
 
 test("end: the release tail waits for an echo copy of the final note", () => {
-  const src = `sidwave: 1.2
+  const src = `sidwave: 1.7
 title: Echo end
 tempo: 120
 sids: [{ id: sid1, address: "$D400", model: "8580" }, { id: sid2, address: "$D420", model: "8580" }]
@@ -415,7 +415,7 @@ end: { hold_beats: 0, release: true }
 });
 
 test("swing delays every second sixteenth; section tempo changes the bar length", () => {
-  const base = (extra, section) => `sidwave: 1.2
+  const base = (extra, section) => `sidwave: 1.7
 title: Swing
 tempo: 120
 ${extra}sids: [{ id: sid1, address: "$D400", model: "8580" }]
@@ -434,7 +434,7 @@ timeline: [s]
 });
 
 test("pulsetable reset: false keeps the table running across attacks", () => {
-  const mk = (reset) => `sidwave: 1.2
+  const mk = (reset) => `sidwave: 1.7
 title: Reset
 tempo: 120
 sids: [{ id: sid1, address: "$D400", model: "8580" }]
@@ -459,7 +459,7 @@ test("stream subroutines: a compressed score plays the same register writes as t
 });
 
 /** A 1.2 document that uses every new player feature at once, on two SIDs with turbo. */
-const WORST = `sidwave: 1.2
+const WORST = `sidwave: 1.7
 title: Worst case
 tempo: 125.31
 speed: 2
@@ -506,7 +506,7 @@ test("budget: a worst-case 1.2 document using every new feature stays within the
 import { arrangeSidwave } from "../src/sidwaveCompiler.js";
 import { sampleHarness } from "./helpers/sidwaveEmulator.mjs";
 
-const DIGI = `sidwave: 1.2
+const DIGI = `sidwave: 1.7
 title: Digi layer
 tempo: 125.31
 sids: [{ id: sid1, address: "$D400", model: "8580" }, { id: sid2, address: "$D420", model: "8580" }]
@@ -548,7 +548,7 @@ test("digi voices: the player starts each trigger on the planned call", () => {
 });
 
 test("digi voices: $D418 is not written by the IRQ player while a sample is active; the NMI restores the shadow with the new filter mode", () => {
-  const source = `sidwave: 1.2
+  const source = `sidwave: 1.7
 title: Shadow
 tempo: 125.31
 sids: [{ id: sid1, address: "$D400", model: "8580" }, { id: sid2, address: "$D420", model: "8580" }]

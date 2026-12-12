@@ -148,7 +148,7 @@ test("the writer reproduces what the reader parsed", () => {
 
 test("export needs a driver, rejects unusable drivers, and writes a file that the reader and importer accept", () => {
   const doc = parseSidwave(yaml.stringify({
-    sidwave: 1.3, title: "Exp", tempo: 125,
+    sidwave: 1.7, title: "Exp", tempo: 125,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5 }, bass: { waveform: "sawtooth", adsr: [0, 5, 9, 3] } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.5, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4" } } },
       { id: 2, instrument: "bass", role: "bass", patterns: { r: { length: 1, bars: 1, groove: "C2 C2 G2 G2" } } }],
@@ -242,7 +242,7 @@ test("import and export of the largest song stay within the CPU bound", () => {
   console.log(`# cpu cheesecutter import (${imported.report.ticks} ticks x 3 voices): ${seconds.toFixed(3)} s`);
   assert.ok(seconds < 4, `import used ${seconds} s`);
   const doc = parseSidwave(yaml.stringify({
-    sidwave: 1.3, title: "Big", tempo: 125.3114,
+    sidwave: 1.7, title: "Big", tempo: 125.3114,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3] } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 1, bars: 2, groove: "C4 E4 G4 E4 C5 G4 E4 C4" } } }],
     timeline: Array.from({ length: 300 }, (_, i) => ({ section: `s${i}`, bars: 2, layers: { v1: "a" } })),
@@ -287,7 +287,7 @@ test("differential: the player inside each example song against the imported sco
 
 test("differential: the exported song in the player of the example songs against the compiled score", { skip: reason }, async () => {
   const text = yaml.stringify({
-    sidwave: 1.3, title: "Exp", tempo: 125,
+    sidwave: 1.7, title: "Exp", tempo: 125,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5 }, bass: { waveform: "sawtooth", adsr: [0, 5, 9, 3] } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.5, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4" } } },
       { id: 2, instrument: "bass", role: "bass", patterns: { r: { length: 1, bars: 1, groove: "C2 C2 G2 G2" } } }],
@@ -311,7 +311,7 @@ test("differential: export with a raw player binary built from the local sources
   }
   assert.equal(player[0], 0x00); assert.equal(player[1], 0x0e);
   const text = yaml.stringify({
-    sidwave: 1.3, title: "Exp", tempo: 125.3114,
+    sidwave: 1.7, title: "Exp", tempo: 125.3114,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5 }, bass: { waveform: "sawtooth", adsr: [0, 5, 9, 3] } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.5, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4" } } },
       { id: 2, instrument: "bass", role: "bass", patterns: { r: { length: 1, bars: 1, groove: "C2 C2 G2 G2" } } }],
@@ -327,7 +327,7 @@ test("differential: export with a raw player binary built from the local sources
 });
 
 const WAVE_SCORE = {
-  sidwave: 1.3, title: "Wave", tempo: 125.3114,
+  sidwave: 1.7, title: "Wave", tempo: 125.3114,
   instruments: {
     pluck: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 2048, wavetable: [{ gate: true, frames: 1 }, { wave: "saw", gate: true, note: "+12", frames: 2 }, { wave: "pulse", gate: true, frames: 3 }], loop: 1 },
     chord: { waveform: "sawtooth", adsr: [0, 5, 9, 3], wavetable: [{ gate: true, note: "+7", frames: 1 }, { gate: true, note: "+4", frames: 1 }, { gate: true, frames: 1 }], loop: 0, hard_restart: { frames: 0 } },
@@ -339,7 +339,7 @@ const WAVE_SCORE = {
 
 test("export keeps note ends, the length of the last note and legato notes", () => {
   const text = yaml.stringify({
-    sidwave: 1.3, title: "Ends", tempo: 125.3114,
+    sidwave: 1.7, title: "Ends", tempo: 125.3114,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 2048 } },
     // The song has 36 rows of six frames (three bars of 3/4), so its last sequence is shorter than the others; E4 to G4 and G4 to G4 are legato.
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.25, bars: 1, groove: ["C4", "~", "E4", "~", { note: "G4", legato: true }, "~", { note: "G4", legato: true }, "~", "C5", "~", "~", "~"] } } }],

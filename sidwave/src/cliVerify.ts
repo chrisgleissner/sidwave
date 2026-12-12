@@ -117,7 +117,7 @@ export const RUN_HELP = {
              level, the first difference and the horizon. Exit 0 when a level up to the requested one passes, 1
              when none does.
   render     Write 16-bit PCM as a WAV file (default <name>.wav; "-o -" writes to standard output): mono, or stereo
-             for a score with the Ultimate Audio sampler (SIDWave 1.7), whose voices are mixed in with the firmware
+             for a score with the Ultimate Audio sampler, whose voices are mixed in with the firmware
              mixer settings (--sampler-volume index, default 24 = 0 dB; --sampler-pan indexes, default 5,5 = Center; 2,8 = Left 3, Right 3)
              at the level of the calibration in data/sampler/calibration.json plus --sampler-gain dB (default 0). With
              --stems (scores only) write the mix, one WAV per voice and a manifest into the directory -o (default

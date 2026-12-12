@@ -1,4 +1,4 @@
-sidwave: "1.6"
+sidwave: 1.7
 title: Seventy instruments
 # Each instrument has its own attack/decay byte (1 to 70). Instruments 64 and above are selected with INSTX ($EF nn).
 tempo: { frames: [3], row: 0.25 }

@@ -6,13 +6,13 @@ import { parseFilterMod, parseSidwave, SidwaveValidationError } from "../src/sid
 import { exercise, noteName } from "./helpers/sidwaveFuzzKit.mjs";
 
 const oneNote = (extra = {}) => ({
-  sidwave: "1.1",
+  sidwave: "1.7",
   ...extra,
   voices: [{ id: 1, patterns: { A: { groove: ["C3"] } } }],
   timeline: [{ bars: 1, layers: { v1: "A" } }],
 });
-const withInstrument = (instrument, version = "1.1") => ({
-  sidwave: version,
+const withInstrument = (instrument) => ({
+  sidwave: "1.7",
   instruments: { x: instrument },
   voices: [{ id: 1, instrument: "x", patterns: { A: { groove: ["C3", "E3"] } } }],
   timeline: [{ bars: 1, layers: { v1: "A" } }],
@@ -38,7 +38,7 @@ test("F1: the loop wrap call of a one-note song stays within worstCaseCyclesPerC
 // F2 -------------------------------------------------------------------------------------------------------------
 
 test("F2: a note start with pattern vibrato stays within worstCaseCyclesPerCall", () => {
-  const doc = { sidwave: "1.2", voices: [{ id: 1, patterns: { A: { groove: ["C3"], fx: { vibrato: { depth: 1, rate: 1 } } } } }], timeline: [{ bars: 1, layers: { v1: "A" } }] };
+  const doc = { sidwave: "1.7", voices: [{ id: 1, patterns: { A: { groove: ["C3"], fx: { vibrato: { depth: 1, rate: 1 } } } } }], timeline: [{ bars: 1, layers: { v1: "A" } }] };
   const result = exercise(doc, { loop: false, maxCalls: 200, checkPsid: false });
   assert.equal(result.outcome, "played");
   assert.ok(result.stats.maxCycles <= result.stats.estimate, `a play call took ${result.stats.maxCycles} cycles, the compiler estimate is ${result.stats.estimate}`);
@@ -46,7 +46,7 @@ test("F2: a note start with pattern vibrato stays within worstCaseCyclesPerCall"
 
 test("F2: two voices with vibrato, a drum kit and transposition stay within worstCaseCyclesPerCall", () => {
   const doc = {
-    sidwave: 1.2,
+    sidwave: 1.7,
     voices: [
       { id: 2, patterns: { A: { motif: "A", fx: { vibrato: { depth: 1, rate: 1 } } } } },
       { id: 3, patterns: { C: { drums: { kit: { k: "lib:chip_arp_minor", s: "lib:octave_bass" }, steps: ".s.k." } } } },
@@ -125,16 +125,6 @@ test("F5: a timeline with a million sections is rejected within 1 second", () =>
   assert.ok(ms < 1000, `parsing took ${Math.round(ms)} ms`);
 });
 
-// F6 -------------------------------------------------------------------------------------------------------------
-
-test("F6: hard_restart in a 1.0 or 1.1 document still parses as in 1.3.1 and is reported as ignored", () => {
-  for (const version of ["1.0", "1.1"]) {
-    const doc = parseSidwave(withInstrument({ hard_restart: { frames: 3, adsr: [1, 1, 1, 1], test: true } }, version));
-    assert.deepEqual(doc.ignoredFields, ["$.instruments.x.hard_restart"]);
-    assert.ok(compileSidwaveToPrg(doc).warnings.some((w) => /hard_restart has no effect before sidwave: 1\.2/.test(w)));
-  }
-});
-
 test("F7: validation messages do not repeat an unbounded input value", () => {
   const doc = oneNote();
   doc.tempo = "x".repeat(1_000_000);
@@ -176,7 +166,7 @@ test("F9: a voice instrument that names an Object.prototype member is rejected b
   }
 });
 test("F9: an instrument or pattern named __proto__ works like any other name", () => {
-  const doc = JSON.parse('{"sidwave":"1.1","instruments":{"__proto__":{"waveform":"saw"}},"voices":[{"id":1,"instrument":"__proto__","patterns":{"A":{"groove":["C3"]}}}],"timeline":[{"bars":1,"layers":{"v1":"A"}}]}');
+  const doc = JSON.parse('{"sidwave":"1.7","instruments":{"__proto__":{"waveform":"saw"}},"voices":[{"id":1,"instrument":"__proto__","patterns":{"A":{"groove":["C3"]}}}],"timeline":[{"bars":1,"layers":{"v1":"A"}}]}');
   doc.voices[0].patterns = JSON.parse('{"__proto__":{"groove":["C3"]}}');
   doc.timeline[0].layers.v1 = "__proto__";
   assert.ok(compileSidwaveToPrg(parseSidwave(doc)).totalFrames > 0);
@@ -200,7 +190,7 @@ test("F10: control characters in the title and author do not reach the PSID head
 
 test("F11: a song that cannot fit below $D000 is refused within 4 CPU seconds even at 30 voices and 4096 bars", () => {
   const voices = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, patterns: { A: { groove: ["C3", "-"] } } }));
-  const doc = { sidwave: "1.2", tempo: 140, sids: { layout: "ultisid8+sockets" }, voices, timeline: [{ bars: 4096, layers: Object.fromEntries(voices.map((v) => [`v${v.id}`, "A"])) }] };
+  const doc = { sidwave: "1.7", tempo: 140, sids: { layout: "ultisid8+sockets" }, voices, timeline: [{ bars: 4096, layers: Object.fromEntries(voices.map((v) => [`v${v.id}`, "A"])) }] };
   const parsed = parseSidwave(doc);
   const started = performance.now();
   assert.throws(() => compileSidwaveToPrg(parsed), (error) => error instanceof SidwaveValidationError && /\$D000/.test(error.message));
@@ -217,7 +207,7 @@ test("F12: filter_mod with a numeric string sweep keeps its duration key", () =>
 });
 
 test("F12: a document with filter_mod { sweep: 100, beats: 2 } compiles to the same bytes when the numbers are written as strings", () => {
-  const doc = (sweep, beats) => ({ voices: [{ id: 3, patterns: { A: { notes: ["Eb3"], fx: { filter_mod: { sweep, beats } } } } }], timeline: [{ bars: 1, layers: { v3: "A" } }] });
+  const doc = (sweep, beats) => ({ sidwave: "1.7", voices: [{ id: 3, patterns: { A: { notes: ["Eb3"], fx: { filter_mod: { sweep, beats } } } } }], timeline: [{ bars: 1, layers: { v3: "A" } }] });
   const numbers = compileSidwaveToPrg(parseSidwave(doc(100, 2))).prg;
   const strings = compileSidwaveToPrg(parseSidwave(doc("100", "2"))).prg;
   assert.ok(numbers.equals(strings), "the PRG differs between numbers and numeric strings");
@@ -226,15 +216,15 @@ test("F12: a document with filter_mod { sweep: 100, beats: 2 } compiles to the s
 // F13 ------------------------------------------------------------------------------------------------------------
 
 test("F13: synth sample fields accept numeric strings like every other numeric field", () => {
-  const doc = (layer) => ({ sidwave: "1.2", samples: { rate: 4000, defs: { d0: { synth: { layers: [layer] } } }, voices: [{ sample: "d0", at: [0] }] }, voices: [], timeline: [{ bars: 1, layers: {} }] });
+  const doc = (layer) => ({ sidwave: "1.7", samples: { rate: 4000, defs: { d0: { synth: { layers: [layer] } } }, voices: [{ sample: "d0", at: [0] }] }, voices: [], timeline: [{ bars: 1, layers: {} }] });
   for (const layer of [{ osc: "sine", freq: "440", ms: 50 }, { osc: "sine", freq: 440, ms: "50" }, { osc: "sine", freq: 440, ms: 50, gain: "0.5" }, { osc: "square", freq: 440, ms: 50, duty: "0.5" }]) {
     assert.doesNotThrow(() => parseSidwave(doc(layer)), `rejected: ${JSON.stringify(layer)}`);
   }
 });
 
-// F14: a legacy one-shot still processes all three slots, even with no notes.
-test("F14: three idle legacy channels stay within the one-shot cycle bound", () => {
-  const result = exercise({ voices: [{ id: 1 }], timeline: [{ bars: 1 }] },
+// F14: a one-shot still processes all three slots, even with no notes.
+test("F14: three idle channels stay within the one-shot cycle bound", () => {
+  const result = exercise({ sidwave: "1.7", voices: [{ id: 1 }], timeline: [{ bars: 1 }] },
     { loop: false, maxCalls: 200, checkPsid: false });
   assert.equal(result.outcome, "played");
   assert.ok(result.stats.maxCycles <= result.stats.estimate, `measured ${result.stats.maxCycles}, estimated ${result.stats.estimate}`);
@@ -242,7 +232,7 @@ test("F14: three idle legacy channels stay within the one-shot cycle bound", () 
 
 // F15: the R2 numeric-string variant of an indexed loop target is equivalent.
 test("F15: loop_to accepts a numeric string as a timeline index", () => {
-  const doc = { ...oneNote(), sidwave: "1.2" };
+  const doc = oneNote();
   doc.timeline.push({ bars: 1, layers: { v1: "A" } });
   const compile = (loop_to) => compileSidwaveToPrg(parseSidwave({ ...doc, loop_to }));
   assert.equal(compile("2").loopTo, 2);
@@ -254,7 +244,7 @@ test("F16: dense 512-bar score compiles without a quadratic clash scan", { timeo
   const voices = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, patterns: {
     A: { length: 0.5, groove: Array.from({ length: 64 }, (_, j) => noteName(36 + (j * (i + 3)) % 30)) },
   } }));
-  const doc = parseSidwave({ sidwave: "1.2", tempo: 140, sids: { layout: "ultisid8+sockets" },
+  const doc = parseSidwave({ sidwave: "1.7", tempo: 140, sids: { layout: "ultisid8+sockets" },
     voices, timeline: [{ bars: 512, layers: Object.fromEntries(voices.map(({ id }) => [`v${id}`, "A"])) }],
   });
   const started = performance.now();

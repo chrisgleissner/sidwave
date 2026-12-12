@@ -11,7 +11,7 @@ import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const exampleDir = join(root, "data/sound/examples");
 const fixtureDir = join(root, "test/fixtures");
-const minimal = (patch = {}) => ({ sidwave: "1.0", title: "Test", tempo: 100, voices: [{ id: 1, patterns: { A: { groove: ["C3", "D3"] } } }], timeline: [{ bars: 1, layers: { v1: "A" } }], ...patch });
+const minimal = (patch = {}) => ({ sidwave: "1.7", title: "Test", tempo: 100, voices: [{ id: 1, patterns: { A: { groove: ["C3", "D3"] } } }], timeline: [{ bars: 1, layers: { v1: "A" } }], ...patch });
 const yaml = (o) => import("yaml").then(({ default: Y }) => Y.stringify(o));
 
 const exampleFiles = (await readdir(exampleDir)).filter((f) => f.endsWith(".yaml")).sort();
@@ -92,9 +92,9 @@ instruments:
 sids: [{model: "8580", address: "$D400", id: sid1}]
 tempo: 120
 title: T
-sidwave: 1.2
+sidwave: 1.7
 `;
-  assert.equal(formatSidwave(source), `sidwave: 1.2
+  assert.equal(formatSidwave(source), `sidwave: 1.7
 title: "T"
 tempo: 120
 sids: [{id: "sid1", address: "$D400", model: "8580"}]
@@ -119,19 +119,19 @@ timeline: ["intro"]
 });
 
 test("diff classifies instrument definition changes as synthesis", () => {
-  const score = (instruments) => `sidwave: 1.2\ntitle: "T"\ntempo: 120\n${instruments}voices:\n  - id: 1\n    patterns:\n      A: {groove: "C4 ~ ~ ~", length: 1}\nsections:\n  s: {bars: 1, layers: {v1: "A"}}\ntimeline: ["s"]\n`;
+  const score = (instruments) => `sidwave: 1.7\ntitle: "T"\ntempo: 120\n${instruments}voices:\n  - id: 1\n    patterns:\n      A: {groove: "C4 ~ ~ ~", length: 1}\nsections:\n  s: {bars: 1, layers: {v1: "A"}}\ntimeline: ["s"]\n`;
   const plain = score(""), lead = score(`instruments:\n  lead: {waveform: "saw", portamento: 2}\n`), slow = score(`instruments:\n  lead: {waveform: "saw", portamento: 5}\n`);
   assert.deepEqual(diffSidwave(plain, lead).changes, [{ class: "synthesis", path: "/instruments", after: { lead: { waveform: "saw", portamento: 2 } }, summary: "/instruments changed" }]);
   assert.deepEqual(diffSidwave(lead, slow).changes, [{ class: "synthesis", path: "/instruments/lead/portamento", before: 2, after: 5, summary: "/instruments/lead/portamento changed" }]);
 });
 
 test("three-way merge joins edits to different entries of the same list", () => {
-  const base = `sidwave: 1.2\ntitle: "T"\ntempo: 120\nvoices:\n  - id: 1\n    waveform: "pulse"\n    patterns:\n      A: {groove: "C4 ~ ~ ~", length: 1}\n  - id: 2\n    waveform: "saw"\n    patterns:\n      A: {groove: "C3 ~ ~ ~", length: 1}\nsections:\n  s: {bars: 1, layers: {v1: "A", v2: "A"}}\ntimeline: ["s"]\n`;
+  const base = `sidwave: 1.7\ntitle: "T"\ntempo: 120\nvoices:\n  - id: 1\n    waveform: "pulse"\n    patterns:\n      A: {groove: "C4 ~ ~ ~", length: 1}\n  - id: 2\n    waveform: "saw"\n    patterns:\n      A: {groove: "C3 ~ ~ ~", length: 1}\nsections:\n  s: {bars: 1, layers: {v1: "A", v2: "A"}}\ntimeline: ["s"]\n`;
   const ours = base.replace('"pulse"', '"triangle"');
   const theirs = base.replace('"C4 ~ ~ ~"', '"D4 ~ ~ ~"').replace('"saw"', '"noise"');
   const merged = mergeSidwave(base, ours, theirs);
   assert.deepEqual(merged.conflicts, []);
-  assert.equal(merged.merged, `sidwave: 1.2
+  assert.equal(merged.merged, `sidwave: 1.7
 title: "T"
 tempo: 120
 voices:
@@ -155,12 +155,12 @@ test("formatter keeps a file header comment at the top when keys are sorted", ()
 # Comment on tempo
 tempo: 120 # beats per minute
 title: T
-sidwave: 1.2
+sidwave: 1.7
 `;
   const formatted = formatSidwave(source);
   assert.equal(formatted, `# Header comment
 
-sidwave: 1.2
+sidwave: 1.7
 title: "T"
 # Comment on tempo
 tempo: 120 # beats per minute
@@ -174,7 +174,7 @@ test("formatter writes canonical quoting, flow lists and indentation and keeps c
 # Second block of comment
 tempo: 120 # beats per minute
 title: 'It''s single quoted'
-sidwave: 1.2
+sidwave: 1.7
 # note about voices
 voices:
   - id: 1
@@ -206,7 +206,7 @@ voices:
 `;
   assert.equal(formatSidwave(source), `# Header comment, kept first
 
-sidwave: 1.2
+sidwave: 1.7
 title: "It's single quoted"
 # Second block of comment
 tempo: 120 # beats per minute
@@ -260,7 +260,7 @@ unknown: 1
 `);
 });
 
-const diffBase = `sidwave: 1.2
+const diffBase = `sidwave: 1.7
 title: "Test"
 tempo: 120
 mode: "PAL"
@@ -305,8 +305,8 @@ test("diff lists several changes in key order and compares lists of different le
 });
 
 test("diff escapes ~ and / in key names in paths", () => {
-  const a = `sidwave: 1.2\ninstruments:\n  "a/b~c": {waveform: "saw"}\n`;
-  const b = `sidwave: 1.2\ninstruments:\n  "a/b~c": {waveform: "pulse"}\n`;
+  const a = `sidwave: 1.7\ninstruments:\n  "a/b~c": {waveform: "saw"}\n`;
+  const b = `sidwave: 1.7\ninstruments:\n  "a/b~c": {waveform: "pulse"}\n`;
   assert.deepEqual(diffSidwave(a, b).changes, [change("/instruments/a~1b~0c/waveform", "saw", "pulse", "synthesis")]);
 });
 
@@ -316,13 +316,13 @@ test("diff of identical text has no changes and equal compiled output", () => {
 
 test("diff reports text that differs only in layout as a formatting change with equal output", () => {
   assert.equal(formatSidwave(diffBase), diffBase);
-  for (const reformatted of [diffBase.replace('title: "Test"', "title:   Test   # note"), diffBase.replace('sidwave: 1.2\ntitle: "Test"', 'title: "Test"\nsidwave: 1.2')]) {
+  for (const reformatted of [diffBase.replace('title: "Test"', "title:   Test   # note"), diffBase.replace('sidwave: 1.7\ntitle: "Test"', 'title: "Test"\nsidwave: 1.7')]) {
     assert.deepEqual(diffSidwave(diffBase, reformatted), { changes: [{ class: "formatting", path: "", summary: "YAML formatting changed" }], compiledEqual: true });
   }
 });
 
 test("diff reports compiledEqual false when either score does not compile", () => {
-  const broken = "sidwave: 1.2\n";
+  const broken = "sidwave: 1.7\n";
   const diff = diffSidwave(diffBase, broken);
   assert.equal(diff.compiledEqual, false);
   assert.deepEqual(diff.changes.map((c) => [c.class, c.path]), [
@@ -337,7 +337,7 @@ const edited = (a, b) => mergeBase.replace(a, b);
 test("merge joins edits to different keys and returns canonical text", () => {
   const result = mergeSidwave(mergeBase, edited("Test", "Ours"), edited("tempo: 120", "tempo: 110"));
   assert.deepEqual(result.conflicts, []);
-  assert.equal(result.merged, `sidwave: 1.2
+  assert.equal(result.merged, `sidwave: 1.7
 title: "Ours"
 tempo: 110
 mode: "PAL"
@@ -416,7 +416,7 @@ test("merge throws on text that is not valid YAML", () => {
 
 test("README example: format, diff and merge", () => {
   const base = formatSidwave(`title: Demo
-sidwave: 1.2
+sidwave: 1.7
 tempo: 120
 voices:
   - id: 1
@@ -424,7 +424,7 @@ voices:
       A: { groove: "C4 ~ ~ ~", length: 1 }
 timeline: [{ bars: 1, layers: { v1: A } }]
 `);
-  assert.equal(base, `sidwave: 1.2
+  assert.equal(base, `sidwave: 1.7
 title: "Demo"
 tempo: 120
 voices:
@@ -464,7 +464,7 @@ test("diff classifies by schema position, not by key names found at any depth", 
 test("merge keeps the comments of our side and falls back to plain data below an alias", () => {
   const commented = `# Header
 
-sidwave: 1.2
+sidwave: 1.7
 title: "Test" # the title
 # the tempo
 tempo: 120
@@ -478,7 +478,7 @@ timeline: [{bars: 1, layers: {v1: "A"}}]
   assert.deepEqual(merged.conflicts, []);
   assert.equal(merged.merged, `# Header
 
-sidwave: 1.2
+sidwave: 1.7
 title: "Ours" # the title
 # the tempo
 tempo: 100
@@ -488,7 +488,7 @@ voices:
       A: {groove: "C4 ~ ~ ~", length: 1}
 timeline: [{bars: 1, layers: {v1: "A"}}]
 `);
-  const aliased = `sidwave: 1.2
+  const aliased = `sidwave: 1.7
 title: "Test"
 tempo: 120
 voices:

@@ -1,7 +1,7 @@
 # Ambient | 68.35 BPM | D minor (Dorian colour) | 1 SID
 # Techniques: Legato pulse pad that owns a resonant low-pass whose looping table sweeps for 6 s while section cutoff offsets open it over minutes, slow PWM, glides between pad chord tones, ring-modulated bells with a hidden source note, a sub triangle bass, a soft heartbeat kick, delayed vibrato on a lead that breathes in long phrases, and a loop point back to the first lead section.
 # Learn: Common tones carry the harmony (A sits through Dm9, Bbmaj7 and Gm9), silence is part of every phrase, and the arrangement grows only by opening the filter, adding a voice and raising the level before ebbing back to bells
-sidwave: 1.2
+sidwave: 1.7
 title: Blue Current
 tempo: 68.35
 mode: PAL

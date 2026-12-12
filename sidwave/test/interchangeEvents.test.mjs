@@ -6,7 +6,7 @@ import { exportEvents, EVENT_SCHEMA } from "../src/interchange/events.js";
 import { readExampleScore } from "../src/sidwaveOps.js";
 
 const BASE = {
-  sidwave: 1.4,
+  sidwave: 1.7,
   tempo: 120,
   instruments: { p: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5 }, b: { waveform: "sawtooth", adsr: [0, 5, 9, 3] } },
   voices: [
@@ -69,7 +69,7 @@ test("song selection, tempo of the song and ppq", () => {
 
 test("section metre and tempo ramps appear in the maps", () => {
   const doc = parse({
-    sidwave: 1.3, tempo: 100,
+    sidwave: 1.7, tempo: 100,
     voices: [{ id: 1, waveform: "pulse", patterns: { w: { length: 1, bars: 1, groove: "C4 E4 G4" }, v: { length: 0.5, bars: 1, groove: "C4 D4 E4 F4 G4 A4" } } }],
     timeline: [
       { section: "waltz", bars: 2, meter: "3/4", layers: { v1: "w" } },
@@ -87,7 +87,7 @@ test("section metre and tempo ramps appear in the maps", () => {
 
 test("bends, legato and accents are exported as note effects", () => {
   const doc = parse({
-    sidwave: 1.3, tempo: 100, accent: 2,
+    sidwave: 1.7, tempo: 100, accent: 2,
     voices: [{ id: 1, waveform: "pulse", patterns: { a: { length: 1, bars: 1, groove: [{ note: "C4", bend: { to: 2, frames: 6 } }, { note: "E4", accented: true }, "G4", "-"] } } }],
     timeline: [{ section: "a", bars: 1, layers: { v1: "a" } }],
   });
@@ -100,7 +100,7 @@ test("bends, legato and accents are exported as note effects", () => {
 
 test("a tempo ramp has a tempo entry at every note start, so note ticks and times agree", () => {
   const doc = parse({
-    sidwave: 1.3, tempo: 60,
+    sidwave: 1.7, tempo: 60,
     voices: [{ id: 1, waveform: "pulse", patterns: { a: { length: 0.5, bars: 1, groove: "C4 D4 E4 F4 G4 A4 B4 C5" } } }],
     timeline: [{ section: "r", bars: 4, tempo: { to: 200 }, layers: { v1: "a" } }],
   });

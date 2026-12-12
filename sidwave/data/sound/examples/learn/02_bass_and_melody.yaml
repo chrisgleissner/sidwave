@@ -10,7 +10,7 @@
 # A section `level` sets how loud the section is (here mf, then ff), so the second half is stronger.
 #
 # Try this: give "lead" the waveform triangle, or write C2@lead in the bass to hear that note with the lead sound.
-sidwave: 1.4
+sidwave: 1.7
 title: Lesson 2 - Ode to Joy
 tempo: 107.41
 mode: PAL

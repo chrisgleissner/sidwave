@@ -154,14 +154,6 @@ export function optimiseScore(doc: AnyDoc, budget: Budget, options: { allowChang
   // Lossless candidates, in a fixed order. A candidate stays only when the trace equals the source trace.
   const lossless: Array<{ name: string; summary: string; edit: (copy: AnyDoc) => boolean | void }> = [
     {
-      name: "enable-stream-subroutines", summary: "set sidwave: 1.2 so that identical stream runs are shared as subroutines",
-      edit: (copy) => {
-        const js = copy.toJS() as any;
-        if (js.song !== undefined || js.sidwave === undefined || !["1", "1.0", "1.1"].includes(String(js.sidwave))) return false;
-        copy.setIn(["sidwave"], 1.2);
-      },
-    },
-    {
       name: "drop-unused-samples", summary: "remove digi sample definitions that no trigger or digi voice plays",
       edit: (copy) => {
         const js = copy.toJS() as any;

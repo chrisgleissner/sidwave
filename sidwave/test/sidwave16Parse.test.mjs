@@ -1,4 +1,5 @@
-// SIDWave 1.6 front end: the version, the parse and validation of every 1.6 construct, the compile seams and rule A.
+// The front end of the player features first introduced in SIDWave 1.6 (tables, set, register-unit modulation, frame
+// grid, tracks): their parse and validation, the compile seams, the formatter and the schema.
 import test from "#test/runner";
 import assert from "#test/assert";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -6,11 +7,11 @@ import { tmpdir } from "node:os";
 import YAML from "yaml";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isModern, isV13, isV15, isV16, parseSidwave, sidwaveGridBpm } from "../src/sidwave.ts";
-import { arrangeSidwave, compileSidwaveGameImage, compileSidwaveToPrg, mergeNoteVibrato } from "../src/sidwaveCompiler.ts";
+import { parseSidwave, sidwaveGridBpm } from "../src/sidwave.ts";
+import { arrangeSidwave, compileSidwaveToPrg, mergeNoteVibrato } from "../src/sidwaveCompiler.ts";
 import { songDoc } from "../src/sidwaveSongs.ts";
 import { extractInstrumentsFromScore, replaceWithImports } from "../src/analyze/instruments.ts";
-import { compileSidwaveBytes, confinedReadOptions } from "../src/sidwaveOps.ts";
+import { confinedReadOptions } from "../src/sidwaveOps.ts";
 import { SidwaveFindings, lintArrangement } from "../src/sidwaveLint.ts";
 import { formatSidwave } from "../src/format/sidwaveFormat.ts";
 import { arrangeTracks, CLOCK_FEATURES, frameGridClock, linearizeTables, PLAYER_FEATURES, preparePlayerFeatures, TABLE_FEATURES, TRACK_FEATURES } from "../src/sidwave16/index.ts";
@@ -18,7 +19,7 @@ import { arrangeTracks, CLOCK_FEATURES, frameGridClock, linearizeTables, PLAYER_
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** A small score; `instrument` is the lead instrument, `groove` the pattern, `extra` top-level lines. */
-const score = ({ version = "1.6", instrument = "{ waveform: pulse, adsr: [0, 4, 12, 3] }", groove = "C4 ~ - E4", extra = "", timeline = "timeline:\n  - { section: Main, bars: 1, layers: { v1: a } }", length = 1 } = {}) => `sidwave: "${version}"
+const score = ({ version = "1.7", instrument = "{ waveform: pulse, adsr: [0, 4, 12, 3] }", groove = "C4 ~ - E4", extra = "", timeline = "timeline:\n  - { section: Main, bars: 1, layers: { v1: a } }", length = 1 } = {}) => `sidwave: "${version}"
 title: T
 tempo: 120
 ${extra}
@@ -28,21 +29,18 @@ voices:
   - { id: 1, instrument: lead, patterns: { a: { length: ${length}, groove: ${JSON.stringify(groove)} } } }
 ${timeline}
 `;
-const grooveScore = (entries, version = "1.6", instrument) => score({ version, instrument }).replace(/groove: .*? \} \} \}/, `groove: [${entries}] } } }`);
+const grooveScore = (entries, instrument) => score({ instrument }).replace(/groove: .*? \} \} \}/, `groove: [${entries}] } } }`);
 const at = (path, message) => new RegExp(`at ${path.replace(/[$.[\]]/g, "\\$&")}: ${message}`);
-const older = (construct) => new RegExp(`${construct.replace(/[+.()]/g, "\\$&")} requires sidwave: 1\\.6; the document declares sidwave: 1\\.5`);
 
-test("version 1.6 is accepted and joins the cascade", () => {
+test("a score without player features records none, and only version 1.7 is accepted", () => {
   const doc = parseSidwave(score());
-  assert.equal(doc.version, "1.6");
+  assert.equal(doc.version, "1.7");
   assert.equal(doc.features16, undefined);
-  assert.ok(isModern(doc) && isV13(doc) && isV15(doc) && isV16(doc));
-  assert.ok(!isV16({ version: "1.5" }) && isV15({ version: "1.5" }) && !isV15({ version: "1.4" }));
-  assert.equal(parseSidwave(score().replace('"1.6"', "1.6")).version, "1.6");
-  assert.throws(() => parseSidwave(score({ version: "1.8" })), /use 1\.0, 1\.1, 1\.2, 1\.3, 1\.4, 1\.5, 1\.6 or 1\.7/);
+  assert.equal(parseSidwave(score().replace('"1.7"', "1.7")).version, "1.7");
+  assert.throws(() => parseSidwave(score({ version: "1.8" })), /unsupported version "?1\.8"?; use 1\.7/);
 });
 
-// One document per construct: each is rejected under 1.5 with its path and accepted under 1.6, where it is recorded.
+// One document per construct: each is recorded in features16 with the path of its first use.
 const CONSTRUCTS = [
   ["tables", "tables", "$.tables", () => score({ extra: "tables: { wavetable: { t: { steps: [{ wave: saw }] } } }" })],
   ["tableRef", "a table reference ({ use, step })", "$.instruments.lead.wavetable", () => score({ instrument: "{ wavetable: { use: base } }" }).replace("instruments:\n", "instruments:\n  base: { wavetable: [{ wave: saw }] }\n")],
@@ -60,33 +58,26 @@ const CONSTRUCTS = [
 ];
 
 for (const [feature, construct, path, text] of CONSTRUCTS) {
-  test(`${construct} is a 1.6 construct: rejected under 1.5 at its path, recorded under 1.6`, () => {
-    const v16 = text();
-    assert.throws(() => parseSidwave(v16.replace('sidwave: "1.6"', 'sidwave: "1.5"')), (error) => error.path === path && older(construct).test(error.message));
-    assert.equal(parseSidwave(v16).features16[feature], path);
+  test(`${construct} is recorded at its path`, () => {
+    assert.equal(parseSidwave(text()).features16[feature], path);
   });
 }
 
-test("a 1.6 construct in a document without a version names that", () => {
-  const text = score({ instrument: "{ slide: { add: 5 } }" }).replace('sidwave: "1.6"\n', "");
-  assert.throws(() => parseSidwave(text), /slide\.add requires sidwave: 1\.6; the document declares no version/);
+test("other forms of the constructs are also recorded", () => {
+  const recorded = (text, feature) => assert.ok(parseSidwave(text).features16?.[feature], feature);
+  recorded(score({ instrument: "{ pulsetable: { steps: [{ set: 0.5 }, { jump: 0 }] } }" }), "jump");
+  recorded(score({ extra: "tables: { pulsetable: { x: { steps: [{ set: 0.5 }] } } }", instrument: "{ pulsetable: { use: x } }" }), "tableRef");
+  recorded(score({ extra: "global_fx: { filter_env: { cutoff_base: 400, type: lowpass+bandpass } }" }), "lowpassBandpass");
+  recorded(grooveScore('{ note: C4, portamento: { add: 3 } }'), "portamentoAdd");
+  recorded(grooveScore('{ note: C4, vibrato: { depth_reg: 3 } }'), "depthReg");
+  recorded(score().replace("length: 1,", "length: 1, fx: { slide: { add: 3 } },"), "slideAdd");
+  recorded(grooveScore('{ note: C4, legato: true, set: { volume: 3 } }'), "set");
+  recorded(score({ timeline: "timeline:\n  - { bars: 1, tempo: { frames: [3] }, layers: { v1: a } }" }), "tempoGrid");
+  recorded(score({ timeline: "songs:\n  - { name: s, tracks: { v1: { play: a } } }" }), "tracks");
+  recorded(score({ timeline: "songs:\n  - { name: s, tempo: { frames: [6] }, timeline: [{ bars: 1, layers: { v1: a } }] }" }), "tempoGrid");
 });
 
-test("other forms of the constructs are also rejected under 1.5", () => {
-  const v15 = (text) => text.replace('sidwave: "1.6"', 'sidwave: "1.5"');
-  assert.throws(() => parseSidwave(v15(score({ instrument: "{ pulsetable: { steps: [{ set: 0.5 }, { jump: 0 }] } }" }))), older("jump"));
-  assert.throws(() => parseSidwave(v15(score({ instrument: "{ pulsetable: { use: x } }" }))), older("a table reference ({ use, step })"));
-  assert.throws(() => parseSidwave(v15(score({ extra: "global_fx: { filter_env: { cutoff_base: 400, type: lowpass+bandpass } }" }))), older("lowpass+bandpass"));
-  assert.throws(() => parseSidwave(v15(grooveScore('{ note: C4, portamento: { add: 3 } }'))), older("portamento.add"));
-  assert.throws(() => parseSidwave(v15(grooveScore('{ note: C4, vibrato: { depth_reg: 3 } }'))), older("vibrato.depth_reg"));
-  assert.throws(() => parseSidwave(v15(score().replace("length: 1,", "length: 1, fx: { slide: { add: 3 } },"))), older("slide.add"));
-  assert.throws(() => parseSidwave(v15(grooveScore('{ note: C4, legato: true, set: { volume: 3 } }'))), older("set"));
-  assert.throws(() => parseSidwave(v15(score({ timeline: "timeline:\n  - { bars: 1, tempo: { frames: [3] }, layers: { v1: a } }" }))), older("tempo.frames"));
-  assert.throws(() => parseSidwave(v15(score({ timeline: "songs:\n  - { name: s, tracks: { v1: { play: a } } }" }))), older("tracks"));
-  assert.throws(() => parseSidwave(v15(score({ timeline: "songs:\n  - { name: s, tempo: { frames: [6] }, timeline: [{ bars: 1, layers: { v1: a } }] }" }))), older("tempo.frames"));
-});
-
-test("reserved keys are rejected in 1.6 and keep their old error in 1.5", () => {
+test("reserved keys are rejected", () => {
   const reserved = /is reserved for a later SIDWave version/;
   const cases = [
     [score({ instrument: "{ wavetable: [{ wave: saw, set: { adsr: [0, 0, 0, 0] } }] }" }), "$.instruments.lead.wavetable[0].set"],
@@ -97,9 +88,7 @@ test("reserved keys are rejected in 1.6 and keep their old error in 1.5", () => 
   ];
   for (const [text, path] of cases) {
     assert.throws(() => parseSidwave(text), (error) => error.path === path && reserved.test(error.message), path);
-    assert.throws(() => parseSidwave(text.replace('sidwave: "1.6"', 'sidwave: "1.5"')), (error) => !reserved.test(error.message), path);
   }
-  assert.throws(() => parseSidwave(cases[4][0].replace('sidwave: "1.6"', 'sidwave: "1.5"')), /global_table cannot be combined with songs/);
 });
 
 test("named tables, references and jumps parse to the documented structures", () => {
@@ -169,7 +158,7 @@ test("set on a tie and on a legato note parses to the documented fields", () => 
     { note: "~", set: { vibrato: false, slide: { add: -24 }, gate: false, ring: true, sync: false, test: false } },
     { note: G4, legato: true, set: { portamento: { add: 40 }, volume: 9, slide: false, wavetable: { use: lead } } },
     { note: "~", set: { vibrato: { depth_reg: 40, rate: 2 }, pulse_width: 0, filtertable: { use: lead } } },
-    { note: "~", set: { pulse_width: 2000, cutoff: 1kHz, wave: none } }`, "1.6",
+    { note: "~", set: { pulse_width: 2000, cutoff: 1kHz, wave: none } }`,
   "{ waveform: pulse, pulsetable: [{ set: 0.2 }, { add: 10, frames: 4 }], wavetable: [{ wave: pulse }], filtertable: [{ cutoff: 4 }] }"));
   const groove = doc.voices[0].patterns.a.groove;
   assert.deepEqual(groove[2], { note: "~", set: { adsr: [0, 9, 4, 4], vibrato: { depth: 0.3, rate: 6 } } });
@@ -191,7 +180,7 @@ test("set is validated with the documented messages", () => {
   assert.throws(() => parseSidwave(grooveScore('C4, { note: "~", set: {} }')), at(entry, "set needs at least one field"));
   assert.throws(() => parseSidwave(grooveScore('C4, { note: "~", set: { colour: 1 } }')), at(entry, "set\\.colour: unknown field; allowed: adsr, wave, gate, ring, sync, test, pulse_width, vibrato, slide, portamento, wavetable, pulsetable, filtertable, cutoff, resonance, type, route, voice3_off, volume"));
   assert.throws(() => parseSidwave(grooveScore('C4, { note: "~", set: { wavetable: { use: drums } } }')), at(entry, 'set\\.wavetable\\.use: no instrument or table named "drums" has a wavetable'));
-  assert.throws(() => parseSidwave(grooveScore('C4, { note: "~", set: { pulsetable: { use: lead, step: 3 } } }', "1.6", "{ pulsetable: [{ set: 0.5 }, { add: 3, frames: 2 }] }")), at(entry, "set\\.pulsetable\\.step: 3 is past the last step \\(1\\)"));
+  assert.throws(() => parseSidwave(grooveScore('C4, { note: "~", set: { pulsetable: { use: lead, step: 3 } } }', "{ pulsetable: [{ set: 0.5 }, { add: 3, frames: 2 }] }")), at(entry, "set\\.pulsetable\\.step: 3 is past the last step \\(1\\)"));
   assert.throws(() => parseSidwave(grooveScore('C4, "-", { note: "~", set: { adsr: [0, 0, 0, 0] } }')), at("$.voices[0].patterns.a.groove[2]", "set on a tie after a rest: there is no sounding note"));
   assert.throws(() => parseSidwave(grooveScore('C4, "-", "~", { note: "~", set: { volume: 1 } }')), /set on a tie after a rest/);
   assert.throws(() => parseSidwave(grooveScore('C4, { note: "~", set: { portamento: { add: 3 } } }')), at(entry, "set\\.portamento needs a pitch change; use it on a legato note"));
@@ -210,8 +199,8 @@ test("set is validated with the documented messages", () => {
   void bad;
 });
 
-test("register-unit modulation parses where its 1.x form is accepted", () => {
-  const doc = parseSidwave(grooveScore('{ note: C4, portamento: { add: 300 }, vibrato: { depth_reg: 12 } }, { note: E4, portamento: 5 }', "1.6",
+test("register-unit modulation parses where its BPM-unit form is accepted", () => {
+  const doc = parseSidwave(grooveScore('{ note: C4, portamento: { add: 300 }, vibrato: { depth_reg: 12 } }, { note: E4, portamento: 5 }',
     "{ vibrato: { depth_reg: 40, rate: 2.088521, delay: 3, fade: 4 }, slide: { add: 7, wrap: true }, portamento: { add: 65535 } }"));
   assert.deepEqual(doc.instruments.lead.portamento, { add: 65535 });
   assert.deepEqual(doc.instruments.lead.slide, { add: 7, wrap: true });
@@ -223,8 +212,6 @@ test("register-unit modulation parses where its 1.x form is accepted", () => {
   assert.throws(() => parseSidwave(score({ instrument: "{ slide: { add: 40000 } }" })), /above the maximum 32767/);
   assert.throws(() => parseSidwave(score({ instrument: "{ slide: { wrap: true } }" })), at("$.instruments.lead.slide.wrap", "wrap applies only to slide: \\{ add \\}"));
   assert.throws(() => parseSidwave(score({ instrument: "{ slide: { depth: 2, speed: 4, wrap: true } }" })), at("$.instruments.lead.slide.wrap", "wrap applies only"));
-  // Below 1.6 the 1.5 error is unchanged.
-  assert.throws(() => parseSidwave(score({ version: "1.5", instrument: "{ slide: { wrap: true } }" })), (error) => !/wrap applies/.test(error.message));
   assert.throws(() => parseSidwave(score({ instrument: "{ vibrato: { depth_reg: 0, rate: 1 } }" })), /depth_reg: 0 is below the minimum 1/);
 });
 
@@ -278,7 +265,7 @@ test("frame-grid tempo is validated", () => {
 });
 
 test("tracks parse to per-voice order lists and replace the timeline", () => {
-  const text = `sidwave: "1.6"
+  const text = `sidwave: "1.7"
 tempo: { frames: [6] }
 voices:
   - { id: 1, patterns: { intro: { length: 1, groove: "C4 D4" }, a: { length: 0.5, groove: "E4 F4" }, b: { groove: "G4" } } }
@@ -342,21 +329,20 @@ test("songs may have tracks instead of a timeline", () => {
   assert.throws(() => parseSidwave(score({ timeline: "songs:\n  - { name: s, loop: 2, tracks: { v1: { play: a } } }" })), at("$.songs[0].loop", "a song with tracks loops each voice"));
 });
 
-test("a library may declare 1.6; its 1.6 constructs need a score that declares 1.6", () => {
+test("the player features of an imported library instrument are recorded in the score", () => {
   const dir = mkdtempSync(join(tmpdir(), "sidwave16-"));
   try {
-    writeFileSync(join(dir, "kit.yaml"), 'sidwave: "1.6"\nlibrary: { name: kit, version: 1.0.0, licence: CC0-1.0, provenance: { author: A, source: original, created: "2026-01-01" } }\ninstruments:\n  pad: { waveform: saw, slide: { add: 3 } }\n');
+    writeFileSync(join(dir, "kit.yaml"), 'sidwave: "1.7"\nlibrary: { name: kit, version: 1.0.0, licence: CC0-1.0, provenance: { author: A, source: original, created: "2026-01-01" } }\ninstruments:\n  pad: { waveform: saw, slide: { add: 3 } }\n');
     const scoreFile = join(dir, "score.yaml");
     const text = score({ extra: 'imports: [{ as: kit, from: "./kit.yaml" }]' }).replace("instrument: lead", "instrument: kit.pad");
     const read = confinedReadOptions(dir, [], scoreFile);
     assert.equal(parseSidwave(text, read).features16.slideAdd, "$.instruments.kit.pad.slide");
-    assert.throws(() => parseSidwave(text.replace('sidwave: "1.6"', 'sidwave: "1.5"'), read), older("slide.add"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-const LIBRARY_HEAD = 'sidwave: "1.6"\nlibrary: { name: kit, version: 1.0.0, licence: CC0-1.0, provenance: { author: A, source: original, created: "2026-01-01" } }\n';
+const LIBRARY_HEAD = 'sidwave: "1.7"\nlibrary: { name: kit, version: 1.0.0, licence: CC0-1.0, provenance: { author: A, source: original, created: "2026-01-01" } }\n';
 
 /** Parses `scoreText` next to a library file `kit.yaml` with `libraryBody` after the library header. */
 function withLibrary(libraryBody, scoreText, check, libraryText = LIBRARY_HEAD + libraryBody) {
@@ -427,14 +413,6 @@ test("a use target that the library does not define is an error that names the l
   withLibrary("instruments:\n  pad: { waveform: saw }\ntables:\n  wavetable: 3\n", text, (parse) => assert.throws(parse, /expected a mapping from table names/));
   withLibrary("instruments:\n  pad: { waveform: saw }\ntables:\n  wavetable:\n    9x: { steps: [] }\n", text, (parse) => assert.throws(parse, /names are letters/));
   withLibrary("instruments:\n  pad: { waveform: saw }\ntables:\n  wavetable:\n    x: 3\n", text, (parse) => assert.throws(parse, /expected a mapping with steps/));
-  const v15 = LIBRARY_HEAD.replace('"1.6"', '"1.5"');
-  const dir = mkdtempSync(join(tmpdir(), "sidwave16-"));
-  try {
-    writeFileSync(join(dir, "kit.yaml"), `${v15}instruments:\n  pad: { waveform: saw }\ntables:\n  wavetable:\n    t: { steps: [{ wave: saw }] }\n`);
-    assert.throws(() => parseSidwave(text, confinedReadOptions(dir, [], join(dir, "score.yaml"))), /\$\.tables: tables requires sidwave: 1\.6/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test("the song view carries the song's frame grid and tracks", () => {
@@ -470,12 +448,11 @@ test("a per-note depth field replaces the other depth field of the instrument's 
   assert.deepEqual(mergeNoteVibrato(undefined, { depth: 1, rate: 2 }), { depth: 1, rate: 2 });
 });
 
-test("the 1.6 tempo range applies to number tempos and to the tempo a frame grid implies", () => {
-  const top = (tempo, version = "1.6") => score({ version }).replace("tempo: 120", `tempo: ${tempo}`);
+test("the tempo range applies to number tempos and to the tempo a frame grid implies", () => {
+  const top = (tempo) => score().replace("tempo: 120", `tempo: ${tempo}`);
   assert.equal(parseSidwave(top(250)).song.tempo, 250);
   assert.equal(parseSidwave(top(900)).song.tempo, 900);
   assert.throws(() => parseSidwave(top(901)), at("$.tempo", "901 is above the maximum 900"));
-  assert.throws(() => parseSidwave(top(250, "1.5")), /250 is above the maximum 220/);
   // frames [3] at row 0.25 is about 250 BPM on PAL, [1] about 752 BPM; frames [255] about 2.9 BPM is too slow.
   assert.ok(Math.abs(parseSidwave(top("{ frames: [3] }")).song.tempo - 250.6) < 0.1);
   assert.ok(Math.abs(parseSidwave(top("{ frames: [1] }")).song.tempo - 751.8) < 0.1);
@@ -487,32 +464,27 @@ test("the 1.6 tempo range applies to number tempos and to the tempo a frame grid
   assert.throws(() => parseSidwave(score({ timeline: "sections:\n  s: { bars: 1, tempo: { frames: [200] }, layers: { v1: a } }\ntimeline: [s]" })), at("$.sections.s.tempo", "the frame grid gives"));
 });
 
-test("an extracted library keeps the version of its source and the tables its instruments use", () => {
-  const v16 = score({ extra: "tables: { pulsetable: { lead-pw: { steps: [{ set: 0.25 }, { add: 20, frames: 4 }, { jump: 1 }] } } }",
+test("an extracted library declares 1.7 and keeps the tables its instruments use", () => {
+  const source = score({ extra: "tables: { pulsetable: { lead-pw: { steps: [{ set: 0.25 }, { add: 20, frames: 4 }, { jump: 1 }] } } }",
     instrument: "{ waveform: pulse, vibrato: { depth_reg: 40, rate: 6 }, pulsetable: { use: lead-pw } }" })
     .replace("instruments:\n", "instruments:\n  shared: { wavetable: [{ wave: saw }] }\n  other: { wavetable: { use: shared } }\n");
-  const extracted = extractInstrumentsFromScore(v16, { name: "kit", created: "2026-01-01", licence: "CC0-1.0" });
+  const extracted = extractInstrumentsFromScore(source, { name: "kit", created: "2026-01-01", licence: "CC0-1.0" });
   const library = YAML.parse(extracted.library);
-  assert.equal(library.sidwave, "1.6");
+  assert.equal(library.sidwave, "1.7");
   assert.deepEqual(library.instruments.lead.pulsetable, { use: "lead_pw" });
   assert.deepEqual(library.instruments.other.wavetable, { use: "shared" });
   assert.deepEqual(library.tables.pulsetable.lead_pw.steps[2], { jump: 1 });
-  assert.equal(YAML.parse(replaceWithImports(v16, ["lead"])).sidwave, "1.6");
+  assert.equal(YAML.parse(replaceWithImports(source, ["lead"])).sidwave, "1.7");
   // The library imports: its use targets resolve inside it.
   withLibrary(undefined, score({ extra: 'imports: [{ as: ex, from: "./kit.yaml" }]' }).replace("instrument: lead", "instrument: ex.lead"), (parse) => {
     const doc = parse();
     assert.deepEqual(doc.instruments["ex.lead"].pulsetable, { use: "ex.lead_pw", step: 0 });
     assert.ok(doc.tables.pulsetable["ex.lead_pw"]);
   }, extracted.library);
-  const v15 = score({ version: "1.5", instrument: "{ wavetable: [{ wave: none, test: true }, { reg: 4000, wave: pulse }] }" });
-  const extracted15 = YAML.parse(extractInstrumentsFromScore(v15, { name: "kit", created: "2026-01-01" }).library);
-  assert.equal(extracted15.sidwave, "1.5");
-  assert.equal(YAML.parse(replaceWithImports(v15, ["lead"])).sidwave, "1.5");
-  assert.equal(YAML.parse(extractInstrumentsFromScore(score({ version: "1.3" }), { name: "kit", created: "2026-01-01" }).library).sidwave, "1.4");
 });
 
 test("every compile seam stops at the first use of its constructs and passes everything else through", () => {
-  // Every 1.6 construct compiles (test/sidwave16Compile, test/sidwave16Player, test/sidwave16Tracks).
+  // Every player feature compiles (test/sidwave16Compile, test/sidwave16Player, test/sidwave16Tracks).
   const compiled = new Set([...TABLE_FEATURES, ...CLOCK_FEATURES, ...PLAYER_FEATURES, ...TRACK_FEATURES]);
   for (const [feature, construct, path, text] of CONSTRUCTS) {
     const doc = parseSidwave(text());
@@ -542,14 +514,14 @@ test("the lint does not report a tempo grid finding for the BPM that a frame gri
   assert.equal(lint({ ...plain, tempoGrid: grid, timeline: plain.timeline.map((s) => ({ ...s, tempo: 127, tempoGrid: grid })) }).length, 0);
 });
 
-test("the formatter keeps 1.6 keys and puts them in schema order", () => {
+test("the formatter keeps the table, track and frame-grid keys and puts them in schema order", () => {
   const text = `voices:
   - { id: 1, patterns: { a: { groove: [C4, { set: { volume: 3 }, note: "~" }] } } }
 tracks:
   v1: { tempo: { row: 0.25, frames: [6] }, loop_to: 1, play: a }
 tables: { pulsetable: { p: { steps: [{ set: 0.5 }, { jump: 0 }] } } }
 tempo: { row: 0.25, frames: [6, 5] }
-sidwave: "1.6"
+sidwave: "1.7"
 `;
   const formatted = formatSidwave(text);
   const data = YAML.parse(formatted);
@@ -652,18 +624,19 @@ test("the validator checks the keywords it implements", () => {
   assert.throws(() => schemaErrors({ contains: {} }, []), /does not implement contains/);
 });
 
-test("every example of the SIDWave 1.6 chapter parses, and the schema accepts it", () => {
-  const examples = chapterExamples();
+test("every example of the spec's SIDWave 1.6 chapter parses as 1.7, and the schema accepts it", () => {
+  // The chapter examples may still declare 1.6; a 1.6 score reads the same with the header changed to 1.7.
+  const examples = chapterExamples().map((yaml) => yaml.replace(/^sidwave: .*$/m, 'sidwave: "1.7"'));
   assert.equal(examples.length, 7);
   for (const yaml of examples) {
     const doc = parseSidwave(yaml);
-    assert.equal(doc.version, "1.6");
+    assert.equal(doc.version, "1.7");
     assert.ok(doc.features16, yaml.split("\n")[1]);
     assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(yaml)), [], yaml.split("\n")[1]);
   }
 });
 
-test("the schema accepts the committed scores and the 1.6 forms of this file", () => {
+test("the schema accepts the committed scores and the construct forms of this file", () => {
   for (const file of corpus().filter((f) => /^sidwave:/m.test(readFileSync(f, "utf8")))) {
     const data = YAML.parse(readFileSync(file, "utf8"));
     if (data.imports) continue;
@@ -672,8 +645,7 @@ test("the schema accepts the committed scores and the 1.6 forms of this file", (
   for (const [, construct, , text] of CONSTRUCTS) assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(text())), [], construct);
 });
 
-test("the schema rejects the top-level 1.6 keys and the frame grid in a document that declares 1.5", () => {
-  const v15 = (text) => YAML.parse(text.replace('sidwave: "1.6"', 'sidwave: "1.5"'));
+test("the schema accepts the table, track and frame-grid forms and rejects their misuse", () => {
   const cases = {
     tables: score({ extra: "tables: { wavetable: { t: { steps: [{ wave: saw }] } } }" }),
     tracks: score({ timeline: "tracks: { v1: { play: a*2 } }" }),
@@ -684,18 +656,16 @@ test("the schema rejects the top-level 1.6 keys and the frame grid in a document
     "song tempo.frames": score({ timeline: "songs:\n  - { name: s, tempo: { frames: [6] }, timeline: [{ bars: 1, layers: { v1: a } }] }" }),
   };
   for (const [name, text] of Object.entries(cases)) {
-    assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(text)), [], `${name} under 1.6`);
-    assert.ok(schemaErrors(SCHEMA, v15(text)).length > 0, `${name} under 1.5`);
+    assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(text)), [], name);
   }
   assert.ok(schemaErrors(SCHEMA, { ...YAML.parse(score({ timeline: "tracks: { v1: { play: a } }" })), timeline: [{ bars: 1, layers: { v1: "a" } }] }).length > 0);
   assert.ok(schemaErrors(SCHEMA, YAML.parse(grooveScore('C4, { note: "~" }'))).length > 0);
   assert.ok(schemaErrors(SCHEMA, YAML.parse(grooveScore('C4, { note: E4, set: { volume: 3 } }'))).length > 0);
   assert.ok(schemaErrors(SCHEMA, YAML.parse(score({ instrument: "{ detune: 3 }" }))).length > 0);
-  assert.ok(SCHEMA.properties.sidwave.enum.includes(1.6) && SCHEMA.properties.sidwave.enum.includes("1.6"));
   for (const key of ["tableRef", "setFields", "tempoGrid", "track", "filterType", "jump"]) assert.ok(SCHEMA.$defs[key], key);
 });
 
-test("the SIDWave 1.7 chapter example and the sampler example parse, compile and pass the schema; the schema rejects the sampler below 1.7", () => {
+test("the SIDWave 1.7 chapter example and the sampler example parse, compile and pass the schema", () => {
   const chapter = SPEC.slice(SPEC.indexOf("## SIDWave 1.7"), SPEC.indexOf("## Playable examples"));
   const examples = [...chapter.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
   assert.equal(examples.length, 1);
@@ -705,8 +675,6 @@ test("the SIDWave 1.7 chapter example and the sampler example parse, compile and
     assert.equal(doc.version, "1.7");
     assert.ok(compileSidwaveToPrg(doc).sampler);
     assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(yaml)), [], yaml.split("\n").find((line) => line.startsWith("title")));
-    const v16 = YAML.parse(yaml.replace(/^sidwave: .*$/m, "sidwave: 1.6"));
-    assert.ok(schemaErrors(SCHEMA, v16).length > 0);
     assert.ok(schemaErrors(SCHEMA, { ...YAML.parse(yaml), sampler: undefined }).length > 0, "sampler voices need the sampler block");
   }
   const sampler = YAML.parse(examples[0]);
@@ -734,18 +702,18 @@ timeline: [{ bars: 1, layers: { ${voice.includes("u1") ? "u1" : "v1"}: a } }]
   assert.ok(schemaErrors(SCHEMA, YAML.parse(sid)).some((e) => e.endsWith(".vol: false")), JSON.stringify(schemaErrors(SCHEMA, YAML.parse(sid))));
 });
 
-test("the parser and the schema agree on the 1.6 forms, under 1.6 and under 1.5", () => {
-  const both = (name, text) => [[`${name} (1.6)`, text], [`${name} (1.5)`, text.replace('sidwave: "1.6"', 'sidwave: "1.5"')]];
+test("the parser and the schema agree on the construct forms", () => {
+  const one = (name, text) => [[name, text]];
   const top = (tempo) => score().replace("tempo: 120", `tempo: ${tempo}`);
   const cases = [
-    ...CONSTRUCTS.flatMap(([, construct, , text]) => both(construct, text())),
-    ...both("pulsetable jump", score({ instrument: "{ pulsetable: [{ set: 0.5 }, { add: 3, frames: 2 }, { jump: 1 }] }" })),
-    ...both("filtertable jump", score({ instrument: "{ filtertable: [{ cutoff: 9 }, { add: 3, frames: 2 }, { jump: 1 }] }" })),
-    ...both("filter_env lowpass+bandpass", score({ extra: "global_fx: { filter_env: { cutoff_base: 400, type: lowpass+bandpass } }" })),
-    ...both("pattern slide add", score().replace("length: 1,", "length: 1, fx: { slide: { add: 3 } },")),
-    ...both("note portamento add", grooveScore("{ note: C4, portamento: { add: 3 } }")),
-    ...both("note vibrato depth_reg", grooveScore("{ note: C4, vibrato: { depth_reg: 3 } }")),
-    ...both("chord arp level, accented, glide and legato", grooveScore("{ chord: Cm7, level: 10, accented: true, glide: true, legato: true }")),
+    ...CONSTRUCTS.map(([, construct, , text]) => [construct, text()]),
+    ...one("pulsetable jump", score({ instrument: "{ pulsetable: [{ set: 0.5 }, { add: 3, frames: 2 }, { jump: 1 }] }" })),
+    ...one("filtertable jump", score({ instrument: "{ filtertable: [{ cutoff: 9 }, { add: 3, frames: 2 }, { jump: 1 }] }" })),
+    ...one("filter_env lowpass+bandpass", score({ extra: "global_fx: { filter_env: { cutoff_base: 400, type: lowpass+bandpass } }" })),
+    ...one("pattern slide add", score().replace("length: 1,", "length: 1, fx: { slide: { add: 3 } },")),
+    ...one("note portamento add", grooveScore("{ note: C4, portamento: { add: 3 } }")),
+    ...one("note vibrato depth_reg", grooveScore("{ note: C4, vibrato: { depth_reg: 3 } }")),
+    ...one("chord arp level, accented, glide and legato", grooveScore("{ chord: Cm7, level: 10, accented: true, glide: true, legato: true }")),
     ...["accented", "glide", "legato"].flatMap((key) => [
       [`chord arp ${key} "yes"`, grooveScore(`{ chord: Cm7, ${key}: "yes" }`)],
       [`chord arp ${key} 1`, grooveScore(`{ chord: Cm7, ${key}: 1 }`)],
@@ -757,15 +725,15 @@ test("the parser and the schema agree on the 1.6 forms, under 1.6 and under 1.5"
     ["chord arp with bend", grooveScore("{ chord: Cm7, bend: { to: G4, frames: 6 } }")],
     ["chord arp with portamento", grooveScore("{ chord: Cm7, portamento: 4 }")],
     ["chord arp level 16", grooveScore("{ chord: Cm7, level: 16 }")],
-    ...both("legato set", grooveScore("C4, { note: E4, legato: true, set: { volume: 3 } }")),
-    ...both("section frame grid", score({ timeline: "timeline:\n  - { bars: 1, tempo: { frames: [3] }, layers: { v1: a } }" })),
-    ...both("named section frame grid", score({ timeline: "sections:\n  s: { bars: 1, tempo: { frames: [3] }, layers: { v1: a } }\ntimeline: [s]" })),
-    ...both("song tracks", score({ timeline: "songs:\n  - { name: s, tracks: { v1: { play: a } } }" })),
-    ...both("song frame grid", score({ timeline: "songs:\n  - { name: s, tempo: { frames: [6] }, timeline: [{ bars: 1, layers: { v1: a } }] }" })),
-    ...both("tempo 250", top(250)),
-    ...both("section tempo 250", score({ timeline: "timeline:\n  - { bars: 1, tempo: 250, layers: { v1: a } }" })),
-    ...both("song tempo 250", score({ timeline: "songs:\n  - { name: s, tempo: 250, timeline: [{ bars: 1, layers: { v1: a } }] }" })),
-    ...both("tempo ramp to 250", score({ timeline: "timeline:\n  - { bars: 1, tempo: { to: 250 }, layers: { v1: a } }" })),
+    ...one("legato set", grooveScore("C4, { note: E4, legato: true, set: { volume: 3 } }")),
+    ...one("section frame grid", score({ timeline: "timeline:\n  - { bars: 1, tempo: { frames: [3] }, layers: { v1: a } }" })),
+    ...one("named section frame grid", score({ timeline: "sections:\n  s: { bars: 1, tempo: { frames: [3] }, layers: { v1: a } }\ntimeline: [s]" })),
+    ...one("song tracks", score({ timeline: "songs:\n  - { name: s, tracks: { v1: { play: a } } }" })),
+    ...one("song frame grid", score({ timeline: "songs:\n  - { name: s, tempo: { frames: [6] }, timeline: [{ bars: 1, layers: { v1: a } }] }" })),
+    ...one("tempo 250", top(250)),
+    ...one("section tempo 250", score({ timeline: "timeline:\n  - { bars: 1, tempo: 250, layers: { v1: a } }" })),
+    ...one("song tempo 250", score({ timeline: "songs:\n  - { name: s, tempo: 250, timeline: [{ bars: 1, layers: { v1: a } }] }" })),
+    ...one("tempo ramp to 250", score({ timeline: "timeline:\n  - { bars: 1, tempo: { to: 250 }, layers: { v1: a } }" })),
     ["tempo 901", top(901)],
     ["tracks key voice1", score({ timeline: "tracks: { voice1: { play: a } }" })],
     ["tracks key 1", score({ timeline: "tracks: { 1: { play: a } }" })],
@@ -803,15 +771,10 @@ test("the parser and the schema agree on the 1.6 forms, under 1.6 and under 1.5"
     if (parsed !== (errors.length === 0)) disagreements.push(`${name}: parser ${parsed ? "accepts" : "rejects"}, schema ${errors.length ? `rejects (${errors[0]})` : "accepts"}`);
   }
   assert.deepEqual(disagreements, []);
-  assert.ok(cases.length >= 80, `${cases.length} cases`);
+  assert.ok(cases.length >= 78, `${cases.length} cases`);
 });
 
-// ---------------------------------------------------------------------------
-// Rule A: a document that uses no 1.6 construct compiles to the same bytes declared as 1.5 and as 1.6. Every
-// committed score is compiled as declared, re-declared as 1.5 and re-declared as 1.6: PRG with and without loop,
-// the PSID of every song, and a game image. The outcome of each part (bytes or error message) must be identical
-// for 1.5 and 1.6, and for documents declared 1.2 or later also identical to the declared version.
-
+/** The committed scores: examples, game examples and test fixtures, without libraries. */
 function corpus() {
   const files = [];
   const walk = (dir) => {
@@ -822,42 +785,5 @@ function corpus() {
     }
   };
   for (const dir of ["data/sound/examples", "examples/game", "test/fixtures"]) walk(join(ROOT, dir));
-  return files.filter((file) => {
-    const text = readFileSync(file, "utf8");
-    // Scores written for 1.6 (test/fixtures/sidwave-1.6) use 1.6 constructs and have no 1.5 form.
-    return !/^song:/m.test(text) && !/^library:/m.test(text) && !/^sidwave:\s*"?1\.6/m.test(text);
-  });
+  return files.filter((file) => !/^library:/m.test(readFileSync(file, "utf8")));
 }
-
-const redeclare = (text, version) => /^sidwave:.*$/m.test(text) ? text.replace(/^sidwave:.*$/m, `sidwave: "${version}"`) : `sidwave: "${version}"\n${text}`;
-const hex = (bytes) => Buffer.from(bytes).toString("hex");
-const outcome = (run) => { try { return hex(run()); } catch (error) { return `error: ${String(error.message).replace(/sidwave: "?1\.[56]"?/g, "sidwave: V")}`; } };
-
-function compiled(text, file) {
-  let doc;
-  try { doc = parseSidwave(text, confinedReadOptions(dirname(file), [], file)); } catch (error) { return { parse: error.message }; }
-  const parts = {
-    prg: outcome(() => compileSidwaveBytes(doc, { format: "prg", loop: false }).bytes),
-    prgLoop: outcome(() => compileSidwaveBytes(doc, { format: "prg", loop: true }).bytes),
-    game: outcome(() => compileSidwaveGameImage(doc, { origin: 0x1000, zeroPage: 0xf0 }).player),
-  };
-  for (let song = 0; song < (doc.songs?.length ?? 1); song++) parts[`psid${song}`] = outcome(() => compileSidwaveBytes(doc, { format: "sid", song }).bytes);
-  return parts;
-}
-
-test("rule A: every committed score compiles to the same bytes declared as 1.5 and as 1.6", () => {
-  const files = corpus();
-  assert.ok(files.length >= 40, `corpus has ${files.length} scores`);
-  let compiledParts = 0;
-  for (const file of files) {
-    const text = readFileSync(file, "utf8");
-    const name = relative(ROOT, file);
-    const declared = /^sidwave:\s*"?([\d.]+)/m.exec(text)?.[1];
-    const v16 = compiled(redeclare(text, "1.6"), file);
-    if (!v16.parse) assert.equal(parseSidwave(redeclare(text, "1.6"), confinedReadOptions(dirname(file), [], file)).features16, undefined, name);
-    assert.deepEqual(v16, compiled(redeclare(text, "1.5"), file), `${name}: 1.5 and 1.6 differ`);
-    if (declared && Number(declared) >= 1.2) assert.deepEqual(v16, compiled(text, file), `${name}: declared ${declared} and 1.6 differ`);
-    compiledParts += Object.values(v16).filter((part) => !part.startsWith("error")).length;
-  }
-  assert.ok(compiledParts >= 100, `${compiledParts} compiled parts`);
-});

@@ -8,7 +8,7 @@
 # plays "tune" for four bars, and the score then starts again from the top.
 #
 # Try this: change `tempo` to 120, change C4 to C5, or replace the last bar's "~" with "-" to hear a rest.
-sidwave: 1.4
+sidwave: 1.7
 title: Lesson 1 - Twinkle
 tempo: 93.98
 mode: PAL

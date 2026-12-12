@@ -224,7 +224,7 @@ export interface RecoveredScore {
   extensions: LanguageExtension[];
   tuningEvidence: { distinctRegisters: number; matched: number; histogramModeCents: number };
   /** The language version of the emitted score: 1.5 only when it uses a 1.5 construct. */
-  languageVersion: "1.4" | "1.5";
+  languageVersion: "1.7";
   /** True when the original has no soft-start volume ramp, so the score sets player.soft_start to false. */
   softStartOff: boolean;
 }
@@ -1605,7 +1605,7 @@ export function withGlobalTable(source: FrameIr, recovered: RecoveredScore): Rec
   const volume = regs.includes(0x18);
   const player = { ...(document.player as Record<string, unknown> | undefined), ...(volume ? { soft_start: false } : {}) };
   const { sidwave: _version, player: _player, ...rest } = document;
-  const next: Record<string, unknown> = { sidwave: "1.5", ...(Object.keys(player).length ? { player } : {}), global_table: table, ...rest };
+  const next: Record<string, unknown> = { sidwave: "1.7", ...(Object.keys(player).length ? { player } : {}), global_table: table, ...rest };
   const unsupported = recovered.unsupported.filter((u) => u.kind !== "global_state" && u.kind !== "filtertable");
   if (truncated) {
     unsupported.push({ kind: "global_table", detail: `the filter and volume registers change more often than ${GLOBAL_TABLE_MAX_STEPS} table steps can hold; the table ends early`, evidence: { steps: folded.steps.length } });
@@ -1613,7 +1613,7 @@ export function withGlobalTable(source: FrameIr, recovered: RecoveredScore): Rec
   return {
     ...recovered, document: next, text: formatSidwave(YAML.stringify(next)), unsupported,
     extensions: recovered.extensions.filter((e) => e.id !== "global-register-sequence" && e.id !== "table-filtertable"),
-    languageVersion: "1.5", softStartOff: recovered.softStartOff || volume,
+    languageVersion: "1.7", softStartOff: recovered.softStartOff || volume,
   };
 }
 
@@ -1995,7 +1995,6 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const usesReg = Object.values(instruments).some((y) => ((y as { wavetable?: Array<Record<string, unknown>> }).wavetable ?? []).some((step) => step.reg !== undefined));
   const usesNoWave = Object.values(instruments).some((y) => ((y as { wavetable?: Array<Record<string, unknown>> }).wavetable ?? []).some((step) => step.wave === "none")
     || (y as { hard_restart?: { wave?: string } }).hard_restart?.wave === "none");
-  const v15 = speed > 4 || softStartOff || idleOff || idleControl || startSteps.length > 0 || useTable || usesReg || usesWide || usesNoWave || initWrites.length > 0;
   const registerName = (reg: number): string => `$D4${reg.toString(16).toUpperCase().padStart(2, "0")}`;
   const playerOptions = {
     ...(initWrites.length ? { init: initWrites.map((w) => ({ reg: registerName(w.reg), value: w.value })) } : {}),
@@ -2005,7 +2004,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     ...(startSteps.length ? { start: startSteps.map((step) => step.map((w) => ({ reg: registerName(w.reg), value: w.value }))) } : {}),
   };
   const build = (layout: Layout): Record<string, unknown> => ({
-    sidwave: v15 ? "1.5" : "1.4",
+    sidwave: "1.7",
     ...(Object.keys(playerOptions).length ? { player: playerOptions } : {}),
     ...(useTable ? { tuning: { ...(tune.cents ? { cents: tune.cents } : {}), registers: Object.fromEntries([...tune.override].sort((a, b) => a[0] - b[0]).map(([midi, reg]) => [midiToNoteName(midi), reg])) } } : {}),
     title: options.title ?? "Reconstructed",
@@ -2072,7 +2071,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     },
     unsupported, extensions: [...extensions.values()],
     tuningEvidence: { distinctRegisters: tuning.distinct, matched: tuning.matched, histogramModeCents: tuning.mode },
-    languageVersion: v15 ? "1.5" : "1.4", softStartOff,
+    languageVersion: "1.7", softStartOff,
   };
 }
 

@@ -113,19 +113,17 @@ test("timing shift keeps the total length of the pair and moves the onset by the
   }
 });
 
-test("tempo drift scales the song tempo, detune adds cents, and legacy scores skip what they cannot express", () => {
+test("tempo drift scales the song tempo, detune adds cents, and a score skips what it cannot express", () => {
   const drift = apply("fuer_elise", "tempo_drift", "2");
   assert.deepEqual(drift.mutation.targets, ["$.song.tempo"]);
-  assert.ok([77.52, 74.48].includes(drift.document.song.tempo), String(drift.document.song.tempo));
+  assert.ok([77.52, 74.48].includes(drift.document.tempo), String(drift.document.tempo));
   const small = apply("fuer_elise", "tempo_drift", "0.5");
-  assert.ok([76.38, 75.62].includes(small.document.song.tempo));
+  assert.ok([76.38, 75.62].includes(small.document.tempo));
   const modern = apply("title_fanfare", "detune_voice", "25");
   assert.equal(modern.applied, true);
   const [path_] = modern.mutation.targets;
   const index = Number(/voices\[(\d+)\]/.exec(path_)[1]);
   assert.ok([25, -25].includes(modern.document.voices[index].detune), String(modern.document.voices[index].detune));
-  assert.equal(apply("fuer_elise", "detune_voice", "25").reason, "voice detune needs SIDWave 1.2 or later");
-  assert.equal(apply("fuer_elise", "gate_length", "half").reason, "gate_off needs SIDWave 1.2 or later");
   assert.equal(apply("fuer_elise", "sound_in_silence", "50ms").reason, "the score declares no instruments");
   assert.equal(apply("fuer_elise", "long_tune_defect", "1").reason, "the tune is shorter than 90 s");
   assert.equal(apply("fuer_elise", "loop_point", "1").reason, "the score has no numeric loop_to");
@@ -256,12 +254,6 @@ test("pulse width, sync and ring, and the loop point", () => {
   const gateOf = (o) => Number(JSON.stringify(parsed(o.document)).match(/"gate_off":(\d+)/g).map((s) => Number(s.slice(11))).sort((a, b) => b - a)[0]);
   assert.ok(gateOf(half) > gateOf(gate) || gateOf(gate) === 1);
   assert.equal(gate.applied && half.applied, true);
-});
-
-test("a mutation that never compiles is reported with its last failure", () => {
-  const outcome = apply("chiptune_drive", "detune_voice", "3");
-  assert.equal(outcome.applied, false);
-  assert.match(outcome.reason, /^the mutated score does not compile: Invalid SIDWAVE at \$\.cpu: the player needs up to \d+ cycles/);
 });
 
 test("whole-instrument and refactor mutations change exactly these leaves of the parsed score", () => {

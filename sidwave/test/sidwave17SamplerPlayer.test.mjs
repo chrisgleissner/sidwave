@@ -468,8 +468,6 @@ test("compile writes the bank files for load external, and the local play source
   }
 });
 
-test("a document extracted from a 1.7 score keeps version 1.7", () => {
+test("a document extracted from a score declares version 1.7", () => {
   assert.equal(derivedVersion({ sidwave: "1.7" }), "1.7");
-  assert.equal(derivedVersion({ sidwave: "1.6" }), "1.6");
-  assert.equal(derivedVersion({ sidwave: "1.3" }), "1.4");
 });

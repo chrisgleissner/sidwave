@@ -31,10 +31,10 @@ SIDWave is for chip musicians who prefer a text editor and version control to a 
 
 ## A short score
 
-This is the opening of Beethoven's *Für Elise* for three triangle voices. It is a complete, valid SIDWave 1.3 score. It compiles to a 1.8 KB PRG and plays for about 11.5 seconds before it loops.
+This is the opening of Beethoven's *Für Elise* for three triangle voices. It is a complete, valid SIDWave 1.7 score. It compiles to a 1.8 KB PRG and plays for about 11.5 seconds before it loops.
 
 ```yaml
-sidwave: 1.3
+sidwave: 1.7
 title: "Für Elise (opening)"
 author: "Ludwig van Beethoven"
 tempo: 83.54
@@ -76,16 +76,17 @@ Each voice has an instrument (waveform and ADSR envelope) and named patterns. A 
 | **PRG** | A program loaded at `$0801` and started with `SYS 2061`. It detects PAL or NTSC, programs CIA 1 timer A for the song's play rate, installs an IRQ handler and returns to BASIC while the music plays. | Up to 10 SIDs and 30 voices. Must end below `$D000`. CIA2 volume digis (sampled sound) are available here. |
 | **PSID** | A PSID v2, v3 or v4 file with the same player (init `$0810`, play `$0813`) for SID players. | Up to 3 SIDs. No CIA2 digis. |
 
-Language features (SIDWave 1.0 to 1.6; a score declares its version, and byte-hash tests pin the output of older versions):
+Language features of SIDWave 1.7, the version this release reads (every score starts with `sidwave: 1.7`; release 0.12.1 reads the retired versions 1.0 to 1.6):
 
-- Wave, pulse and filter tables per instrument; hard restart; sync and ring modulation.
-- Vibrato (with delay and fade-in), slide, portamento, legato, chord arpeggios, pitch bends.
+- Wave, pulse and filter tables per instrument, also as named tables that instruments share and chain; hard restart; sync and ring modulation.
+- Vibrato (with delay and fade-in), slide, portamento, legato, chord arpeggios, pitch bends, and modulation in register units.
 - Echo, unison and follower voices.
-- Multispeed (1 to 4 player calls per frame), a metre per section, sections, sequences and dynamics.
+- Multispeed (1 to 8 player calls per frame), a metre per section, sections, sequences, per-voice order lists (`tracks`), an exact frame-grid tempo and dynamics.
+- Mid-note changes (`set` on a tie) of envelope, waveform, pulse width, vibrato and filter.
 - Several SIDs with model, pan and filter ownership per chip; CIA2 volume digis (PRG only).
-- Several songs in one score that share one player, sound effects that play over the music, and asset libraries of instruments, patterns and effects (1.4).
-- Player start options, exact note registers, a per-call table for the filter and volume registers, and speeds up to 8 (1.5).
-- Mid-note `set`, shared and chained tables, filter band-pass mix and per-step routing, register-unit vibrato, portamento and slide, exact frame-grid tempo, per-voice `tracks`, `note: hold` and up to 255 instruments (1.6; see [SIDWave 1.6](sidwave/data/sound/sidwave.md#sidwave-16)).
+- Several songs in one score that share one player, sound effects that play over the music, and asset libraries of instruments, patterns and effects.
+- Player start options, exact note registers and a per-call table for the filter and volume registers.
+- The Ultimate Audio sampler of the C64 Ultimate and the Ultimate 64 family: 7 voices of 8- or 16-bit samples from the REU, with a SID-only fallback (PRG and game build).
 - Lint checks that report problems such as notes shorter than the hard-restart minimum or a tempo that does not fit the frame grid.
 
 The compiler measures the player's cost and reports it. `worstCaseCyclesPerCall` in the compile result is a conservative cycle estimate. Typical songs use roughly 20 to 65 raster lines per frame. The full definition is in the [language specification](sidwave/data/sound/sidwave.md).
@@ -197,7 +198,7 @@ The [package README](sidwave/README.md#command-line) has the synopsis of each co
 
 ### Using the player in a game
 
-`sidwave compile --target game --origin <addr>` assembles the player at the address you choose, without a BASIC stub, interrupt handler or KERNAL use. Your program calls `init`, `play`, `stop` and `sfx`. The build can write symbol files for 64tass, ACME, KickAssembler, ca65 and VICE or one assembler include (`--format asm`), can place the data separately, can write a page relocation table (`--reloc`), and can fail when a play call exceeds a cycle limit (`--max-cycles`). SIDWave 1.4 adds several songs and sound effects. CIA2 digis are not available in a game build. See [the package README](sidwave/README.md#using-the-player-in-a-game) for the call contract.
+`sidwave compile --target game --origin <addr>` assembles the player at the address you choose, without a BASIC stub, interrupt handler or KERNAL use. Your program calls `init`, `play`, `stop` and `sfx`. The build can write symbol files for 64tass, ACME, KickAssembler, ca65 and VICE or one assembler include (`--format asm`), can place the data separately, can write a page relocation table (`--reloc`), and can fail when a play call exceeds a cycle limit (`--max-cycles`). A score can hold several songs and sound effects. CIA2 digis are not available in a game build. See [the package README](sidwave/README.md#using-the-player-in-a-game) for the call contract.
 
 The PRG output is different: it is a standalone program at `$0801` that takes over the CIA 1 timer IRQ, uses zero-page bytes `$FB/$FC` (restored after each call; more with several SIDs) and ends below `$D000`. Its PSID has init at `$0810` and play at `$0813`.
 
@@ -265,7 +266,7 @@ git push origin sidwave@0.9.0
 
 `.github/workflows/release.yaml` runs only for these tags. It builds, runs the Node and Bun tests and the consumer checks, and publishes the package with `npm publish --provenance --access public` through npm trusted publishing (OIDC): no npm token is stored in the repository. Each package (`sidwave`, `6502-toolkit`) needs a trusted publisher on npmjs.com for this repository and the workflow file `release.yaml`. Pushes to branches and pull requests do not start it. Before tagging, move the "Unreleased" changelog entries under the new version.
 
-When a `sidwave` release finalises a new SIDWave language version, raise the version in `sidwave/test/compat/frozen-through.txt` to it in the release pull request (for example from `1.5` to `1.6`). From then on, the compatibility manifest entries of that version and of all earlier versions are frozen: `compat-update` and the `compat-guard` CI job refuse to change them. The file may rise but not fall. Entries of later versions can still be rewritten with `node --import tsx/esm scripts/compat-update.mjs --allow-version <version>` in `sidwave/`.
+A `sidwave` release reads one SIDWave language version, declared by every score as `sidwave: <version>`. A new language version adds fields without changing the output of scores of the previous version; a test that compiles the previous version's examples to the same bytes shows this. Retiring a language version is a breaking release of the package, whose release notes name the last release that reads it. Release 0.13.0 retired SIDWave 1.0 to 1.6; `sidwave@0.12.1` reads them.
 
 ## Repository layout
 
@@ -303,7 +304,7 @@ SIDWave was extracted from [c64bridge](https://github.com/chrisgleissner/c64brid
 
 **Language**
 
-- There is no per-note velocity and no arbitrary memory or register writes. SIDWave 1.5 writes a limited set of SID registers directly.
+- There is no per-note velocity and no arbitrary memory or register writes; a score writes a limited set of SID registers directly (`player.init`, `player.start`, `global_table`, the wavetable step `reg`).
 - PSID output supports at most 3 SIDs and no CIA2 digis.
 - No human listening sign-off exists for the examples, and some hardware comparisons are open (for example `stereo_echo`).
 

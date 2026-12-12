@@ -1,4 +1,4 @@
-// SIDWave 1.2 round 2: the spec, schema and filter model stay in step with the compiler.
+// The spec, schema and filter model stay in step with the compiler.
 import test from "#test/runner";
 import assert from "#test/assert";
 import fs from "node:fs";
@@ -13,12 +13,13 @@ const schema = JSON.parse(fs.readFileSync(new URL("../data/sound/sidwave.schema.
 test("the LLM quick reference is short and its skeleton compiles", () => {
   const section = spec.slice(spec.indexOf("## LLM Prompt Template"));
   assert.ok(section.split(/\s+/).length < 1100, "well under 1,500 tokens");
-  const yaml = /```yaml\n([\s\S]*?)```/.exec(section)[1];
+  // The template may still show sidwave: 1.2; a 1.2 score reads the same with the header changed to 1.7.
+  const yaml = /```yaml\n([\s\S]*?)```/.exec(section)[1].replace(/^sidwave: .*$/m, "sidwave: 1.7");
   const compiled = compileSidwaveToPrg(parseSidwave(yaml));
   assert.ok(compiled.arrangement.length === 6 && compiled.durationSeconds > 60);
 });
 
-test("the schema describes every 1.2 field of this round", () => {
+test("the schema describes every arrangement, filter and voice field of this round", () => {
   for (const key of ["kit", "sections", "loop_to", "accent", "end", "swing", "swing_unit"]) assert.ok(schema.properties[key], key);
   const defs = schema.$defs;
   assert.ok(defs.section.properties.levels && defs.section.properties.volume && defs.section.properties.filter && defs.section.properties.transpose);
@@ -57,7 +58,7 @@ test("filter model: 8580 reaches 12.5 kHz, the 6581 table is non-linear, Hz roun
 });
 
 test("lib:filter_bass resolves its Hz targets per model", () => {
-  const make = (model) => `sidwave: 1.2\ntitle: T\ntempo: 125.31\nsids: [{ id: sid1, address: "$D400", model: "${model}" }]\nvoices: [{ id: 1, instrument: "lib:filter_bass", patterns: { a: { length: 1, groove: "C2 C2 C2 C2" } } }]\nsections: { s: { bars: 1, layers: { v1: a } } }\ntimeline: [s]\n`;
+  const make = (model) => `sidwave: 1.7\ntitle: T\ntempo: 125.31\nsids: [{ id: sid1, address: "$D400", model: "${model}" }]\nvoices: [{ id: 1, instrument: "lib:filter_bass", patterns: { a: { length: 1, groove: "C2 C2 C2 C2" } } }]\nsections: { s: { bars: 1, layers: { v1: a } } }\ntimeline: [s]\n`;
   const table = (model) => {
     const arr = arrangeSidwave(parseSidwave(make(model)));
     return arr.instruments[arr.voices[0].notes[0].inst].filtertable.steps.map((s) => s.value);
@@ -69,7 +70,7 @@ test("lib:filter_bass resolves its Hz targets per model", () => {
 });
 
 test("pan presets: wide, narrow and omitted; the socket SID is centred", () => {
-  const pans = (sids) => parseSidwave(`sidwave: 1.2\ntitle: T\ntempo: 120\nsids: ${sids}\nvoices: [{ id: 1, patterns: { a: { length: 1, groove: "C4" } } }]\nsections: { s: { bars: 1, layers: { v1: a } } }\ntimeline: [s]\n`).sids.map((s) => s.pan);
+  const pans = (sids) => parseSidwave(`sidwave: 1.7\ntitle: T\ntempo: 120\nsids: ${sids}\nvoices: [{ id: 1, patterns: { a: { length: 1, groove: "C4" } } }]\nsections: { s: { bars: 1, layers: { v1: a } } }\ntimeline: [s]\n`).sids.map((s) => s.pan);
   assert.deepEqual(pans("{ layout: ultisid8, pan: wide }"), [...Array(4).fill("Left 5"), ...Array(4).fill("Right 5")]);
   assert.deepEqual(pans("{ layout: ultisid8, pan: narrow }").slice(3, 5), ["Left 3", "Right 3"]);
   assert.deepEqual(pans("{ layout: ultisid8 }"), Array(8).fill(undefined));
@@ -77,7 +78,7 @@ test("pan presets: wide, narrow and omitted; the socket SID is centred", () => {
 });
 
 test("levels replace the section level per voice and the song accent defaults to 3", () => {
-  const source = `sidwave: 1.2
+  const source = `sidwave: 1.7
 title: T
 tempo: 125.31
 sids: [{ id: sid1, address: "$D400", model: "8580" }]
@@ -99,7 +100,7 @@ timeline: [s]
 });
 
 test("a section tempo ramp lengthens successive bars (ritardando) while the document total stays absolute", () => {
-  const source = (tempo) => `sidwave: 1.2\ntitle: T\ntempo: 120\nsids: [{ id: sid1, address: "$D400" }]\nvoices: [{ id: 1, waveform: pulse, patterns: { a: { length: 1, groove: "C4 - - -" } } }]\nsections: { s: { bars: 6, tempo: ${tempo}, layers: { v1: a } } }\ntimeline: [s]\n`;
+  const source = (tempo) => `sidwave: 1.7\ntitle: T\ntempo: 120\nsids: [{ id: sid1, address: "$D400" }]\nvoices: [{ id: 1, waveform: pulse, patterns: { a: { length: 1, groove: "C4 - - -" } } }]\nsections: { s: { bars: 6, tempo: ${tempo}, layers: { v1: a } } }\ntimeline: [s]\n`;
   const onsets = arrangeSidwave(parseSidwave(source("{ to: 60 }"))).voices[0].notes.map((n) => n.start);
   const gaps = onsets.slice(1).map((v, i) => v - onsets[i]);
   assert.ok(gaps.every((g, i) => i === 0 || g >= gaps[i - 1]), `bars get longer: ${gaps}`);

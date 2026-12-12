@@ -213,7 +213,7 @@ export const worstCycles = (log) => Math.max(...log.map((entry) => entry.cycles)
 
 /** A bundled example as a SIDWave 1.4 document; `loop` removes its `end` block so that the score loops. */
 export function exampleText(source, { loop = true } = {}) {
-  let text = source.replace(/^sidwave: 1\.\d/m, "sidwave: 1.4");
+  let text = source.replace(/^sidwave: 1\.\d/m, "sidwave: 1.7");
   if (loop) text = text.replace(/^end:.*$/m, "");
   return text;
 }

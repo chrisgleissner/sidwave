@@ -2,7 +2,7 @@
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 
-// SIDWave 1.4 asset libraries: `imports` of a score, resolved at compile time.
+// asset libraries: `imports` of a score, resolved at compile time.
 //
 // A library is a SIDWave file with `library` metadata and the maps `instruments`, `patterns` and `effects`.
 // Resolution replaces the `imports` of a score by the library items the score refers to, under the names
@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSyn
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import YAML from "yaml";
 import { formatSidwave } from "./format/sidwaveFormat.js";
-import { SidwaveValidationError } from "./sidwave.js";
+import { SidwaveValidationError, checkVersion } from "./sidwave.js";
 import { DEFAULT_MAX_PCM_FILE_BYTES, type SidwaveUsedLibrary } from "./sidwavePcm.js";
 
 export const SIDWAVE_LIBRARY_LIMITS = {
@@ -141,7 +141,7 @@ interface LoadedLibrary {
   instruments: Record<string, Record<string, any>>;
   patterns: Record<string, Record<string, any>>;
   effects: Record<string, Record<string, any>>;
-  /** SIDWave 1.6: named tables by kind (wavetable, pulsetable, filtertable). */
+  /** Named tables by kind (wavetable, pulsetable, filtertable). */
   tables: Record<TableKind, Record<string, Record<string, any>>>;
   imports: LoadedImport[];
   resolved: boolean;
@@ -309,7 +309,11 @@ class Loader {
     for (const key of Object.keys(raw)) {
       if (!LIBRARY_KEYS.has(key)) fail(at(`$.${key}`), `not allowed in a library (a library has ${[...LIBRARY_KEYS].join(", ")} and no timeline)`);
     }
-    if (!["1.4", "1.5", "1.6", "1.7"].includes(String(raw.sidwave))) fail(at("$.sidwave"), "a library requires sidwave: 1.4, 1.5, 1.6 or 1.7");
+    try {
+      checkVersion(raw, "$.sidwave", "a library");
+    } catch (error) {
+      fail(at("$.sidwave"), error instanceof SidwaveValidationError ? error.message.replace(/^Invalid SIDWAVE at \S+: /, "") : String(error));
+    }
     const lib = raw.library;
     if (!isMap(lib)) fail(at("$.library"), "missing library metadata (name, version, licence, provenance)");
     for (const key of Object.keys(lib)) if (!["name", "version", "licence", "provenance"].includes(key)) fail(at(`$.library.${key}`), "unknown library field");
@@ -336,7 +340,6 @@ class Loader {
     }
     const tables: LoadedLibrary["tables"] = { wavetable: {}, pulsetable: {}, filtertable: {} };
     if (raw.tables !== undefined) {
-      if (String(raw.sidwave) !== "1.6" && String(raw.sidwave) !== "1.7") fail(at("$.tables"), "tables requires sidwave: 1.6");
       if (!isMap(raw.tables)) fail(at("$.tables"), "expected a mapping with wavetable, pulsetable and filtertable");
       for (const [kind, value] of Object.entries(raw.tables)) {
         if (!(TABLE_KINDS as readonly string[]).includes(kind)) fail(at(`$.tables.${kind}`), "unknown table kind (use wavetable, pulsetable or filtertable)");
@@ -430,14 +433,14 @@ interface Item {
   def: Record<string, any>;
   owner: LoadedLibrary;
   namespace: string;
-  /** SIDWave 1.6: the qualified `use` targets of the item with the table kind each one is used as. */
+  /** The qualified `use` targets of the item with the table kind each one is used as. */
   uses?: Array<[TableKind, string]>;
 }
 
 const isTableKind = (key: string): key is TableKind => (TABLE_KINDS as readonly string[]).includes(key);
 
 /**
- * SIDWave 1.6: rewrites the `use` targets of a library item (an instrument table reference, a `jump` to another table
+ * Rewrites the `use` targets of a library item (an instrument table reference, a `jump` to another table
  * and the table references of `set`) with `qualify`, and returns the qualified targets with their table kinds.
  */
 function qualifyUses(def: Record<string, any>, kind: TableKind | undefined, qualify: (name: string, kind: TableKind, path: string) => string, path: string): Array<[TableKind, string]> {
@@ -507,7 +510,7 @@ export function expandImports(raw: Record<string, unknown>, options: ImportResol
   const instruments = new Map<string, Item>();
   const patterns = new Map<string, Item>();
   const effects = new Map<string, Item>();
-  /** SIDWave 1.6 named tables of the libraries, by `<kind>:<qualified name>`. */
+  /** named tables of the libraries, by `<kind>:<qualified name>`. */
   const tables = new Map<string, Item & { kind: TableKind }>();
   const register = (list: LoadedImport[], prefix: string) => {
     for (const { as, lib } of list) {
@@ -604,7 +607,7 @@ export function expandImports(raw: Record<string, unknown>, options: ImportResol
     if (isMap(score.instruments)) for (const item of add) score.instruments[item.qualified] = item.def;
   }
 
-  // SIDWave 1.6: the instruments and tables that the included items refer to with `use`, transitively.
+  // The instruments and tables that the included items refer to with `use`, transitively.
   const pending = [...included].flatMap((item) => item.uses ?? []);
   while (pending.length) {
     const [kind, name] = pending.shift()!;

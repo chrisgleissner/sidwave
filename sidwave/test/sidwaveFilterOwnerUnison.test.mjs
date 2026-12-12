@@ -7,7 +7,7 @@ import { parseSidwave } from "../src/sidwave.ts";
 import { compileSidwaveToPrg } from "../src/sidwaveCompiler.ts";
 import { Cpu6502 } from "6502-toolkit/cpu6502";
 
-const score = (follower) => `sidwave: "1.6"
+const score = (follower) => `sidwave: "1.7"
 title: Unowned follower
 tempo: 120
 cpu: turbo

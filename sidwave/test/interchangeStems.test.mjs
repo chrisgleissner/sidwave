@@ -14,7 +14,7 @@ import { arrangeSidwave } from "../src/sidwaveCompiler.js";
 import { readExampleScore } from "../src/sidwaveOps.js";
 
 const PLAIN = {
-  sidwave: 1.3, tempo: 125,
+  sidwave: 1.7, tempo: 125,
   instruments: { p: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5 }, b: { waveform: "sawtooth", adsr: [0, 5, 9, 3] }, t: { waveform: "triangle", adsr: [0, 4, 9, 3] } },
   voices: [
     { id: 1, instrument: "p", patterns: { a: { length: 1, bars: 1, groove: "C4 E4 G4 C5" } } },
@@ -143,7 +143,7 @@ test("sidwave render --stems writes mix, stems and a manifest; refuses to overwr
     const refused = await run("many.yaml", "--stems", "--json", "-o", "refused", "--engine", "sidlite", "--seconds", "1");
     assert.equal(refused.code, 5, "a refused score is limit_exceeded");
     assert.equal(JSON.parse(refused.out).error.category, "limit_exceeded");
-    fs.writeFileSync(path.join(dir, "bad.yaml"), "sidwave: 1.3\nvoices: nonsense\n");
+    fs.writeFileSync(path.join(dir, "bad.yaml"), "sidwave: 1.7\nvoices: nonsense\n");
     assert.equal((await run("bad.yaml")).code, 3);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

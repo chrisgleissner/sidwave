@@ -53,7 +53,7 @@ test("SIDWave deterministic score transformations", () => {
 });
 
 test("transpose leaves @instrument references that look like note names unchanged", () => {
-  const text = `sidwave: 1.2
+  const text = `sidwave: 1.7
 title: "T"
 tempo: 120
 sids: [{id: "sid1", address: "$D400", model: "8580"}]
@@ -75,7 +75,7 @@ timeline: ["s"]
 });
 
 test("transpose with a section scope refuses a pattern that other sections also play", () => {
-  const text = `sidwave: 1.2
+  const text = `sidwave: 1.7
 title: "T"
 tempo: 120
 sids: [{id: "sid1", address: "$D400", model: "8580"}]
@@ -104,7 +104,7 @@ timeline: ["intro", "main", "coda"]
 });
 
 test("humanise pairs durations inside one bar group so every bar keeps its length", () => {
-  const text = `sidwave: 1.2
+  const text = `sidwave: 1.7
 title: "T"
 tempo: 120
 sids: [{id: "sid1", address: "$D400", model: "8580"}]
@@ -135,7 +135,7 @@ timeline: ["s"]
   valid(result.text);
 });
 
-const quantiseScore = (groove) => `sidwave: 1.2
+const quantiseScore = (groove) => `sidwave: 1.7
 title: "T"
 tempo: 120
 sids: [{id: "sid1", address: "$D400", model: "8580"}]
@@ -177,7 +177,7 @@ test("quantise leaves a pattern untouched when a bar group cannot keep its lengt
   assert.deepEqual(result.report.warnings, ["/voices/0/patterns/A has no second explicit duration for length-preserving quantisation; unchanged"]);
 });
 
-const motifScore = (motif) => `sidwave: 1.2
+const motifScore = (motif) => `sidwave: 1.7
 title: "T"
 tempo: 120
 voices:
@@ -196,7 +196,7 @@ test("transpose writes motif chord symbols without an octave", () => {
 });
 
 test("transpose shifts chord symbols in groove strings and chord entries", () => {
-  const text = `sidwave: 1.2
+  const text = `sidwave: 1.7
 title: "T"
 tempo: 120
 voices:
@@ -219,7 +219,7 @@ timeline: [{bars: 1, layers: {v1: "A"}}]
 // ---- Exact results on a small canonical score ----
 const score = (o = {}) => {
   const p = { tempo: 120, lead: "lead", a: ["C3", "D3", "E3", "F3"], lens: [1.3, 0.7, 1.6, 0.4], b: "C3 ~ D3 ~ E3 ~ F3 ~", bass: "C2 ~ ~ ~ G1 ~ ~ ~", c: "G1 ~ ~ ~ C2 ~ ~ ~", timeline: '["intro", "main", "intro"]', ...o };
-  return `sidwave: 1.2
+  return `sidwave: 1.7
 title: "T"
 tempo: ${p.tempo}
 sids: [{id: "sid1", address: "$D400", model: "8580"}]
@@ -315,7 +315,7 @@ test("transpose rejects bad arguments and notes outside the playable range", () 
 });
 
 test("transpose uses the SID frequency range of the selected clock", () => {
-  const high = (mode) => `sidwave: 1.2\ntitle: "T"\ntempo: 120\nmode: "${mode}"\nvoices:\n  - id: 1\n    patterns:\n      A: {groove: "A#6 ~ ~ ~", length: 1}\ntimeline: [{bars: 1, layers: {v1: "A"}}]\n`;
+  const high = (mode) => `sidwave: 1.7\ntitle: "T"\ntempo: 120\nmode: "${mode}"\nvoices:\n  - id: 1\n    patterns:\n      A: {groove: "A#6 ~ ~ ~", length: 1}\ntimeline: [{bars: 1, layers: {v1: "A"}}]\n`;
   const offending = (e) => e.code === "out_of_range" && e.message === "Offending note at /voices/0/patterns/A/groove";
   assert.ok(transpose(high("PAL"), { semitones: 12 }).text.includes('groove: "A#7 ~ ~ ~"'));
   assert.throws(() => transpose(high("PAL"), { semitones: 13 }), offending);
@@ -324,7 +324,7 @@ test("transpose uses the SID frequency range of the selected clock", () => {
 });
 
 test("transpose handles slides, bends, note lists, drums, kit notes and unsupported constructs", () => {
-  const doc = (pattern, role = "") => `sidwave: 1.2\ntitle: "T"\ntempo: 120\nvoices:\n  - id: 1\n${role}    patterns:\n      A:\n${pattern}\ntimeline: [{bars: 1, layers: {v1: "A"}}]\n`;
+  const doc = (pattern, role = "") => `sidwave: 1.7\ntitle: "T"\ntempo: 120\nvoices:\n  - id: 1\n${role}    patterns:\n      A:\n${pattern}\ntimeline: [{bars: 1, layers: {v1: "A"}}]\n`;
   const groove = doc(`        length: 1
         groove:
           - {note: "C4", len: 1, slide_from: "A3"}
@@ -345,7 +345,7 @@ test("transpose handles slides, bends, note lists, drums, kit notes and unsuppor
 });
 
 test("transpose shifts motif notes, semitone offsets and chord symbols and checks their range", () => {
-  const motif = (text, root = "") => `sidwave: 1.2\ntitle: "T"\ntempo: 120\nvoices:\n  - id: 1\n    patterns:\n      A: {motif: "${text}",${root} length: 1}\ntimeline: [{bars: 1, layers: {v1: "A"}}]\n`;
+  const motif = (text, root = "") => `sidwave: 1.7\ntitle: "T"\ntempo: 120\nvoices:\n  - id: 1\n    patterns:\n      A: {motif: "${text}",${root} length: 1}\ntimeline: [{bars: 1, layers: {v1: "A"}}]\n`;
   const up = transpose(motif("Cm7, 0 4 -1 C4 Bbmaj7 - ~"), { semitones: 3, validate: "none" });
   assert.ok(up.text.includes(`motif: "Ebm7, 3 7 2 Eb4 Dbmaj7 - ~"`), up.text);
   assert.deepEqual(up.report.changed, ["/voices/0/patterns/A/motif"]);
@@ -370,8 +370,8 @@ test("setTempo replaces the tempo key, the song tempo, or adds a tempo", () => {
   const song = setTempo('song:\n  title: "x"\n  tempo: 100\n', { bpm: 90, validate: "none" });
   assert.equal(song.text, 'song:\n  title: "x"\n  tempo: 90\n');
   assert.deepEqual(song.report.changed, ["/song/tempo"]);
-  const none = setTempo('sidwave: 1.2\ntitle: "x"\n', { bpm: 90, validate: "none" });
-  assert.equal(none.text, 'sidwave: 1.2\ntitle: "x"\ntempo: 90\n');
+  const none = setTempo('sidwave: 1.7\ntitle: "x"\n', { bpm: 90, validate: "none" });
+  assert.equal(none.text, 'sidwave: 1.7\ntitle: "x"\ntempo: 90\n');
   assert.deepEqual(none.report.changed, ["/tempo"]);
 });
 
@@ -485,7 +485,7 @@ test("humanise honours scope, a zero shift and patterns without explicit duratio
   assert.deepEqual(zero.report, { changed: [], preserved: ["pitches", "pattern lengths"], warnings: ["maxShift is zero; no variation applied."] });
   const noLen = base.replace(/ len: [0-9.]+/g, "");
   assert.deepEqual(humanise(noLen, { seed: 1, maxShift: 0.1 }).report.warnings[0], "/voices/0/patterns/A has no explicit per-note len; unchanged");
-  const notes = 'sidwave: 1.2\nvoices:\n  - id: 1\n    patterns:\n      A:\n        notes:\n          - {note: "C4", len: 1}\n          - {note: "D4", len: 3}\n          - "E4"\n';
+  const notes = 'sidwave: 1.7\nvoices:\n  - id: 1\n    patterns:\n      A:\n        notes:\n          - {note: "C4", len: 1}\n          - {note: "D4", len: 3}\n          - "E4"\n';
   const r = humanise(notes, { seed: 5, maxShift: 0.5, validate: "none" });
   assert.deepEqual(r.report.changed, ["/voices/0/patterns/A/notes/0/len", "/voices/0/patterns/A/notes/1/len"]);
   const lens = YAML.parse(r.text).voices[0].patterns.A.notes.slice(0, 2).map((e) => e.len);
@@ -552,7 +552,7 @@ test("validate: parse accepts a result that parses but does not compile, validat
   parseSidwave(parsed.text);
   assert.throws(() => compileSidwaveToPrg(parseSidwave(parsed.text), { loop: false }), /outside the playable SID frequency range/);
   assert.equal(transpose(text, { semitones: 1, validate: "none" }).text, parsed.text);
-  assert.throws(() => transpose("sidwave: 1.2\ntitle: x\n", { semitones: 1 }), (e) => e.code === "input" && /^The input is not a valid SIDWave score: /.test(e.message));
+  assert.throws(() => transpose("sidwave: 1.7\ntitle: x\n", { semitones: 1 }), (e) => e.code === "input" && /^The input is not a valid SIDWave score: /.test(e.message));
 });
 
 test("every transformation rejects text that is not a score mapping with code input", () => {
@@ -573,7 +573,7 @@ test("transpose keeps the accidental style of a note and returns the input for 0
   assert.ok(natural.text.includes(`note: "B2"`) && natural.text.includes(`note: "Db3"`) && natural.text.includes(`note: "E3"`) && natural.text.includes(`note: "D3"`), natural.text);
   const sharp = transpose(base, { semitones: 1 });
   assert.ok(sharp.text.includes(`note: "C#3"`) && sharp.text.includes(`note: "F#3"`), sharp.text);
-  const text = "this is returned unchanged\nsidwave: 1.2\n";
+  const text = "this is returned unchanged\nsidwave: 1.7\n";
   assert.deepEqual(transpose(base, { semitones: 0 }), { text: base, report: { changed: [], preserved: ["rhythm", "percussion", "instruments", "voices outside scope"], warnings: [] } });
   const odd = base.replace("title:", "title :");
   assert.equal(transpose(odd, { semitones: 0 }).text, odd);
@@ -604,7 +604,7 @@ for (const name of allExamples) {
 
 test("README example: transpose and setTempo", () => {
   const demo = formatSidwave(`title: Demo
-sidwave: 1.2
+sidwave: 1.7
 tempo: 120
 voices:
   - id: 1

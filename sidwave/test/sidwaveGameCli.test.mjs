@@ -34,8 +34,10 @@ test("compile --target game writes the player binary and the symbol files and pr
     assert.equal(fs.readFileSync(path.join(dir, "song.acme"), "utf8"), expected.symbols.acme);
     assert.equal(fs.readFileSync(path.join(dir, "song.vice"), "utf8"), expected.symbols.vice);
     assert.equal(fs.readFileSync(path.join(dir, "song.symbols.json"), "utf8"), expected.symbols.json);
-    assert.equal(r.out, `${path.join(dir, "song.bin")}: game build, player $1000-$1E3E, worst 1722 cycles per play call (measured over 51 s), upper bound 2084\n`);
-    assert.equal(r.err, "");
+    assert.equal(r.out, `${path.join(dir, "song.bin")}: game build, player $1000-$15EC, worst 1519 cycles per play call (measured over 51 s), upper bound 1826\n`);
+    // The score's only finding is the TEMPO-GRID lint of its 76 BPM, printed as a warning.
+    assert.equal(r.err, expected.warnings.map((w) => `warning: ${w}\n`).join(""));
+    assert.match(r.err, /^warning: TEMPO-GRID: /);
   } finally { done(); }
 });
 
@@ -48,7 +50,7 @@ test("--data-origin writes a second file, -o names the base, --no-measure skips 
     const expected = compileSidwave(doc, { target: "game", origin: 0x1000, dataOrigin: 0x2000, zeroPage: 0xf0, measure: false });
     assert.deepEqual(new Uint8Array(fs.readFileSync(path.join(dir, "out", "music.bin"))), expected.player);
     assert.deepEqual(new Uint8Array(fs.readFileSync(path.join(dir, "out", "music.data.bin"))), expected.data);
-    assert.match(r.out, /game build, player \$1000-\$[0-9A-F]+, data \$2000-\$[0-9A-F]+, upper bound 2084 cycles per play call \(not measured\)\n$/);
+    assert.match(r.out, /game build, player \$1000-\$[0-9A-F]+, data \$2000-\$[0-9A-F]+, upper bound 1826 cycles per play call \(not measured\)\n$/);
   } finally { done(); }
 });
 
@@ -73,7 +75,8 @@ test("--json prints the contract, the cycles, the outputs and the labels", () =>
       ["symbols-ca65", "song.ca65", json.outputs[2].bytes, undefined],
     ]);
     assert.equal(json.totalFrames, expected.totalFrames);
-    assert.deepEqual(json.warnings, []);
+    assert.deepEqual(json.warnings, expected.warnings);
+    assert.ok(json.warnings.every((w) => w.startsWith("TEMPO-GRID")), json.warnings.join("\n"));
   } finally { done(); }
 });
 
@@ -85,7 +88,7 @@ test("--format sid writes a PSID with the player image and the free page range",
     assert.deepEqual(fs.readdirSync(dir).sort(), ["song.sid", "song.yaml"]);
     const sid = fs.readFileSync(path.join(dir, "song.sid"));
     assert.equal(sid.subarray(0, 4).toString("ascii"), "PSID");
-    assert.deepEqual([sid[0x78], sid[0x79], sid.readUInt16BE(10), sid.readUInt16BE(12)], [0x20, 0xb0, 0x1f73, 0x1003]);
+    assert.deepEqual([sid[0x78], sid[0x79], sid.readUInt16BE(10), sid.readUInt16BE(12)], [0x18, 0xb8, 0x1721, 0x1003]);
     assert.equal(run(dir, "compile", "song.yaml", "--target", "game", "--origin", "0xCF00", "--format", "sid", "--no-measure").code, EXIT_INPUT);
   } finally { done(); }
 });
@@ -125,7 +128,7 @@ test("a score or layout that cannot be built exits 3 with the path of the proble
     assert.equal(run(dir, "examples", "--no-measure").code, EXIT_USAGE);
     // The default target is the PRG; naming it changes nothing.
     assert.equal(run(dir, "compile", "song.yaml", "--target", "prg", "-o", "x.prg").code, EXIT_OK);
-    fs.writeFileSync(path.join(dir, "broken.yaml"), "sidwave: 1.2\n");
+    fs.writeFileSync(path.join(dir, "broken.yaml"), "sidwave: 1.7\n");
     const broken = run(dir, "compile", "broken.yaml", "--target", "game", "--origin", "0x1000");
     assert.equal(broken.code, EXIT_INPUT);
   } finally { done(); }

@@ -65,7 +65,7 @@ const BASE = { adsr: [0, 4, 8, 2], waveform: "pulse", pulseWidth: 2048, hardRest
 
 test("sweep_bass from the specification yields its pulse and filter steps", () => {
   const doc = score({
-    sidwave: 1.2, tempo: 120,
+    sidwave: 1.7, tempo: 120,
     instruments: { sweep_bass: { waveform: "pulse", pulsetable: { loop: 0, steps: [{ set: 0.35 }, { add: 23, frames: 8 }, { add: -23, frames: 8 }] },
       filtertable: [{ cutoff: 1300, resonance: 10, type: "lowpass" }, { add: -40, frames: 12 }] } },
     voices: [{ id: 1, instrument: "sweep_bass", patterns: { a: { length: 1, groove: ["C2"] } } }],
@@ -152,7 +152,7 @@ test("every exported instrument carries the program of the compiled variant it d
 
 test("export programs describe what plays: per-note vibrato, chord wavetables, centred voices and the filter owner", () => {
   const doc = score({
-    sidwave: 1.3, tempo: 100,
+    sidwave: 1.7, tempo: 100,
     sids: [{ id: "a", address: "$D400", model: "8580", filter: { owner: "v1", route: [1] } }],
     instruments: {
       lead: { waveform: "saw", vibrato: { depth: 0.2, rate: 5 }, wavetable: [{ note: "+12", frames: 2 }, { note: "+0" }], filtertable: [{ cutoff: 800 }] },
@@ -193,7 +193,7 @@ test("export programs describe what plays: per-note vibrato, chord wavetables, c
 
   // A centred voice forces a TEST hard restart.
   const centred = score({
-    sidwave: 1.2, tempo: 120, sids: { layout: "ultisid8" },
+    sidwave: 1.7, tempo: 120, sids: { layout: "ultisid8" },
     instruments: { b: { waveform: "sawtooth", adsr: [0, 4, 12, 3], hard_restart: { frames: 3 } } },
     voices: [{ id: 1, instrument: "b", center: true, patterns: { a: { length: 1, groove: "C2 D2 E2 F2" } } }],
     timeline: [{ bars: 1, layers: { v1: "a" } }],
@@ -205,7 +205,7 @@ test("export programs describe what plays: per-note vibrato, chord wavetables, c
 
 test("cutoffs in Hz follow the model of the voice's SID, and a failing program becomes a loss", () => {
   const doc = score({
-    sidwave: 1.3, tempo: 100,
+    sidwave: 1.7, tempo: 100,
     sids: [{ id: "a", address: "$D400", model: "6581" }, { id: "b", address: "$D420", model: "8580" }],
     instruments: { f: { waveform: "saw", filtertable: [{ cutoff: "1kHz", resonance: 6 }, { add: 4, frames: 3 }] } },
     voices: [
@@ -232,7 +232,7 @@ test("cutoffs in Hz follow the model of the voice's SID, and a failing program b
 test("the hard restart is always explicit and matches the compiled restart at speed 1, 2 and 4", () => {
   for (const speed of [1, 2, 4]) {
     const doc = score({
-      sidwave: 1.3, tempo: 60, speed,
+      sidwave: 1.7, tempo: 60, speed,
       instruments: { plain: { waveform: "saw" }, long: { waveform: "saw", hard_restart: { frames: 3, adsr: [0, 1, 0, 0], test: true } },
         off: { waveform: "saw", hard_restart: { frames: 0 }, legato: true }, glide: { waveform: "saw", legato: true } },
       voices: [{ id: 1, instrument: "plain", patterns: { a: { length: 1, groove: ["C4"] } } }],
@@ -259,7 +259,7 @@ test("the hard restart is always explicit and matches the compiled restart at sp
 test("vibrato delay and fade, slide speed and portamento agree with the compiled player state at speed 1, 2 and 4", () => {
   for (const speed of [1, 2, 4]) {
     const doc = score({
-      sidwave: 1.3, tempo: 60, speed,
+      sidwave: 1.7, tempo: 60, speed,
       instruments: { v: { waveform: "saw", vibrato: { depth: 0.5, rate: 6, delay: 3, fade: 5 }, slide: { depth: -3, speed: 7 }, portamento: 9 } },
       voices: [
         { id: 1, instrument: "v", patterns: { a: { length: 1, groove: ["C4", { note: "E4", glide: true }] } } },
@@ -295,7 +295,7 @@ test("vibrato delay and fade, slide speed and portamento agree with the compiled
 test("authored step boundaries are kept: equal glides and equal one-call steps are not joined", () => {
   for (const speed of [1, 2]) {
     const doc = score({
-      sidwave: 1.3, tempo: 60, speed,
+      sidwave: 1.7, tempo: 60, speed,
       instruments: {
         k: { waveform: "tri", wavetable: [{ note: "E3", slide_to: "G#1", frames: 3 }, { note: "E3", slide_to: "G#1", frames: 3 },
           { note: "+0", calls: 1 }, { note: "+0", calls: 1 }, { note: "+5", frames: 200 }], loop: 3 },
@@ -321,7 +321,7 @@ test("authored step boundaries are kept: equal glides and equal one-call steps a
 });
 
 test("a library instrument and a 1.0 library recipe are read from the compiled instrument", () => {
-  const modern = score({ sidwave: 1.3, tempo: 90, voices: [{ id: 1, instrument: "lib:kick", patterns: { a: { length: 1, groove: ["C2"] } } }], timeline: [{ bars: 1, layers: { v1: "a" } }], instruments: {} });
+  const modern = score({ sidwave: 1.7, tempo: 90, voices: [{ id: 1, instrument: "lib:kick", patterns: { a: { length: 1, groove: ["C2"] } } }], timeline: [{ bars: 1, layers: { v1: "a" } }], instruments: {} });
   const kick = programFromScore(modern, "lib:kick");
   assert.equal(kick.name, "lib:kick");
   assert.deepEqual(kick.wave.steps, [{ gate: true, pitch: { abs: noteNameToMidi("E3") }, slideTo: { abs: noteNameToMidi("G#1") }, calls: 5 }, { gate: false, pitch: { abs: noteNameToMidi("G#1") }, calls: 1 }]);
@@ -336,7 +336,7 @@ test("a library instrument and a 1.0 library recipe are read from the compiled i
 
 test("an instrument index refers to the arrangement of the selected song", () => {
   const doc = score({
-    sidwave: 1.4, tempo: 120,
+    sidwave: 1.7, tempo: 120,
     instruments: { a: { waveform: "saw" }, b: { waveform: "noise" } },
     voices: [{ id: 1, patterns: { x: { length: 1, groove: ["C4@a"] }, y: { length: 1, groove: ["C4@b"] } } }],
     sections: { one: { bars: 1, layers: { v1: "x" } }, two: { bars: 1, layers: { v1: "y" } } },
@@ -519,7 +519,7 @@ test("with maxVersion 1.6 the 1.6 forms are written without losses and compile t
   assert.deepEqual(out.tables, { wavetable: { body: { steps: [{ note: "hold", frames: 1 }, { note: "+12", frames: 2 }, { jump: 1 }] } } });
   assert.deepEqual(out.def.filtertable, { steps: [{ cutoff: 900, type: "lowpass+bandpass", route: [1, 2], voice3_off: true, frames: 1 }] });
   const doc = score({
-    sidwave: "1.6", tempo: 120, tables: out.tables, instruments: { x: out.def },
+    sidwave: "1.7", tempo: 120, tables: out.tables, instruments: { x: out.def },
     voices: [{ id: 1, instrument: "x", patterns: { a: { length: 1, groove: ["C4"] } } }],
     timeline: [{ bars: 1, layers: { v1: "a" } }],
   });
@@ -681,7 +681,7 @@ test("programFromScore reads 1.0 instruments without speed scaling", () => {
 
 test("programFromCompiled reads the pulse sweep, arpeggio, source note and routing of a compiled instrument", () => {
   const doc = score({
-    sidwave: 1.3, tempo: 120, global_fx: { filter_env: { cutoff_base: 600, voices: [1] } },
+    sidwave: 1.7, tempo: 120, global_fx: { filter_env: { cutoff_base: 600, voices: [1] } },
     instruments: { s: { waveform: "saw", sync: true, source_note: "+12" } },
     voices: [{ id: 1, waveform: "pulse", patterns: { a: { length: 1, groove: ["C4"], fx: { pwm_sweep: { depth: 600, speed: 2 } } },
       r: { type: "arpeggio", notes: ["C4", "E4", "G4"], frame_rate: 2, length: 1 } } },

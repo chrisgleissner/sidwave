@@ -19,7 +19,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const sha = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 
 const BASE = {
-  sidwave: 1.4,
+  sidwave: 1.7,
   tempo: 125.31,
   instruments: { p: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5 }, b: { waveform: "sawtooth", adsr: [0, 5, 9, 3] } },
   voices: [
@@ -33,11 +33,11 @@ const text = (obj) => yaml.stringify(obj);
 const parse = (obj) => parseSidwave(text(obj));
 const TWO = [{ name: "one", timeline: ["x", "y"] }, { name: "two", timeline: ["y", "x", "y"], tempo: 100 }];
 
-/** Document that holds song k only, as SIDWave 1.3, for comparison with the same song inside a document with songs. */
+/** Document that holds song k only, without songs, for comparison with the same song inside a document with songs. */
 function standalone(obj, k) {
   const song = obj.songs[k];
   const { songs: _songs, ...rest } = obj;
-  const one = { ...rest, sidwave: 1.3, timeline: song.timeline };
+  const one = { ...rest, sidwave: 1.7, timeline: song.timeline };
   if (song.tempo !== undefined) one.tempo = song.tempo;
   if (song.speed !== undefined) one.speed = song.speed;
   if (typeof song.loop === "string" || typeof song.loop === "number") one.loop_to = song.loop;
@@ -116,11 +116,6 @@ const fails = (obj, pattern, pathPart) => {
 
 // ---------------------------------------------------------------- language: validation
 
-test("a 1.3 document that contains songs is rejected with an error that names the version and the field", () => {
-  for (const version of [1.2, 1.3, "1.3"]) fails(make({ sidwave: version, songs: TWO }), /songs require sidwave: 1\.4/, "$.songs");
-  assert.throws(() => parse({ ...make({ sidwave: 1.8 }), timeline: ["x"] }), /use 1\.0, 1\.1, 1\.2, 1\.3, 1\.4, 1\.5, 1\.6 or 1\.7/);
-});
-
 test("songs: 0 songs, 1 song and the maximum number of songs", () => {
   fails(make({ songs: [] }), /expected a list of 1 to 32 songs/, "$.songs");
   fails(make({ songs: "x" }), /expected a list of 1 to 32 songs/);
@@ -179,7 +174,7 @@ test("songs: tempo, speed and loop per song, with the document values as default
   assert.equal(doc.timeline, doc.songs[0].timeline);
   assert.equal(parse(make({ songs: [{ name: "a", timeline: ["x"], tempo: 90 }] })).song.tempo, 90);
   fails(make({ songs: [{ name: "a", timeline: ["x"], tempo: 10 }] }), /tempo/, "$.songs[0].tempo");
-  fails(make({ songs: [{ name: "a", timeline: ["x"], speed: 5 }] }), /speed/, "$.songs[0].speed");
+  fails(make({ songs: [{ name: "a", timeline: ["x"], speed: 9 }] }), /speed/, "$.songs[0].speed");
   fails(make({ songs: [{ name: "a", timeline: ["x"], loop: "nowhere" }] }), /expected true, false, the name of a section/, "$.songs[0].loop");
   fails(make({ songs: [{ name: "a", timeline: ["x"], loop: 9 }] }), /loop/, "$.songs[0].loop");
   fails(make({ speed: 9, songs: TWO }), /speed/);
@@ -197,17 +192,7 @@ test("songs: bar checks apply across all songs and name the song's timeline", ()
   assert.equal(parse(ok).songs.length, 2);
 });
 
-// ---------------------------------------------------------------- compatibility with older versions
-
-test("a 1.4 document without songs compiles to the bytes of the same document written as 1.3", () => {
-  for (const { name } of SIDWAVE_SCORE_RESOURCES) {
-    const source = readSidwaveExample(name);
-    if (!/^sidwave: 1\.3$/m.test(source)) continue;
-    const old = compileSidwaveToPrg(parseSidwave(source));
-    const now = compileSidwaveToPrg(parseSidwave(source.replace(/^sidwave: 1\.3$/m, "sidwave: 1.4")));
-    assert.equal(sha(now.prg), sha(old.prg), name);
-  }
-});
+// ---------------------------------------------------------------- a document with one song
 
 test("a document with one song compiles to the bytes of the same song written without songs, as PRG and PSID", () => {
   const withSongs = parse(make({ songs: [{ name: "only", timeline: ["x", "y"], tempo: 100 }] }));
@@ -281,7 +266,7 @@ test("PSID header: song count, start song, speed bits per song, CIA latch per so
   };
   latch(1, 2);
   latch(4, 4);
-  // a document with a single speed keeps the one-latch init of 1.3
+  // a document with a single speed keeps the one-latch init of a document without songs
   const same = parse(make({ speed: 2, songs: TWO }));
   assert.equal(psidSpeedBits(same), 0b11);
   assert.equal(compileSidwaveToSid(same, compileSidwaveToPrg(same).prg).sid.readUInt32BE(18), 3);
@@ -410,19 +395,23 @@ test("songs with CIA2 digi voices compile as a PRG with samples, play the pitche
   fails({ ...digi, samples: { ...digi.samples, voices: [{ sample: "kick", at_beat: [0] }] } }, /positioned on one timeline/);
 });
 
-test("the instrument table is shared and limited to 63 entries for all songs together", () => {
-  const instruments = Object.fromEntries(Array.from({ length: 70 }, (_, i) => [`i${i}`, { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.1 + i / 100 }]));
+test("the instrument table is shared and limited to 255 entries for all songs together", () => {
+  const count = 260;
+  const instruments = Object.fromEntries(Array.from({ length: count }, (_, i) => [`i${i}`, { waveform: "pulse", adsr: [i >> 4 & 15, i & 15, 8, 3], pulse_width: 0.1 + i / 1000 }]));
   const voices = Array.from({ length: 2 }, (_, v) => ({
     id: v + 1,
-    patterns: Object.fromEntries(Array.from({ length: 70 }, (_, i) => [`n${i}`, { length: 1, bars: 1, groove: `C4@i${i} E4 G4 C5` }])),
+    patterns: Object.fromEntries(Array.from({ length: count }, (_, i) => [`n${i}`, { length: 1, bars: 1, groove: `C4@i${i} E4 G4 C5` }])),
     instrument: "i0",
   }));
-  const sections = Object.fromEntries(Array.from({ length: 70 }, (_, i) => [`s${i}`, { bars: 1, layers: { v1: `n${i}` } }]));
-  const doc = parse({ sidwave: 1.4, tempo: 120, instruments, voices, sections, songs: [
-    { name: "a", timeline: Array.from({ length: 35 }, (_, i) => `s${i}`) },
-    { name: "b", timeline: Array.from({ length: 35 }, (_, i) => `s${i + 35}`) },
+  const sections = Object.fromEntries(Array.from({ length: count }, (_, i) => [`s${i}`, { bars: 1, layers: { v1: `n${i}` } }]));
+  const song = (from) => Array.from({ length: count / 2 }, (_, i) => `s${i + from}`);
+  // Each song alone uses 130 instruments and fits; together they need more than 255.
+  assert.ok(compileSidwaveToPrg(parse({ sidwave: 1.7, tempo: 120, instruments, voices, sections, songs: [{ name: "a", timeline: song(0) }] })).prg.length > 0);
+  const doc = parse({ sidwave: 1.7, tempo: 120, instruments, voices, sections, songs: [
+    { name: "a", timeline: song(0) },
+    { name: "b", timeline: song(count / 2) },
   ] });
-  assert.throws(() => compileSidwaveToPrg(doc), /more than 63 distinct/);
+  assert.throws(() => compileSidwaveToPrg(doc), /more than 255 distinct/);
 });
 
 // ---------------------------------------------------------------- init: its own writes and the reset
@@ -586,7 +575,6 @@ test("the game_songs example has three songs that compile as PRG and PSID and so
   const source = readSidwaveExample("game_songs");
   const doc = parseSidwave(source);
   assert.deepEqual(doc.songs.map((s) => [s.name, s.tempo, s.loop]), [["title", 110, true], ["ingame", 140, true], ["gameover", 90, false]]);
-  assert.equal(doc.version, "1.4");
   const compiled = compileSidwaveToPrg(doc);
   const sid = compileSidwaveToSid(doc, compiled.prg).sid;
   assert.equal(parseSidFile(sid).songs, 3);
@@ -597,12 +585,11 @@ test("the game_songs example has three songs that compile as PRG and PSID and so
   }
 });
 
-test("the documented 1.4 section exists in the language specification and the schema", () => {
+test("the songs section exists in the language specification and the schema", () => {
   const spec = fs.readFileSync(path.join(here, "..", "data", "sound", "sidwave.md"), "utf8");
   assert.match(spec, /^## SIDWave 1\.4$/m);
   const schema = JSON.parse(fs.readFileSync(path.join(here, "..", "data", "sound", "sidwave.schema.json"), "utf8"));
   assert.ok(schema.properties.songs);
-  assert.ok(schema.properties.sidwave.enum.includes(1.4) && schema.properties.sidwave.enum.includes("1.4"));
   assert.equal(schema.properties.songs.maxItems, SIDWAVE_MAX_SONGS);
 });
 
@@ -612,7 +599,8 @@ test("every YAML example in the 1.4 chapter of the specification compiles to a d
   const examples = [...chapter.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
   assert.ok(examples.length >= 1);
   for (const source of examples) {
-    const compiled = compileSidwaveToPrg(parseSidwave(source));
+    // The chapter may still show sidwave: 1.4; a 1.4 score reads the same with the header changed to 1.7.
+    const compiled = compileSidwaveToPrg(parseSidwave(source.replace(/^sidwave: .*$/m, "sidwave: 1.7")));
     assert.deepEqual(compiled.songs.map((s) => s.name), ["title", "ingame", "gameover"]);
     assert.deepEqual(compiled.songs.map((s) => s.loop), [true, true, false]);
   }

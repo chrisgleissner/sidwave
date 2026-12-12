@@ -36,7 +36,6 @@ for (const file of lessons) {
     assert.match(header, /Try this: /, "suggests a change to try");
     assert.ok(header.split(/\s+/).length > 60, "the header explains the lesson");
     const doc = load(file);
-    assert.equal(doc.version, "1.4");
     const prg = compileSidwaveBytes(doc, { format: "prg" });
     assert.ok(prg.bytes.length > 1000 && prg.summary.durationSeconds > 3);
     const sid = compileSidwaveBytes(doc, { format: "sid" });

@@ -71,7 +71,7 @@ sidwave format   <score>... [--check|--write]
 sidwave diff     <a> <b> [--json] [--compile]
 sidwave merge    <base> <ours> <theirs> [-o <out>]
 sidwave transform <score> <operation>... [-o <out>]
-sidwave generate [--style <s>] [--seed <n>] [--composer 1|2] [--profile <p>] [-o <score>] [--prg <f>] [--sid <f>] | --list
+sidwave generate [--style <s>] [--seed <n>] [--profile <p>] [-o <score>] [--prg <f>] [--sid <f>] | --list
 sidwave complete <score> --op continue|harmonise|accompany|fill-section [options]
 sidwave retarget <score> [--clock pal|ntsc] [--model 6581|8580] [--sids <n>] [options]
 sidwave lock     <score> [-o <out>]
@@ -93,7 +93,7 @@ sidwave --help | --version
 
 - `convert`, `formats`, `info`, `import` and `export` read and write other formats; `export` also writes the event list, and `render --stems` one WAV per voice. See [doc/interchange.md](doc/interchange.md).
 - `format`, `diff`, `merge`, `transform` and `generate` are described in [doc/authoring.md](doc/authoring.md); `complete` under [Composing and completing](#composing-and-completing) and `retarget` under [Retargeting](#retargeting).
-- `lock` writes the SHA-256 of each library that a SIDWave 1.4 score imports into the score; `bundle` writes the score and its libraries into one directory that compiles offline. See [Asset libraries](data/sound/sidwave.md#asset-libraries-sidwave-14).
+- `lock` writes the SHA-256 of each library that a score imports into the score; `bundle` writes the score and its libraries into one directory that compiles offline. See [Asset libraries](data/sound/sidwave.md#asset-libraries-sidwave-14).
 - `analyze`, `compare`, `isolate` and `extract-instruments` are described in [doc/analysis.md](doc/analysis.md), `preserve` in [doc/preservation.md](doc/preservation.md).
 
 - `validate` parses the score. Exit 0 when valid; exit 3 and the path of the first error (`Invalid SIDWAVE at $.voices[0].adsr: ...`) otherwise.
@@ -249,8 +249,8 @@ A score with multispeed (`speed` above 1) needs `speed` play calls per video fra
 
 | Item | Guarantee |
 | --- | --- |
-| Entry points | `origin+0` init, `+3` play, `+6` stop, `+9` sfx. Each is a three byte jump. `sfx` is a one byte `rts` stub unless the score defines `effects` (SIDWave 1.4), when it is a jump to the effect entry; the table never changes its layout. |
-| `init` input | `A` = song index, 0-based. A score without `songs` has only song 0 and ignores other values; with `songs` (SIDWave 1.4), an index beyond the last song plays song 0 (see [Songs](#songs-sidwave-14)). `X` = clock: 0 PAL, 1 NTSC (any other value counts as NTSC), `$FF` reads the KERNAL flag at `$02A6` (nonzero on PAL); do not place the player over `$02A6` if you pass `$FF` (the build warns). `init` silences the SID registers and resets the song. |
+| Entry points | `origin+0` init, `+3` play, `+6` stop, `+9` sfx. Each is a three byte jump. `sfx` is a one byte `rts` stub unless the score defines `effects`, when it is a jump to the effect entry; the table never changes its layout. |
+| `init` input | `A` = song index, 0-based. A score without `songs` has only song 0 and ignores other values; with `songs`, an index beyond the last song plays song 0 (see [Songs](#songs)). `X` = clock: 0 PAL, 1 NTSC (any other value counts as NTSC), `$FF` reads the KERNAL flag at `$02A6` (nonzero on PAL); do not place the player over `$02A6` if you pass `$FF` (the build warns). `init` silences the SID registers and resets the song. |
 | `play`, `stop` input | None. Call `play` once per play period. |
 | Registers | `init`, `play` and `stop` clobber A, X and Y. The interrupt and decimal flags are never changed; the other flags are undefined on return. |
 | Processor port `$01` | Saved on entry, set to `$36` while the routine runs (I/O and KERNAL visible, BASIC ROM off), restored on return. |
@@ -260,17 +260,17 @@ A score with multispeed (`speed` above 1) needs `speed` play calls per video fra
 | Interrupts | None used. No interrupt vector, CIA or VIC timer is touched. |
 | Stack | `contract.maxStackBytes` bytes at most, return address included, measured over the whole song. |
 | Cycles | `cycles.worst` is measured: the build runs every play call of the song plus one more pass of the loop on the bundled 6502 emulator, with the call through the entry table. `cycles.estimatedWorst` is the compiler's upper bound. The build fails when the measured value exceeds the estimate. The average is `cycles.average`. VIC and DMA stalls are not included. |
-| Ultimate Audio sampler | With `sampler.bank.load: external` (SIDWave 1.7). The game loads the bank into the REU, calls `sidwave_sampler_detect` once before `init` and finds the result at `sidwave_sampler_present`; the player then also writes `$DF20`-`$DFFF`. `contract.sampler` lists the bank. |
+| Ultimate Audio sampler | With `sampler.bank.load: external`. The game loads the bank into the REU, calls `sidwave_sampler_detect` once before `init` and finds the result at `sidwave_sampler_present`; the player then also writes `$DF20`-`$DFFF`. `contract.sampler` lists the bank. |
 | Not supported | CIA2 digi samples (`samples:`), which need an installed NMI. A build with a KERNAL that is banked out is not offered; the player sets `$01` to `$36` itself. `cpu: turbo` builds, but the build does not switch the CPU speed. |
 
 The symbol files export `sidwave_init`, `sidwave_play`, `sidwave_stop`, `sidwave_sfx`, `sidwave_ram`, `sidwave_ram_end`, `sidwave_data` and `sidwave_data_end` (with `--data-origin`), `sidwave_zp_ptr`, `sidwave_zp_sid_io` (several SIDs), `sidwave_play_calls_per_frame` and, with songs, `sidwave_songs`. The ACME, KickAssembler and ca65 files also carry the contract as comments.
 
-### Songs (SIDWave 1.4)
+### Songs
 
 A score can hold several songs that share one player, one instrument table and the same patterns and named sections. Each song has its own `timeline` and may set `loop`, `tempo` and `speed`. [`game_songs.yaml`](data/sound/examples/game_songs.yaml) has a title tune, an in-game loop and a game-over jingle:
 
 ```yaml
-sidwave: 1.4
+sidwave: 1.7
 # instruments, voices and sections as in any score
 songs:
   - { name: title, timeline: [intro, verse, bridge, verse] }
@@ -280,7 +280,7 @@ songs:
 
 The three songs compile to 3188 bytes as one player, against 6485 bytes as three separate PRGs. The game build starts a song when you call `sidwave_init` with its index in `A` (`lda #1 : ldx #0 : jsr sidwave_init`); `init` resets the player, so any song can start at any time. A song with `loop: false` stops writing registers when it ends. `contract.songs` lists the play calls per frame, the loop behaviour and the length of every song, and the cycles are measured for each song. A PRG plays song 0 (or the song given as the `song` option of `compileSidwaveToPrg`); a PSID records the song count and takes the song in `A` as the PSID format defines. At most 32 songs, and songs times voice channels (3 per SID) at most 255. The language rules are in [`sidwave.md`](data/sound/sidwave.md#sidwave-14).
 
-### Sound effects (SIDWave 1.4)
+### Sound effects
 
 A score can define sound effects that the game starts at run time, over the music. An effect is a short list of steps (frequency, waveform, pulse width, envelope, gate, filter routing and the number of play calls each step lasts) with a priority from 0 to 15 and the voices of the first SID it may use. While an effect owns a voice, the music keeps running but writes that voice into a shadow instead of the SID; when the effect ends, the shadow goes to the SID in the same play call and the music continues where it is. [`raster_bars.yaml`](https://github.com/chrisgleissner/sidwave/blob/main/sidwave/examples/game/raster_bars.yaml) has one effect:
 
@@ -328,8 +328,8 @@ The build compiles the score at the first page behind the program, passes the AC
 ## What you get
 
 - The player as a library for games and demos: any origin, separate data, symbol files or an assembler include, a relocation table and a documented contract (see [Using the player in a game](#using-the-player-in-a-game)). The KickAssembler include is not verified.
-- SIDWave 1.7: the Ultimate Audio sampler of the C64 Ultimate and the Ultimate 64 family, with 7 voices of 8- or 16-bit samples from the REU, pitched notes, loops, envelopes, volume and pan per hit, a SID-only fallback, a host-side model for `render`, sampler rows in `trace` and a comparison in `verify` (see the [1.7 chapter](data/sound/sidwave.md#sidwave-17) and [doc/ultimate-sampler.md](doc/ultimate-sampler.md)). PRG and game build only; a PSID is refused.
-- Language versions 1.0 to 1.6 (1.6: mid-note `set`, shared tables and jumps, register-unit modulation, frame-grid tempo, per-voice `tracks`, `note: hold`, 255 instruments; see the [1.6 chapter](data/sound/sidwave.md#sidwave-16)): player options, exact note registers and a table for the filter and volume registers (1.5), songs, sound effects and asset libraries (1.4), wave, pulse and filter tables, hard restart, sync and ring, echo, unison, follower voices, multispeed, sections, up to 10 SIDs and 30 voices in a PRG (PSID: up to 3 SIDs), CIA2 volume digis in a PRG.
+- The Ultimate Audio sampler of the C64 Ultimate and the Ultimate 64 family, with 7 voices of 8- or 16-bit samples from the REU, pitched notes, loops, envelopes, volume and pan per hit, a SID-only fallback, a host-side model for `render`, sampler rows in `trace` and a comparison in `verify` (see the [specification](data/sound/sidwave.md) and [doc/ultimate-sampler.md](doc/ultimate-sampler.md)). PRG and game build only; a PSID is refused.
+- SIDWave 1.7, the language version this release reads (release 0.12.1 reads the retired versions 1.0 to 1.6): wave, pulse and filter tables and named tables, mid-note `set`, register-unit modulation, frame-grid tempo, per-voice `tracks`, 255 instruments, player options, exact note registers, a table for the filter and volume registers, songs, sound effects, asset libraries, hard restart, sync and ring, echo, unison, follower voices, multispeed up to 8, sections, up to 10 SIDs and 30 voices in a PRG (PSID: up to 3 SIDs), CIA2 volume digis in a PRG. See the [language specification](data/sound/sidwave.md).
 - Lint checks and error messages that name the failing path in the score.
 - 15 example scores in [`data/sound/examples`](data/sound/examples) and the eight scores of the [tutorial](doc/tutorial.md).
 - Conversion between scores, MIDI, MusicXML, ABC, GoatTracker, Furnace, CheeseCutter, SID Factory II (driver 11), SID-Wizard, ProTracker MOD, Compute! Sidplayer MUS and STR (import), JCH NewPlayer 20.G (import, approximate), register traces, PRG, PSID, WAV and BASIC; not every format can be both read and written (`sidwave formats`).
@@ -359,7 +359,7 @@ and the "Composer 2 and completion" section of `data/sound/sidwave.md`.
 import { formatSidwave, diffSidwave, mergeSidwave } from "sidwave/format";
 
 const base = formatSidwave(`title: Demo
-sidwave: 1.2
+sidwave: 1.7
 tempo: 120
 voices:
   - id: 1
@@ -367,7 +367,7 @@ voices:
       A: { groove: "C4 ~ ~ ~", length: 1 }
 timeline: [{ bars: 1, layers: { v1: A } }]
 `);
-// sidwave: 1.2, title: "Demo", tempo: 120, ... (keys in specification order)
+// sidwave: 1.7, title: "Demo", tempo: 120, ... (keys in specification order)
 
 const ours = base.replace("Demo", "Demo tune");
 const theirs = base.replace("C4", "D4");

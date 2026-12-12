@@ -1,0 +1,99 @@
+{
+ "data/sound/examples/acid_line.yaml": {
+  "prg": "309a9e9414a1e075a19be4380353cdc4fc61ac189d46a877cb893d7d62130c7b",
+  "psid": "09c37b3d5fae4e7445d964d50be64623be3a196686a202a5b6a3f059560b996c"
+ },
+ "data/sound/examples/ambient_filter.yaml": {
+  "prg": "78f7dbb655a23bbda5761d74c91755946d41212fa6d0b93c5e1605eaded56002",
+  "psid": "ba02d27c37b12b902a5fbb5a4111365c230cd198a9a26f80cbb537da86cf2448"
+ },
+ "data/sound/examples/arp_ballad.yaml": {
+  "prg": "10720e9814e438589598131aad7f40f8f14c867857ae9ab7a4ccde7f572ecb47",
+  "psid": "d3304c62b276d18c275952349bc6595f5d22dd6cb2ece517608dbb960ef6ac2d"
+ },
+ "data/sound/examples/chamber_waltz.yaml": {
+  "prg": "c914b9489c9ac7cdc2e0ec74cb46fdfb4a11f366f8ea04b65047cb97984f7dae",
+  "psid": "216c54068e8edfb69bdf163685b0aeace46b93a8b3c19f7eb517c23dbc39612d"
+ },
+ "data/sound/examples/chiptune_drive.yaml": {
+  "prg": "b03bab7576b687f5ab66d40a7464c9ab7b4d5022e758860e960620b83bbece66",
+  "psid": "2ff6695f3b52cdd5ea3e215d47de69995a94f9c85b9481eb363d2fd6f58e504e"
+ },
+ "data/sound/examples/digi_groove.yaml": {
+  "prg": "7b40ad8d474b1ccb9842a7d93ebe62cb53767419db01a559eeca744584d9b1a8"
+ },
+ "data/sound/examples/drum_and_bass.yaml": {
+  "prg": "f331825ae3f3befbff4b8fb5e7c28dd51a5569b0241e1cd41191cf79bd93c3da",
+  "psid": "0a373ea7a84ca7f2fe9b1b70af3fe4384c9e2961dff4401f2d974d6289f48878"
+ },
+ "data/sound/examples/fuer_elise.yaml": {
+  "prg": "96c15f0878e8797d0e35321dc2ce5cca7b85748128b1b7cb13bc9e134b06368d",
+  "psid": "c8b3e9e009a129aa3161053acd8cf408439579c33dbfbaa1dc63c7305647a12e"
+ },
+ "data/sound/examples/funk_bass.yaml": {
+  "prg": "3bec6212702105a526ff1d030715617445095dafa336a2bc9c9862c330aa21b5",
+  "psid": "1dbb0b9e48d0c8c520d6c5821336179604c1033e7cb3f8314975735521cabea9"
+ },
+ "data/sound/examples/game_songs.yaml": {
+  "prg": "a6aa7182b685ea9e78cd8ddf8a19a76abf78b21fbdd110b732b7071e735cc02d",
+  "psid": "244c0962924def305ef896d9d1e78718b09cc6b25319ca3db209f623f7c02738"
+ },
+ "data/sound/examples/learn/01_one_voice.yaml": {
+  "prg": "ade378a4da9112a5078718bc76a5f47dbde84bee4d3f073ea025f68ddb2a5ea2",
+  "psid": "6dd708ccff15be51446f5aebfe750f293b07b4fcce346567c53cc969d482b106"
+ },
+ "data/sound/examples/learn/02_bass_and_melody.yaml": {
+  "prg": "b5d6917e5be98dca041545c9a363a261dae81581723415bcd4fbff1b7e8cf145",
+  "psid": "e7d4118712ec5b9d4e9add93e13ee8a225a9d7c2ebd097070407de768c8b4e28"
+ },
+ "data/sound/examples/learn/03_drums_from_a_library.yaml": {
+  "prg": "9b40fd73f539ff38ca004adda8d3a19e20dac45d7924b84ab97b3feb7c5d223e",
+  "psid": "36f75020655e1056ae1e873e48ba7cf967ab133655064ca848411a781432e253"
+ },
+ "data/sound/examples/learn/04_patterns_and_sections.yaml": {
+  "prg": "bbd44f54954774d3b0b3725334a721ff140db6053265ab80b755df1352030d10",
+  "psid": "59e711df7165e48db95acce6e8939686f8acc51bbc20f098419d0a9933cc4d25"
+ },
+ "data/sound/examples/learn/05_arpeggios_and_vibrato.yaml": {
+  "prg": "52fe01d42717be3e11e03b90112613fe86b644e492627649a749b584f5d9cf24",
+  "psid": "b905a1e1ef5373d17d65db7ab8fee0fb857baddf8519e8339db00fc55964dd51"
+ },
+ "data/sound/examples/learn/06_filter_and_pwm.yaml": {
+  "prg": "3e64d7beacea8379b9295d98ca52d6e3a270bfb424da118966a05f9845b7b200",
+  "psid": "ae34939c3acc2d49edf570a35ef1a328472f0f06e2093d51b65ddfe7ebf40523"
+ },
+ "data/sound/examples/learn/07_songs_and_effects.yaml": {
+  "prg": "3aad1b620a3277b09f5ada435f1730d3a6e566d26668f9f2e244587ef662c10d",
+  "psid": "bd2ad4c49f74af402f7a4704d8f7505919ce3a5aa1784f48725bc4fdaffaa7fa"
+ },
+ "data/sound/examples/learn/08_two_sids_and_echo.yaml": {
+  "prg": "ca1f278726e52e8efa5b54e76b4fc688498b30ce5369359f3a972bc1047a7205",
+  "psid": "e9bc6d3556fbca706f517d7f197ff8a4cd63919ceffc45f78c26ae57b55d7781"
+ },
+ "data/sound/examples/metal_sync.yaml": {
+  "prg": "a4facd1999f476326a9284f75eb1510d2346e1f7f9e86d55c3f6bc7375b3a110",
+  "psid": "12afb9c30e86604f71a057932cf7c76919c1b8744b7565ed4b9d890d841d6e61"
+ },
+ "data/sound/examples/stereo_echo.yaml": {
+  "prg": "c06ac544d44aa7e003a0f87fb7d2e7da8be75cb1e2499f6a28a4c14fb828bd0f",
+  "psid": "f95e488471c3c28c8ee5746134b30617d321c21cbebebd26e3fc6fef26318343"
+ },
+ "data/sound/examples/title_fanfare.yaml": {
+  "prg": "f36053f3347f32e9253d4161ff4c895ad9c926ee9ba5ffad68c3f95345e3093b",
+  "psid": "038f7893619b4b9c828aab877590af115d0a0baa4e4ab5fe60ec388fa016d8e7"
+ },
+ "data/sound/examples/ultisid_orchestra.yaml": {
+  "prg": "a13ef8a48611d6f01a3706e2d8fb760ba6d655379812e62141efdf181b845dac"
+ },
+ "data/sound/examples/wall_of_sid.yaml": {
+  "prg": "ab5d495f32e0e69d5106e45284a10eea5edf0be6348e8e4d3201e9853b666dc4"
+ },
+ "examples/game/raster_bars.yaml": {
+  "prg": "daec26d66f310b29405b39b64d8137458c3553d8fe944419996bee5397573cd9",
+  "psid": "63c1374c9751e13e46560108f3d757ba38948cf981a6b0feeab3dcf231deefd0"
+ },
+ "examples/game/sprite_bounce.yaml": {
+  "prg": "11b59ba6f79c79ac12cfdbb8419912bc4d996777071dbc6273f7562d203dd063",
+  "psid": "8b364f9a1b80da14bd53df8490467b898baaad13301b3993eb98fd5390e12379"
+ }
+}

@@ -27,6 +27,8 @@ function run(cwd, ...args) {
 }
 
 const ELISE = readExampleScore("fuer_elise");
+/** Für Elise at a tempo on the player's call grid, so that it compiles without lint findings or warnings. */
+const CLEAN = ELISE.replace(/^tempo: 76$/m, "tempo: 75.19");
 
 test("--help, --version and no arguments", () => {
   assert.equal(run(".", "--help").code, EXIT_OK);
@@ -60,8 +62,8 @@ test("validate accepts a valid score and reports the error path of an invalid on
     fs.writeFileSync(path.join(dir, "ok.yaml"), ELISE);
     const ok = run(dir, "validate", "ok.yaml");
     assert.equal(ok.code, EXIT_OK);
-    assert.match(ok.out, /valid SIDWAVE 1\.0, 3 voices, 1 SID$/m);
-    assert.deepEqual(JSON.parse(run(dir, "validate", "ok.yaml", "--json").out), { ok: true, command: "validate", result: { file: "ok.yaml", version: "1.0", title: "Für Elise", mode: "PAL", voices: 3, sids: 1 } });
+    assert.match(ok.out, /valid SIDWAVE 1\.7, 3 voices, 1 SID$/m);
+    assert.deepEqual(JSON.parse(run(dir, "validate", "ok.yaml", "--json").out), { ok: true, command: "validate", result: { file: "ok.yaml", version: "1.7", title: "Für Elise", mode: "PAL", voices: 3, sids: 1 } });
     fs.writeFileSync(path.join(dir, "bad.yaml"), ELISE.replace("tempo:", "tempoo:"));
     const bad = run(dir, "validate", "bad.yaml");
     assert.equal(bad.code, EXIT_INPUT);
@@ -70,7 +72,7 @@ test("validate accepts a valid score and reports the error path of an invalid on
     assert.equal(json.ok, false);
     assert.equal(json.command, "validate");
     assert.equal(json.error.category, "validation");
-    assert.equal(json.error.details.path, "$.song.tempoo");
+    assert.equal(json.error.details.path, "$.tempoo");
     assert.equal(json.error.details.file, "bad.yaml");
     assert.equal(json.result, undefined);
     fs.writeFileSync(path.join(dir, "junk.yaml"), "a: [");
@@ -124,10 +126,10 @@ test("compile writes PRG and PSID, selects the format, never overwrites the inpu
 test("compile to standard output keeps the bytes and the summary apart; invalid input writes nothing", () => {
   const { dir, done } = sandbox();
   try {
-    fs.writeFileSync(path.join(dir, "a.yaml"), ELISE);
+    fs.writeFileSync(path.join(dir, "a.yaml"), CLEAN);
     const result = run(dir, "compile", "a.yaml", "-o", "-");
     assert.equal(result.code, EXIT_OK);
-    assert.equal(sha(result.bytes), sha(compileSidwaveBytes(parseSidwave(ELISE)).bytes));
+    assert.equal(sha(result.bytes), sha(compileSidwaveBytes(parseSidwave(CLEAN)).bytes));
     assert.equal(result.out, "");
     assert.match(result.err, /standard output: PRG/);
     assert.equal(JSON.parse(run(dir, "compile", "a.yaml", "-o", "-", "--json").err).result.output, null);
@@ -142,7 +144,7 @@ test("compile to standard output keeps the bytes and the summary apart; invalid 
 test("lint reports findings and --strict turns them into exit 1", () => {
   const { dir, done } = sandbox();
   try {
-    fs.writeFileSync(path.join(dir, "clean.yaml"), ELISE);
+    fs.writeFileSync(path.join(dir, "clean.yaml"), CLEAN);
     assert.match(run(dir, "lint", "clean.yaml").out, /no lint findings/);
     const withFindings = listSidwaveExamples().map(({ name }) => name).find((name) => lintSidwave(parseSidwave(readExampleScore(name))).actionable > 0);
     assert.ok(withFindings, "an example with lint findings");

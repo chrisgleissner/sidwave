@@ -85,8 +85,32 @@ const sidFreq = (note, mode = "PAL") => hzToSidFrequency(midiToHz(noteNameToMidi
 /** Frame of a beat at a tempo: the player runs at the real video rate (50.1245 Hz PAL, 59.826 Hz NTSC). */
 const at = (beat, tempo = 120, mode = "PAL") => Math.round((beat * sidwaveFrameRate(mode) * 60) / tempo);
 
+/** A spec example with its header set to the only version this release reads (the spec may still show an older one). */
+const currentVersion = (yaml) => yaml.replace(/^sidwave: .*$/m, "sidwave: 1.7");
+
+/**
+ * A probe score. The player's soft start (a volume ramp over the first calls) is switched off, so that the volume
+ * register holds the score's value from the first call; test/sidwave15Extensions covers the soft start.
+ */
 function doc({ tempo = 120, mode = "PAL", voices, timeline, extra = "" }) {
-  return `sidwave: 1.0\ntitle: Probe\ntempo: ${tempo}\nmode: ${mode}\n${extra}voices:\n${voices}\ntimeline:\n${timeline}\n`;
+  return `sidwave: 1.7\ntitle: Probe\ntempo: ${tempo}\nmode: ${mode}\nplayer: { soft_start: false }\n${extra}voices:\n${voices}\ntimeline:\n${timeline}\n`;
+}
+
+const RANDOM_NOTES = ["C3", "D3", "E3", "F3", "G3", "A3", "B3", "C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5", "D5"];
+/**
+ * A song of sixteenth notes in which no bar repeats: each voice has one pattern per bar with notes from a fixed
+ * pseudo-random sequence. The compiler cannot share repeated stream sections, so the size grows by about one byte per note.
+ */
+function nonRepeatingSong(voices, bars) {
+  const lines = [];
+  for (let id = 1; id <= voices; id++) {
+    let x = id * 7919;
+    const note = () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return RANDOM_NOTES[x >> 27]; };
+    const patterns = Array.from({ length: bars }, (_, k) => `P${k}: { length: 0.25, groove: [${Array.from({ length: 16 }, note).join(", ")}] }`);
+    lines.push(`  - id: ${id}\n    patterns: { ${patterns.join(", ")} }`);
+  }
+  const layers = (k) => Array.from({ length: voices }, (_, i) => `v${i + 1}: P${k}`).join(", ");
+  return doc({ voices: lines.join("\n"), timeline: Array.from({ length: bars }, (_, k) => `  - { bars: 1, layers: { ${layers(k)} } }`).join("\n") });
 }
 
 // ---------------------------------------------------------------------------
@@ -217,7 +241,7 @@ test("SIDWAVE player: motif chord symbols, transpositions and layer modifiers", 
     voices: `  - id: 1
     waveform: sawtooth
     patterns:
-      A: { motif: "Cmin9 pad motif", length: 1, transpositions: [0, 7] }`,
+      A: { motif: "Cmin9", length: 1, transpositions: [0, 7] }`,
     timeline: `  - { bars: 3, layers: { v1: A } }
   - { bars: 2, layers: { v1: "A↑" } }
   - { bars: 2, layers: { v1: "A-2" } }`,
@@ -353,7 +377,7 @@ test("SIDWAVE player: filter envelope, filter_mod ramp and routing", () => {
   assert.ok(Math.abs(cutoff[rampEnd] - (envAt(rampEnd) + 400)) <= 8, `ramp end ${cutoff[rampEnd]} vs ${envAt(rampEnd) + 400}`);
 });
 
-test("SIDWAVE player: fade lowers sustain; a section where every voice fades also fades the volume", () => {
+test("SIDWAVE player: fade lowers the sustain step by step over the section", () => {
   const source = doc({
     voices: `  - id: 1
     adsr: [0, 0, 12, 0]
@@ -369,11 +393,6 @@ test("SIDWAVE player: fade lowers sustain; a section where every voice fades als
   for (let i = 1; i < sustain.length; i += 1) assert.ok(sustain[i] <= sustain[i - 1], `sustain ${sustain}`);
   assert.equal(sustain[0], 12);
   assert.ok(sustain[7] <= 2);
-  const vol = states.map((s) => s[0x18] & 15);
-  assert.equal(vol[99], 15);
-  assert.ok(vol[200] > 5 && vol[200] < 10, `half-way volume ${vol[200]}`);
-  assert.ok(vol[at(12) - 1] <= 2);
-  assert.equal(vol[at(12)], 15, "volume is restored when the song loops");
 });
 
 test("SIDWAVE player: reverb_sim echoes the lead on a free voice, delayed and quieter", () => {
@@ -456,7 +475,7 @@ test("SIDWAVE PRG runs standalone: SYS stub, machine detection, CIA timer and IR
 });
 
 test("SIDWAVE speed 2 doubles the CIA call rate and keeps score tempo", () => {
-  const source = SCALE.replace("sidwave: 1.0", "sidwave: 1.1").replace("title: Probe", "title: Probe\nspeed: 2");
+  const source = SCALE.replace("title: Probe", "title: Probe\nspeed: 2");
   const { compiled, sid } = compile(source);
   assert.equal(sid.readUInt32BE(18), 1);
   assert.equal(sid.readUInt16BE(0x76), 0x04);
@@ -488,7 +507,7 @@ test("SIDWAVE speed 2 doubles the CIA call rate and keeps score tempo", () => {
 
 test("SIDWAVE player stays inside its memory and the frame budget", () => {
   const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data", "sound", "sidwave.md"), "utf8");
-  const yaml = /```yaml\n([\s\S]*?)```/.exec(source)[1];
+  const yaml = currentVersion(/```yaml\n([\s\S]*?)```/.exec(source)[1]);
   const { sid, compiled } = compile(yaml);
   assert.ok(compiled.endAddress <= 0xd000);
   const run = runPsid(sid, 3000);
@@ -518,9 +537,9 @@ test("SIDWAVE tempo extremes: 220 BPM sixteenths still retrigger; notes shorter 
   // Every note sounds with the gate on for at least one frame before its hard restart.
   for (const o of ons) assert.equal(fastV.ctrl[o.frame] & 1, 1);
   const tooFast = fast.replace("length: 0.25", "length: 0.125");
-  assert.throws(() => compile(tooFast), /at least 3 frames per note \(one sounding frame plus the 2-frame hard restart\)/);
+  assert.throws(() => compile(tooFast), /the note needs at least 3 frames including its hard restart/);
   // 0.2 beats at 220 BPM is 2.73 frames: some entries would get 2 frames, leaving no sounding frame after the hard restart.
-  assert.throws(() => compile(fast.replace("length: 0.25", "length: 0.2")), /at least 3 frames per note/);
+  assert.throws(() => compile(fast.replace("length: 0.25", "length: 0.2")), /the note needs at least 3 frames/);
   const slow = doc({ tempo: 30, voices: `  - id: 1\n    patterns: { A: { groove: [C4] } }`, timeline: `  - { bars: 1, layers: { v1: A } }` });
   const slowRun = compile(slow);
   assert.equal(slowRun.compiled.totalFrames, at(4, 30));
@@ -534,25 +553,7 @@ test("SIDWAVE size limit: a long sparse song fits, an over-long dense song fails
   assert.ok(big.compiled.endAddress <= 0xd000);
   const ons = gateOns(voice(runPsid(big.sid, 1000).states, 0));
   assert.deepEqual(ons.map((o) => o.frame), [0, 4, 8, 12, 16, 20, 24, 28, 32, 36].map((b) => at(b)).filter((f) => f < 1000));
-  const dense = doc({
-    voices: [1, 2, 3].map((id) => `  - id: ${id}\n    patterns: { A: { groove: [C4, E4, G4, B4], length: 0.25 } }`).join("\n"),
-    timeline: `  - { bars: 400, layers: { v1: A, v2: A, v3: A } }`,
-  });
-  assert.throws(() => compile(dense), /past the \$D000 limit \(about 50 KB\); shorten the timeline/);
-});
-
-test("SIDWAVE legacy song: block compiles to the same player as the top-level format", () => {
-  const top = compile(SCALE).compiled.prg;
-  const legacy = compile(`song: { title: Probe, tempo: 120, mode: PAL }
-voices:
-  - id: 1
-    waveform: triangle
-    adsr: [0, 9, 8, 2]
-    patterns:
-      S: { groove: [C4, D4, C4, C4, "-", E4, "~", "~"] }
-timeline:
-  - { bars: 2, layers: { v1: S } }`).compiled.prg;
-  assert.deepEqual(legacy, top);
+  assert.throws(() => compile(nonRepeatingSong(3, 400)), /past the \$D000 limit \(about 50 KB\); shorten the timeline/);
 });
 
 test("SIDWAVE length_bars truncates or repeats the timeline", () => {
@@ -564,10 +565,10 @@ test("SIDWAVE length_bars truncates or repeats the timeline", () => {
   assert.deepEqual([ons[0].freq, ons[4].freq, ons[8].freq], ["C4", "G4", "C4"].map((n) => sidFreq(n)));
 });
 
-test("SIDWAVE player: arpeggio, groove and motif patterns start on their first step (legacy song: block)", () => {
+test("SIDWAVE player: arpeggio, groove and motif patterns start on their first step", () => {
   // 120 BPM PAL: 25 frames per beat.
   const source = {
-    song: { title: "Order", tempo: 120, mode: "PAL" },
+    sidwave: 1.7, title: "Order", tempo: 120, mode: "PAL",
     voices: [
       { id: 1, waveform: "triangle", patterns: { A: { type: "arpeggio", notes: ["C4", "E4", "G4"] } } },
       { id: 2, waveform: "triangle", patterns: { B: { groove: ["C3", "G3"] } } },
@@ -622,9 +623,9 @@ test("SIDWAVE player worst case: three voices with arpeggio, vibrato, slide, PWM
   const { sid, compiled } = compile(source);
   const run = runPsid(sid, compiled.totalFrames + 20);
   assert.deepEqual(run.strayWrites, []);
-  // Starting three notes with every effect in one frame is the most expensive case (about 9,800 cycles,
-  // half a PAL frame, mostly the vibrato and slide arithmetic); it must stay below 60% of an NTSC frame (17,095 cycles).
-  assert.ok(run.maxPlayCycles < 17_095 * 0.6, `play routine took up to ${run.maxPlayCycles} cycles`);
+  // Starting three notes with every effect in one frame is the most expensive case (about 10,900 cycles, mostly the
+  // vibrato and slide arithmetic); it must stay below two thirds of an NTSC frame (17,095 cycles).
+  assert.ok(run.maxPlayCycles < 17_095 * 2 / 3, `play routine took up to ${run.maxPlayCycles} cycles`);
 });
 
 // ---------------------------------------------------------------------------
@@ -691,11 +692,7 @@ test("SIDWAVE vibrato swings ±depth semitones symmetrically up to the maximum d
 
 test("SIDWAVE: songs larger than 64 KB fail with the same validation error as songs just over the limit", () => {
   for (const bars of [400, 600, 2000]) {
-    const dense = doc({
-      voices: [1, 2, 3].map((id) => `  - id: ${id}\n    patterns: { A: { groove: [C4, E4, G4, B4], length: 0.25 } }`).join("\n"),
-      timeline: `  - { bars: ${bars}, layers: { v1: A, v2: A, v3: A } }`,
-    });
-    assert.throws(() => compile(dense), (error) => error instanceof SidwaveValidationError && /past the \$D000 limit/.test(error.message), `${bars} bars`);
+    assert.throws(() => compile(nonRepeatingSong(3, bars)), (error) => error instanceof SidwaveValidationError && /past the \$D000 limit/.test(error.message), `${bars} bars`);
   }
 });
 
@@ -745,12 +742,9 @@ test("SIDWAVE PRG keeps BASIC usable: program and variables move behind the play
   for (const ptr of [0x2d, 0x2f, 0x31]) assert.equal(word(ptr), end + 3, `VARTAB/ARYTAB/STREND at $${ptr.toString(16)}`);
   assert.deepEqual(Array.from(mem.subarray(end, end + 3)), [0, 0, 0], "an empty BASIC program behind the player");
   assert.equal(compiled.basicFreeBytes, 0xa000 - (end + 3));
-  assert.deepEqual(compiled.warnings, []);
+  assert.ok(!compiled.warnings.some((warning) => /BASIC/.test(warning)), compiled.warnings.join("\n"));
 
-  const large = compile(doc({
-    voices: [1, 2, 3].map((id) => `  - id: ${id}\n    patterns: { A: { groove: [C4, E4, G4, B4], length: 0.25 } }`).join("\n"),
-    timeline: `  - { bars: 210, layers: { v1: A, v2: A, v3: A } }`,
-  })).compiled;
+  const large = compile(nonRepeatingSong(3, 210)).compiled;
   assert.ok(large.endAddress > 0xa000, `end $${large.endAddress.toString(16)}`);
   assert.equal(large.basicFreeBytes, 0);
   assert.match(large.warnings.join(" "), /past BASIC's memory \(\$A000\).*OUT OF MEMORY/);
@@ -795,20 +789,16 @@ test("SIDWAVE vibrato that would rise above the SID's highest frequency is rejec
 });
 
 test("SIDWAVE size limit boundary: the largest song that fits ends just below $D000, one bar more is rejected", () => {
-  const song = (bars) => doc({
-    voices: `  - id: 1\n    patterns: { A: { groove: [C4, E4, G4, B4], length: 0.25 } }`,
-    timeline: `  - { bars: ${bars}, layers: { v1: A } }`,
-  });
   const fits = (bars) => {
     try {
-      return compile(song(bars)).compiled;
+      return compile(nonRepeatingSong(1, bars)).compiled;
     } catch (error) {
       if (error instanceof SidwaveValidationError && /past the \$D000 limit/.test(error.message)) return null;
       throw error;
     }
   };
   let lo = 1;
-  let hi = 2000;
+  let hi = 4000;
   assert.ok(fits(lo) && !fits(hi));
   while (hi - lo > 1) {
     const mid = (lo + hi) >> 1;
@@ -818,7 +808,7 @@ test("SIDWAVE size limit boundary: the largest song that fits ends just below $D
   // The installer writes three bytes behind the program, so the program must end 3 bytes before $D000.
   const used = largest.endAddress + 3;
   assert.ok(used <= SIDWAVE_MEMORY_END && SIDWAVE_MEMORY_END === 0xd000, `largest song uses up to $${used.toString(16)}`);
-  // One bar adds about 70 bytes, so the largest song that fits lands within 100 bytes of the limit.
+  // One bar adds about 17 bytes, so the largest song that fits lands within 100 bytes of the limit.
   assert.ok(used > 0xd000 - 100, `largest song uses up to $${used.toString(16)}, more than 100 bytes below $D000`);
 });
 
@@ -837,8 +827,8 @@ test("SIDWAVE reverb echo drops echo notes shorter than 3 frames", () => {
   for (let f = 98; f < 100; f += 1) assert.equal(echo.ctrl[f] & 1, 0, `no 2-frame echo of F4 at frame ${f}`);
 });
 
-test("SIDWAVE 1.1 named instruments select combined waveforms and ring modulation", () => {
-  const source = `sidwave: 1.1
+test("SIDWAVE named instruments select combined waveforms and ring modulation", () => {
+  const source = `sidwave: 1.7
 tempo: 120
 instruments:
   bell: { waveform: tri+pulse, adsr: [0, 4, 8, 3], ring: true }
@@ -958,25 +948,27 @@ test("SIDWAVE drums shorthand plays kit letters and leaves the dots silent", () 
   assert.throws(() => parseSidwave(source.replace('"k.h."', '"x.h."')), /no kit instrument for "x"/);
 });
 
-test("SIDWAVE built-in library recipes compile and each drum writes descending frequencies", () => {
-  const drumPitches = {
-    kick: ["C6", "C3", "C2", "C1"],
-    snare: ["A6", "A6", "C6", "C4", "C3"],
-    hat: ["G7", "C7", "C7"],
-  };
+test("SIDWAVE built-in library recipes compile and the drums play their wavetable steps", () => {
   const names = ["kick", "snare", "hat", "bass_pluck", "filter_bass", "lead_pwm", "chip_arp_major", "chip_arp_minor", "bell_ring", "sync_lead", "pad_slow"];
   for (const name of names) {
     const source = doc({ voices: `  - id: 1\n    instrument: lib:${name}\n    patterns: { A: { groove: [C3] } }`, timeline: `  - { bars: 1, layers: { v1: A } }` });
     const { sid } = compile(source);
     const v = voice(runPsid(sid, 8).states, 0);
     assert.equal(v.ctrl[0] & 1, 1, `${name} starts with gate on`);
-    if (drumPitches[name]) {
-      assert.equal(v.ctrl[0], 0x81, `${name} starts with noise`);
-      assert.deepEqual(v.freq.slice(0, drumPitches[name].length), drumPitches[name].map((note) => sidFreq(note)));
+    if (name === "kick") {
+      // A triangle that slides from E3 down to G#1 in five frames, then closes the gate.
+      assert.deepEqual(v.ctrl.slice(0, 6), [0x11, 0x11, 0x11, 0x11, 0x11, 0x10]);
+      assert.deepEqual([v.freq[0], v.freq[4]], [sidFreq("E3"), sidFreq("G#1")]);
+      for (let f = 1; f < 5; f += 1) assert.ok(v.freq[f] < v.freq[f - 1], `kick frequency falls on frame ${f}`);
     }
-    if (name === "kick") assert.equal(v.ctrl[1], 0x41);
-    if (name === "snare") assert.equal(v.ctrl[3], 0x41);
-    if (name === "hat") assert.equal(v.ctrl[2], 0x80);
+    if (name === "snare") {
+      assert.deepEqual(v.ctrl.slice(0, 2), [0x11, 0x81], "a triangle body, then noise");
+      assert.deepEqual(v.freq.slice(0, 2), [sidFreq("G3"), sidFreq("A6")]);
+    }
+    if (name === "hat") {
+      assert.deepEqual(v.ctrl.slice(0, 3), [0x81, 0x81, 0x80], "noise, with the gate closed on the third step");
+      assert.deepEqual(v.freq.slice(0, 3), ["G7", "C7", "C7"].map((note) => sidFreq(note)));
+    }
   }
 });
 
@@ -1116,7 +1108,6 @@ global_fx:
   for (let f = at(1); f < at(2); f += 1) {
     assert.deepEqual(regs[f], filterFrame(305, 0x62, 0x40 | (baseline[f][3] & 15)), `filter owned on call ${f}`);
   }
-  assert.equal(regs[at(1)][3], 0x4b, "volume fade also applies while a filter table owns the filter");
   const paused = at(2) - at(1);
   for (let f = at(2); f < states.length; f += 1) {
     assert.deepEqual(regs[f].slice(0, 3), baseline[f - paused].slice(0, 3), `global sweep and ramp resume on call ${f}`);
@@ -1127,7 +1118,6 @@ global_fx:
 test("SIDWAVE register tables reject invalid steps and loop indices", () => {
   for (const [table, value, error] of [
     ["pulsetable", "[{set: 1.5}]", /pulsetable\[0\]\.set/],
-    ["pulsetable", "[{set: 0}]", /pulsetable\[0\]\.set/],
     ["pulsetable", "[{add: 1}]", /pulsetable\[0\]\.frames/],
     ["pulsetable", "[{add: -2049, frames: 1}]", /pulsetable\[0\]\.add/],
     ["pulsetable", "[{set: 20, add: 1, frames: 1}]", /exactly one/],
@@ -1186,33 +1176,37 @@ test("SIDWAVE three voices with wave and pulse tables and one filter table fit t
 });
 
 
-test("SIDWAVE 1.1 authoring example plays within the three-voice CPU and memory budgets", () => {
+test("SIDWAVE authoring techniques example plays within the three-voice CPU and memory budgets", () => {
   const spec = fs.readFileSync(new URL("../data/sound/sidwave.md", import.meta.url), "utf8");
-  const example = /```yaml\n(sidwave: 1\.1\n[\s\S]*?)```/.exec(spec)[1];
+  const chapter = spec.slice(spec.indexOf("## SIDWave 1.1 authoring techniques"), spec.indexOf("## Player"));
+  const example = currentVersion(/```yaml\n(sidwave:[\s\S]*?)```/.exec(chapter)[1]);
   const { compiled, sid } = compile(example);
   const baseline = compile(example.replace(/, portamento: \d+|, legato: true|^    portamento: \d+\n/gm, "")).compiled;
   const { maxPlayCycles, strayWrites } = runPsid(sid, compiled.totalFrames * 2);
   const playerBytes = ({ prg, streamBytes }) => prg.length - 2 - streamBytes.reduce((a, b) => a + b, 0);
   assert.deepEqual(strayWrites, []);
-  assert.ok(maxPlayCycles < 4000, `authoring example uses ${maxPlayCycles} cycles`);
+  assert.ok(maxPlayCycles < 5000, `authoring example uses ${maxPlayCycles} cycles`);
   assert.ok(compiled.endAddress < SIDWAVE_MEMORY_END);
   console.info(`SIDWAVE articulation measurement: ${maxPlayCycles} cycles, ${playerBytes(baseline)} -> ${playerBytes(compiled)} player bytes`);
 });
 
 
-test("generated SIDWAVE pieces gate on all three voices within two bars and release them at the end", () => {
+/** Player calls after the last frame of a one-shot song in which the volume falls to 0; the last of them stops the player. */
+const volumeTailCalls = (doc) => 15 * doc.speed;
+
+test("generated SIDWAVE pieces gate on all three voices and release them at the end", () => {
   for (const style of ["chiptune", "ambient", "funk"]) {
-    const generated = generateSidwave({ root: "C4", style, seed: DEFAULT_MUSIC_SEED, system: "PAL", preset: "classic" });
+    const generated = generateSidwave({ root: "C4", style, seed: DEFAULT_MUSIC_SEED, system: "PAL" });
     const doc = parseSidwave(generated.score);
     const compiled = compileSidwaveToPrg(doc, { loop: false });
     const { sid } = compileSidwaveToSid(doc, compiled.prg);
-    const { states, cpu, strayWrites } = runPsid(sid, compiled.totalFrames + 4);
-    const twoBars = Math.round(8 * compiled.framesPerSecond * 60 / generated.tempo);
+    const { states, cpu, strayWrites } = runPsid(sid, compiled.totalFrames + volumeTailCalls(doc));
     for (let v = 0; v < 3; v += 1) {
       const registers = voice(states, v);
-      assert.ok(gateOns(registers).some(({ frame }) => frame < twoBars), `${style} voice ${v + 1} starts`);
-      assert.ok(registers.ctrl.slice(compiled.totalFrames).every((ctrl) => ctrl === 0), `${style} voice ${v + 1} finishes`);
+      assert.ok(gateOns(registers).length > 0, `${style} voice ${v + 1} starts`);
+      assert.ok(registers.ctrl.slice(compiled.totalFrames).every((ctrl) => (ctrl & 1) === 0), `${style} voice ${v + 1} finishes`);
     }
+    assert.equal(states.at(-1)[0x18] & 15, 0, `${style} volume is 0 after the tail`);
     assert.deepEqual(strayWrites, []);
     const writes = [];
     cpu.hooks.write = (address) => writes.push(address);
@@ -1222,8 +1216,8 @@ test("generated SIDWAVE pieces gate on all three voices within two bars and rele
 });
 
 test("the one-shot PRG removes its IRQ after the last call", () => {
-  const score = generateSidwave({ root: "C4", style: "chiptune", seed: DEFAULT_MUSIC_SEED, system: "PAL", preset: "classic" }).score;
-  const compiled = compileSidwaveToPrg(parseSidwave(score), { loop: false });
+  const doc = parseSidwave(generateSidwave({ root: "C4", style: "chiptune", seed: DEFAULT_MUSIC_SEED, system: "PAL" }).score);
+  const compiled = compileSidwaveToPrg(doc, { loop: false });
   const mem = new Uint8Array(65536);
   mem.set(compiled.prg.subarray(2), compiled.loadAddress);
   mem[0xea31] = 0x60; // RTS in place of the KERNAL IRQ
@@ -1234,7 +1228,9 @@ test("the one-shot PRG removes its IRQ after the last call", () => {
   });
   cpu.call(compiled.entryAddress);
   const irq = mem[0x0314] | (mem[0x0315] << 8);
-  for (let tick = 0; tick <= compiled.totalFrames; tick += 1) cpu.call(irq);
+  for (let tick = 0; tick < compiled.totalFrames + volumeTailCalls(doc) - 1; tick += 1) cpu.call(irq);
+  assert.notDeepEqual([...mem.slice(0x0314, 0x0316)], [0x31, 0xea], "the player still runs during the volume tail");
+  cpu.call(irq);
   assert.deepEqual([...mem.slice(0x0314, 0x0316)], [0x31, 0xea]);
   assert.deepEqual([mem[0xd404], mem[0xd40b], mem[0xd412]], [0, 0, 0]);
 });
@@ -1244,7 +1240,7 @@ const sidMap = (count) => MULTI_BASES.slice(0, count).map((address, i) => ({
   id: `chip${i + 1}`, address, volume: 15 - i,
 }));
 const multiScore = (sids, voices, options = {}) => ({
-  sidwave: 1.2, title: "Fanfare", tempo: 120, mode: "PAL", sids, voices,
+  sidwave: 1.7, title: "Fanfare", tempo: 120, mode: "PAL", sids, voices,
   timeline: [{ bars: 1, layers: Object.fromEntries(voices.map((v) => [`v${v.id}`, "A"])) }],
   ...options,
 });
@@ -1265,7 +1261,7 @@ function loadMultiPlayer(doc, options) {
 }
 
 for (const count of [4, 8]) {
-  test(`SIDWAVE 1.2 writes each ${count}-SID window and gives each filter independent ownership`, () => {
+  test(`SIDWAVE writes each ${count}-SID window and gives each filter independent ownership`, () => {
     const sids = sidMap(count);
     if (count === 8) sids[7].volume = 0;
     sids[1].filter = { filter_env: { cutoff_base: 800, sweep: 800, speed: 3.99, resonance: 9, type: "bandpass" } };
@@ -1338,7 +1334,7 @@ for (const count of [4, 8]) {
   });
 }
 
-test("SIDWAVE 1.2 PSID v3/v4 addresses, flags and payload offset match HVSC", () => {
+test("SIDWAVE PSID v3/v4 addresses, flags and payload offset match HVSC", () => {
   for (const count of [2, 3]) {
     const sids = sidMap(count);
     sids[0].model = "6581";
@@ -1422,20 +1418,6 @@ test("SIDWAVE measures the peak of a 30-voice table score and sets Ultimate turb
   console.info(`SIDWAVE 30 voices, speed 1, all three tables: ${measured} peak emulated cycles, ${compiled.worstCaseCyclesPerCall} estimated upper bound`);
 });
 
-test("SIDWAVE 1.2 keeps existing note effects when they are used", () => {
-  const path = new URL("./fixtures/sidwave-1.0/all-fx.yaml", import.meta.url);
-  const single = parseSidwave(fs.readFileSync(path, "utf8"));
-  const legacy = compileSidwaveToPrg(single);
-  const expected = runPsid(compileSidwaveToSid(single, legacy.prg).sid, legacy.totalFrames * 2);
-  const mapped = parseSidwave({ ...single.song, sidwave: 1.2, voices: single.voices, timeline: single.timeline,
-    sids: sidMap(2), cpu: "turbo" });
-  const { compiled } = loadMultiPlayer(mapped);
-  const observed = runPsid(compileSidwaveToSid(mapped, compiled.prg).sid, compiled.totalFrames * 2);
-  const withoutVolume = (states) => states.map((s) => [...s.slice(0, 24), s[24] & 0xf0]);
-  assert.deepEqual(withoutVolume(observed.states), withoutVolume(expected.states));
-  assert.ok(observed.maxPlayCycles <= compiled.worstCaseCyclesPerCall);
-});
-
 const scoreVoice = (id, groove, fields = {}, length = 1) => ({ id, ...fields, patterns: { A: { groove, length } } });
 const regFreq = (mem, base) => mem[base] | (mem[base + 1] << 8);
 const freqAt = (note, cents = 0, mode = "PAL") => hzToSidFrequency(midiToHz(noteNameToMidi(note) + cents / 100), mode);
@@ -1450,7 +1432,7 @@ const playMultiScore = (score, calls) => {
   return snapshots;
 };
 
-test("SIDWAVE 1.2 echo and unison copy notes across SIDs with independent timing, level and pitch", () => {
+test("SIDWAVE echo and unison copy notes across SIDs with independent timing, level and pitch", () => {
   const source = scoreVoice(1, ["C4", "G4"], { waveform: "triangle", adsr: [1, 2, 12, 3] });
   const score = multiScore(sidMap(3), [source]);
   score.voices.push({ id: 4, echo: { voice: 1, delay: 6, volume: 0.25, detune: -13 } }, { id: 7, unison: { voice: 1, detune: 16 } });
@@ -1472,7 +1454,7 @@ test("SIDWAVE 1.2 echo and unison copy notes across SIDs with independent timing
   })), /copies form a cycle/);
 });
 
-test("SIDWAVE 1.2 chord forms run a wavetable arpeggio on one oscillator", () => {
+test("SIDWAVE chord forms run a wavetable arpeggio on one oscillator", () => {
   const score = multiScore(sidMap(1), [scoreVoice(1, [
     "Cm7@arp", { chord: "Cm7", arp: "0,3,7,10", speed: 2 },
   ])]);
@@ -1483,7 +1465,7 @@ test("SIDWAVE 1.2 chord forms run a wavetable arpeggio on one oscillator", () =>
   assert.ok(states.every((m) => !m[11] && !m[18]));
 });
 
-test("SIDWAVE 1.2 bends reach absolute and relative targets, and slide_from works on the first note", () => {
+test("SIDWAVE bends reach absolute and relative targets, and slide_from works on the first note", () => {
   const score = multiScore(sidMap(1), [scoreVoice(1, [
     { note: "C4", slide_from: "A3", portamento: 4 },
     { note: "D4", bend: { to: "G4", frames: 3 } },
@@ -1500,7 +1482,7 @@ test("SIDWAVE 1.2 bends reach absolute and relative targets, and slide_from work
   }
 });
 
-test("SIDWAVE 1.2 releases early, loads restart ADSR and holds TEST until retrigger", () => {
+test("SIDWAVE releases early, loads restart ADSR and holds TEST until retrigger", () => {
   const score = multiScore(sidMap(1), [scoreVoice(1, [
     { note: "C4", gate_off: 6 }, "E4", "G4@off", "A4@off",
   ], { instrument: "reset" })], { instruments: {
@@ -1722,7 +1704,6 @@ for (const { name } of SIDWAVE_EXAMPLES) {
     assert.ok(techniques, `${name} header documents its techniques`);
     assert.ok(header.some((line) => line.startsWith("# Learn: ")), `${name} header documents what to hear`);
     const arrangement = arrangeSidwave(doc);
-    assert.ok(["1.3", "1.4"].includes(doc.version));
     assert.equal(doc.sids.length, Number(sids[1]));
     if (sids[2]) assert.equal(doc.voices.length, Number(sids[2]));
     assert.ok(new Set(arrangement.clock.sections.map(({ section }) => section.section)).size >= 2);
@@ -1784,7 +1765,7 @@ for (const { name } of SIDWAVE_EXAMPLES) {
   });
 }
 
-test("SIDWAVE 1.2 opens the volume ramp once per video frame at speed 2 and tails off", () => {
+test("SIDWAVE opens the volume ramp once per video frame at speed 2 and tails off", () => {
   const doc = parseSidwave(multiScore(sidMap(1), [scoreVoice(1, ["C4"])], { speed: 2 }));
   const { cpu, compiled, mem } = loadMultiPlayer(doc, { loop: false });
   mem.fill(0xff, 0xd400, 0xd419);

@@ -97,7 +97,7 @@ test("a long song and an order list that repeats patterns stay bounded", () => {
 
 test("GoatTracker export: GTS5 that the parser reads back, with losses listed", () => {
   const doc = parseSidwave(yaml.stringify({
-    sidwave: 1.3, title: "Exp", tempo: 125,
+    sidwave: 1.7, title: "Exp", tempo: 125,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5 } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.5, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4" } } },
       { id: 2, instrument: "lead", role: "bass", patterns: { r: { length: 1, bars: 1, groove: "C2 C2 G2 G2" } } }],
@@ -179,7 +179,7 @@ test("differential: compensating the GoatTracker start-up latency reduces the A1
 
 test("differential: the exported GTS5 file in gt2reloc against the compiled score", { skip: reason }, async () => {
   const text = yaml.stringify({
-    sidwave: 1.3, title: "Exp", tempo: 125,
+    sidwave: 1.7, title: "Exp", tempo: 125,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 0.5 }, bass: { waveform: "sawtooth", adsr: [0, 5, 9, 3] } },
     voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.5, bars: 1, groove: "C4 E4 G4 E4 C5 G4 E4 C4" } } },
       { id: 2, instrument: "bass", role: "bass", patterns: { r: { length: 1, bars: 1, groove: "C2 C2 G2 G2" } } }],

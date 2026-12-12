@@ -1,5 +1,5 @@
 # Shared instruments for the fixture libraries.
-sidwave: 1.4
+sidwave: 1.7
 library:
   name: fixture-base
   version: 1.0.2

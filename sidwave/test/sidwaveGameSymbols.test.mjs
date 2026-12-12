@@ -20,7 +20,7 @@ const entries = (text, pattern) => text.split("\n").filter((line) => pattern.tes
 
 const ELISE_LABELS = {
   sidwave_init: 0x1000, sidwave_play: 0x1003, sidwave_stop: 0x1006, sidwave_sfx: 0x1009,
-  sidwave_ram: 0x1e3f, sidwave_ram_end: 0x1f73, sidwave_zp_ptr: 0xfb, sidwave_play_calls_per_frame: 1,
+  sidwave_ram: 0x15ed, sidwave_ram_end: 0x1721, sidwave_zp_ptr: 0xfb, sidwave_zp_sid_io: 0xfd, sidwave_play_calls_per_frame: 1,
 };
 
 test("the symbol files hold the entry points and the contract labels in every format", () => {
@@ -29,17 +29,17 @@ test("the symbol files hold the entry points and the contract labels in every fo
   assert.deepEqual(b.labels, ELISE_LABELS);
   assert.deepEqual(entries(b.symbols.acme, /^sidwave_/).map((line) => line.split(" ; ")[0]), [
     "sidwave_init = $1000", "sidwave_play = $1003", "sidwave_stop = $1006", "sidwave_sfx = $1009",
-    "sidwave_ram = $1E3F", "sidwave_ram_end = $1F73", "sidwave_zp_ptr = $FB", "sidwave_play_calls_per_frame = $01",
+    "sidwave_ram = $15ED", "sidwave_ram_end = $1721", "sidwave_zp_ptr = $FB", "sidwave_zp_sid_io = $FD", "sidwave_play_calls_per_frame = $01",
   ]);
   assert.deepEqual(entries(b.symbols.kickass, /^\.label /).map((line) => line.split(" // ")[0]), [
     ".label sidwave_init=$1000", ".label sidwave_play=$1003", ".label sidwave_stop=$1006", ".label sidwave_sfx=$1009",
-    ".label sidwave_ram=$1E3F", ".label sidwave_ram_end=$1F73", ".label sidwave_zp_ptr=$FB", ".label sidwave_play_calls_per_frame=$01",
+    ".label sidwave_ram=$15ED", ".label sidwave_ram_end=$1721", ".label sidwave_zp_ptr=$FB", ".label sidwave_zp_sid_io=$FD", ".label sidwave_play_calls_per_frame=$01",
   ]);
   assert.deepEqual(entries(b.symbols.ca65, /^sidwave_/).map((line) => line.split(" ; ")[0]), entries(b.symbols.acme, /^sidwave_/).map((line) => line.split(" ; ")[0]));
-  assert.ok(b.symbols.ca65.includes("; .export sidwave_init, sidwave_play, sidwave_stop, sidwave_sfx, sidwave_ram, sidwave_ram_end, sidwave_zp_ptr, sidwave_play_calls_per_frame\n"));
+  assert.ok(b.symbols.ca65.includes("; .export sidwave_init, sidwave_play, sidwave_stop, sidwave_sfx, sidwave_ram, sidwave_ram_end, sidwave_zp_ptr, sidwave_zp_sid_io, sidwave_play_calls_per_frame\n"));
   assert.equal(b.symbols.vice, [
     "al C:1000 .sidwave_init", "al C:1003 .sidwave_play", "al C:1006 .sidwave_stop", "al C:1009 .sidwave_sfx",
-    "al C:1E3F .sidwave_ram", "al C:1F73 .sidwave_ram_end", "al C:00FB .sidwave_zp_ptr", "",
+    "al C:15ED .sidwave_ram", "al C:1721 .sidwave_ram_end", "al C:00FB .sidwave_zp_ptr", "al C:00FD .sidwave_zp_sid_io", "",
   ].join("\n"));
   const json = JSON.parse(b.symbols.json);
   assert.deepEqual(json.symbols, ELISE_LABELS);
@@ -57,22 +57,22 @@ test("ACME, KickAssembler and ca65 files carry the contract as comments; the VIC
     "sfx: a stub that returns at once (the score has no effects); the registers and the carry flag are unchanged",
     "flags: the interrupt and decimal flags are never changed; the other flags are undefined on return",
     "$01: saved on entry and restored on return; set to $36 (I/O and KERNAL visible, BASIC ROM off) while the routine runs",
-    "zero page: ptr $FB-$FC (saved and restored)",
+    "zero page: ptr $FB-$FC, sid_io $FD-$FE (saved and restored)",
     "SID registers written: $D400-$D418",
-    "RAM written: $1E3F-$1F72",
-    "memory: player $1000-$1E3E, variables $1E3F-$1F72",
+    "RAM written: $124A-$124D, $12D7-$12E1, $15ED-$1720",
+    "memory: player $1000-$15EC, variables $15ED-$1720",
     "interrupts: none: no interrupt vector, CIA or VIC timer is touched and the I flag is not changed; the game calls play itself",
     "stack: not measured",
     "play calls per frame: 1; 50.124542124542124 per second; written for PAL",
-    "cycles per play call: not measured, upper bound 2084 (estimated)",
+    "cycles per play call: not measured, upper bound 1826 (estimated)",
   ];
   assert.deepEqual(comment(b.symbols.acme, ";").map((line) => line.slice(2)), expected);
   assert.deepEqual(comment(b.symbols.kickass, "//").map((line) => line.slice(3)), expected);
   assert.deepEqual(comment(b.symbols.ca65, ";").slice(0, 15).map((line) => line.slice(2)), expected);
   assert.ok(!b.symbols.vice.includes(";") && !b.symbols.vice.includes("//") && !b.symbols.vice.includes("#"));
   const measured = elise({ measure: true });
-  assert.ok(measured.symbols.acme.includes("; stack: 9 bytes (measured)\n"));
-  assert.ok(measured.symbols.acme.includes("; cycles per play call: worst 1722 (measured), average 852.8 (measured), upper bound 2084 (estimated)\n"));
+  assert.ok(measured.symbols.acme.includes("; stack: 12 bytes (measured)\n"));
+  assert.ok(measured.symbols.acme.includes("; cycles per play call: worst 1519 (measured), average 778.7 (measured), upper bound 1826 (estimated)\n"));
 });
 
 test("a data block adds its labels and the data line of the contract; --symbols-all exports internal labels", () => {
@@ -161,7 +161,7 @@ test("the bundled assembler accepts the ACME symbol file and resolves the same a
         rts
 `, { resolveInclude: () => b.symbols.acme });
   assert.deepEqual([...assembled.prg.subarray(2)], CALLER);
-  assert.equal(assembled.symbols.get("sidwave_ram_end"), 0x1f73);
+  assert.equal(assembled.symbols.get("sidwave_ram_end"), 0x1721);
 });
 
 // ---- PSID ---------------------------------------------------------------------------------------------------------
@@ -185,11 +185,11 @@ test("a game PSID loads the image, starts through a routine that passes the cloc
   const file = sidwaveGamePsid(doc, b);
   const sid = parseSidFile(new Uint8Array(file));
   assert.equal(file.readUInt16BE(8), 0, "the load address comes from the data");
-  assert.equal(file.readUInt16BE(10), 0x1f73, "init is the start routine behind the variables");
+  assert.equal(file.readUInt16BE(10), 0x1721, "init is the start routine behind the variables");
   assert.equal(file.readUInt16BE(12), 0x1003, "play is the entry at origin+3");
-  assert.deepEqual([file[0x78], file[0x79]], [0x20, 0xb0], "pages $20-$CF are free");
+  assert.deepEqual([file[0x78], file[0x79]], [0x18, 0xb8], "pages $18-$CF are free");
   assert.equal(sid.loadAddress, 0x1000);
-  assert.equal(file.length, 0x7c + 2 + (0x1f73 - 0x1000) + 5);
+  assert.equal(file.length, 0x7c + 2 + (0x1721 - 0x1000) + 5);
   assert.deepEqual([...file.subarray(file.length - 5)], [0xa2, 0x00, 0x4c, 0x00, 0x10]);
   // Run it as a PSID host does: load, init, play.
   const body = file.subarray(0x7c);
@@ -219,7 +219,7 @@ test("a game PSID for an NTSC score passes X = 1; a split layout is one image wi
   assert.deepEqual([...ntscFile.subarray(ntscFile.length - 5, ntscFile.length - 3)], [0xa2, 0x01]);
   assert.equal(ntscFile.readUInt16BE(0x76) & 0x0c, 0x08, "the clock flag says NTSC");
   // The start routine needs five bytes behind the variables.
-  const fitting = compileSidwave(load("fuer_elise"), { target: "game", origin: 0xc08a, measure: false });
+  const fitting = compileSidwave(load("fuer_elise"), { target: "game", origin: 0xc8dc, measure: false });
   assert.equal(fitting.contract.memory.variables.end, 0xcffd);
   assert.throws(() => sidwaveGamePsid(load("fuer_elise"), fitting), (error) => error.path === "$.origin" && /start routine would end past \$D000/.test(error.message));
 });
@@ -298,7 +298,7 @@ test("a multispeed game PSID programs CIA1 timer A in its start routine; the pla
   // A score at normal speed gets the five byte routine without CIA writes.
   const single = load("fuer_elise");
   const plain = sidwaveGamePsid(single, elise());
-  assert.equal(plain.length, 0x7c + 2 + (0x1f73 - 0x1000) + 5);
+  assert.equal(plain.length, 0x7c + 2 + (0x1721 - 0x1000) + 5);
   // The player image alone (without the PSID routine) has no CIA access.
   assert.ok(!b.player.some((_, i) => i + 2 < b.player.length && b.player[i] === 0x8d && (b.player[i + 2] === 0xdc) && (b.player[i + 1] === 0x04 || b.player[i + 1] === 0x05)));
 });

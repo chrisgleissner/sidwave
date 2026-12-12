@@ -1,5 +1,5 @@
 # A small drum library; its patterns use the instruments of fixture-base.
-sidwave: 1.4
+sidwave: 1.7
 library:
   name: fixture-drums
   version: 1.2.0

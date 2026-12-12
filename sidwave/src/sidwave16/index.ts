@@ -22,7 +22,7 @@
  * doc = linearizeTables(doc);                                                  // seam T, WP8
  * doc = preparePlayerFeatures(doc);                                            // seam P, WP9
  * ...
- * const clock = isModern(doc) ? frameGridClock(doc, makeTimelineClock(doc, fps), fps) : undefined;  // seam C, WP8
+ * const clock = frameGridClock(doc, makeTimelineClock(doc, fps), fps);  // seam C, WP8
  * ```
  *
  * Seam R  `arrangeTracks(doc: ParsedSidwave, context: TrackArrangeContext): Arrangement | undefined`  (tracks.ts)
@@ -36,8 +36,8 @@
  *   Owns: `tempoGrid`. `fps` is player calls per second.
  *
  * Besides the seams, WP1 changed two places in the compiler: `patternEntries` maps `{ note: "~", set }` to
- * `{ kind: "tie", set }` and passes `set` of a legato note through, and the emulator cycle measurement includes 1.6
- * (`isV15`). The 255-instrument limit and `INSTX` (WP8) and the SET opcode (WP9) change the compiler directly.
+ * `{ kind: "tie", set }` and passes `set` of a legato note through, and the emulator cycle measurement covers
+ * every score. The 255-instrument limit and `INSTX` (WP8) and the SET opcode (WP9) change the compiler directly.
  *
  * Seams T, P and C are implemented (P compiles in the arrangement and the player, see player.ts). Besides them, the compiler uses `instrumentLimit`, `INSTX_CODE` and `addInstxCommand`
  * (instruments.ts) for more than 63 instruments, and `filterStepExtensions` and `addFilterStepExtensions` (tables.ts)
