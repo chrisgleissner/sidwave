@@ -265,18 +265,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.342,
-    "compared": 2863
+    "agreement": 0.343,
+    "compared": 2854
    },
    "pulse": {
-    "agreement": 0.4,
-    "compared": 1857
+    "agreement": 0.41,
+    "compared": 1955
    },
    "cutoff": {
     "agreement": 0,
     "compared": 331
    },
-   "calls": 2863,
+   "calls": 2854,
    "notes": {
     "matched": 82,
     "referenceUnmatched": 36,
@@ -321,10 +321,24 @@
    },
    {
     "stage": "write",
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 84,
+    "message": "42 vibrato(s) start after a delay in the score; the vibrato effect starts with the note. | Vibrato fade is not kept; the vibrato effect (04xy) has the speed and depth rounded to 15 steps each."
+   },
+   {
+    "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 wavetable step(s) switch the gate off, which a waveform macro cannot do; the gate follows the note."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Filter, pulse width modulation, vibrato, slides, level and chip volume changes, wavetable steps (arpeggio is kept as a macro) and the hard restart settings are not exported."
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
    },
    {
     "stage": "write",
@@ -332,6 +346,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 1,
+    "message": "The module runs at 52.8 ticks per second (the frame rate is 50.125) so that a row of 6 ticks has the length of a sixteenth note at the score's tempo; macro values are one per tick."
    }
   ]
  },
@@ -432,22 +453,22 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.516,
-    "compared": 3289
+    "agreement": 0.706,
+    "compared": 2898
    },
    "pulse": {
-    "agreement": 0.622,
-    "compared": 2219
+    "agreement": 0.968,
+    "compared": 1890
    },
    "cutoff": {
-    "agreement": 0,
+    "agreement": 0.29,
     "compared": 331
    },
-   "calls": 3289,
+   "calls": 2898,
    "notes": {
-    "matched": 68,
-    "referenceUnmatched": 50,
-    "outputUnmatched": 50
+    "matched": 82,
+    "referenceUnmatched": 36,
+    "outputUnmatched": 36
    }
   },
   "losses": [
@@ -469,15 +490,15 @@
     "stage": "write",
     "code": "filter.dropped",
     "severity": "lost",
-    "count": 2,
-    "message": "Filter settings, cutoff sweeps and resonance are not exported. | Filter settings and filter tables are not exported."
+    "count": 1,
+    "message": "Filter settings, cutoff sweeps and resonance are not exported."
    },
    {
     "stage": "write",
     "code": "pulse.modulation",
-    "severity": "approx",
-    "count": 2,
-    "message": "Pulse width modulation is described per instrument but not exported as events. | Pulse tables are not exported; an instrument keeps its fixed pulse width."
+    "severity": "info",
+    "count": 1,
+    "message": "Pulse width modulation is described per instrument but not exported as events."
    },
    {
     "stage": "write",
@@ -495,17 +516,17 @@
    },
    {
     "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "Vibrato is not exported."
+    "code": "bend.approximated",
+    "severity": "approx",
+    "count": 84,
+    "message": "42 vibrato(s) start after a delay in the score; the command table has no delay, so they start with the note. | Vibrato fade is not kept; a vibrato is one command per note with the depth and rate rounded to the steps of the command table."
    },
    {
     "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
    },
    {
     "stage": "write",
@@ -513,6 +534,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 16,
+    "message": "The beat is not a whole number of rows of whole frames: the song uses a speed list of 16 row lengths (6, 5, 6, 6, 5, 6, 6, 6, 5, 6, 6, 5, 6, 6, 5, 6 frames) with the mean 5.688 frames per row."
    }
   ]
  },
@@ -526,22 +554,22 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.504,
-    "compared": 3580
+    "agreement": 0.683,
+    "compared": 2891
    },
    "pulse": {
-    "agreement": 0.582,
-    "compared": 2227
+    "agreement": 0.928,
+    "compared": 1885
    },
    "cutoff": {
-    "agreement": 0,
+    "agreement": 0.338,
     "compared": 331
    },
-   "calls": 3580,
+   "calls": 2891,
    "notes": {
-    "matched": 68,
-    "referenceUnmatched": 50,
-    "outputUnmatched": 50
+    "matched": 82,
+    "referenceUnmatched": 36,
+    "outputUnmatched": 36
    }
   },
   "losses": [
@@ -554,38 +582,17 @@
    },
    {
     "stage": "write",
-    "code": "rows.one-call",
+    "code": "tempo.quantised",
     "severity": "info",
-    "count": 1,
-    "message": "Rows are one player call long (note starts and ends fall on odd calls): the module is correct but large and uses the fastest tempo."
+    "count": 5,
+    "message": "The beat is not a whole number of rows of whole player calls: the module has a tempo program of 5 row lengths (11, 12, 11, 12, 11 calls) with the mean 11.4 calls per row."
    },
    {
     "stage": "write",
-    "code": "filter.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "Instrument lib:filter_bass: filter is not exported."
-   },
-   {
-    "stage": "write",
-    "code": "wavetable.dropped",
-    "severity": "lost",
-    "count": 6,
-    "message": "Instrument lib:hat: wavetable is not exported. | Instrument lib:snare: wavetable is not exported. | Instrument lib:kick: wavetable is not exported. | Instrument lib:chip_arp_major: wavetable is not exported. | Instrument lib:chip_arp_minor: wavetable is not exported. | Instrument lib:sync_lead: wavetable is not exported."
-   },
-   {
-    "stage": "write",
-    "code": "vibrato.dropped",
-    "severity": "lost",
-    "count": 2,
-    "message": "Instrument lib:lead_pwm: vibrato is not exported. | Instrument lib:sync_lead: vibrato is not exported."
-   },
-   {
-    "stage": "write",
-    "code": "pulse.modulation",
+    "code": "bend.approximated",
     "severity": "approx",
-    "count": 1,
-    "message": "Instrument lib:lead_pwm: pulse table (the first pulse width is written) is not exported."
+    "count": 2,
+    "message": "2 vibrato(s) are written with the depth and rate rounded to the two nibbles of the instrument (a vibrato in register units is converted at middle C; a fade is not kept; the delay is at most 127 calls)."
    },
    {
     "stage": "write",

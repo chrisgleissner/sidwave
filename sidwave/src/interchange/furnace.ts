@@ -301,13 +301,20 @@ function checkChips(song: FurSong): void {
 
 // ---------------------------------------------------------------------------------------------------------------- writer
 
-export interface FurWriteInstrument { name: string; flags1: number; flags2: number; ad: number; sr: number; duty: number; arp?: { values: number[]; speed: number } }
+/** A macro to write: `code` is Furnace's macro number (1 arpeggio, 2 duty, 3 waveform, 8 cutoff on the C64), `bytes` the width of a value (signed). */
+export interface FurWriteMacro { code: number; values: number[]; /** Step the macro loops to; absent: it holds its last value. */ loop?: number; speed?: number; bytes: 1 | 2 | 4 }
+export interface FurWriteInstrument {
+  name: string; flags1: number; flags2: number; ad: number; sr: number; duty: number; arp?: { values: number[]; speed: number };
+  /** The `cutoffRes` field: 11-bit cutoff in the low 12 bits and the resonance in the top four. */
+  cutoffRes?: number;
+  macros?: FurWriteMacro[];
+}
 export interface FurWriteSong {
   name: string; author: string; chip: number; tickRate: number; speed: number; patternLength: number;
   /** orders[position][channel] */
   orders: number[][];
   /** patterns[channel][index] = rows (note, instrument, volume), -1 for empty. */
-  patterns: Array<Array<Array<{ note: number; ins: number; vol: number }>>>;
+  patterns: Array<Array<Array<{ note: number; ins: number; vol: number; /** One effect: command and value. */ fx?: [number, number] }>>>;
   instruments: FurWriteInstrument[];
 }
 
@@ -338,13 +345,20 @@ function instrumentBlock(ins: FurWriteInstrument): Buffer {
   const feature = (code: string, body: Buffer) => { o.ascii(code); o.u16(body.length); o.push(body); };
   feature("NA", Buffer.from(`${ins.name}\0`, "utf8"));
   const c = new Out();
-  c.u8(ins.flags1); c.u8(ins.flags2); c.u8(ins.ad); c.u8(ins.sr); c.u16(ins.duty); c.u16(0); c.u8(0);
+  c.u8(ins.flags1); c.u8(ins.flags2); c.u8(ins.ad); c.u8(ins.sr); c.u16(ins.duty); c.u16(ins.cutoffRes ?? 0); c.u8(0);
   feature("64", c.bytes());
-  if (ins.arp && ins.arp.values.length) {
+  if ((ins.arp && ins.arp.values.length) || ins.macros?.length) {
     const m = new Out();
     m.u16(8);
-    m.u8(1); m.u8(ins.arp.values.length); m.u8(0); m.u8(255); m.u8(0); m.u8(0x40 | 1); m.u8(0); m.u8(Math.max(1, Math.min(255, ins.arp.speed)));
-    for (const v of ins.arp.values) m.u8(v);
+    if (ins.arp && ins.arp.values.length) {
+      m.u8(1); m.u8(ins.arp.values.length); m.u8(0); m.u8(255); m.u8(0); m.u8(0x40 | 1); m.u8(0); m.u8(Math.max(1, Math.min(255, ins.arp.speed)));
+      for (const v of ins.arp.values) m.u8(v);
+    }
+    for (const macro of ins.macros ?? []) {
+      const open = macro.bytes === 1 ? 0x40 : macro.bytes === 2 ? 0x80 : 0xc0;
+      m.u8(macro.code); m.u8(Math.min(255, macro.values.length)); m.u8(macro.loop ?? 255); m.u8(255); m.u8(0); m.u8(open); m.u8(0); m.u8(Math.max(1, Math.min(255, macro.speed ?? 1)));
+      for (const v of macro.values.slice(0, 255)) { if (macro.bytes === 1) m.push(Buffer.from([v & 0xff])); else if (macro.bytes === 2) { const b = Buffer.alloc(2); b.writeInt16LE(v); m.push(b); } else { const b = Buffer.alloc(4); b.writeInt32LE(v | 0); m.push(b); } }
+    }
     m.u8(255);
     feature("MA", m.bytes());
   }
@@ -352,19 +366,20 @@ function instrumentBlock(ins: FurWriteInstrument): Buffer {
   return o.bytes();
 }
 
-function patternBlock(channel: number, index: number, rows: Array<{ note: number; ins: number; vol: number }>): Buffer {
+function patternBlock(channel: number, index: number, rows: Array<{ note: number; ins: number; vol: number; fx?: [number, number] }>): Buffer {
   const o = new Out();
   o.u8(0); o.u8(channel); o.u16(index); o.str("");
   let skip = 0;
   const flush = () => { while (skip > 0) { if (skip === 1) { o.u8(0); skip = 0; } else { const n = Math.min(skip, 129); o.u8(0x80 | (n - 2)); skip -= n; } } };
   for (const row of rows) {
-    const mask = (row.note >= 0 ? 1 : 0) | (row.ins >= 0 ? 2 : 0) | (row.vol >= 0 ? 4 : 0);
+    const mask = (row.note >= 0 ? 1 : 0) | (row.ins >= 0 ? 2 : 0) | (row.vol >= 0 ? 4 : 0) | (row.fx ? 0x18 : 0);
     if (!mask) { skip++; continue; }
     flush();
     o.u8(mask);
     if (row.note >= 0) o.u8(row.note);
     if (row.ins >= 0) o.u8(row.ins);
     if (row.vol >= 0) o.u8(row.vol);
+    if (row.fx) { o.u8(row.fx[0]); o.u8(row.fx[1]); }
   }
   flush();
   o.u8(0xff);

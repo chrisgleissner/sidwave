@@ -1,0 +1,37 @@
+sidwave: 1.3
+title: Wave
+tempo: 125.3114
+instruments:
+  w:
+    waveform: pulse
+    adsr:
+      - 0
+      - 4
+      - 8
+      - 3
+    pulse_width: 2048
+    wavetable:
+      - gate: true
+        frames: 1
+      - wave: saw
+        gate: true
+        note: "+12"
+        frames: 2
+      - wave: noise
+        gate: true
+        note: C5
+        frames: 1
+    loop: 1
+voices:
+  - id: 1
+    instrument: w
+    patterns:
+      a:
+        length: 1
+        bars: 1
+        groove: C4 ~ E4 ~
+timeline:
+  - section: s
+    bars: 1
+    layers:
+      v1: a
