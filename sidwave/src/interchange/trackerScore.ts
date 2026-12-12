@@ -62,11 +62,10 @@ export interface TrackerScoreOptions {
   /** The instruments that the rows name, written with `programToScore`. */
   instruments?: Record<string, InstrumentProgram>;
   /**
-   * Instrument definitions that the importer wrote itself (the `instruments` mapping of the score), for importers that
-   * cannot express an instrument as an `InstrumentProgram`. They are copied as they are; the caller keeps them to the
-   * versions that `maxVersion` allows. A name that `instruments` also gives is taken from `instruments`.
+   * Instruments that an importer already wrote as SIDWave definitions, with the lowest version that parses them. They are
+   * added next to `instruments` unchanged (a name in both is an error).
    */
-  instrumentDefs?: Record<string, Record<string, unknown>>;
+  instrumentDefs?: { defs: Record<string, Record<string, unknown>>; version: TrackerScoreVersion };
   /** The highest version the score may declare (default 1.6). Below the needed version the output is flattened with typed losses. */
   maxVersion?: TrackerScoreVersion;
   /** true (default): parse and compile the result; "parse": parse and arrange it; false: no check. */
@@ -152,7 +151,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
   let version: ProgramVersion = "1.3";
 
   // Instruments, their named tables, and where each source table step is written (for set jumps into a table).
-  const instruments: Record<string, Record<string, unknown>> = { ...options.instrumentDefs };
+  const instruments: Record<string, Record<string, unknown>> = {};
   const tables: Partial<Record<SharedTableKind, Record<string, Record<string, unknown>>>> = {};
   const sharedSteps: Partial<Record<SharedTableKind, Record<string, number[]>>> = {};
   const ownSteps: Record<string, Partial<Record<SharedTableKind, ReadonlyArray<number | undefined>>>> = {};
@@ -172,6 +171,13 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
         ownSteps[name]![kind] = out.stepIndex.shared[kind]![table]!;
       }
     }
+  }
+  if (options.instrumentDefs) {
+    for (const [name, def] of Object.entries(options.instrumentDefs.defs)) {
+      if (instruments[name]) throw new GridScoreError(`the instrument "${name}" is given both as a program and as a definition`);
+      instruments[name] = def;
+    }
+    version = later(version, options.instrumentDefs.version);
   }
   const stepIndex: StepLookup = (kind, table) => sharedSteps[kind]?.[table] ?? ownSteps[table]?.[kind];
 

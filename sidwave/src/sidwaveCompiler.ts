@@ -9,6 +9,7 @@ import { RELEASE_MS, SidwaveFindings, lintArrangement, arrangementReport, format
 import { digiTriggers, makeTimelineClock, rampValue, timelinePatternPasses, type TimelineClock } from "./sidwaveForm.js";
 import type { SampleStats } from "./sidwavePcm.js";
 import { addDigiPlayer, digiCyclesPerCall, digiDataAsm, digiPeakCycles, digiPeriod, validateDigiRate } from "./sidwaveDigi.js";
+import { buildSamplerBank, SAMPLER_OPCODE, samplerCommandCycles, samplerEmbeddedBytes, samplerFrameCommands, samplerFrames, samplerFrameWrites, samplerHits, samplerPlayerAsm, type SamplerBank, type SamplerBankEntry, type SamplerConfig, type SamplerEvents, type SamplerSpan } from "./sidwaveSampler.js";
 import { AssemblyError, assemblyToPrgDetailed } from "6502-toolkit/assembler";
 import { isModern, isV13, isV15, patternBeats, sectionBarBeats, type GlobalTable } from "./sidwave.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidwave16/index.js";
@@ -129,6 +130,32 @@ export interface CompileResult {
   sfxAddress?: number;
   /** SIDWave 1.4: the effects of the document in index order (the index is the value in A of the `sfx` entry). */
   effects?: EffectSummary[];
+  /** SIDWave 1.7: the Ultimate Audio sampler of the program; absent for a score without one. */
+  sampler?: SamplerSummary;
+}
+
+/** What the compile result says about the Ultimate Audio sampler (doc/ultimate-sampler.md). */
+export interface SamplerSummary {
+  /** Address of `ua_present` (1 when the start code found the sampler and the REU). */
+  flagAddress: number;
+  /** Address of `ua_install` (detection, REU check, bank load); a game calls it before init. */
+  installAddress: number;
+  target: SamplerConfig["target"];
+  load: SamplerConfig["load"];
+  /** REU offset of the bank; sampler address = $1000000 + base + entry offset. */
+  base: number;
+  /** The bank: every definition, aligned to 256 bytes, in declaration order. */
+  bank: { bytes: Uint8Array; entries: SamplerBankEntry[] };
+  /** Bytes of the bank inside the PRG (`load: embed`), else 0. */
+  embeddedBytes: number;
+  /** Per hardware voice, the calls from each start to its stop (start of the start song's pass). */
+  spans: SamplerSpan[];
+  /** Every pitched hit with its divider and the pitch error of the divider in cents. */
+  notes: Array<{ path: string; sample: string; note: number; divider: number; cents: number }>;
+  /** Largest pitch error of a played note, in cents. */
+  worstCents: number;
+  /** Estimated cycles of the sampler commands in the busiest call. */
+  worstCyclesPerCall: number;
 }
 
 /** What the compile result says about one sound effect. */
@@ -246,10 +273,34 @@ export interface SidwaveCompileOptions {
   compress?: boolean;
   /** SIDWave 1.4, a document with several songs: the song the PRG plays (0-based, default 0). */
   song?: number;
+  /**
+   * SIDWave 1.7: `off` compiles the score without its Ultimate Audio sampler voices, which is the program a machine
+   * without the sampler plays; such a build can be a PSID. Default `on`.
+   */
+  sampler?: "on" | "off";
+  /**
+   * SIDWave 1.7: the beat at which this score starts in a longer piece, for a program that compiles windows of the piece.
+   * The hardware voice of a sampler hit with several voices depends on its absolute beat, so every window then assigns a
+   * hit the same voice. Default 0.
+   */
+  samplerOriginBeats?: number;
+}
+
+/** The document as the options select it: without its sampler, or with the sampler's origin beat. */
+function samplerView(doc: ParsedSidwave, options: SidwaveCompileOptions): ParsedSidwave {
+  if (!doc.sampler) return doc;
+  if (options.sampler === "off") {
+    const { sampler: _sampler, ...rest } = doc;
+    return rest;
+  }
+  if (options.samplerOriginBeats === undefined) return doc;
+  if (!Number.isFinite(options.samplerOriginBeats) || options.samplerOriginBeats < 0) throw new SidwaveValidationError("$.sampler", "samplerOriginBeats must be a beat position of 0 or more");
+  return { ...doc, sampler: { ...doc.sampler, originBeats: options.samplerOriginBeats } };
 }
 
 /** Arranges the score, packs the voice streams and estimates the cycles per call; shared by the PRG and the game build. */
 function preparePlayer(doc: ParsedSidwave, options: SidwaveCompileOptions, planned?: Arrangement): PreparedPlayer {
+  doc = samplerView(doc, options);
   const prepared = preparePlayerCore(doc, options, planned);
   if (!doc.effects?.length || planned) return prepared;
   // SIDWave 1.4 effects: the engine adds its own worst case to every play call and takes part in the budget check.
@@ -329,7 +380,7 @@ function preparePlayerCore(doc: ParsedSidwave, { loop = true, compress = true, s
   };
   // Plain multi-SID scores can be packed and checked one chip at a time. A
   // score with a release tail or generated voices/samples needs the final arrangement.
-  const independent = !planned && doc.sids.length > 1 && !doc.end && !doc.samples && !doc.tracks &&
+  const independent = !planned && doc.sids.length > 1 && !doc.end && !doc.samples && !doc.sampler && !doc.tracks &&
     !doc.voices.some(({ echo, unison, center }) => echo || unison || center);
   const arrangement = independent
     ? arrangeAll(doc, 0, (part, chip) => part.voices.forEach((voice, channel) => packVoice(voice, chip * 3 + channel, part)))
@@ -413,6 +464,7 @@ function prepareSongs(doc: ParsedSidwave, { loop = true, compress = true, song =
     return {
       ...chip,
       hasFilterTable: own.some((c) => c.hasFilterTable),
+      playsFilterTable: own.some((c) => c.playsFilterTable),
       hasFilterMod: own.some((c) => c.hasFilterMod),
       hasOffset: own.some((c) => c.hasOffset),
       filter: { ...chip.filter, used: own.some((c) => c.filter.used), stepFixed: Math.max(...own.map((c) => c.filter.stepFixed)) },
@@ -496,7 +548,11 @@ function lintPlan(doc: ParsedSidwave, arrangement: Arrangement): void {
 /** The error of a song that does not fit below $D000. `streamStart` is where the stream data starts in the assembled player. */
 function checkMemoryFit({ streams, arrangement }: PreparedPlayer, streamStart: number): void {
   const sampleBytes = [...(arrangement.samples?.defs.values() ?? [])].reduce((sum, sample) => sum + sample.data.length, 0);
-  const projectedEnd = streamStart + streams.reduce((sum, st) => sum + st.length, 0) + sampleBytes;
+  const bankBytes = samplerEmbeddedBytes(arrangement.sampler?.config);
+  const projectedEnd = streamStart + streams.reduce((sum, st) => sum + st.length, 0) + sampleBytes + bankBytes;
+  if (bankBytes && projectedEnd + 3 > SIDWAVE_MEMORY_END) {
+    throw new SidwaveValidationError("$.sampler.bank.load", `the embedded sampler bank (${bankBytes} bytes) does not fit below $D000 with the player; use bank.load: external and place the bank in the REU from the program that runs the music`);
+  }
   // The PRG installer also writes three bytes after the program (an empty BASIC program).
   if (projectedEnd + 3 > SIDWAVE_MEMORY_END) {
     const kb = ((projectedEnd - SIDWAVE_LOAD_ADDRESS) / 1024).toFixed(1);
@@ -690,6 +746,84 @@ function compilePlayer(doc: ParsedSidwave, options: SidwaveCompileOptions,
     irqAddress: assembled.symbols.get("irq")!,
     digiNmiAddress: assembled.symbols.get("digi_nmi"),
     digiChainAddress: assembled.symbols.get("digi_chain"),
+    ...(arrangement.sampler ? { sampler: samplerSummary(arrangement, assembled.symbols) } : {}),
+  };
+}
+
+/** The register writes of the Ultimate Audio sampler for a whole song, computed on the host without building a PRG. */
+export interface SidwaveSamplerWrites {
+  /** Player calls of one pass and calls per second. */
+  totalFrames: number;
+  fps: number;
+  /** Writes per player call in the player's order, offsets from $DF20. */
+  frames: Map<number, Array<[number, number]>>;
+  spans: SamplerSpan[];
+  /** The bank the start addresses point into. */
+  bank: SamplerBank;
+  notes: SamplerSummary["notes"];
+  /** Present when the song loops: the call it continues at after `totalFrames`. */
+  loopFrame?: number;
+}
+
+/**
+ * SIDWave 1.7: resolves the sampler voices of one song of `doc` to register writes per player call, as the compiled
+ * player writes them, with no limit from the PRG's memory. A program that plays its own register stream (SID Noel)
+ * allocates the whole piece once with this function and merges the writes by absolute call. Undefined for a document
+ * without a sampler.
+ */
+export function sidwaveSamplerEvents(doc: ParsedSidwave, options: { song?: number; samplerOriginBeats?: number; loop?: boolean } = {}): SidwaveSamplerWrites | undefined {
+  doc = samplerView(doc, options);
+  if (!doc.sampler) return undefined;
+  const song = options.song ?? 0;
+  const arrangement = arrangeSidwave(doc.songs ? songDoc(doc, song) : doc);
+  if (!arrangement.sampler) return undefined;
+  const { config, events } = arrangement.sampler;
+  const bank = buildSamplerBank(config);
+  const frames = new Map([...events.frames].map(([frame, entry]) => [frame, samplerFrameWrites(config, entry, bank)] as const));
+  const loops = (options.loop ?? true) && (doc.songs ? doc.songs[song]?.loop !== false : !doc.end);
+  return {
+    totalFrames: arrangement.totalFrames, fps: arrangement.fps, frames, spans: events.spans, bank, notes: samplerSummary(arrangement, new Map()).notes,
+    ...(loops ? { loopFrame: arrangement.clock?.loopFrame ?? 0 } : {}),
+  };
+}
+
+/**
+ * The sampler writes of absolute player call `call` of a run that may pass the end of the song: a looping song
+ * continues at its loop frame, as the player does; a song that plays once has no writes after its end.
+ */
+export function samplerWritesAtCall(writes: SidwaveSamplerWrites, call: number): ReadonlyArray<readonly [number, number]> {
+  let frame = call;
+  if (call >= writes.totalFrames) {
+    if (writes.loopFrame === undefined || writes.loopFrame >= writes.totalFrames) return [];
+    frame = writes.loopFrame + ((call - writes.totalFrames) % (writes.totalFrames - writes.loopFrame));
+  }
+  return writes.frames.get(frame) ?? [];
+}
+
+/** The writes of the first `calls` player calls of a run, with the song's loop repeated (see {@link samplerWritesAtCall}). */
+export function samplerRunWrites(writes: SidwaveSamplerWrites, calls: number): Map<number, ReadonlyArray<readonly [number, number]>> {
+  const out = new Map<number, ReadonlyArray<readonly [number, number]>>();
+  for (let call = 0; call < calls; call++) {
+    const list = samplerWritesAtCall(writes, call);
+    if (list.length) out.set(call, list);
+  }
+  return out;
+}
+
+function samplerSummary(arrangement: Arrangement, symbols: ReadonlyMap<string, number>): SamplerSummary {
+  const { config, events } = arrangement.sampler!;
+  const bank = buildSamplerBank(config);
+  const notes = events.hits.filter((h) => h.note !== undefined)
+    .map((h) => ({ path: h.path, sample: h.def.name, note: h.note!, divider: h.divider, cents: Math.round(h.cents * 100) / 100 }));
+  let worstCycles = 0;
+  for (const entry of events.frames.values()) {
+    worstCycles = Math.max(worstCycles, samplerFrameCommands(entry).reduce((sum, command) => sum + samplerCommandCycles(command), 0));
+  }
+  return {
+    flagAddress: symbols.get("ua_present")!, installAddress: symbols.get("ua_install")!,
+    target: config.target, load: config.load, base: config.base, bank: { bytes: bank.bytes, entries: bank.entries },
+    embeddedBytes: samplerEmbeddedBytes(config), spans: events.spans, notes,
+    worstCents: notes.reduce((max, n) => Math.max(max, Math.abs(n.cents)), 0), worstCyclesPerCall: worstCycles,
   };
 }
 
@@ -749,6 +883,8 @@ export interface SidwaveGameImage {
   warnings: string[];
   /** SIDWave 1.4: the sound effects behind the `sfx` entry, in index order. */
   effects?: EffectSummary[];
+  /** SIDWave 1.7: the Ultimate Audio sampler; the game loads the bank and calls `installAddress` before init. */
+  sampler?: SamplerSummary;
 }
 
 function hex4(n: number): string {
@@ -827,6 +963,9 @@ function checkGameLayout(layout: SidwaveGameLayout): void {
 export function compileSidwaveGameImage(doc: ParsedSidwave, layout: SidwaveGameLayout, options: { loop?: boolean } = {}): SidwaveGameImage {
   checkGameLayout(layout);
   if (doc.samples) throw new SidwaveValidationError("$.samples", "CIA2 NMI digi samples need an installed interrupt and are not available in a game build");
+  if (doc.sampler && doc.sampler.load !== "external") {
+    throw new SidwaveValidationError("$.sampler.bank.load", "a game build does not carry the sampler bank: set bank.load: external, load the bank into the REU from the game and call sidwave_sampler_detect before init");
+  }
   const { loop, streams, arrangement, worstCaseCyclesPerCall, budgetAt, requiresTurbo, turboOnly, tightest } = preparePlayer(doc, { loop: options.loop });
   const sidPointer = Boolean(arrangement.chips);
   if (layout.zeroPage + (sidPointer ? 3 : 1) > 0xff) {
@@ -911,6 +1050,7 @@ export function compileSidwaveGameImage(doc: ParsedSidwave, layout: SidwaveGameL
     playCallsPerFrame: arrangement.speed,
     estimatedWorstCycles: worstCaseCyclesPerCall,
     ...(arrangement.effects ? { effects: summarizeEffects(arrangement.effects) } : {}),
+    ...(arrangement.sampler ? { sampler: samplerSummary(arrangement, assembled.symbols) } : {}),
     streamBytes: streams.map((stream) => stream.length),
     arrangement: songsReport(doc, arrangement),
     lint: arrangement.findings?.list(),
@@ -998,6 +1138,9 @@ export function compileSidwaveStem(doc: ParsedSidwave, arrangement: Arrangement,
 }
 
 export function validateSidwavePsidMap(doc: ParsedSidwave): void {
+  if (doc.sampler) {
+    throw new SidwaveValidationError("$.sampler", "the Ultimate Audio sampler needs PRG or game output: a SID player cannot load the REU bank or map $DF20. Compile with --no-sampler (compile option sampler: \"off\") for the SID-only PSID");
+  }
   if (doc.samples) {
     throw new SidwaveValidationError("$.samples", "CIA2 NMI digi samples require standalone PRG output");
   }
@@ -1197,6 +1340,8 @@ export interface ChipArrangement {
   volume: number;
   filter: Arrangement["filter"];
   hasFilterTable: boolean;
+  /** A voice of this chip that is not a centre mirror (which copies its source's register writes) plays an instrument with a filter table. */
+  playsFilterTable?: boolean;
   hasFilterMod: boolean;
   /** filter.owner: global voice slot and static routing bits ($D417 low nibble) of this chip. */
   owner?: number;
@@ -1248,6 +1393,8 @@ export interface Arrangement {
   endTail?: number;
   tuning?: number[];
   samples?: SidwaveSamples;
+  /** SIDWave 1.7: the Ultimate Audio sampler and its register work per player call. */
+  sampler?: { config: SamplerConfig; events: SamplerEvents };
   filter: { base: number; sweep: number; stepFixed: number; resonance: number; mode: number; used: boolean };
 }
 
@@ -1435,9 +1582,11 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
   for (const [source, mirror] of mirrors) voices[mirror]!.notes = voices[source]!.notes;
   const tuning = arrangeDoubles(doc, voices, pool, parts[0]!);
   const samples = arrangeSamples(doc, parts[0]!, voices);
+  const sampler = arrangeSampler(doc, parts[0]!, voices);
   return {
     ...parts[0]!,
     voices,
+    ...(sampler ? { sampler } : {}),
     clock, findings,
     endTail: Math.max(...parts.map((part) => part.endTail ?? 0)),
     mirrors: mirrors.length ? mirrors : undefined,
@@ -1452,6 +1601,8 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
         volume: sid.volume,
         filter: part.filter,
         hasFilterTable: part.voices.some(({ notes }) => notes.some((note) => (note.sets ? noteInstruments(note) : [note.inst]).some((inst) => !!pool.instruments[inst]!.filtertable))),
+        playsFilterTable: part.voices.some(({ notes }, k) => !mirrors.some(([, target]) => target === i * 3 + k)
+          && notes.some((note) => (note.sets ? noteInstruments(note) : [note.inst]).some((inst) => !!pool.instruments[inst]!.filtertable))),
         hasFilterMod: part.voices[0]!.events.some(({ bytes }) => bytes[0] === OP.FILTERMOD),
         hasOffset: part.voices[0]!.events.some(({ bytes }) => bytes[0] === OP.FILTEROFFSET),
         ...(sid.filter?.owner === undefined ? {} : {
@@ -1477,6 +1628,20 @@ function noteTableOf(doc: ParsedSidwave): number[] {
   const table = Array.from({ length: 96 }, (_, n) => hzToSidFrequency(midiToHz(n + 12 + cents / 100), doc.song.mode));
   for (const [midi, reg] of registers) table[midi - 12] = reg;
   return table;
+}
+
+/**
+ * SIDWave 1.7: the sampler's register work per player call, as stream commands in the first voice's stream (after the
+ * CIA2 sample commands of the same call). The hits come from the same clock as the notes.
+ */
+function arrangeSampler(doc: ParsedSidwave, timing: Arrangement, voices: Arrangement["voices"]): Arrangement["sampler"] {
+  const config = doc.sampler;
+  if (!config || !timing.clock) return undefined;
+  const events = samplerFrames(config, samplerHits(doc, timing.clock), timing.totalFrames, timing.fps);
+  for (const [frame, entry] of events.frames) {
+    samplerFrameCommands(entry).forEach((bytes, k) => voices[0]!.events.push({ frame, order: ORDER.sample + 0.5 + k / 1024, bytes }));
+  }
+  return { config, events };
 }
 
 function arrangeSamples(doc: ParsedSidwave, timing: Arrangement, voices: Arrangement["voices"]): SidwaveSamples | undefined {
@@ -2896,6 +3061,8 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
         add(frame % loopTotal, 230 + 22 * stopChips);
       } else if (op === OP.FILTERMOD) {
         add(frame, 200);
+      } else if (op === SAMPLER_OPCODE) {
+        add(frame % loopTotal, samplerCommandCycles([op, ...args]));
       } else if (op === SET_OPCODE) {
         add(frame, setCycles([op, ...args]));
         if (args[0]! & 1) currentInst = args[1]!;
@@ -2944,7 +3111,7 @@ function multiplexSids(
   const rangeStart = (label: string) => `  ldx chip_last\n${label}:`;
   const rangeEnd = (label: string) => `  cpx chip_first\n  beq ${label}_done\n  dex\n  jmp ${label}\n${label}_done:`;
 
-  if (owners && hasFilterTable) code = ownerFilterCode(code, hasMod, offsets);
+  if (owners && hasFilterTable) code = ownerFilterCode(code, hasMod, offsets, chips.some((chip) => chip.owner === undefined && (chip.playsFilterTable ?? chip.hasFilterTable)));
   // Descending across the active chip's three slots, with channel bit masks
   // repeated in vbit. Filter ownership can only refer to voices in this group.
   code = code.replace("  ldx #2\ngl_route:", rangeStart("gl_route"))
@@ -3210,7 +3377,7 @@ ${filterState.map((name) => `chip_${name}: .res ${count}`).join("\n")}
  * filter.owner: only the owner's table runs, and while the owner is silent the filter keeps the last table
  * value. The section offset (g_so, cutoff x 32) and the filter_mod offset are added to the table value.
  */
-function ownerFilterCode(code: string, hasMod: boolean, offsets: boolean): string {
+function ownerFilterCode(code: string, hasMod: boolean, offsets: boolean, unownedTables: boolean): string {
   const sum = (hasMod: boolean) => [0, 1, 2].map((i) => {
     const reg = ["t_lo", "t_hi", "t_xx"][i]!;
     const mod = ["g_mofflo", "g_moffmd", "g_moffhi"][i]!;
@@ -3241,10 +3408,15 @@ ft_ramp_dec:
 ft_ramp_done:
   rts
 ` : "";
+  // Only a score with a filter table on a chip without an owner needs the shared routine; other scores keep their bytes.
+  // A chip without filter.owner (for example the SID of a unison or echo follower) keeps the newest-voice routine.
+  const sharedGuard = unownedTables ? [
+    "  cpx #$FF", "  bne ft_owned", "  lda g_ftactive", "  bne ft_shared_go", "  jmp gl_regular", "ft_shared_go:", "  jmp ft_shared", "ft_owned:",
+  ].map((line) => `${line}\n`).join("") : "";
   const owner = `ft_globals:
   ldy chip_index
   ldx chip_owner,y
-  lda vbit,x
+${sharedGuard}  lda vbit,x
   and g_ftactive
   beq ft_hold
   jsr ft_tick
@@ -3317,7 +3489,7 @@ ft_off_done:
 ${ramp}`;
   const next = /ft_globals:\n[\s\S]*?ft_next_voice:\n  dex\n  bpl ft_voice\n  rts\n/;
   if (!next.test(code)) throw new Error("SIDWAVE player code changed: the filter owner patch point was not found");
-  return code.replace(next, owner).replace("  beq ft_stop\n  lda vbit,x\n  ora g_ftactive", "  beq ft_stop\n  lda #1\n  sta g_fthold\n  lda vbit,x\n  ora g_ftactive")
+  return code.replace(next, (match) => owner + (unownedTables ? match.replace("ft_globals:", "ft_shared:") : "")).replace("  beq ft_stop\n  lda vbit,x\n  ora g_ftactive", "  beq ft_stop\n  lda #1\n  sta g_fthold\n  lda vbit,x\n  ora g_ftactive")
     .replace("globals:\n  lda g_ftactive\n  beq gl_regular", "globals:\n  lda g_fthold\n  beq gl_regular");
 }
 
@@ -4381,6 +4553,17 @@ c_ret:
     L.push(`loop_lo: .byte ${targets.map((t) => "<" + t).join(",")}`);
     L.push(`loop_hi: .byte ${targets.map((t) => ">" + t).join(",")}`);
   }
+  const ua = arr.sampler ? samplerPlayerAsm(arr.sampler.config, includeSamples) : undefined;
+  if (ua) {
+    // Detection, REU check and bank load run in the installer at 1 MHz, before init. Init stops every sampler voice
+    // after it has mapped the I/O area in ($01 = $36), which matters in a game build that enters with another $01.
+    const core = playerCode.indexOf("\ninit_core:\n");
+    const io = core < 0 ? -1 : playerCode.indexOf("  lda #$36\n  sta $01\n", core);
+    if (!playerCode.includes("\ndo_install:\n  sei\n") || io < 0) throw new Error("SIDWAVE player code changed: the sampler hooks were not found");
+    const after = io + "  lda #$36\n  sta $01\n".length;
+    playerCode = playerCode.slice(0, after) + "  jsr ua_allstop\n" + playerCode.slice(after);
+    playerCode = playerCode.replace("\ndo_install:\n  sei\n", "\ndo_install:\n  sei\n  jsr ua_install\n") + ua.code;
+  }
   if (game) playerCode = toGamePlayer(playerCode, arr, loop, !!songs);
   if (arr.effects) playerCode = addEffectEngine(playerCode, arr, !loop);
   if (hasFilterTable) playerCode = addFilterStepExtensions(playerCode, filterSteps);
@@ -4462,6 +4645,10 @@ c_ret:
   if (arr.streamCalls) commands.push("c_call", "c_ret");
   if (use16.setMask) addSetCommand(commands);
   if (hasInstx) addInstxCommand(commands);
+  if (arr.sampler) {
+    while (commands.length < SAMPLER_OPCODE - 0xe0) commands.push("c_loop");
+    commands.push("c_ua");
+  }
   for (const name of commands) L.push(`  .byte <(${name}-1), >(${name}-1)`);
 
   // Instrument tables. A game build with a data origin collects the pure data (tables and streams) in a second block.
@@ -4605,6 +4792,8 @@ c_ret:
   if (arr.startSteps) R.push("st_i: .res 1");
   if (arr.globalTable) R.push("gt_left: .res 1", "gt_posl: .res 1", "gt_posh: .res 1", "gt_mode: .res 1", "gt_add: .res 1", "gt_v15: .res 1", "gt_v16: .res 1", "gt_v17: .res 1", "gt_v18: .res 1");
   R.push(`vars_end:`);
+  // Outside vars..vars_end, so init does not clear the detection result.
+  if (ua) R.push(ua.vars);
   if (arr.effects) R.push(...effectRam(channels, arr.chips!.length, arr.effects.some((effect) => effect.steps.some((step) => step.filter === "off"))));
 
   if (arr.effects) {
@@ -4612,6 +4801,7 @@ c_ret:
       (label, items) => pushByteRows(T, label, items, SIDWAVE_EFFECT_STEP_BYTES), (text) => T.push(text));
   }
   if (arr.globalTable) pushByteRows(T, "gt_data", globalTableBytes(arr.globalTable).map((v) => `$${hex2(v)}`));
+  if (ua) T.push(ua.tables);
   streams.forEach((s, i) => pushByteRows(T, `stream${i}`, s.map((b) => typeof b === "string" ? b : `$${hex2(b)}`)));
   if (arr.samples) L.push(includeSamples ? digiDataAsm(arr.samples) :
     [...arr.samples.defs.keys()].map((_, i) => `digi_data${i}:`).join("\n"));
@@ -4620,6 +4810,7 @@ c_ret:
     if (split) L.push(`* = $${game.dataOrigin!.toString(16).toUpperCase().padStart(4, "0")}`, `game_data:`, ...T, `game_data_end:`);
     return L.join("\n");
   }
+  if (ua) L.push(ua.bank);
   L.push(`prg_end:`);
   return L.join("\n");
 }

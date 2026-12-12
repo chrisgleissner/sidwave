@@ -19,7 +19,7 @@
 
 import YAML from "yaml";
 import { formatSidwave } from "../format/sidwaveFormat.js";
-import { GLOBAL_TABLE_MAX_STEPS, midiToHz, midiToNoteName, parseSidwave } from "../sidwave.js";
+import { GLOBAL_TABLE_MAX_STEPS, SIDWAVE_MAX_SPEED_15, midiToHz, midiToNoteName, parseSidwave } from "../sidwave.js";
 import { compileSidwaveBytes } from "../sidwaveOps.js";
 import { mantissaShift, maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { controlRegister, type FrameIr } from "./ir.js";
@@ -169,6 +169,8 @@ interface NoteSegment {
   phantom?: boolean;
   /** Frames before the entry end at which the gate goes off (the `gate_off` of the note); absent when the gate-off is the hard restart or a wavetable step. */
   gateOffFrames?: number;
+  /** True when the gate-on part before `gateOffFrames` is long enough to be written as a note of its own followed by a rest. */
+  splitGateOff?: boolean;
   /** Frequency registers from the note start to the start of the next note (gate on, release and restart). */
   freqs: number[];
   /** True when some call is not an equal-temperament pitch; a vibrato fit may explain it. */
@@ -381,6 +383,11 @@ export interface CallGrid {
    * next whole number above the rate, and a row is one player call of that speed (frame cycles divided by the speed).
    */
   retimed: boolean;
+  /**
+   * True on a retimed grid of a player that writes on no two calls in a row: the speed is then the next whole number above
+   * the rate of the calls that write (frame cycles divided by their shortest spacing), not above the player's call rate.
+   */
+  sparse: boolean;
   /** Cycles of one row: the play period, or the score's call period on a retimed grid. */
   rowCycles: number;
   /** Largest distance in cycles between the start of an IR call and the start of its row. */
@@ -391,6 +398,46 @@ export interface CallGrid {
 
 /** A spacing of at least this many median periods counts as that many player calls when the gaps are counted. */
 export const GAP_COUNT_MIN_PERIODS = 1.5;
+
+/** Largest distance of a call spacing from a whole number of periods, as a share of the period, when the common period of uneven spacings is searched. */
+export const COMMON_SPACING_TOLERANCE = 0.1;
+/** Share of the spacings that may be no whole number of periods when the common period is searched. */
+export const COMMON_SPACING_OUTLIERS = 0.05;
+/** Fewest spacings from which a common period is searched: with fewer, a period that fits by chance is too likely. */
+export const COMMON_SPACING_MIN_COUNT = 8;
+
+/**
+ * The common period of call spacings that are whole multiples of one player call. For k = 2, 3, ... the shortest spacing
+ * divided by k gives each spacing a whole number of calls; the period is then the sum of the spacings divided by the sum
+ * of their calls, so that the jitter of the shortest spacing is not multiplied into the long ones. The first k for which
+ * all but COMMON_SPACING_OUTLIERS of the spacings lie within COMMON_SPACING_TOLERANCE of a whole number of those periods
+ * gives the result, so the longest period that explains the spacings is taken. The outliers allow for an init call or a
+ * late first call; the shortest spacing is taken after the shortest COMMON_SPACING_OUTLIERS share. Undefined when no
+ * period of at least a frame divided by the highest speed of the language explains the spacings, or with fewer than
+ * COMMON_SPACING_MIN_COUNT spacings.
+ */
+export function commonCallSpacing(spacings: number[], frameCycles: number): number | undefined {
+  if (spacings.length < COMMON_SPACING_MIN_COUNT) return undefined;
+  const allowed = Math.floor(COMMON_SPACING_OUTLIERS * spacings.length);
+  const base = [...spacings].sort((a, b) => a - b)[allowed]!;
+  // k starts at 2: a shortest spacing of one call is the median gap count of measuredPeriod, and with k = 1 a player that
+  // calls several times per frame at uneven offsets would fit a period between its short and long spacings.
+  for (let k = 2; base > 0 && base / k >= frameCycles / SIDWAVE_MAX_SPEED_15; k++) {
+    let cycles = 0, calls = 0;
+    for (const s of spacings) {
+      const n = Math.round((s * k) / base);
+      if (n >= 1) { cycles += s; calls += n; }
+    }
+    const period = cycles / calls;
+    let misses = 0;
+    for (const s of spacings) {
+      const n = Math.round(s / period);
+      if (n < 1 || Math.abs(s / period - n) > COMMON_SPACING_TOLERANCE) misses++;
+    }
+    if (misses <= allowed) return period;
+  }
+  return undefined;
+}
 
 /**
  * Estimates the play period from the calls from `from` on. The IR has one call per group of writes, so a player call that
@@ -411,7 +458,16 @@ function measuredPeriod(ir: FrameIr, from: number): number {
   if (median <= 0 || span <= 0) return fallback;
   const gapsCounted = [0];
   for (const s of spacings) gapsCounted.push(gapsCounted[gapsCounted.length - 1]! + (s / median >= GAP_COUNT_MIN_PERIODS ? Math.round(s / median) : 1));
-  const useGaps = Math.abs(span / gapsCounted[gapsCounted.length - 1]! - median) <= CALL_RATE_TOLERANCE * median;
+  let useGaps = Math.abs(span / gapsCounted[gapsCounted.length - 1]! - median) <= CALL_RATE_TOLERANCE * median;
+  if (!useGaps) {
+    // A player that writes on only some of its calls, at uneven intervals, has a median spacing of several calls. Its
+    // period is then the common divisor of the spacings: the shortest spacing divided by the number of calls it spans.
+    const divisor = commonCallSpacing(spacings, ir.frameCycles);
+    if (divisor !== undefined) {
+      for (let k = 0; k < spacings.length; k++) gapsCounted[k + 1] = gapsCounted[k]! + Math.max(1, Math.round(spacings[k]! / divisor));
+      useGaps = true;
+    }
+  }
   // The period is the least-squares slope of the call starts over the call numbers, so that a part frame of uneven calls
   // at the end of the horizon does not bias it as the span divided by the number of spacings would.
   const n = gapsCounted.length;
@@ -423,6 +479,14 @@ function measuredPeriod(ir: FrameIr, from: number): number {
   }
   const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
   return Number.isFinite(slope) && slope > 0 ? slope : span / (n - 1);
+}
+
+/** The shortest spacing of the IR calls from `from` on, ignoring the shortest COMMON_SPACING_OUTLIERS share (0 with fewer than two calls). */
+function writtenSpacing(ir: FrameIr, from: number): number {
+  const spacings: number[] = [];
+  for (let k = from + 1; k < ir.calls.length; k++) spacings.push(ir.calls[k]!.startCycle - ir.calls[k - 1]!.startCycle);
+  spacings.sort((a, b) => a - b);
+  return spacings[Math.floor(COMMON_SPACING_OUTLIERS * spacings.length)] ?? 0;
 }
 
 /**
@@ -443,7 +507,11 @@ export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number): 
   const rate = ir.frameCycles / period;
   const nearest = Math.max(1, Math.round(rate));
   const retimed = n >= 2 && Math.abs(rate - nearest) > CALL_RATE_TOLERANCE * nearest;
-  const speed = retimed ? Math.max(1, Math.ceil(rate)) : nearest;
+  // A player that never writes on two calls in a row needs a row for each call that writes, not for each player call: the
+  // speed of a retimed grid then follows the shortest spacing of those calls (all but COMMON_SPACING_OUTLIERS of them).
+  const written = writtenSpacing(ir, from);
+  const sparse = retimed && written >= GAP_COUNT_MIN_PERIODS * period;
+  const speed = retimed ? Math.max(1, Math.ceil(ir.frameCycles / (sparse ? written : period))) : nearest;
   const rowCycles = retimed ? ir.frameCycles / speed : period;
   const rows = new Int32Array(n);
   let maxOffsetCycles = 0;
@@ -456,7 +524,7 @@ export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number): 
   const rowCount = n ? rows[n - 1]! + 1 : 0;
   return {
     speed, callsPerFrame: rate, playPeriodCycles: period, periodSource: playPeriodCycles === undefined ? "measured" : "header",
-    rows, rowCount, retimed, rowCycles, maxOffsetCycles: Math.round(maxOffsetCycles), filledRows: rowCount - n,
+    rows, rowCount, retimed, sparse, rowCycles, maxOffsetCycles: Math.round(maxOffsetCycles), filledRows: rowCount - n,
   };
 }
 
@@ -654,11 +722,13 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
     seg.entryEnd = next ? next.start : n;
     const releaseCalls = seg.entryEnd - seg.gateOff;
     const holdHr = next ? seg.gateOff >= end : false;
+    // Otherwise a short gate-on part is written as a wavetable that switches the gate off.
+    const minEntry = (i === 0 ? 2 * speed : seg.restart.calls) + speed;
     const viaGateOff = seg.gateOff < end && plainTail && !holdHr && releaseCalls % speed === 0 && releaseCalls / speed <= 255
       && seg.entryEnd - seg.start > releaseCalls;
     if (viaGateOff) seg.gateOffFrames = releaseCalls / speed;
-    // Otherwise a short gate-on part is written as a wavetable that switches the gate off.
-    const minEntry = (i === 0 ? 2 * speed : seg.restart.calls) + speed;
+    // A gate-on part long enough to be a note of its own can also be written as that note and a rest (see voiceEntries).
+    if (viaGateOff && seg.gateOff - seg.start >= minEntry) seg.splitGateOff = true;
     const useGateEnd = viaGateOff || (seg.gateOff < end && plainTail && seg.gateOff - seg.start >= minEntry);
     seg.length = useGateEnd && !viaGateOff ? seg.gateOff - seg.start : seg.entryEnd - seg.start;
     const progEnd = useGateEnd ? seg.gateOff : end;
@@ -1108,14 +1178,26 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
 
 // ---- step 6 and 7: structure and emission --------------------------------------------------------------------------
 
-type Entry = { kind: "note"; seg: NoteSegment; len: number } | { kind: "rest"; len: number } | { kind: "tie"; len: number };
+/** A note entry carries the `gate_off` (frames before its end) it is written with, if any. */
+type Entry = { kind: "note"; seg: NoteSegment; len: number; gateOff?: number } | { kind: "rest"; len: number } | { kind: "tie"; len: number };
 
-function voiceEntries(segs: NoteSegment[], rows: number): Entry[] {
+/**
+ * The entries of a voice. With `split`, a note whose gate goes off before its entry end (`gate_off`) and whose gate-on part
+ * is long enough to be a note of its own is written as that shorter note followed by a rest of the release calls. Both
+ * forms switch the gate off at the same call and compile to the same register writes; the split form has no `gate_off`,
+ * so the note can be a token, while the other keeps notes of different release in one length.
+ */
+function voiceEntries(segs: NoteSegment[], rows: number, speed: number, split = false): Entry[] {
   const entries: Entry[] = [];
   let pos = 0;
   for (const seg of segs) {
     if (seg.start > pos) entries.push({ kind: "rest", len: seg.start - pos });
-    entries.push({ kind: "note", seg, len: seg.length });
+    const release = (seg.gateOffFrames ?? 0) * speed;
+    if (split && seg.splitGateOff && release && seg.length === seg.entryEnd - seg.start) {
+      entries.push({ kind: "note", seg, len: seg.length - release }, { kind: "rest", len: release });
+    } else {
+      entries.push({ kind: "note", seg, len: seg.length, ...(seg.gateOffFrames ? { gateOff: seg.gateOffFrames } : {}) });
+    }
     pos = seg.start + seg.length;
   }
   if (pos < rows) entries.push({ kind: "rest", len: rows - pos });
@@ -1152,23 +1234,59 @@ export function blockEntries<E extends { kind: string; len: number }>(entries: E
 }
 
 function entryKey(e: Entry): string {
-  return e.kind === "note" ? `n${e.seg.midi}:${e.seg.instrument}:${e.len}:${e.seg.gateOffFrames ?? 0}` : `${e.kind[0]}${e.len}`;
+  return e.kind === "note" ? `n${e.seg.midi}:${e.seg.instrument}:${e.len}:${e.gateOff ?? 0}` : `${e.kind[0]}${e.len}`;
 }
 
-function grooveOf(entries: Entry[], unit: number, callsPerBeat: number, instNames: string[], defaultInst: number): { length: number; groove: unknown[] } {
-  const groove: unknown[] = [];
-  const beat = (calls: number): number => calls / callsPerBeat;
+/**
+ * The groove of a pattern with rows of `unit` calls. A note with a `gate_off`, or whose length is not a whole number of
+ * rows, is a mapping with its own `len`. Every other note is a note token followed by one tie token (`~`) per further
+ * row, which the compiler plays exactly like a mapping with that `len`. Runs of tokens are written as one compact token
+ * string (SIDWave 1.2 and later): a row costs two characters instead of a line.
+ */
+function grooveTokens(entries: Entry[], unit: number, callsPerBeat: number, instNames: string[], defaultInst: number): unknown[] {
+  const items: unknown[] = [];
+  let run: string[] = [];
+  const flush = (): void => {
+    if (run.length) items.push(run.join(" "));
+    run = [];
+  };
   for (const e of entries) {
     if (e.kind === "note") {
       const name = midiToNoteName(e.seg.midi);
       const inst = e.seg.instrument !== defaultInst ? instNames[e.seg.instrument]! : undefined;
-      if (e.len === unit && !e.seg.gateOffFrames) groove.push(inst ? `${name}@${inst}` : name);
-      else groove.push({ note: name, ...(inst ? { inst } : {}), len: beat(e.len), ...(e.seg.gateOffFrames ? { gate_off: e.seg.gateOffFrames } : {}) });
+      if (e.len % unit === 0 && !e.gateOff) {
+        run.push(inst ? `${name}@${inst}` : name);
+        for (let i = 1; i < e.len / unit; i++) run.push("~");
+      } else {
+        flush();
+        items.push({ note: name, ...(inst ? { inst } : {}), len: e.len / callsPerBeat, ...(e.gateOff ? { gate_off: e.gateOff } : {}) });
+      }
       continue;
     }
-    for (let i = 0; i < e.len / unit; i++) groove.push(e.kind === "rest" ? "-" : "~");
+    for (let i = 0; i < e.len / unit; i++) run.push(e.kind === "rest" ? "-" : "~");
   }
-  return { length: beat(unit), groove };
+  flush();
+  return items;
+}
+
+/**
+ * The pattern of a block. The row length is `unit` (the common divisor of the rests and ties) or, when that is shorter
+ * as text, the common divisor of the rests, ties and the notes that can be written as tokens: notes then become a token
+ * and ties instead of a mapping. Both forms compile to the same player data.
+ */
+function grooveOf(entries: Entry[], unit: number, callsPerBeat: number, instNames: string[], defaultInst: number): { length: number; groove: unknown } {
+  let fine = unit;
+  for (const e of entries) if (e.kind === "note" && !e.gateOff) fine = gcd(fine, e.len);
+  let best = grooveTokens(entries, unit, callsPerBeat, instNames, defaultInst);
+  let bestUnit = unit;
+  if (fine !== unit) {
+    const other = grooveTokens(entries, fine, callsPerBeat, instNames, defaultInst);
+    if (JSON.stringify(other).length < JSON.stringify(best).length) {
+      best = other;
+      bestUnit = fine;
+    }
+  }
+  return { length: bestUnit / callsPerBeat, groove: best.length === 1 && typeof best[0] === "string" ? best[0] : best };
 }
 
 function sequenceText(names: string[]): string {
@@ -1184,7 +1302,7 @@ function sequenceText(names: string[]): string {
 
 interface Layout {
   blockBars: number | "flat";
-  voices: Array<{ patterns: Record<string, { length: number; groove: unknown[] }>; sequence: string; maxBeats: number }>;
+  voices: Array<{ patterns: Record<string, { length: number; groove: unknown }>; sequence: string; maxBeats: number }>;
 }
 
 function layoutVoices(entriesByVoice: Entry[][], rows: number, callsPerBeat: number, instNames: string[], defaults: number[],
@@ -1194,7 +1312,7 @@ function layoutVoices(entriesByVoice: Entry[][], rows: number, callsPerBeat: num
     const blocks = blockEntries(entries, block);
     const names: string[] = [];
     const known = new Map<string, string>();
-    const patterns: Record<string, { length: number; groove: unknown[] }> = {};
+    const patterns: Record<string, { length: number; groove: unknown }> = {};
     let maxBeats = 0;
     for (const b of blocks) {
       maxBeats = Math.max(maxBeats, b.reduce((n, e) => n + e.len, 0) / callsPerBeat);
@@ -1257,9 +1375,11 @@ export function clampRestarts(document: Record<string, unknown>, callsPerBeat: n
   const instruments = document.instruments as Record<string, { hard_restart?: { frames: number; adsr?: unknown; test?: boolean; wave?: string } }> | undefined;
   if (!instruments) return 0;
   const shortest = new Map<string, number>();
-  for (const voice of (document.voices ?? []) as Array<{ instrument: string; patterns: Record<string, { length: number; groove: unknown[] }> }>) {
+  for (const voice of (document.voices ?? []) as Array<{ instrument: string; patterns: Record<string, { length: number; groove: unknown }> }>) {
     for (const pattern of Object.values(voice.patterns)) {
-      const g = pattern.groove;
+      // A compact token string holds one token per row.
+      const g = (Array.isArray(pattern.groove) ? pattern.groove : [pattern.groove])
+        .flatMap((entry: unknown) => (typeof entry === "string" ? entry.split(" ") : [entry]));
       for (let i = 0; i < g.length; i++) {
         const entry = g[i];
         let note = typeof entry === "object" && entry !== null ? (entry as { note?: string }).note : (entry as string);
@@ -1555,10 +1675,12 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     unsupported.unshift({
       kind: "call_rate",
       detail: `the player is called ${rate.toFixed(3)} times per frame, not a whole multiple of the frame rate; the score uses speed ${speed}, `
-        + `each call starts at the nearest free player call (largest offset ${grid.maxOffsetCycles} cycles), and per-call tables run ${((speed / rate - 1) * 100).toFixed(1)} percent faster`,
+        + (grid.sparse
+          ? `it writes on no two calls in a row, so each call that writes starts at the nearest free player call of the score (largest offset ${grid.maxOffsetCycles} cycles)`
+          : `each call starts at the nearest free player call (largest offset ${grid.maxOffsetCycles} cycles), and per-call tables run ${((speed / rate - 1) * 100).toFixed(1)} percent faster`),
       evidence: {
         periodCycles: source.periodCycles, callsPerFrameExact: source.callsPerFrameExact, callsPerFrame: rate, playPeriodCycles: grid.playPeriodCycles,
-        periodSource: grid.periodSource, speed, maxOffsetCycles: grid.maxOffsetCycles, filledRows: grid.filledRows,
+        periodSource: grid.periodSource, speed, sparse: grid.sparse, maxOffsetCycles: grid.maxOffsetCycles, filledRows: grid.filledRows,
       },
     });
   }
@@ -1844,7 +1966,11 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   for (const segs of segsByTrack) for (const x of segs) lastRow = Math.max(lastRow, x.start + x.length);
   const bars = Math.max(1, Math.ceil(lastRow / (BEATS_PER_BAR * callsPerBeat)));
   const paddedRows = bars * BEATS_PER_BAR * callsPerBeat;
-  const entriesByVoice = segsByTrack.map((segs) => voiceEntries(segs, paddedRows));
+  const entriesByVoice = segsByTrack.map((segs) => voiceEntries(segs, paddedRows, speed));
+  // Notes with a `gate_off` that can also be written as a shorter note and a rest give a second set of entries; the
+  // layout with the shorter text is kept.
+  const variants = [entriesByVoice];
+  if (segsByTrack.some((segs) => segs.some((seg) => seg.splitGateOff))) variants.push(segsByTrack.map((segs) => voiceEntries(segs, paddedRows, speed, true)));
   const defaults = segsByTrack.map((segs) => {
     const counts = new Map<number, number>();
     for (const s of segs) counts.set(s.instrument, (counts.get(s.instrument) ?? 0) + 1);
@@ -1901,16 +2027,23 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     }],
   });
   const alternatives: Array<{ blockBars: number | "flat"; bytes: number; document: Record<string, unknown> }> = [];
-  for (const blockBars of ["flat", ...BLOCK_BARS] as const) {
-    if (!entriesByVoice.length) break;
-    // A pattern lasts at most MAX_PATTERN_BEATS; a flat layout is only possible for a short tune.
-    if (blockBars === "flat" ? paddedRows / callsPerBeat > MAX_PATTERN_BEATS : blockBars * BEATS_PER_BAR > MAX_PATTERN_BEATS) continue;
-    const layout = layoutVoices(entriesByVoice, paddedRows, callsPerBeat, instNames, defaults, blockBars);
-    if (layout.voices.some((v) => v.maxBeats > MAX_PATTERN_BEATS)) continue;
-    const document = build(layout);
-    alternatives.push({ blockBars, bytes: YAML.stringify(document).length, document });
+  for (const entries of variants) {
+    for (const blockBars of ["flat", ...BLOCK_BARS] as const) {
+      if (!entries.length) break;
+      // A pattern lasts at most MAX_PATTERN_BEATS; a flat layout is only possible for a short tune.
+      if (blockBars === "flat" ? paddedRows / callsPerBeat > MAX_PATTERN_BEATS : blockBars * BEATS_PER_BAR > MAX_PATTERN_BEATS) continue;
+      const layout = layoutVoices(entries, paddedRows, callsPerBeat, instNames, defaults, blockBars);
+      if (layout.voices.some((v) => v.maxBeats > MAX_PATTERN_BEATS)) continue;
+      const document = build(layout);
+      alternatives.push({ blockBars, bytes: YAML.stringify(document).length, document });
+    }
   }
-  const chosen = alternatives.length ? alternatives.reduce((a, b) => (b.bytes < a.bytes ? b : a)) : undefined;
+  // A layout with one pattern per voice for the whole score (flat, or blocks of at least the score's bars) cannot be split
+  // into sections at a bar line, so it is taken only when no shorter block fits. The compact token strings make it the
+  // shortest text for many short scores.
+  const split = alternatives.filter((a) => a.blockBars !== "flat" && a.blockBars < bars);
+  const pool = split.length ? split : alternatives;
+  const chosen = pool.length ? pool.reduce((a, b) => (b.bytes < a.bytes ? b : a)) : undefined;
   // A tune without a gated note still needs one voice for the score to compile: a single rest.
   const silent: Layout = { blockBars: "flat", voices: [{ patterns: { P1: { length: 1 / callsPerBeat, groove: ["-"] } }, sequence: "P1", maxBeats: 0 }] };
   if (!used.length) { voiceIds.push(1); entriesByVoice.push([]); defaults.push(0); }
@@ -1929,7 +2062,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   return {
     document, text, speed, tempo, callsPerBeat, firstCall, rowStart, rows, tuningCents: tuning.cents,
     callGrid: {
-      speed, callsPerFrame: grid.callsPerFrame, playPeriodCycles: grid.playPeriodCycles, periodSource: grid.periodSource, retimed: grid.retimed,
+      speed, callsPerFrame: grid.callsPerFrame, playPeriodCycles: grid.playPeriodCycles, periodSource: grid.periodSource, retimed: grid.retimed, sparse: grid.sparse,
       maxOffsetCycles: grid.maxOffsetCycles, filledRows: grid.filledRows,
     },
     noteCount: allSegs.filter((x) => !x.phantom && !x.lead).length, phantomNotes: allSegs.filter((x) => x.phantom).length, instrumentCount: finalDefs.length, patternCount,

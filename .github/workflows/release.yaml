@@ -78,8 +78,9 @@ jobs:
       - run: npm run check:consumer
       - run: npm run check:types
       - name: Publish
+        # npm trusted publishing (OIDC, id-token: write above): no npm token is passed, so a publish can only
+        # authenticate through the trusted publisher configured for the package on npmjs.com.
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           PKG: ${{ steps.tag.outputs.name }}
           DIST_TAG: ${{ steps.tag.outputs.dist_tag }}
         run: npm publish --workspace "$PKG" --provenance --access public --tag "$DIST_TAG"

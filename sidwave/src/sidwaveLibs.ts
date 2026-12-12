@@ -309,7 +309,7 @@ class Loader {
     for (const key of Object.keys(raw)) {
       if (!LIBRARY_KEYS.has(key)) fail(at(`$.${key}`), `not allowed in a library (a library has ${[...LIBRARY_KEYS].join(", ")} and no timeline)`);
     }
-    if (!["1.4", "1.5", "1.6"].includes(String(raw.sidwave))) fail(at("$.sidwave"), "a library requires sidwave: 1.4, 1.5 or 1.6");
+    if (!["1.4", "1.5", "1.6", "1.7"].includes(String(raw.sidwave))) fail(at("$.sidwave"), "a library requires sidwave: 1.4, 1.5, 1.6 or 1.7");
     const lib = raw.library;
     if (!isMap(lib)) fail(at("$.library"), "missing library metadata (name, version, licence, provenance)");
     for (const key of Object.keys(lib)) if (!["name", "version", "licence", "provenance"].includes(key)) fail(at(`$.library.${key}`), "unknown library field");
@@ -336,7 +336,7 @@ class Loader {
     }
     const tables: LoadedLibrary["tables"] = { wavetable: {}, pulsetable: {}, filtertable: {} };
     if (raw.tables !== undefined) {
-      if (String(raw.sidwave) !== "1.6") fail(at("$.tables"), "tables requires sidwave: 1.6");
+      if (String(raw.sidwave) !== "1.6" && String(raw.sidwave) !== "1.7") fail(at("$.tables"), "tables requires sidwave: 1.6");
       if (!isMap(raw.tables)) fail(at("$.tables"), "expected a mapping with wavetable, pulsetable and filtertable");
       for (const [kind, value] of Object.entries(raw.tables)) {
         if (!(TABLE_KINDS as readonly string[]).includes(kind)) fail(at(`$.tables.${kind}`), "unknown table kind (use wavetable, pulsetable or filtertable)");

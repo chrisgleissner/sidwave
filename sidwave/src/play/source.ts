@@ -156,7 +156,14 @@ export function buildPlayTune(source: PlaySource, options: TuneOptions): PlayTun
         if (!(again instanceof Error && again.name === "SidwaveValidationError")) throw again;
       }
     }
+    // The Ultimate Audio sampler needs the PRG on a device; the local engine plays the SID-only program.
+    if (options.target === "local" && doc.sampler && !doc.samples) {
+      tune.sid = toSid({ ...doc, sampler: undefined }, run(() => compileSidwaveToPrg(doc, { loop: selected.loop, sampler: "off" })).prg);
+      notes.push("the local engine does not play the Ultimate Audio sampler; the SID voices are played (\"sidwave render\" mixes the sampler in, and a C64 Ultimate or Ultimate 64 with the sampler enabled plays the PRG)");
+    }
   }
+  if (doc.sampler && options.target === "vice") notes.push("VICE has no Ultimate Audio sampler: the PRG finds no sampler and plays the SID voices only");
+  if (doc.sampler && options.target === "u64") notes.push("the sampler voices need Ultimate Audio enabled with the sampler mapped at $DF20 and a REU of at least the bank's size; without them the PRG plays the SID voices only");
   if (selected.skipSeconds > 0 && options.target !== "local") {
     notes.push(`playback starts at bar ${selected.startBar}, the start of the section that contains bar ${options.fromBar}; only the local target starts inside a section`);
     tune.skipSeconds = 0;

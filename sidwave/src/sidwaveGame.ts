@@ -11,6 +11,7 @@ import {
   compileSidwaveGameImage, compileSidwaveToSid, type SidwaveGameImage,
 } from "./sidwaveCompiler.js";
 import type { SidwaveFinding } from "./sidwaveLint.js";
+import { samplerDeviceModel, type SamplerBankEntry } from "./sidwaveSampler.js";
 import { Cpu6502 } from "./sidwaveEmulator.js";
 
 export type SidwaveSymbolFormat = "64tass" | "acme" | "kickass" | "ca65" | "vice" | "json";
@@ -148,6 +149,21 @@ export interface SidwaveGameContract {
   system: SystemMode;
   /** Present with a data origin: the player expects exactly these data bytes (not verified at run time). */
   data?: { origin: number; bytes: number; sha256: string };
+  /** SIDWave 1.7: the Ultimate Audio sampler; present when the score uses it. */
+  sampler?: {
+    /** Detection and REU check routine; the game calls it once before init. */
+    detect: number;
+    /** The detection result byte (1 = sampler and bank found). */
+    present: number;
+    /** Registers the player writes besides the SIDs: [start, end). */
+    registers: { start: number; end: number };
+    /** REU offset at which the game places the bank. */
+    reuBase: number;
+    bankBytes: number;
+    target: string;
+    bank: SamplerBankEntry[];
+    note: string;
+  };
 }
 
 export interface SidwaveGameBuild {
@@ -218,6 +234,10 @@ function publicLabels(image: SidwaveGameImage): Array<[string, number, string]> 
   if (image.zeroPageRanges.length > 1) labels.push(["sidwave_zp_sid_io", image.zeroPage + 2, "zero page: SID pointer (2 bytes)"]);
   labels.push(["sidwave_play_calls_per_frame", image.playCallsPerFrame, image.songs ? "play calls per video frame of song 0 (see the contract for the others)" : "play calls per video frame"]);
   if (image.songs) labels.push(["sidwave_songs", image.songs.length, "number of songs"]);
+  if (image.sampler) {
+    labels.push(["sidwave_sampler_detect", image.sampler.installAddress, "Ultimate Audio: detection and REU check; call after loading the bank and before init (1 MHz)"]);
+    labels.push(["sidwave_sampler_present", image.sampler.flagAddress, "Ultimate Audio: 1 when the sampler and the REU bank were found"]);
+  }
   if (image.effects) {
     labels.push(["sidwave_effects", image.effects.length, "number of effects"]);
     for (const effect of image.effects) {
@@ -251,6 +271,10 @@ function contractLines(contract: SidwaveGameContract, build: { cycles: SidwaveGa
     `cycles per play call: ${build.cycles.worst === null ? "not measured" : `worst ${build.cycles.worst} (measured), average ${build.cycles.average!.toFixed(1)} (measured)`}, upper bound ${build.cycles.estimatedWorst} (estimated)`,
   ];
   if (contract.data) lines.push(`data: ${contract.data.bytes} bytes at $${hex(contract.data.origin)}, SHA-256 ${contract.data.sha256} (not verified at run time)`);
+  if (contract.sampler) {
+    lines.push(`Ultimate Audio sampler: detect $${hex(contract.sampler.detect)}, present flag $${hex(contract.sampler.present)}, registers $DF20-$DFFF, bank ${contract.sampler.bankBytes} bytes at REU offset $${contract.sampler.reuBase.toString(16).toUpperCase()}`);
+    lines.push(`sampler: ${contract.sampler.note}`);
+  }
   return lines;
 }
 
@@ -291,7 +315,15 @@ function measure(image: SidwaveGameImage): Measured {
   const mem = new Uint8Array(0x10000);
   mem.set(image.player, image.origin);
   if (image.data) mem.set(image.data, image.dataOrigin!);
-  const cpu = new Cpu6502(mem);
+  // Measure with the sampler present, found by the detection routine the game calls, so the cycles include the
+  // sampler register writes.
+  const device = image.sampler ? samplerDeviceModel() : undefined;
+  device?.attach(mem);
+  const cpu = new Cpu6502(mem, device ? { read: (address) => device.read(address), write: (address, value) => device.write(address, value) } : {});
+  if (image.sampler) {
+    cpu.call(image.sampler.installAddress);
+    if (mem[image.sampler.flagAddress] !== 1) throw new Error("SIDWAVE game build: the sampler detection did not find the modelled sampler");
+  }
   const clock = image.system === "NTSC" ? 1 : 0;
   let stack = 0;
   const run = (song: number, totalFrames: number, loop: boolean, loopFrame: number | undefined) => {
@@ -454,6 +486,12 @@ export function compileSidwave(doc: ParsedSidwave, options: SidwaveGameOptions):
     playCallsPerSecond: image.framesPerSecond,
     system: image.system,
     ...(image.data ? { data: { origin: image.dataOrigin!, bytes: image.data.length, sha256: createHash("sha256").update(image.data).digest("hex") } } : {}),
+    ...(image.sampler ? { sampler: {
+      detect: image.sampler.installAddress, present: image.sampler.flagAddress, registers: { start: 0xdf20, end: 0xe000 },
+      reuBase: image.sampler.base, bankBytes: image.sampler.bank.bytes.length, target: image.sampler.target,
+      bank: image.sampler.bank.entries,
+      note: "load the bank into the REU at reuBase, then call detect at 1 MHz before init with the sampler mapping (Map Ultimate Audio $DF20-DFFF) and the REU enabled; detect writes the REU registers $DF02-$DF0A and leaves present at 0 when the sampler or the bank is missing, and the music then plays without samples",
+    } } : {}),
   };
   const labelEntries = publicLabels(image);
   const entries: Array<[string, number, string]> = [...labelEntries];

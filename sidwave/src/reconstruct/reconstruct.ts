@@ -175,15 +175,18 @@ export function summariseFdiff(result: FDiffResult, alignment: { expectedCall: n
   };
 }
 
-/** F-diff of two IRs at the alignment (of three candidates) with the fewest differing calls. */
-export function bestFdiff(expected: FrameIr, observed: FrameIr, firstExpected = 0): FDiffSummary {
+/**
+ * F-diff of two IRs at the alignment (of three candidates) with the fewest differing calls. `alignBy` "time" pairs the
+ * calls by start cycle instead of by index (see `fdiff`).
+ */
+export function bestFdiff(expected: FrameIr, observed: FrameIr, firstExpected = 0, alignBy: "call" | "time" = "call"): FDiffSummary {
   let best: FDiffSummary | undefined;
   const firstObserved = leadingCalls(observed);
   // The first candidate skips the init call of each trace; the others cover tunes whose first call is not an init.
   const candidates: Array<readonly [number, number]> = [[firstExpected, firstObserved], [0, 0], [0, 1], [1, 0], [1, 1]];
   for (const [e, o] of candidates) {
     if (e >= expected.calls.length || o >= observed.calls.length) continue;
-    const summary = summariseFdiff(fdiff(expected, observed, { alignExpected: e, alignObserved: o }), { expectedCall: e, observedCall: o }, e === candidates[0]![0] && o === candidates[0]![1]);
+    const summary = summariseFdiff(fdiff(expected, observed, { alignExpected: e, alignObserved: o, alignBy }),{ expectedCall: e, observedCall: o }, e === candidates[0]![0] && o === candidates[0]![1]);
     const score = summary.differingCalls + (summary.callCountMismatch ? 1 : 0);
     const bestScore = best ? best.differingCalls + (best.callCountMismatch ? 1 : 0) : Infinity;
     if (score < bestScore) best = summary;
@@ -276,7 +279,9 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       const exp = trim ? trimIr(original, recovered.firstCall, horizonSeconds) : original;
       const obs = trim ? trimIr(recompiled, first, horizonSeconds) : recompiled;
       const fd = bestFdiff(exp, obs, recovered.firstCall);
-      const state = fd.equal && fd.standardAlignment ? fd : bestFdiff(stateOnlyIr(exp), stateOnlyIr(obs), recovered.firstCall);
+      // The register state is compared at equal times: a player that writes the SID on only some of its calls has no IR
+      // call for the others, so call i of the two traces is not the same player call.
+      const state = fd.equal && fd.standardAlignment ? fd : bestFdiff(stateOnlyIr(exp), stateOnlyIr(obs), recovered.firstCall, "time");
       timings.retraceMs += performance.now() - tr0;
       return { fd, state };
     };

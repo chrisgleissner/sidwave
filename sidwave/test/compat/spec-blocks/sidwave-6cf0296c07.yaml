@@ -1,0 +1,19 @@
+sidwave: 1.7
+title: Sampler sketch
+tempo: 125.31
+sampler:
+  target: c64u
+  bank: { base: 0xC00000, load: embed }
+  max_cents: 5
+  defs:
+    kick: { kit: kick, rate: 16000 }
+    hat: { kit: hat, rate: 16000, gain_db: -4 }
+    bell: { synth: { layers: [{ osc: sine, freq: 880 }], env: { a: 1, d: 400, s: 0, r: 150 } }, rate: 16000, root: A5 }
+  instruments:
+    bell: { sample: bell, volume: 30, pan: 5, env: { a: 0, d: 0, s: 1, r: 250 } }
+    hat: { sample: hat, volume: 24, choke: hats, cut_ms: 10 }
+voices:
+  - { id: u1, sampler: 0, patterns: { beat: { length: 0.25, drums: { kit: { k: "sample:kick", h: "sample:hat" }, steps: "k.h.k.h." } } } }
+  - { id: u2, sampler: [1, 2], instrument: sample:bell, patterns: { tune: { groove: [{ note: A5, len: 1, pan: 4 }, { note: E6, len: 1, vol: { from: 30, to: 10 } }] } } }
+timeline:
+  - { bars: 2, layers: { u1: beat, u2: tune } }

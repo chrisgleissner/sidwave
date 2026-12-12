@@ -459,7 +459,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   const title = options.title ?? (song.name || "Imported GoatTracker song");
   const tempoStart = tempoAt(0);
   const built = trackerSongToScore({ tempo: tempoStart, ...(speed > 1 ? { speed } : {}), voices: trackerVoices, patterns }, {
-    title, ...(song.author ? { author: song.author } : {}), mode, instrumentDefs: defs, ...(options.maxVersion ? { maxVersion: options.maxVersion } : {}),
+    title, ...(song.author ? { author: song.author } : {}), mode, instrumentDefs: { defs, version: allow16 ? "1.6" : "1.3" }, ...(options.maxVersion ? { maxVersion: options.maxVersion } : {}),
     header: [`Imported from a ${song.family} song file (${song.magic}) by SIDWave.`, `One pattern row is ${rowsPerBeat === 1 ? "one beat" : `1/${rowsPerBeat} of a beat`}; see the import report for what was approximated or dropped.`,
       ...(song.copyright ? [`Copyright text of the source: ${song.copyright.replace(/[\r\n]/g, " ")}`] : [])],
     validate: options.validate !== false,

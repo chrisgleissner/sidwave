@@ -39,7 +39,7 @@ export const HELP = `sidwave: compile SIDWave scores to C64 programs and SID fil
 
 Usage:
   sidwave validate <file> [--json] [--allow-dir <dir>]
-  sidwave compile  <file> [-o <out>] [--format prg|sid] [--loop|--no-loop] [--song <n>] [--json] [--allow-dir <dir>]
+  sidwave compile  <file> [-o <out>] [--format prg|sid] [--loop|--no-loop] [--song <n>] [--no-sampler] [--json] [--allow-dir <dir>]
   sidwave compile  <file> --target game --origin <addr> [--data-origin <addr>] [--zp <addr>] [--symbols <list>]
                           [--symbols-all] [--no-measure] [--max-cycles <n>] [--reloc] [--format bin|sid|asm]
                           [--asm 64tass|acme|kickass|ca65] [-o <out>] [--loop|--no-loop] [--json]
@@ -125,6 +125,8 @@ interface Options {
   asm?: string;
   reloc: boolean;
   maxCycles?: number;
+  /** `compile --no-sampler`: leave the Ultimate Audio sampler voices out (the SID-only program). */
+  noSampler?: boolean;
   /** Flags of verify, render, trace and sid-info. */
   run: RunFlags;
   /** Flags of analyze, compare, isolate, preserve and extract-instruments. */
@@ -158,7 +160,7 @@ function parseArgs(args: string[], command: string): Options {
     }
     if (arg === "--") { options.positional.push(...args.slice(i + 1)); break; }
     if (takeAnalyzeFlag(command, options.analyze, arg, inline, () => args[++i])) continue;
-    if (!(command === "compile" && arg === "--song") && takeRunFlag(options.run, arg, inline, () => args[++i])) continue;
+    if (!(command === "compile" && (arg === "--song" || arg === "--no-sampler")) && takeRunFlag(options.run, arg, inline, () => args[++i])) continue;
     if (VALUE_FLAGS.has(arg)) {
       const value = inline ?? args[++i];
       if (value === undefined) throw new UsageError(`${arg} needs a value`);
@@ -179,6 +181,7 @@ function parseArgs(args: string[], command: string): Options {
     } else if (inline !== undefined) throw new UsageError(`${arg} does not take a value`);
     else if (arg === "--loop") options.loop = true;
     else if (arg === "--no-loop") options.loop = false;
+    else if (arg === "--no-sampler" && command === "compile") options.noSampler = true;
     else if (arg === "--json") options.json = true;
     else if (arg === "--strict") options.strict = true;
     else if (arg === "--force") options.force = true;
@@ -270,17 +273,25 @@ function compile(io: CliIo, options: Options): number {
   const stem = basename(file, extname(file)).replace(/\.sidwave$/i, "");
   const outPath = toStdout ? undefined : resolve(io.cwd, options.output ?? `${stem}.${format}`);
   if (outPath !== undefined && sameFile(outPath, path)) throw new UsageError("the output file is the input file; refusing to overwrite it");
-  const compiled = withFile(file, () => compileSidwaveBytes(parseSidwave(text, confinedReadOptions(io.cwd, options.allowDirs, path)), { format, ...(options.loop === undefined ? {} : { loop: options.loop }), ...(options.song === undefined ? {} : { song: options.song }) }));
+  const compiled = withFile(file, () => compileSidwaveBytes(parseSidwave(text, confinedReadOptions(io.cwd, options.allowDirs, path)), { format, ...(options.loop === undefined ? {} : { loop: options.loop }), ...(options.song === undefined ? {} : { song: options.song }), ...(options.noSampler ? { sampler: "off" as const } : {}) }));
   const { summary, bytes } = compiled;
+  // SIDWave 1.7, bank.load: external: the sampler bank and its manifest go next to the program, for the host that loads the REU.
+  const ua = compiled.result.sampler;
+  const bankFiles = outPath && ua && ua.load === "external" ? { bin: outPath.replace(/\.[^./]+$/, "") + ".ua.bin", json: outPath.replace(/\.[^./]+$/, "") + ".ua.json" } : undefined;
   if (outPath === undefined) io.outBytes(bytes);
   else {
     try {
       mkdirSync(dirname(outPath), { recursive: true });
       writeFileSync(outPath, bytes);
+      if (bankFiles && ua) {
+        writeFileSync(bankFiles.bin, ua.bank.bytes);
+        writeFileSync(bankFiles.json, `${JSON.stringify({ base: ua.base, load: ua.load, target: ua.target, size: ua.bank.bytes.length, entries: ua.bank.entries }, null, 2)}\n`);
+      }
     } catch (error) {
       throw new SidwaveOperationError("input", `cannot write ${outPath}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}`, { file: outPath });
     }
   }
+  if (bankFiles) io.err(`sampler bank: ${bankFiles.bin} (${ua!.bank.bytes.length} bytes at REU offset $${ua!.base.toString(16).toUpperCase()}), manifest ${bankFiles.json}\n`);
   const where = outPath ?? "standard output";
   const line = `${where}: ${summary.format.toUpperCase()} ${summary.outputBytes} bytes, ${summary.durationSeconds.toFixed(1)} s, ${summary.sidCount} SID${summary.sidCount === 1 ? "" : "s"}`;
   const report = options.json ? `${JSON.stringify(envelope("compile", true, { result: { file, output: outPath ?? null, ...summary } }), null, 2)}\n` : `${line}\n`;

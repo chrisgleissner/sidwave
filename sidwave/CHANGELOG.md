@@ -7,17 +7,59 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 ### Added
 
 - GoatTracker import keeps the song structure and the pattern commands: order lists with transpose, repeat and restart become shared sections or per-voice tracks with `loop_to`, tempo commands (including funk tempo) become the exact frame grid of SIDWave 1.6, portamento, vibrato, AD, SR, waveform, filter and volume commands become mid-note changes and legato portamento, absolute speed-table vibrato is written as `depth_reg`, and the filter table keeps low-pass plus band-pass and the routing mask. `sidwave convert --max-version` below 1.6 falls back with typed losses.
-- GoatTracker import reads instruments named like a library drum (`kick`, `snare`, `clap`, `tom`, `crash`, `open_hat`, `hat`) as drums: their notes become kit hits of the imported instrument, so an exported drum part keeps its drum identity (`convert --verify` drum identity 1 for the video score). Closes #60.
 
-### Changed
+## 0.12.1 - 2026-12-10
 
-- GoatTracker export builds each instrument from its compiled instrument program: wavetable (waveforms, relative and absolute notes, delays, loops, slides per semitone), pulse table, filter table, speed-table vibrato with its delay, and the hard restart as gate timer and first wave. Identical tables are stored once. What GoatTracker cannot hold is reported with typed losses. See `doc/interchange.md`.
-- GoatTracker export chooses rows per beat and gives every row the number of player calls that keeps the beat length, with funk tempo or tempo commands where the row length changes: a 140 BPM score plays at 139.88 BPM instead of 125.31 BPM. The result reports `tempo`, the speed `multiplier` and the global `hardRestartAdsr`.
+### Fixed
+
+- A sampler definition is no longer limited to 0x18000 samples. That limit applies to CIA2 digis, whose data must fit below $D000. Sampler samples live in the REU, so the limit is the 24-bit length register of a definition, and a bank is still refused when it runs past the end of the 16 MB REU. The CIA digi limit and its message are unchanged.
+
+## 0.12.0 - 2026-12-10
+
+SIDWave language version 1.7 is added. A score without `sampler:` compiles to the same bytes as before, and a 1.7 document without `sampler:` compiles to the same bytes as the same document declared as 1.6.
 
 ### Added
 
-- `sidwave import song.sng --rows-per-beat <n>` (library option `rowsPerBeat`), passed by `convert --verify` from the export report. GoatTracker import reads gate timer bit 6 as `legato`, keeps noise in a first-frame waveform, gives a hold row after a modulation step its own step (`add: 0`) and a wavetable jump target its own step, and reports steps longer than 255 frames.
-- `sidwave import song.sng --speed <n> --hard-restart-adsr <hex>` (library options `speed` and `hardRestartAdsr` of `importGoatTracker`) read a song made for the multispeed player and with a hard-restart ADSR other than `0F00`. `convert --verify` passes both from the export.
+- Ultimate Audio sampler (`sidwave: 1.7`): a top-level `sampler:` block with sample definitions (WAV, raw, `synth` or `kit` sources, 8 or 16 bits, 1 to 48 kHz, loops, deterministic conversion), sampler instruments (key zones, volume, pan, envelope, `release: play_out`, choke groups, `cut_ms`, transpose) and the REU bank (`base`, `load: embed | external`). Sampler voices `{ id: u1, sampler: [0, 1], patterns }` play `groove` and `drums` patterns with per-note `vol` and `pan` (values or ramps) on fixed hardware voices 0-6. See `doc/ultimate-sampler.md` and the 1.7 chapter of `data/sound/sidwave.md`.
+- PRG player: one stream command (`$F0`) for starts and register writes, sampler detection and an REU size check before any sampler write, an embedded bank copied with REU DMA, and a SID-only fallback when the sampler or the REU is missing. Game build with `load: external`, exporting `sidwave_sampler_detect` and `sidwave_sampler_present`, with the bank in the contract.
+- `sidwaveSamplerEvents` returns the sampler register writes of a song per player call without building a PRG; the compile option `samplerOriginBeats` keeps the voice of a hit stable across windows of one piece. `traceDocument` returns the sampler writes (`samplerStarts`, `samplerWrites`, `samplerInitWrites`, `samplerSpans`) and takes `sampler: "present" | "absent"`.
+- `render` mixes the sampler with a model of the FPGA voice and mixer logic and the firmware mixer settings, in stereo by default, with `--channels`, `--no-sampler`, `--sampler-gain`, `--sampler-volume` and `--sampler-pan`. The level against the SID comes from a calibration in `data/sampler/calibration.json` (gain, pan matrix with crosstalk, volume law, 16-bit correction and SID-model factor per target and mixer setting, with evidence and provenance), which the render summary names; `--sampler-gain` adds to it. The C64U calibrations were measured on a C64 Ultimate (firmware 1.2.1, FPGA 126) at two mixer settings, all channels 0 dB and Center (the default) and SID Noel's mixer; other targets use the FPGA and firmware model. `trace` prints sampler writes as rows with `sid` = `ua`. `verify` compares the sampler writes per player call.
+- `compile --no-sampler` (compile option `sampler: "off"`) builds the SID-only program; `compile` writes `<name>.ua.bin` and `<name>.ua.json` for `load: external`. Package subpath `sidwave/sampler`.
+- A PSID of a score with `sampler:` is refused with "the Ultimate Audio sampler needs PRG or game output"; local `play` plays its SID voices only.
+- Example `examples/sampler/bells_and_drums.yaml`.
+
+## 0.11.1 - 2026-12-05
+
+No SIDWave language version is added. The compiled bytes of committed scores are unchanged.
+
+### Fixed
+
+- A voice with a filter table on a SID without `filter.owner` (for example the unison or echo copy of a voice whose SID is the filter owner) made the player run the owner filter routine with voice index $FF. Table updates then wrote 255 bytes past the voice state arrays, into the voice streams, so other voices played wrong notes, wrong ADSR values or ran away. A SID without an owner now keeps the newest-voice filter routine (`ft_shared`) as in scores without any owner. The player code changes only for a score that has a `filter.owner` and also a voice with a filter table on a SID without an owner. Centre mirror SIDs do not count. All committed scores compile to the same bytes as before.
+
+## 0.11.0 - 2026-12-04
+
+Before 1.0.0, a minor version may contain breaking changes. This release has one: the parser now rejects a non-boolean `accented`, `glide` or `legato` (see "Changed"). No SIDWave language version is added. The compiled bytes of committed scores are unchanged.
+
+### Added
+
+- Tracker song structure on import. `trackerSongToScore` (`src/interchange/trackerScore.ts`) turns per-voice order lists of shared patterns, with transpose, repeat, loop point and row tempo, into a score in the lowest SIDWave version that expresses the song (`timeline` when all voices share one order structure, otherwise `tracks`). `programToScore` writes the SIDWave 1.6 forms, grid cells accept a `set` change, and `sidwave convert --max-version` limits the version of the result (#79).
+- SID-Wizard, JCH and Furnace import use that builder. SID-Wizard and JCH keep order lists, transposition, loops and tempo programs with the 1.6 frame-grid tempo. SID-Wizard imports ADSR, waveform, cutoff and main-volume effects; Furnace imports waveform, pulse width, cutoff, resonance and vibrato effects (#85).
+- `sidwave verify --align-calls <n>` (library option `alignCalls`) delays the candidate render by `n` player calls before the audio comparison, to compensate the start-up latency of a reference player (#78).
+- GoatTracker import reads instruments named like a library drum (`kick`, `snare`, `clap`, `tom`, `crash`, `open_hat`, `hat`) as drums, so their notes become kit hits (#82).
+- GoatTracker import options `--rows-per-beat`, `--speed` and `--hard-restart-adsr` (library options `rowsPerBeat`, `speed`, `hardRestartAdsr`). `convert --verify` passes them from the export. Import reads gate timer bit 6 as `legato` and reports steps longer than 255 frames (#57).
+- Release workflow creates a GitHub Release for each published tag, with release notes for the earlier tags (#76).
+
+### Changed
+
+- GoatTracker export builds each instrument from its compiled instrument program: wavetable, pulse table, filter table, speed-table vibrato and hard restart. Identical tables are stored once, and unrepresentable features are reported as typed losses. Rows are chosen per beat and each row gets the number of player calls that keeps the beat length, so a 140 BPM score plays at 139.88 BPM instead of 125.31 BPM. The result reports `tempo`, `multiplier` and `hardRestartAdsr` (#57).
+- Compute! Sidplayer (MUS) import converts vibrato, portamento and filter sweep with units measured against libsidplayfp register traces, and imports filter mode 3 as `lowpass+bandpass`. A score that uses it is declared `sidwave: 1.6`; other MUS imports stay 1.3 (#81).
+- `sidwave reconstruct` compares register state by time instead of by call index, measures the play period of players that write on only some calls, and writes recovered grooves as compact token strings. 0 of 24 development tunes are register-state exact (#86).
+- Parser: `accented`, `glide` and `legato` on groove entries must be booleans, as the schema already required. Previously only `legato` on note entries was checked and other values were interpreted by truthiness. No committed score used a non-boolean value (#77).
+- Specification corrections in `data/sound/sidwave.md` found by a fact check: chord symbols in motifs, unison lag figures, digi NMI cycle counts, zero-page use with several SIDs, effect `freq` range, tempo and speed limits, library and import versions, and other statements (#87).
+
+### Fixed
+
+- The linear-scaling timing test of `restrictIrToVoice` compares the fastest of five runs per size, so a single garbage collection pause cannot fail it (#76).
 
 ## 0.10.0 - 2026-12-01
 
