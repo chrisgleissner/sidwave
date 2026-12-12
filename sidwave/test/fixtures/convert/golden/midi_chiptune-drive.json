@@ -535,18 +535,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.847,
-    "compared": 1049
+    "agreement": 0.852,
+    "compared": 1046
    },
    "pulse": {
-    "agreement": 0.996,
-    "compared": 924
+    "agreement": 0.998,
+    "compared": 921
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1049,
+   "calls": 1046,
    "notes": {
     "matched": 66,
     "referenceUnmatched": 36,
