@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
-  parseSidwave, SIDWAVE_VERSION, SIDWAVE_RETIRED_VERSIONS, SIDWAVE_LAST_RELEASE_FOR_RETIRED, SIDWAVE_KEYS,
+  parseSidwave, SIDWAVE_MAX_SPEED, SIDWAVE_VERSION, SIDWAVE_RETIRED_VERSIONS, SIDWAVE_LAST_RELEASE_FOR_RETIRED, SIDWAVE_KEYS,
 } from "../src/sidwave.js";
 import { confinedReadOptions } from "../src/sidwaveOps.js";
 
@@ -74,4 +74,24 @@ test("the schema and the parser accept the same keys at the top level, in a voic
   assert.deepEqual(sorted(Object.keys(schema.properties.voices.items.properties)), sorted(SIDWAVE_KEYS.voice));
   assert.deepEqual(sorted(Object.keys(schema.$defs.instrument.properties)), sorted(SIDWAVE_KEYS.instrument));
   assert.equal(schema.$defs.instrument.additionalProperties, false);
+});
+
+test("the schema and the parser allow a song the speed of a document, 1 to 8", () => {
+  assert.equal(schema.properties.songs.items.properties.speed.maximum, SIDWAVE_MAX_SPEED);
+  assert.equal(schema.properties.speed.maximum, SIDWAVE_MAX_SPEED);
+  const songs = (speed) => `sidwave: 1.7\n${body.replace(/timeline:[\s\S]*$/, "")}songs:\n  - { name: s, speed: ${speed}, timeline: [{ bars: 1, layers: { v1: a } }] }\n`;
+  assert.equal(parseSidwave(songs(SIDWAVE_MAX_SPEED)).songs[0].speed, SIDWAVE_MAX_SPEED);
+  assert.throws(() => parseSidwave(songs(SIDWAVE_MAX_SPEED + 1)), /speed/);
+});
+
+test("the schema and the parser accept a sampler root and zone bounds as a note name or a MIDI note", () => {
+  for (const type of [schema.$defs.samplerDefinition.properties.root.type, schema.$defs.samplerInstrument.properties.zones.items.properties.lo.type, schema.$defs.samplerInstrument.properties.zones.items.properties.hi.type]) {
+    assert.deepEqual(type, ["string", "integer"]);
+  }
+  const file = new URL("../examples/sampler/bells_and_drums.yaml", import.meta.url).pathname;
+  const named = fs.readFileSync(file, "utf8");
+  const numbered = named.replace("root: A5 }", "root: 81 }"); // A5 is MIDI note 81
+  assert.notEqual(numbered, named);
+  const read = (text) => parseSidwave(text, confinedReadOptions(path.dirname(file), [], file));
+  assert.deepEqual(read(numbered).sampler, read(named).sampler);
 });
