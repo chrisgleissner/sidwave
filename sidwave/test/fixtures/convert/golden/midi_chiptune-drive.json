@@ -232,18 +232,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.7,
-    "compared": 1248
+    "agreement": 0.735,
+    "compared": 1221
    },
    "pulse": {
-    "agreement": 0.995,
-    "compared": 939
+    "agreement": 0.991,
+    "compared": 906
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1248,
+   "calls": 1221,
    "notes": {
     "matched": 66,
     "referenceUnmatched": 36,
@@ -267,10 +267,17 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 3,
+    "message": "2 wavetable step(s) switch the gate off, which a waveform macro cannot do; the gate follows the note. | 1 wavetable step(s) use a register pitch, a hold or a glide that the arpeggio macro cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Filter, pulse width modulation, vibrato, slides, level and chip volume changes, wavetable steps (arpeggio is kept as a macro) and the hard restart settings are not exported."
+    "message": "Level and chip volume changes and the hard restart settings are not exported."
    },
    {
     "stage": "write",
@@ -278,6 +285,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 1,
+    "message": "The module runs at 52.8 ticks per second (the frame rate is 50.125) so that a row of 6 ticks has the length of a sixteenth note at the score's tempo; macro values are one per tick."
    }
   ]
  },
@@ -378,18 +392,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.739,
-    "compared": 1182
+    "agreement": 0.756,
+    "compared": 1175
    },
    "pulse": {
-    "agreement": 0.995,
-    "compared": 939
+    "agreement": 0.996,
+    "compared": 924
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1182,
+   "calls": 1175,
    "notes": {
     "matched": 66,
     "referenceUnmatched": 36,
@@ -413,10 +427,17 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
    },
    {
     "stage": "write",
@@ -424,6 +445,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 16,
+    "message": "The beat is not a whole number of rows of whole frames: the song uses a speed list of 16 row lengths (6, 5, 6, 6, 5, 6, 6, 6, 5, 6, 6, 5, 6, 6, 5, 6 frames) with the mean 5.688 frames per row."
    }
   ]
  },
@@ -432,18 +460,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.739,
-    "compared": 1182
+    "agreement": 0.756,
+    "compared": 1175
    },
    "pulse": {
-    "agreement": 0.995,
-    "compared": 939
+    "agreement": 0.996,
+    "compared": 924
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1182,
+   "calls": 1175,
    "notes": {
     "matched": 66,
     "referenceUnmatched": 36,
@@ -474,10 +502,17 @@
    },
    {
     "stage": "write",
+    "code": "wavetable.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "1 wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch."
+   },
+   {
+    "stage": "write",
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Pulse width modulation, hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
+    "message": "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."
    },
    {
     "stage": "write",
@@ -485,6 +520,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 16,
+    "message": "The beat is not a whole number of rows of whole frames: the tempo table has 16 row lengths (6, 5, 6, 6, 5, 6, 6, 6, 5, 6, 6, 5, 6, 6, 5, 6 frames) with the mean 5.688 frames per row."
    }
   ]
  },
@@ -493,18 +535,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.78,
-    "compared": 1120
+    "agreement": 0.852,
+    "compared": 1046
    },
    "pulse": {
-    "agreement": 0.941,
-    "compared": 995
+    "agreement": 0.998,
+    "compared": 921
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1120,
+   "calls": 1046,
    "notes": {
     "matched": 66,
     "referenceUnmatched": 36,
@@ -528,10 +570,10 @@
    },
    {
     "stage": "write",
-    "code": "rows.one-call",
+    "code": "tempo.quantised",
     "severity": "info",
-    "count": 1,
-    "message": "Rows are one player call long (note starts and ends fall on odd calls): the module is correct but large and uses the fastest tempo."
+    "count": 16,
+    "message": "The beat is not a whole number of rows of whole player calls: the module has a tempo program of 16 row lengths (6, 5, 6, 6, 5, 6, 6, 6, 5, 6, 6, 5, 6, 6, 5, 6 calls) with the mean 5.688 calls per row."
    },
    {
     "stage": "write",

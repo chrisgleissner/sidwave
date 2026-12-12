@@ -7,8 +7,12 @@
 // applies to the file, as for every song the editor saves.
 
 import type { ParsedSidwave } from "../sidwave.js";
-import { exportEvents, type EventExportOptions, type ExportedInstrument, type ExportedNote } from "./events.js";
+import { exportEvents, type EventExportOptions, type ExportedNote } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
+import { LossCode, loss } from "./loss.js";
+import { filterTable, perCall, programOf as instrumentProgram, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
+import { barStartFrames, gridFromFrames, gridKeepsTempo, planRowGrid } from "./rowGrid.js";
+import type { FilterStep, InstrumentProgram, PulseStep } from "./program/model.js";
 import { SF2, Sf2Error, orderListAddress, packSequence, parseSf2, requireDriver11Layout, sequenceAddress, setCell, tableOf, writeSf2, type Sf2Event } from "./sf2.js";
 import { SEMITONE_STEP, driver11Tables } from "./sf2Import.js";
 
@@ -28,12 +32,12 @@ export interface Sf2ExportResult {
   sequenceRows: number;
   instruments: number;
   voices: number;
-  losses: string[];
+  losses: ExportLoss[];
   warnings: string[];
 }
 
 const WAVE_BITS: Record<string, number> = { triangle: 0x10, tri: 0x10, sawtooth: 0x20, saw: 0x20, pulse: 0x40, noise: 0x80 };
-const waveByte = (inst: ExportedInstrument): number => {
+const waveByte = (inst: InstrumentProgram): number => {
   let byte = 0;
   for (const part of inst.waveform.split("+")) byte |= WAVE_BITS[part] ?? 0;
   if (byte === 0) byte = 0x40;
@@ -42,6 +46,9 @@ const waveByte = (inst: ExportedInstrument): number => {
   return byte;
 };
 
+/** An instrument program with the index of the compiled instrument. */
+type Inst = InstrumentProgram & { index: number };
+
 interface WaveProgram { rows: Array<[number, number]>; /** Row the closing jump goes back to. */ loop: number; oscReset: boolean; lowered: boolean }
 
 /**
@@ -49,9 +56,9 @@ interface WaveProgram { rows: Array<[number, number]>; /** Row the closing jump 
  * `loop`. A last step that is held forever takes one row. A leading one-call step that only sets the test bit is the
  * driver's oscillator reset (instrument flag 0x10). Undefined when the program is longer than the table.
  */
-function waveProgram(inst: ExportedInstrument, base: number): WaveProgram | undefined {
-  let steps = inst.wavetable!;
-  let loopStep = inst.waveLoop;
+function waveProgram(inst: InstrumentProgram, wave: FlatWave, base: number): WaveProgram | undefined {
+  let steps = wave.steps;
+  let loopStep = wave.loop;
   const first = steps[0]!;
   const oscReset = steps.length > 1 && loopStep !== 0 && !!first.test && first.gate && !first.waveform && !first.offset && first.absolute === undefined && first.calls === 1;
   if (oscReset) { steps = steps.slice(1); if (loopStep !== undefined) loopStep--; }
@@ -78,6 +85,78 @@ function waveProgram(inst: ExportedInstrument, base: number): WaveProgram | unde
   return { rows, loop, oscReset, lowered };
 }
 
+
+export interface Sf2TableRows { rows: number[][]; approximated: number }
+
+/**
+ * Pulse table rows (three bytes: `8X YY` sets the width, `0X YY` adds a signed 12-bit value per call, and the last byte is the
+ * number of calls the row lasts; `7F -- row` jumps). `base` is the table row of the first row. The table ends with a jump to the
+ * loop step, or to itself, which stops it.
+ */
+export function sf2PulseRows(program: InstrumentProgram, table: FlatTable<PulseStep> | undefined, base: number): Sf2TableRows {
+  const rows: number[][] = [];
+  const starts: number[] = [];
+  let approximated = 0;
+  if (!table) {
+    const width = Math.max(1, Math.min(4095, program.pulseWidth));
+    rows.push([0x80 | (width >> 8), width & 0xff, 1], [0x7f, 0, base + 1]);
+    return { rows, approximated };
+  }
+  table.steps.forEach((step, i) => {
+    starts[i] = rows.length;
+    let remaining = Math.max(1, step.calls);
+    if (step.set !== undefined) {
+      const width = Math.max(0, Math.min(4095, step.set));
+      const first = Math.min(255, remaining);
+      rows.push([0x80 | (width >> 8), width & 0xff, first]);
+      remaining -= first;
+      while (remaining > 0) { const n = Math.min(255, remaining); rows.push([0, 0, n]); remaining -= n; }
+      return;
+    }
+    const per = perCall(step);
+    const add = Math.max(-2048, Math.min(2047, Math.round(per)));
+    if (add !== per) approximated++;
+    // The first step of a table that adds starts from the instrument's pulse width.
+    if (i === 0) { const width = Math.max(0, Math.min(4095, program.pulseWidth)); rows.push([0x80 | (width >> 8), width & 0xff, 1]); remaining -= 1; }
+    while (remaining > 0) { const n = Math.min(255, remaining); rows.push([(add >> 8) & 0x0f, add & 0xff, n]); remaining -= n; }
+  });
+  rows.push([0x7f, 0, table.loop === undefined ? base + rows.length : base + starts[table.loop]!]);
+  return { rows, approximated };
+}
+
+/**
+ * Filter table rows (three bytes: `9X`..`FX YY` sets the passband (bits 4 to 6) and a 12-bit cutoff and takes the resonance and routed
+ * voices in the last byte; `0X YY` adds a signed 12-bit value per call for the number of calls in the last byte; `7F -- row` jumps).
+ * The cutoff is the 11-bit SID value doubled.
+ */
+export function sf2FilterRows(table: FlatTable<FilterStep>, mask: number, base: number): Sf2TableRows {
+  const rows: number[][] = [];
+  const starts: number[] = [];
+  let approximated = 0;
+  let type = 0x10, resonance = 0;
+  table.steps.forEach((step, i) => {
+    starts[i] = rows.length;
+    const calls = Math.max(1, step.calls);
+    if (step.cutoff !== undefined || i === 0) {
+      if (step.type !== undefined) type = step.type & 0x70;
+      if (step.resonance !== undefined) resonance = step.resonance & 15;
+      const cutoff = Math.max(0, Math.min(2047, step.cutoff ?? 0)) * 2;
+      rows.push([0x80 | type | (cutoff >> 8), cutoff & 0xff, (resonance << 4) | (mask & 15)]);
+      let remaining = calls - 1;
+      while (remaining > 0) { const n = Math.min(255, remaining); rows.push([0, 0, n]); remaining -= n; }
+      if (step.cutoff === undefined) approximated++;
+      return;
+    }
+    const per = perCall(step);
+    const add = Math.max(-2048, Math.min(2047, Math.round(per * 2)));
+    if (Math.abs(add - per * 2) > 1 || (step.cadence ?? 1) > 1) approximated++;
+    let remaining = calls;
+    while (remaining > 0) { const n = Math.min(255, remaining); rows.push([(add >> 8) & 0x0f, add & 0xff, n]); remaining -= n; }
+  });
+  rows.push([0x7f, 0, table.loop === undefined ? base + rows.length : base + starts[table.loop]!]);
+  return { rows, approximated };
+}
+
 /** Exports one song of a score as a SID Factory II file. See doc/interchange.md for the mapping and losses. */
 export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2ExportResult {
   if (!options.driver || options.driver.length === 0) throw new RangeError("a SID Factory II driver is required: pass an .sf2 file or a driver file such as sf2driver11_05.prg (--driver <file>)");
@@ -87,7 +166,7 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   const t = driver11Tables(song) as { [K in keyof ReturnType<typeof driver11Tables>]: NonNullable<ReturnType<typeof driver11Tables>[K]> };
   if (song.music.tracks < 3) throw new Sf2Error("the driver has fewer than three tracks");
   const score = exportEvents(doc, options);
-  const losses = [...score.losses];
+  const losses: ExportLoss[] = [...score.losses];
   const warnings: string[] = [];
   const im = song.image;
 
@@ -122,52 +201,21 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   for (const v of voices) for (const n of v.notes) frames.push(frameOf(n.on.time), frameOf(n.off.time));
   frames.push(frameOf(score.durationSeconds));
   const errorOf = (tf: number): number => { let m = 0; for (const f of frames) m = Math.max(m, Math.abs(f - tf * Math.round(f / tf))); return m; };
-  let rowFrames = 3, best = Infinity;
-  for (let tf = 12; tf >= 3; tf--) { const e = errorOf(tf); if (e <= 1) { rowFrames = tf; best = e; break; } if (e < best) { best = e; rowFrames = tf; } }
-  // Bar starts in frames (from the tempo map and time signatures of the score).
-  const barStarts: number[] = [];
-  {
-    const secondsAt = (tick: number): number => { let e = score.tempoMap[0]!; for (const x of score.tempoMap) if (x.tick <= tick) e = x; return e.time + ((tick - e.tick) / score.ppq) * (60 / e.bpm); };
-    let tick = 0;
-    while (barStarts.length < 100_000) {
-      const seconds = secondsAt(tick);
-      if (seconds >= score.durationSeconds - 1e-6) break;
-      barStarts.push(seconds * frameRate);
-      let sig = score.timeSignatures[0] ?? { numerator: 4, denominator: 4, tick: 0 };
-      for (const x of score.timeSignatures) if (x.tick <= tick) sig = x;
-      tick += Math.round((score.ppq * 4 * sig.numerator) / sig.denominator);
-    }
-  }
-  // A row length that is not a whole number of frames (a swing or an irregular tempo table: 2, 1, 2, 2 is 2.75 frames per row)
-  // is written as a tempo table that repeats every d rows. It is tried when the whole-frame grid is not exact, because a passage
-  // that repeats then lands on different rows each time and no longer shares sequences.
-  let chain = [rowFrames];
-  let starts: number[] | undefined;
-  if (best > 0 && barStarts.length >= 2) {
-    const barFrames = barStarts[1]! - barStarts[0]!;
-    for (const rowsPerBar of [16, 8, 32, 12, 24, 4, 64, 6, 48]) {
-      const f = barFrames / rowsPerBar;
-      if (f < 2 || f > 13) continue;
-      for (let d = 1; d <= 8; d++) {
-        const m = Math.round(f * d);
-        if (Math.abs(f * d - m) > 0.02 || (d > 1 && m % d === 0)) continue;
-        const grid = Array.from({ length: Math.ceil(frameOf(score.durationSeconds) / (m / d)) + 2 }, (_, k) => Math.round((k * m) / d));
-        let e = 0;
-        for (const fr of frames) { let lo = 0, hi = grid.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (grid[mid]! < fr) lo = mid + 1; else hi = mid; } e = Math.max(e, Math.min(Math.abs(grid[lo]! - fr), lo > 0 ? Math.abs(grid[lo - 1]! - fr) : Infinity)); }
-        if (e < best && e <= 1) { best = e; starts = grid; chain = Array.from({ length: d }, (_, k) => grid[k + 1]! - grid[k]!); rowFrames = m / d; }
-        break;
-      }
-      if (starts) break;
-    }
-  }
-  if (best > 1) warnings.push(`No row length from 3 to 12 frames fits every note start and end; ${rowFrames} frames per row leaves an error of up to ${best} frames.`);
-  const rowOf = (frame: number): number => {
-    if (!starts) return Math.round(frame / rowFrames);
-    let lo = 0, hi = starts.length - 1;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid]! < frame) lo = mid + 1; else hi = mid; }
-    return lo > 0 && frame - starts[lo - 1]! <= starts[lo]! - frame ? lo - 1 : lo;
-  };
-  const totalRows = Math.max(1, starts ? rowOf(frameOf(score.durationSeconds)) + (starts[rowOf(frameOf(score.durationSeconds))]! < frameOf(score.durationSeconds) ? 1 : 0) : Math.ceil(frameOf(score.durationSeconds) / rowFrames));
+  // Songs of the driver use tempo lists with 2-frame rows (such as 3, 2, 3, 3) and uneven lists (3, 3, 5). Such a list is used only when it
+  // places the notes more exactly than the best grid of rows of at least 3 frames; otherwise the 3-frame grid keeps notes longer.
+  const plain = planRowGrid(score, frames, { minRow: 3, maxRow: 12, maxChain: 100, frameRate });
+  const short = plain.error > 0 || score.tempoMap.length > 1 ? planRowGrid(score, frames, { minRow: 3, minListRow: 2, listSearch: true, maxRow: 12, maxChain: 100, frameRate }) : plain;
+  // A score with a tempo per bar (read from a song with an uneven list) keeps its tempo only with a list, even when a constant grid is as exact.
+  // A document with a frame grid (SIDWave 1.6, as the importers write it) is exported with its own row lengths.
+  const documentGrid = doc.tempoGrid && Math.abs(score.callRate - frameRate) < 0.01 ? gridFromFrames(doc.tempoGrid.frames, frames, Math.round(score.durationSeconds * frameRate), 2, 12) : undefined;
+  const planned = short.error < plain.error || (score.tempoMap.length > 1 && short.chain.length > 1 && short.error <= plain.error && !gridKeepsTempo(score, plain, frameRate) && gridKeepsTempo(score, short, frameRate)) ? short : plain;
+  const grid = documentGrid ?? planned;
+  const rowFrames = grid.rowFrames, best = grid.error, chain = grid.chain;
+  // Bar starts in frames (for the cut points of sequences below).
+  const barStarts = barStartFrames(score, frameRate);
+  if (best > 1) warnings.push(`No row length from 3 to 12 frames fits every note start and end; ${chain[0]} frames per row leaves an error of up to ${best} frames.`);
+  const rowOf = (frame: number): number => grid.rowOf(frame);
+  const totalRows = grid.totalRows;
 
   // Tempo and init tables: song 1 starts at tempo row 0 with full volume.
   if (chain.length + 1 > t.tempo!.rows) throw new InterchangeLimitError("the tempo table of the driver is too small for the row length of the score");
@@ -179,28 +227,31 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   // Instruments. Notes that differ only in effects (arpeggio, vibrato, local ADSR) share one driver instrument; the effects are
   // written as per-note commands, the way the driver expresses them. The importer expands every effect variant of an
   // instrument into an instrument of its own, so a score read from a song can hold many more instruments than the driver.
-  const exported = new Map(score.instruments.map((i) => [i.index, i]));
+  const exported = new Map(score.instruments.map((i): [number, Inst] => [i.index, { ...instrumentProgram(i), index: i.index }]));
   const allNotes = voices.flatMap((v) => v.notes);
-  const baseKey = (inst: ExportedInstrument | undefined, withAdsr: boolean): string => inst ? `${waveByte(inst)}:${inst.pulseWidth ?? ""}:${withAdsr ? inst.adsr.join(",") : ""}` : "none";
+  const baseKey = (inst: Inst | undefined, withAdsr: boolean): string => inst ? `${waveByte(inst)}:${inst.pulseWidth ?? ""}:${withAdsr ? inst.adsr.join(",") : ""}` : "none";
   const adsrCount = new Map<string, number>();
   for (const n of allNotes) { const inst = exported.get(n.instrument); if (inst) { const k = `${baseKey(inst, false)}|${inst.adsr.join(",")}`; adsrCount.set(k, (adsrCount.get(k) ?? 0) + 1); } }
   const baseAdsr = new Map<string, [number, number, number, number]>();
   for (const n of allNotes) { const inst = exported.get(n.instrument); if (!inst) continue; const bk = baseKey(inst, false); const cur = baseAdsr.get(bk); if (!cur || (adsrCount.get(`${bk}|${inst.adsr.join(",")}`) ?? 0) > (adsrCount.get(`${bk}|${cur.join(",")}`) ?? 0)) baseAdsr.set(bk, inst.adsr); }
   // Wave programs of the instruments (an arpeggio is written as a command instead).
   const programs = new Map<number, WaveProgram>();
-  let tooLong = 0;
+  let tooLong = 0, waveApprox = 0;
   for (const inst of exported.values()) {
-    if (!inst.wavetable || (inst.arpeggio && inst.arpeggio.offsets.length > 1)) continue;
-    const program = waveProgram(inst, waveByte(inst));
+    const flat = waveSteps(inst);
+    if (!flat || (inst.arpeggio && inst.arpeggio.offsets.length > 1)) continue;
+    waveApprox += flat.approximated;
+    const program = waveProgram(inst, flat, waveByte(inst));
     if (program) programs.set(inst.index, program); else tooLong++;
   }
   const uses = new Map<number, number>();
   for (const n of allNotes) uses.set(n.instrument, (uses.get(n.instrument) ?? 0) + 1);
-  const plainRows = (inst: ExportedInstrument | undefined): Array<[number, number]> => [[(inst ? waveByte(inst) : 0x40) | 1, 0]];
+  const plainRows = (inst: Inst | undefined): Array<[number, number]> => [[(inst ? waveByte(inst) : 0x40) | 1, 0]];
   const droppedPrograms = new Set<number>();
-  const programOf = (inst: ExportedInstrument | undefined): WaveProgram | undefined => (inst && !droppedPrograms.has(inst.index) ? programs.get(inst.index) : undefined);
-  const programKey = (inst: ExportedInstrument | undefined): string => { const p = programOf(inst); return p ? JSON.stringify([p.rows, p.loop, p.oscReset]) : JSON.stringify([plainRows(inst), 0, false]); };
-  const instrumentKey = (inst: ExportedInstrument | undefined, adsr: boolean): string => `${baseKey(inst, adsr)}|${programKey(inst)}`;
+  const programOf = (inst: Inst | undefined): WaveProgram | undefined => (inst && !droppedPrograms.has(inst.index) ? programs.get(inst.index) : undefined);
+  const tablesKey = (inst: Inst | undefined): string => (inst ? JSON.stringify([pulseTable(inst)?.steps, pulseTable(inst)?.loop, filterTable(inst)?.steps, filterTable(inst)?.loop]) : "");
+  const programKey = (inst: Inst | undefined): string => { const p = programOf(inst); return p ? JSON.stringify([p.rows, p.loop, p.oscReset]) : JSON.stringify([plainRows(inst), 0, false]); };
+  const instrumentKey = (inst: Inst | undefined, adsr: boolean): string => `${baseKey(inst, adsr)}|${programKey(inst)}|${tablesKey(inst)}`;
   /** Decides whether the ADSR is part of the instrument, then leaves out the least used wave programs until the tables suffice. */
   let withAdsr = true;
   const plan = (adsr: boolean): void => {
@@ -219,8 +270,13 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   plan(true);
   const instMap = new Map<string, number>();
   const waveStarts = new Map<string, number>();
-  let wlen = 0, plen = 0, commandRows = 0, arpLength = 0, commandsDropped = 0;
-  let usedFilter = false, usedSlide = false, usedPulseTable = false;
+  let wlen = 0, plen = 1, flen = 0, commandRows = 0, arpLength = 0, commandsDropped = 0;
+  let usedFilter = 0, usedSlide = 0, slidesWritten = 0, filterDropped = 0, stepsApproximated = 0, jumpsDropped = 0;
+  const pulseStarts = new Map<string, number>(), filterStarts = new Map<string, number>();
+  // The voices that play each instrument are the channels of its filter program.
+  const filterMask = new Map<number, number>();
+  for (const voice of voices) for (const n of voice.notes) filterMask.set(n.instrument, (filterMask.get(n.instrument) ?? 0) | (1 << (voice.channel - 1)));
+  setCell(song, t.pulse!, 0, 0, 0x7f); setCell(song, t.pulse!, 0, 1, 0); setCell(song, t.pulse!, 0, 2, 0);
   const instrumentFor = (note: ExportedNote): number => {
     const inst = exported.get(note.instrument);
     const key = instrumentKey(inst, withAdsr);
@@ -246,19 +302,46 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
       setCell(song, t.wave, wlen, 0, 0x7f); setCell(song, t.wave, wlen, 1, start + (program?.loop ?? 0)); wlen++;
       waveStarts.set(rowsKey, start);
     }
+    // Pulse: a pulse table, or the fixed width of a pulse waveform as a one-row program; identical programs share their rows.
     let pulseRow = 0;
-    if (inst?.pulseWidth !== undefined && (wave & 0x40)) {
-      const pw = Math.max(1, Math.min(4095, inst.pulseWidth));
-      if (plen + 2 > t.pulse!.rows) throw new InterchangeLimitError(`the pulse tables of the instruments do not fit the ${t.pulse!.rows} rows of the driver's pulse table`);
-      pulseRow = plen;
-      setCell(song, t.pulse!, plen, 0, 0x80 | (pw >> 8)); setCell(song, t.pulse!, plen, 1, pw & 0xff); setCell(song, t.pulse!, plen, 2, 1); plen++;
-      setCell(song, t.pulse!, plen, 0, 0x7f); setCell(song, t.pulse!, plen, 1, 0); setCell(song, t.pulse!, plen, 2, plen); plen++;
+    const flatPulse = inst ? pulseTable(inst) : undefined;
+    if (inst && (flatPulse || (wave & 0x40))) {
+      const rows = sf2PulseRows(inst, flatPulse, plen);
+      const pkey = JSON.stringify(rows.rows.map((r) => (r[0] === 0x7f ? [r[0], r[1], r[2]! - plen] : r)));
+      let at = pulseStarts.get(pkey);
+      if (at === undefined) {
+        if (plen + rows.rows.length > t.pulse!.rows) throw new InterchangeLimitError(`the pulse tables of the instruments do not fit the ${t.pulse!.rows} rows of the driver's pulse table`);
+        at = plen;
+        rows.rows.forEach((r, k) => r.forEach((v, c) => setCell(song, t.pulse!, at! + k, c, v)));
+        plen += rows.rows.length;
+        pulseStarts.set(pkey, at);
+        stepsApproximated += rows.approximated;
+        jumpsDropped += flatPulse?.droppedJumps ?? 0;
+      }
+      pulseRow = at;
     }
+    // Filter program: instrument flag 0x40 and the first row; the voices that play the instrument are routed.
+    let filterRow = 0, flags = program?.oscReset ? 0x90 : 0x80;
+    const flatFilter = inst ? filterTable(inst) : undefined;
+    if (inst && flatFilter) {
+      const mask = filterMask.get(note.instrument) ?? 1;
+      const rows = sf2FilterRows(flatFilter, mask, flen);
+      const fkey = JSON.stringify([mask, rows.rows.map((r) => (r[0] === 0x7f ? [r[0], r[1], r[2]! - flen] : r))]);
+      let at = filterStarts.get(fkey);
+      if (at === undefined && flen + rows.rows.length <= t.filter!.rows) {
+        at = flen;
+        rows.rows.forEach((r, k) => r.forEach((v, c) => setCell(song, t.filter!, at! + k, c, v)));
+        flen += rows.rows.length;
+        filterStarts.set(fkey, at);
+        stepsApproximated += rows.approximated;
+        jumpsDropped += flatFilter.droppedJumps;
+      }
+      if (at === undefined) filterDropped++; else { filterRow = at; flags |= 0x40; }
+    } else if (inst?.filterRoute.filtered) usedFilter++;
     const ti = t.instr!;
-    setCell(song, ti, id, 0, ad); setCell(song, ti, id, 1, sr); setCell(song, ti, id, 2, program?.oscReset ? 0x90 : 0x80); setCell(song, ti, id, 3, 0); setCell(song, ti, id, 4, pulseRow); setCell(song, ti, id, 5, start);
-    if (inst?.tables.filter || inst?.filterRouted) usedFilter = true;
-    if (inst?.slide) usedSlide = true;
-    if (inst?.tables.pulse) usedPulseTable = true;
+    setCell(song, ti, id, 0, ad); setCell(song, ti, id, 1, sr); setCell(song, ti, id, 2, flags); setCell(song, ti, id, 3, filterRow); setCell(song, ti, id, 4, pulseRow); setCell(song, ti, id, 5, start);
+    if (inst?.slide && !(waveSteps(inst)?.slide && programs.has(inst.index))) usedSlide++;
+    else if (inst?.slide) slidesWritten++;
     return id;
   };
   // Commands: a row of the command table per distinct (type, XX, YY); arpeggios also take rows of the arpeggio table.
@@ -303,14 +386,14 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   const maxMidi = 12 + 0x6f;
   interface Row { note: number; instrument: number; command?: number }
   let grids: Row[][] = [];
-  let shifted = 0, glides = 0, dropped = 0;
+  let shifted = 0, glides = 0, dropped = 0, vibratoRegister = 0;
   let chosen: { chunk: number; sequences: Uint8Array[]; lists: number[][] } | undefined;
   let effects = true;
   // Effect commands and per-note ADSR changes can make repeated passages differ and need more sequences than the driver
   // holds (128). The second attempt leaves the effect commands out.
   for (effects of [true, false]) {
   grids = Array.from({ length: song.music.tracks });
-  shifted = 0; glides = 0; dropped = 0; commandsDropped = 0;
+  shifted = 0; glides = 0; dropped = 0; commandsDropped = 0; vibratoRegister = 0;
   if (!effects) {
     // Local ADSR variants are separate instruments of the score and break the repeats: fold them into the most used ADSR of their instrument.
     plan(false); instMap.clear(); waveStarts.clear(); wlen = 0; plen = 0;
@@ -340,7 +423,7 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
       if (effects) {
         const wanted: Array<() => number | undefined> = [];
         if (arp) wanted.push(() => arpCommand(arp));
-        if (inst?.vibrato) { const vib = inst.vibrato; wanted.push(() => vibratoCommand(vib)); }
+        if (inst?.vibrato) { const vib = vibratoInSemitones(inst.vibrato, fps, original); if (inst.vibrato.kind === "register") vibratoRegister++; wanted.push(() => vibratoCommand({ depthSemitones: vib.depth, rateHz: vib.rateHz })); }
         if (localAdsr) wanted.push(() => commandFor(8, (localAdsr[0] << 4) | localAdsr[1], (localAdsr[2] << 4) | localAdsr[3]));
         for (const make of wanted) {
           if (command === undefined) { command = make(); if (command !== undefined) continue; }
@@ -365,19 +448,25 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
     }
   }
   if (dropped) warnings.push(`${dropped} note(s) fall on a row that already holds a note and are dropped.`);
-  if (shifted) losses.push(`${shifted} notes are outside the SID Factory II range C#0 to B7 and were moved by octaves.`);
-  if (glides) losses.push(`${glides} glides and portamento notes are exported as plain notes.`);
-  if (usedFilter) losses.push("Filter settings and filter tables are not exported.");
-  if (!effects) losses.push("Arpeggio, vibrato and local ADSR commands are not exported: with them the score needs more sequences than the driver holds.");
-  if (commandsDropped) losses.push(`${commandsDropped} effect command(s) (arpeggio, vibrato or local ADSR) were dropped: a row holds one command, or the command or arpeggio table is full.`);
-  if (effects && clampedArps.size) losses.push(`${clampedArps.size} arpeggio(s) have offsets below the note or above 111 semitones, which the driver's arpeggio table cannot hold; those steps are limited to the range.`);
-  if (usedSlide) losses.push("Instrument slides are not exported.");
-  if (tooLong || droppedPrograms.size) losses.push(`The wavetable steps of ${tooLong + droppedPrograms.size} instrument(s) do not fit the driver's ${t.instr.rows} instruments or ${t.wave.rows} wave table rows; those instruments play their plain waveform.`);
+  if (shifted) losses.push(loss(LossCode.PITCH_OCTAVE, "approx", `${shifted} notes are outside the SID Factory II range C#0 to B7 and were moved by octaves.`, { count: shifted }));
+  if (glides) losses.push(loss(LossCode.GLIDE_DROPPED, "lost", `${glides} glides and portamento notes are exported as plain notes.`, { count: glides }));
+  if (usedFilter) losses.push(loss(LossCode.FILTER_DROPPED, "lost", "Filter routing of instruments without a filter table is not exported.", { count: usedFilter }));
+  if (filterDropped) losses.push(loss(LossCode.FILTER_DROPPED, "lost", `${filterDropped} filter table(s) do not fit the filter table of the driver and are not exported.`, { count: filterDropped }));
+  if (!effects) losses.push(loss(LossCode.COMMAND_DROPPED, "lost", "Arpeggio, vibrato and local ADSR commands are not exported: with them the score needs more sequences than the driver holds."));
+  if (commandsDropped) losses.push(loss(LossCode.COMMAND_DROPPED, "lost", `${commandsDropped} effect command(s) (arpeggio, vibrato or local ADSR) were dropped: a row holds one command, or the command or arpeggio table is full.`, { count: commandsDropped }));
+  if (vibratoRegister) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${vibratoRegister} note(s) have a vibrato in register units (SIDWave 1.6 depth_reg); it is converted to semitones at the pitch of the note for the driver's vibrato command.`, { count: vibratoRegister }));
+  if (effects && clampedArps.size) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${clampedArps.size} arpeggio(s) have offsets below the note or above 111 semitones, which the driver's arpeggio table cannot hold; those steps are limited to the range.`, { count: clampedArps.size }));
+  if (slidesWritten) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${slidesWritten} slide(s) are written as wave table steps of whole semitones.`, { count: slidesWritten }));
+  if (usedSlide) losses.push(loss(LossCode.SLIDE_DROPPED, "lost", "Instrument slides are not exported.", { count: usedSlide }));
+  if (tooLong || droppedPrograms.size) losses.push(loss(LossCode.WAVETABLE_DROPPED, "lost", `The wavetable steps of ${tooLong + droppedPrograms.size} instrument(s) do not fit the driver's ${t.instr.rows} instruments or ${t.wave.rows} wave table rows; those instruments play their plain waveform.`, { count: tooLong + droppedPrograms.size }));
+  if (waveApprox) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${waveApprox} wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch.`, { count: waveApprox }));
   const lowered = [...programs].filter(([i, p]) => p.lowered && !droppedPrograms.has(i)).length;
-  if (lowered) losses.push(`${lowered} instrument(s) have wavetable steps below the note, which the driver's wave table cannot hold; those steps play the note itself.`);
-  if (usedPulseTable) losses.push("Pulse tables are not exported; an instrument keeps its fixed pulse width.");
-  losses.push("Pulse width modulation, hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR.");
-  losses.push("Rows are whole multiples of the row length; note starts and ends are moved to the nearest row.");
+  if (lowered) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${lowered} instrument(s) have wavetable steps below the note, which the driver's wave table cannot hold; those steps play the note itself.`, { count: lowered }));
+  if (stepsApproximated) losses.push(loss(LossCode.PULSE_MODULATION, "approx", `${stepsApproximated} pulse or filter step(s) are rounded: an add per call is a whole number (pulse) or half the 12-bit step (filter), and a cadence is averaged.`, { count: stepsApproximated }));
+  if (jumpsDropped) losses.push(loss(LossCode.PULSE_MODULATION, "lost", `${jumpsDropped} jump step(s) inside a pulse or filter table are not exported; only a jump at the end (a loop) is.`, { count: jumpsDropped }));
+  losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "Hard restart settings, level and chip volume changes and the title and author are not exported; every instrument uses the hard restart of table row 0 with zero ADSR."));
+  losses.push(loss(LossCode.TIMING_ROW_GRID, "approx", "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."));
+  if (chain.length > 1) losses.push(loss(LossCode.TEMPO_QUANTISED, "info", `The beat is not a whole number of rows of whole frames: the tempo table has ${chain.length} row lengths (${chain.join(", ")} frames) with the mean ${Math.round(rowFrames * 1000) / 1000} frames per row.`, { count: chain.length }));
 
   // Sequences: identical chunks share one sequence; the chunk length grows until the order lists and the sequence slots suffice.
   chosen = undefined;
@@ -435,6 +524,6 @@ export function exportSf2(doc: ParsedSidwave, options: Sf2ExportOptions): Sf2Exp
   song.end = end;
   return {
     bytes: writeSf2(song), driver: `${song.driver.major}.${String(song.driver.minor).padStart(2, "0")}.${String(song.driver.revision).padStart(2, "0")}`, framesPerRow: rowFrames, maxTimingErrorFrames: best, rows: totalRows, sequences: chosen.sequences.length,
-    sequenceRows: chosen.chunk, instruments: instMap.size, voices: voices.length, losses: [...new Set(losses)], warnings,
+    sequenceRows: chosen.chunk, instruments: instMap.size, voices: voices.length, losses: uniqueLosses(losses), warnings,
   };
 }

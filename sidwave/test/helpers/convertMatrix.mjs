@@ -105,12 +105,12 @@ export const TIMBRE_FLOORS = {
   sidwave: { waveform: 0.98, pulse: 0.98, cutoff: 0.98 },
   midi: { waveform: 0.98, pulse: 0, cutoff: 0 },
   musicxml: { waveform: 0.98, pulse: 0, cutoff: 0 },
-  // Pulse width 1.000 and cutoff 0.995 measured with pulse and filter tables written from the instrument programs.
+  // Pulse width 1.000 and cutoff 0.995 measured for GoatTracker with pulse and filter tables written from the instrument programs.
   goattracker: { waveform: 0.97, pulse: 0.98, cutoff: 0.975 },
-  furnace: { waveform: 0.97, pulse: 0, cutoff: 0 },
-  cheesecutter: { waveform: 0.97, pulse: 0, cutoff: 0 },
-  sf2: { waveform: 0.97, pulse: 0, cutoff: 0 },
-  sidwizard: { waveform: 0.77, pulse: 0, cutoff: 0 },
+  furnace: { waveform: 0.969, pulse: 0.969, cutoff: 0 },
+  cheesecutter: { waveform: 0.977, pulse: 0.98, cutoff: 0.977 },
+  sf2: { waveform: 0.977, pulse: 0.98, cutoff: 0.977 },
+  sidwizard: { waveform: 0.977, pulse: 0.98, cutoff: 0.977 },
 };
 
 /**

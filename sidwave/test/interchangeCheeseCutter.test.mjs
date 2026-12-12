@@ -160,7 +160,7 @@ test("export needs a driver, rejects unusable drivers, and writes a file that th
   for (const driver of [stubPlayer(), ctFile(smallSong())]) {
     const result = exportCheeseCutter(doc, { driver });
     assert.equal(result.driver, Buffer.from(driver).subarray(0, 3).toString() === "CC2" ? "ct-file" : "player-binary");
-    assert.ok(result.losses.some((l) => /Pulse width modulation/.test(l)));
+    assert.ok(result.losses.some((l) => /Hard restart/.test(l)));
     const song = parseCheeseCutter(result.bytes);
     assert.equal(song.title, "Exp");
     assert.equal(song.speeds[0], result.framesPerRow - 1);
@@ -341,9 +341,9 @@ test("export keeps note ends, the length of the last note and legato notes", () 
   const text = yaml.stringify({
     sidwave: 1.3, title: "Ends", tempo: 125.3114,
     instruments: { lead: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 2048 } },
-    // The song has 18 rows of six frames, so its last sequence is shorter than the others; E4 to G4 and G4 to G4 are legato.
-    voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.25, bars: 1, groove: ["C4", "~", "E4", "~", { note: "G4", legato: true }, "~", { note: "G4", legato: true }, "~", "C5", "~", "~", "~", "~", "~", "~", "~"] } } }],
-    timeline: [{ section: "one", bars: 3, layers: { v1: "a" } }],
+    // The song has 36 rows of six frames (three bars of 3/4), so its last sequence is shorter than the others; E4 to G4 and G4 to G4 are legato.
+    voices: [{ id: 1, instrument: "lead", patterns: { a: { length: 0.25, bars: 1, groove: ["C4", "~", "E4", "~", { note: "G4", legato: true }, "~", { note: "G4", legato: true }, "~", "C5", "~", "~", "~"] } } }],
+    timeline: [{ section: "one", bars: 3, meter: "3/4", layers: { v1: "a" } }],
   });
   const result = exportCheeseCutter(parseSidwave(text), { driver: ctFile(smallSong()) });
   const back = importCheeseCutter(result.bytes);
@@ -376,7 +376,7 @@ test("differential: each example song exported with itself as driver, in its pla
     console.log(`# export of ${file}: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)} (of ${diff.agree.both.join('/')} calls with both gates on), best shift ${diff.agree.bestShift}`);
     rows.push({ name: file, gate: diff.agree.gate, note: diff.agree.pitch, both: diff.agree.both });
   }
-  const summary = assertQuality(rows, { songs: 12, gateVoice: 0.62, gateSong: 0.86, gateMedian: 0.985, noteSong: 0.56, noteMedian: 0.95 });
+  const summary = assertQuality(rows, { songs: 12, gateVoice: 0.62, gateSong: 0.87, gateMedian: 0.992, noteSong: 0.85, noteMedian: 0.97 });
   console.log(`# cheesecutter export quality: ${rows.length} songs, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 

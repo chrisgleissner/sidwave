@@ -358,9 +358,10 @@ test("a score with speed 2 keeps its note times in GoatTracker, Furnace and SID-
     // The song length differs by the padding of the last bar, not by a tempo drift: the last note starts within a frame.
     assert.ok(Math.abs(m.durationSeconds.output - m.durationSeconds.reference) < 0.8, `${to}: ${JSON.stringify(m.durationSeconds)}`);
   }
-  // SID-Wizard keeps the one-call rows of a speed-2 score only by merging them to 3-frame cells when it is read back.
+  // SID-Wizard keeps the beat of a speed-2 score with a tempo program of row lengths and reports it as a quantised tempo.
   const swm = await convert(bytes, { to: "sidwizard", inputName: "chiptune_drive.yaml" });
-  assert.ok(swm.losses.some((l) => l.code === "rows.one-call"));
+  assert.ok(swm.losses.some((l) => l.code === "tempo.quantised" && l.severity === "info" && /tempo program/.test(l.message)));
+  assert.ok(!swm.losses.some((l) => l.code === "rows.one-call"));
   const gt = await convert(bytes, { to: "goattracker", inputName: "chiptune_drive.yaml" });
   assert.ok(gt.losses.some((l) => l.code === "timing.multispeed" && l.severity === "info"));
 });

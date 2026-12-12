@@ -130,13 +130,13 @@ test("export needs a driver of the right kind and writes a file that the reader 
   for (let n = 1; n < 128; n++) { prgLike[2 + L.seqlo + n - L.load] = 0; prgLike[2 + L.seqhi + n - L.load] = 0; }
   for (const driver of [prgLike, smallSf2()]) {
     const result = exportSf2(doc, { driver });
-    assert.equal(result.framesPerRow, 12);
-    assert.ok(result.losses.some((l) => /Pulse width modulation/.test(l)));
+    assert.equal(result.framesPerRow, 6);
+    assert.ok(result.losses.some((l) => /Hard restart/.test(l)));
     const song = parseSf2(result.bytes);
     assert.equal(song.driver.major, 11);
     const back = importSf2(result.bytes);
     assert.deepEqual(pitches(back.yaml).filter((p) => p.length), exportEvents(doc).voices.map((v) => v.notes.map((n) => n.pitch)));
-    assert.deepEqual(back.report.tempo.values, [11]);
+    assert.deepEqual(back.report.tempo.values, [5]);
     assert.ok(result.maxTimingErrorFrames <= 1);
   }
 });
@@ -445,7 +445,7 @@ test("differential: each driver 11 example song exported with itself as driver, 
     console.log(`# export of ${path.basename(file)}: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)} (of ${diff.agree.both.join('/')} calls with both gates on), best shift ${diff.agree.bestShift}`);
     rows.push({ name: path.basename(file), gate: diff.agree.gate, note: diff.agree.pitch, both: diff.agree.both });
   }
-  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.54, gateSong: 0.77, gateMedian: 0.965, noteSong: 0.57, noteMedian: 0.86 });
+  const summary = assertQuality(rows, { songs: 54, gateVoice: 0.722, gateSong: 0.842, gateMedian: 0.976, noteSong: 0.54, noteMedian: 0.9 });
   console.log(`# sf2 export quality: ${rows.length} songs, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 
@@ -483,6 +483,16 @@ for (const sids of [2, 3, 4]) {
 }
 
 // ---- real-song round trip ------------------------------------------------------------------------------------------
+test("round trip of a song with the tempo list 4, 4, 6: the tempo and the length of the song are kept", { skip: !haveSongs ? reason : undefined, timeout: 120_000 }, () => {
+  const file = listSf2(MUSIC).find((f) => path.basename(f) === "Laxity - Nowhere.sf2");
+  assert.ok(file, "the example song is missing");
+  const bytes = fs.readFileSync(file);
+  const first = importSf2(bytes);
+  const back = importSf2(exportSf2(parseSidwave(first.yaml), { driver: bytes }).bytes);
+  const before = exportEvents(parseSidwave(first.yaml)), after = exportEvents(parseSidwave(back.yaml));
+  // The mean tempo is what the song length depends on: 150 BPM (a list of 2, 3 frames read at 8 rows per beat) made the song 8 % longer.
+  assert.ok(Math.abs(after.durationSeconds / before.durationSeconds - 1) < 0.005, `${before.durationSeconds} s against ${after.durationSeconds} s`);
+});
 test("round trip on the example songs: import, export with the original as driver, import again keeps every note", { skip: !haveSongs ? reason : undefined, timeout: 600_000 }, () => {
   let songs = 0, notes = 0, matched = 0;
   for (const file of listSf2(MUSIC).sort()) {
