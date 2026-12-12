@@ -171,18 +171,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.964,
-    "compared": 1051
+    "agreement": 0.971,
+    "compared": 1046
    },
    "pulse": {
     "agreement": 0.997,
-    "compared": 923
+    "compared": 919
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1051,
+   "calls": 1046,
    "notes": {
     "matched": 102,
     "referenceUnmatched": 0,

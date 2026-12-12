@@ -283,22 +283,22 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.968,
-    "compared": 249
+    "agreement": 0.645,
+    "compared": 307
    },
    "pulse": {
-    "agreement": 1,
-    "compared": 129
+    "agreement": 0.65,
+    "compared": 163
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 249,
+   "calls": 307,
    "notes": {
-    "matched": 24,
-    "referenceUnmatched": 0,
-    "outputUnmatched": 0
+    "matched": 19,
+    "referenceUnmatched": 5,
+    "outputUnmatched": 5
    }
   },
   "losses": [

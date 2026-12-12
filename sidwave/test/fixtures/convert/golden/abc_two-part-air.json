@@ -206,18 +206,18 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.995,
-    "compared": 1669
+    "agreement": 0.99,
+    "compared": 1673
    },
    "pulse": {
-    "agreement": 1,
-    "compared": 1669
+    "agreement": 0.998,
+    "compared": 1673
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 1669,
+   "calls": 1673,
    "notes": {
     "matched": 29,
     "referenceUnmatched": 0,

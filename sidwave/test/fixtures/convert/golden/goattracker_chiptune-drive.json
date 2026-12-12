@@ -26,15 +26,7 @@
  },
  "goattracker:chiptune-drive -> sid": {
   "ok": true,
-  "losses": [
-   {
-    "stage": "write",
-    "code": "compile.advisory",
-    "severity": "info",
-    "count": 1,
-    "message": "FLAT: Estimated loudness varies by 2.8 dB; set section level or volume to build and release (at bar 1)"
-   }
-  ]
+  "losses": []
  },
  "goattracker:chiptune-drive -> midi": {
   "ok": true,
@@ -261,13 +253,6 @@
     "severity": "info",
     "count": 1,
     "message": "The title and the author are not stored in the target."
-   },
-   {
-    "stage": "write",
-    "code": "compile.advisory",
-    "severity": "info",
-    "count": 1,
-    "message": "FLAT: Estimated loudness varies by 2.8 dB; set section level or volume to build and release (at bar 1)"
    }
   ]
  },
