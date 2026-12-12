@@ -27,7 +27,8 @@ import { smallSf2 } from "./helpers/sf2Fixtures.mjs";
 const FIXTURE = fs.readFileSync(new URL("./fixtures/convert/timbre-tables.yaml", import.meta.url), "utf8");
 const at = (bpm) => FIXTURE.replace("tempo: 120", `tempo: ${bpm}`);
 const programs = (text) => exportEvents(parseSidwave(text)).instruments.map((i) => ({ name: i.name, program: programOf(i) }));
-const bpmOf = (text) => Number(/^tempo: ([\d.]+)/m.exec(text)[1]);
+// The importers write either `tempo: <bpm>` or a frame grid (`tempo: { frames }`); `song.tempo` is the BPM in both cases.
+const bpmOf = (text) => parseSidwave(text).song.tempo;
 const ctDriver = () => ctFile(smallSong());
 
 test("the row grid keeps the tempo: constant rows when the beat is a whole number of rows, a repeating list otherwise", () => {
