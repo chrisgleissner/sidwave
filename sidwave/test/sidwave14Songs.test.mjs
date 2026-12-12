@@ -585,25 +585,23 @@ test("the game_songs example has three songs that compile as PRG and PSID and so
   }
 });
 
-test("the songs section exists in the language specification and the schema", () => {
+test("the specification documents songs and the schema bounds them", () => {
   const spec = fs.readFileSync(path.join(here, "..", "data", "sound", "sidwave.md"), "utf8");
-  assert.match(spec, /^## SIDWave 1\.4$/m);
+  assert.match(spec, /^## Songs$/m);
   const schema = JSON.parse(fs.readFileSync(path.join(here, "..", "data", "sound", "sidwave.schema.json"), "utf8"));
   assert.ok(schema.properties.songs);
   assert.equal(schema.properties.songs.maxItems, SIDWAVE_MAX_SONGS);
 });
 
-test("every YAML example in the 1.4 chapter of the specification compiles to a document with songs", () => {
+test("the songs example of the specification compiles to a document with songs", () => {
   const spec = fs.readFileSync(path.join(here, "..", "data", "sound", "sidwave.md"), "utf8");
-  const chapter = spec.slice(spec.indexOf("## SIDWave 1.4"), spec.indexOf("### Effects"));
+  const start = spec.indexOf("### Example: songs");
+  const chapter = spec.slice(start, spec.indexOf("\n### ", start + 1));
   const examples = [...chapter.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
-  assert.ok(examples.length >= 1);
-  for (const source of examples) {
-    // The chapter may still show sidwave: 1.4; a 1.4 score reads the same with the header changed to 1.7.
-    const compiled = compileSidwaveToPrg(parseSidwave(source.replace(/^sidwave: .*$/m, "sidwave: 1.7")));
-    assert.deepEqual(compiled.songs.map((s) => s.name), ["title", "ingame", "gameover"]);
-    assert.deepEqual(compiled.songs.map((s) => s.loop), [true, true, false]);
-  }
+  assert.equal(examples.length, 1);
+  const compiled = compileSidwaveToPrg(parseSidwave(examples[0]));
+  assert.deepEqual(compiled.songs.map((s) => s.name), ["title", "ingame", "gameover"]);
+  assert.deepEqual(compiled.songs.map((s) => s.loop), [true, true, false]);
 });
 
 test("sidwave compile --song n selects the PRG start song and the PSID start song", () => {

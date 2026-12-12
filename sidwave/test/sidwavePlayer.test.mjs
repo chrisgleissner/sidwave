@@ -85,9 +85,6 @@ const sidFreq = (note, mode = "PAL") => hzToSidFrequency(midiToHz(noteNameToMidi
 /** Frame of a beat at a tempo: the player runs at the real video rate (50.1245 Hz PAL, 59.826 Hz NTSC). */
 const at = (beat, tempo = 120, mode = "PAL") => Math.round((beat * sidwaveFrameRate(mode) * 60) / tempo);
 
-/** A spec example with its header set to the only version this release reads (the spec may still show an older one). */
-const currentVersion = (yaml) => yaml.replace(/^sidwave: .*$/m, "sidwave: 1.7");
-
 /**
  * A probe score. The player's soft start (a volume ramp over the first calls) is switched off, so that the volume
  * register holds the score's value from the first call; test/sidwave15Extensions covers the soft start.
@@ -507,7 +504,7 @@ test("SIDWAVE speed 2 doubles the CIA call rate and keeps score tempo", () => {
 
 test("SIDWAVE player stays inside its memory and the frame budget", () => {
   const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data", "sound", "sidwave.md"), "utf8");
-  const yaml = currentVersion(/```yaml\n([\s\S]*?)```/.exec(source)[1]);
+  const yaml = /```yaml\n([\s\S]*?)```/.exec(source)[1];
   const { sid, compiled } = compile(yaml);
   assert.ok(compiled.endAddress <= 0xd000);
   const run = runPsid(sid, 3000);
@@ -1177,10 +1174,9 @@ test("SIDWAVE three voices with wave and pulse tables and one filter table fit t
 });
 
 
-test("SIDWAVE authoring techniques example plays within the three-voice CPU and memory budgets", () => {
+test("SIDWAVE note-options example of the specification plays within the three-voice CPU and memory budgets", () => {
   const spec = fs.readFileSync(new URL("../data/sound/sidwave.md", import.meta.url), "utf8");
-  const chapter = spec.slice(spec.indexOf("## SIDWave 1.1 authoring techniques"), spec.indexOf("## Player"));
-  const example = currentVersion(/```yaml\n(sidwave:[\s\S]*?)```/.exec(chapter)[1]);
+  const example = /```yaml\n(sidwave: 1\.7\ntitle: Pattern text and note options\n[\s\S]*?)```/.exec(spec)[1];
   const { compiled, sid } = compile(example);
   const baseline = compile(example.replace(/, portamento: \d+|, legato: true|^    portamento: \d+\n/gm, "")).compiled;
   const { maxPlayCycles, strayWrites } = runPsid(sid, compiled.totalFrames * 2);
