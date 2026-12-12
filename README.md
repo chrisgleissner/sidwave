@@ -85,7 +85,7 @@ Language features (SIDWave 1.0 to 1.6; a score declares its version, and byte-ha
 - Several SIDs with model, pan and filter ownership per chip; CIA2 volume digis (PRG only).
 - Several songs in one score that share one player, sound effects that play over the music, and asset libraries of instruments, patterns and effects (1.4).
 - Player start options, exact note registers, a per-call table for the filter and volume registers, and speeds up to 8 (1.5).
-- Mid-note `set`, shared and chained tables, filter band-pass mix and per-step routing, register-unit vibrato, portamento and slide, exact frame-grid tempo, per-voice `tracks`, `note: hold` and up to 255 instruments (1.6; see [SIDWave 1.6](sidwave/data/sound/sidwave.md#sidwave-16)).
+- Mid-note `set`, shared and chained tables, filter band-pass mix and per-step routing, register-unit vibrato, portamento and slide, exact frame-grid tempo, per-voice `tracks`, `note: hold` and up to 255 instruments (1.6; see [the specification](sidwave/data/sound/sidwave.md#changes-on-a-held-note-set)).
 - Lint checks that report problems such as notes shorter than the hard-restart minimum or a tempo that does not fit the frame grid.
 
 The compiler measures the player's cost and reports it. `worstCaseCyclesPerCall` in the compile result is a conservative cycle estimate. Typical songs use roughly 20 to 65 raster lines per frame. The full definition is in the [language specification](sidwave/data/sound/sidwave.md).

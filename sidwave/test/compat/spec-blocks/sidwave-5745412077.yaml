@@ -1,0 +1,25 @@
+sidwave: 1.7
+title: First steps
+tempo: 120                                  # quarter notes per minute
+instruments:
+  bass: { waveform: saw, adsr: [0, 6, 10, 2] }
+  lead: { waveform: pulse, pulse_width: 0.4, adsr: [1, 4, 11, 4] }
+voices:
+  - id: 1
+    instrument: bass
+    patterns:
+      root: { length: 0.5, groove: "C2 C2 G1 C2 A#1 A#1 G1 G1" }   # 8 entries of an eighth note = one bar
+  - id: 2
+    instrument: lead
+    patterns:
+      tune: { length: 1, groove: "E4 G4 C5 ~" }                  # ~ holds the C5 for a second beat
+  - id: 3
+    instrument: lib:hat                     # a built-in instrument
+    patterns:
+      tick: { length: 0.5, groove: "C3 - C3 C3 - C3 C3 -" }      # - is a rest
+sections:
+  verse: { bars: 2, layers: { v1: root, v2: tune, v3: tick } }
+timeline:
+  - verse
+  - "verse+5"                               # the same section, five semitones higher
+  - { use: verse, layers: { v2: "-" } }     # the lead rests

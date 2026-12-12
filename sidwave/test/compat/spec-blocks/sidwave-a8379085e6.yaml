@@ -1,0 +1,37 @@
+sidwave: 1.7
+title: Pattern text and note options
+tempo: 120
+instruments:
+  lead: { waveform: pulse, adsr: [1, 5, 10, 4], portamento: 3 }
+  pluck: { waveform: tri, adsr: [0, 6, 0, 0] }
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      text:                                            # one string: 8 entries of 0.5 beat = one bar
+        length: 0.5
+        groove: "C4 - D4 ~ (E4 F4 G4) /A4! C5@pluck"
+      grid:                                            # | is a bar line; every group lasts one bar
+        length: 1
+        bars: 2
+        groove: "C4 - G3 ~ | - Cm7@arp G3 ~"
+      objects:                                         # object entries for options that have no token
+        groove:
+          - { note: C4, len: 0.5, level: p, inst: pluck }
+          - { note: E4, len: 0.5, accented: true, glide: true }
+          - { note: G4, len: 1, legato: true, portamento: 6 }
+          - { note: C5, len: 1, slide_from: A4 }
+          - { note: C4, len: 1, bend: { to: +2, frames: 6 } }
+          - { note: D4, len: 1, gate_off: 4, level: f }
+          - { chord: Cm7, arp: "0,3,7,10", speed: 2, len: 2, inst: pluck, accented: true, glide: false }
+  - id: 2
+    waveform: saw
+    adsr: [0, 4, 8, 2]
+    patterns:
+      broken: { type: arpeggio, notes: [C3, E3, G3], length: 0.5 }            # one note per entry
+      chord: { type: arpeggio, notes: [C3, E3, G3], frame_rate: 2, length: 2 }  # one fast chord per entry
+      words: { motif: "Cmaj7 0 4 7 - ~", root: C3, length: 0.5, transpositions: [0, 5] }
+timeline:
+  - { bars: 1, layers: { v1: text, v2: broken } }
+  - { bars: 2, layers: { v1: grid, v2: chord } }
+  - { bars: 2, layers: { v1: objects, v2: words } }

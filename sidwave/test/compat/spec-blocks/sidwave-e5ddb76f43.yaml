@@ -1,0 +1,24 @@
+sidwave: 1.7
+title: Music with sound effects
+tempo: 125.31
+instruments:
+  lead: { waveform: pulse, adsr: [1, 5, 10, 4] }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { length: 1, groove: "C4 E4 G4 E4" } } }
+  - { id: 2, instrument: lib:bass_pluck, patterns: { b: { length: 2, groove: "C2 G1" } } }
+timeline: [{ bars: 2, layers: { v1: a, v2: b } }]
+effects:
+  pew:                         # effect 0: lda #0 / ldy #$ff / jsr sfx
+    priority: 8
+    voices: [3]                # only channel 3 of the first SID
+    steps:
+      - { freq: 2400, wave: pulse, pulse: 0.25, adsr: [0, 0, 15, 6] }
+      - { freq: C7 }
+      - { freq: "900Hz", wait: 2 }
+      - { gate: false, wait: 3 }
+  thud:                        # effect 1, on any free channel
+    priority: 5
+    steps:
+      - { freq: 90, wave: noise, adsr: [0, 5, 0, 4], wait: 5, filter: off }
+      - { wave: tri+saw, gate: true, filter: keep }
+      - { gate: false, wait: 3 }

@@ -30,7 +30,7 @@ A score has a few settings at the top (`tempo`, `mode` for the video standard, t
 ```
 
 `|` ends a bar, `~` holds the previous note, `-` is a rest. See [Patterns](../data/sound/sidwave.md#patterns) and
-[Timeline](../data/sound/sidwave.md#timeline).
+[Timeline](../data/sound/sidwave.md#timeline-and-layers).
 
 ## 2. Two voices and named instruments
 
@@ -46,7 +46,7 @@ instruments:
 ```
 
 `adsr` is the volume envelope: attack, decay, sustain and release, each from 0 to 15. See
-[Voices](../data/sound/sidwave.md#voices) and [Dynamics](../data/sound/sidwave.md#dynamics-level-and-chip-volume).
+[Voices](../data/sound/sidwave.md#voices) and [Dynamics](../data/sound/sidwave.md#dynamics).
 
 ## 3. Drums from a library
 
@@ -67,7 +67,7 @@ imports:
 `sidwave lock <score>` wrote the `sha256` of the library into the import, so that a changed library is noticed.
 `sidwave bundle <score> -o folder` copies the score and every library it needs into one folder that compiles without
 anything else. Compiling prints the licence of each library the score used. See
-[Asset libraries](../data/sound/sidwave.md#asset-libraries-sidwave-14).
+[Asset libraries](../data/sound/sidwave.md#asset-libraries).
 
 ## 4. Patterns, sections and a loop
 
@@ -86,7 +86,7 @@ timeline: [intro, "verse*2", chorus, lift, chorus]
 loop_to: verse
 ```
 
-See [Sequences, named sections and the timeline](../data/sound/sidwave.md#sequences-named-sections-and-the-timeline).
+See [Sequences, named sections and the timeline](../data/sound/sidwave.md#named-sections-and-sequences).
 
 ## 5. Arpeggios and vibrato
 
@@ -103,7 +103,7 @@ An arpeggio plays the notes of a chord in quick succession on one voice. Vibrato
           vibrato: { depth: 0.35, rate: 5.5, delay: 12 }
 ```
 
-See [Patterns](../data/sound/sidwave.md#patterns) and [Pattern effects](../data/sound/sidwave.md#pattern-effects-fx).
+See [Patterns](../data/sound/sidwave.md#patterns) and [Pattern effects](../data/sound/sidwave.md#pattern-effects).
 
 ## 6. Filter sweep and pulse width modulation
 
@@ -121,7 +121,7 @@ wave.
 ```
 
 The chip declares which voice owns the filter: `filter: { owner: v2, route: [2] }`. See
-[Filter model](../data/sound/sidwave.md#filter-model-cutoffs-in-hz-and-ownership).
+[Filter model](../data/sound/sidwave.md#filter).
 
 ## 7. Songs and a sound effect for a game
 
@@ -161,7 +161,7 @@ A second SID chip adds three voices and a stereo position. An `echo` voice repea
     echo: { voice: 1, delay_beats: 0.75, volume: 0.5 }
 ```
 
-See [Multiple SIDs](../data/sound/sidwave.md#multiple-sids-12) and [Echo and unison](../data/sound/sidwave.md#echo-and-unison).
+See [Multiple SIDs](../data/sound/sidwave.md#several-sids) and [Echo and unison](../data/sound/sidwave.md#echo-unison-and-follower-voices).
 
 ## Where to go next
 

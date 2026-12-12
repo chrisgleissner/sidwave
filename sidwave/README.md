@@ -93,7 +93,7 @@ sidwave --help | --version
 
 - `convert`, `formats`, `info`, `import` and `export` read and write other formats; `export` also writes the event list, and `render --stems` one WAV per voice. See [doc/interchange.md](doc/interchange.md).
 - `format`, `diff`, `merge`, `transform` and `generate` are described in [doc/authoring.md](doc/authoring.md); `complete` under [Composing and completing](#composing-and-completing) and `retarget` under [Retargeting](#retargeting).
-- `lock` writes the SHA-256 of each library that a SIDWave 1.4 score imports into the score; `bundle` writes the score and its libraries into one directory that compiles offline. See [Asset libraries](data/sound/sidwave.md#asset-libraries-sidwave-14).
+- `lock` writes the SHA-256 of each library that a SIDWave 1.4 score imports into the score; `bundle` writes the score and its libraries into one directory that compiles offline. See [Asset libraries](data/sound/sidwave.md#asset-libraries).
 - `analyze`, `compare`, `isolate` and `extract-instruments` are described in [doc/analysis.md](doc/analysis.md), `preserve` in [doc/preservation.md](doc/preservation.md).
 
 - `validate` parses the score. Exit 0 when valid; exit 3 and the path of the first error (`Invalid SIDWAVE at $.voices[0].adsr: ...`) otherwise.
@@ -278,7 +278,7 @@ songs:
   - { name: gameover, tempo: 90, loop: false, timeline: [fallen, { bars: 2, layers: { v3: low } }] }  # plays once
 ```
 
-The three songs compile to 3188 bytes as one player, against 6485 bytes as three separate PRGs. The game build starts a song when you call `sidwave_init` with its index in `A` (`lda #1 : ldx #0 : jsr sidwave_init`); `init` resets the player, so any song can start at any time. A song with `loop: false` stops writing registers when it ends. `contract.songs` lists the play calls per frame, the loop behaviour and the length of every song, and the cycles are measured for each song. A PRG plays song 0 (or the song given as the `song` option of `compileSidwaveToPrg`); a PSID records the song count and takes the song in `A` as the PSID format defines. At most 32 songs, and songs times voice channels (3 per SID) at most 255. The language rules are in [`sidwave.md`](data/sound/sidwave.md#sidwave-14).
+The three songs compile to 3188 bytes as one player, against 6485 bytes as three separate PRGs. The game build starts a song when you call `sidwave_init` with its index in `A` (`lda #1 : ldx #0 : jsr sidwave_init`); `init` resets the player, so any song can start at any time. A song with `loop: false` stops writing registers when it ends. `contract.songs` lists the play calls per frame, the loop behaviour and the length of every song, and the cycles are measured for each song. A PRG plays song 0 (or the song given as the `song` option of `compileSidwaveToPrg`); a PSID records the song count and takes the song in `A` as the PSID format defines. At most 32 songs, and songs times voice channels (3 per SID) at most 255. The language rules are in [`sidwave.md`](data/sound/sidwave.md#songs).
 
 ### Sound effects (SIDWave 1.4)
 
@@ -306,7 +306,7 @@ The entry `sfx` (`origin+9`) takes the effect index in `A` (the position in the 
         jsr sidwave_sfx                  ; carry clear: started
 ```
 
-In a PRG the entry is `$0816`: `POKE 780,0: POKE 782,255: SYS 2070` from BASIC, `lda #0 : ldy #$ff : jsr $0816` from machine code. A PSID has the same entry but no standard way to call it. Costs: 604 bytes of engine, 4 bytes per effect and 11 per step; up to about 790 more cycles in a play call with three effects stepping at once (the game build's `cycles.withEffects` measures it). Limits: 32 effects of 255 steps, 1 to 3 voices of the first SID, no centred voices. The rules, the allocation order, the measurements and the tests are in [`sidwave.md`](data/sound/sidwave.md#effects).
+In a PRG the entry is `$0816`: `POKE 780,0: POKE 782,255: SYS 2070` from BASIC, `lda #0 : ldy #$ff : jsr $0816` from machine code. A PSID has the same entry but no standard way to call it. Costs: 604 bytes of engine, 4 bytes per effect and 11 per step; up to about 790 more cycles in a play call with three effects stepping at once (the game build's `cycles.withEffects` measures it). Limits: 32 effects of 255 steps, 1 to 3 voices of the first SID, no centred voices. The rules and the allocation order are in [`sidwave.md`](data/sound/sidwave.md#effects).
 
 ### Example game programs
 
@@ -328,8 +328,8 @@ The build compiles the score at the first page behind the program, passes the AC
 ## What you get
 
 - The player as a library for games and demos: any origin, separate data, symbol files or an assembler include, a relocation table and a documented contract (see [Using the player in a game](#using-the-player-in-a-game)). The KickAssembler include is not verified.
-- SIDWave 1.7: the Ultimate Audio sampler of the C64 Ultimate and the Ultimate 64 family, with 7 voices of 8- or 16-bit samples from the REU, pitched notes, loops, envelopes, volume and pan per hit, a SID-only fallback, a host-side model for `render`, sampler rows in `trace` and a comparison in `verify` (see the [1.7 chapter](data/sound/sidwave.md#sidwave-17) and [doc/ultimate-sampler.md](doc/ultimate-sampler.md)). PRG and game build only; a PSID is refused.
-- Language versions 1.0 to 1.6 (1.6: mid-note `set`, shared tables and jumps, register-unit modulation, frame-grid tempo, per-voice `tracks`, `note: hold`, 255 instruments; see the [1.6 chapter](data/sound/sidwave.md#sidwave-16)): player options, exact note registers and a table for the filter and volume registers (1.5), songs, sound effects and asset libraries (1.4), wave, pulse and filter tables, hard restart, sync and ring, echo, unison, follower voices, multispeed, sections, up to 10 SIDs and 30 voices in a PRG (PSID: up to 3 SIDs), CIA2 volume digis in a PRG.
+- SIDWave 1.7: the Ultimate Audio sampler of the C64 Ultimate and the Ultimate 64 family, with 7 voices of 8- or 16-bit samples from the REU, pitched notes, loops, envelopes, volume and pan per hit, a SID-only fallback, a host-side model for `render`, sampler rows in `trace` and a comparison in `verify` (see [Ultimate Audio sampler](data/sound/sidwave.md#ultimate-audio-sampler) and [doc/ultimate-sampler.md](doc/ultimate-sampler.md)). PRG and game build only; a PSID is refused.
+- Language versions 1.0 to 1.6 (1.6: mid-note `set`, shared tables and jumps, register-unit modulation, frame-grid tempo, per-voice `tracks`, `note: hold`, 255 instruments; see [the specification](data/sound/sidwave.md)): player options, exact note registers and a table for the filter and volume registers (1.5), songs, sound effects and asset libraries (1.4), wave, pulse and filter tables, hard restart, sync and ring, echo, unison, follower voices, multispeed, sections, up to 10 SIDs and 30 voices in a PRG (PSID: up to 3 SIDs), CIA2 volume digis in a PRG.
 - Lint checks and error messages that name the failing path in the score.
 - 15 example scores in [`data/sound/examples`](data/sound/examples) and the eight scores of the [tutorial](doc/tutorial.md).
 - Conversion between scores, MIDI, MusicXML, ABC, GoatTracker, Furnace, CheeseCutter, SID Factory II (driver 11), SID-Wizard, ProTracker MOD, Compute! Sidplayer MUS and STR (import), JCH NewPlayer 20.G (import, approximate), register traces, PRG, PSID, WAV and BASIC; not every format can be both read and written (`sidwave formats`).
@@ -345,7 +345,7 @@ generates a form-structured piece from one of 33 profiles (see `data/compose/pro
 operation does not target keep their register output; the command verifies that by tracing both scores. Not compared, and named in the
 result: the ring-out tail of a score with `end` when new entries follow the original ones (continue, fill-section at the end), and the
 hard restart before a continued voice's next attack. See `sidwave complete --help`
-and the "Composer 2 and completion" section of `data/sound/sidwave.md`.
+and the "Generating and completing scores" section of `data/sound/sidwave.md`.
 
 ## Formatting, diff and merge
 
@@ -506,7 +506,7 @@ The thresholds come from `data/verify/a1-rules.json`, which `scripts/calibrate-a
 
 - [Repository README](https://github.com/chrisgleissner/sidwave#readme): overview, examples, status and limitations
 - [Tutorial](doc/tutorial.md), [authoring commands](doc/authoring.md), [interchange formats](doc/interchange.md), [analysis](doc/analysis.md), [preservation bundles](doc/preservation.md), [HVSC tools](doc/hvsc.md)
-- [Language specification](data/sound/sidwave.md) and [JSON Schema](data/sound/sidwave.schema.json)
+- [Language specification](data/sound/sidwave.md), its [quick card for language models](data/sound/sidwave-quick.md) and [JSON Schema](data/sound/sidwave.schema.json)
 - [Licensing notes](doc/licensing.md): read this before releasing a tune or embedding the player in a game
 
 License: GPL-2.0-or-later with the [SIDWave Player Exception](LICENSE-EXCEPTION.md).

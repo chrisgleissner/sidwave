@@ -181,17 +181,21 @@ test("player.idle_writes is documented in the schema, the spec chapter and the c
   assert.ok(schema.properties.player.properties.idle_writes.oneOf);
   assert.ok(schema.properties.player.properties.start);
   assert.equal(schema.properties.player.additionalProperties, false);
-  assert.match(read("data/sound/sidwave.md"), /#### Player options: `player.soft_start` and `player.idle_writes`/);
+  assert.match(read("data/sound/sidwave.md"), /^## Player options$/m);
+  assert.match(read("data/sound/sidwave.md"), /^\| `idle_writes` \| `true`, `false`, `control` \| true \|/m);
   assert.match(read("CHANGELOG.md"), /`player\.idle_writes`/);
 });
 
-test("the YAML example of the 1.5 chapter of the specification parses with the tuning it shows", async () => {
+test("the player and global-table examples of the specification parse with the tuning and table they show", async () => {
   const { readFileSync } = await import("node:fs");
   const spec = readFileSync(new URL("../data/sound/sidwave.md", import.meta.url), "utf8");
-  const chapter = spec.slice(spec.indexOf("## SIDWave 1.5"), spec.indexOf("## SIDWave 1.6"));
-  const blocks = [...chapter.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
-  assert.equal(blocks.length, 2);
-  const [tuning, global] = blocks.map((block) => parseSidwave(score("1.5", block.replace(/^sidwave: .*\n/, ""))));
-  assert.deepEqual(tuning.tuning, { cents: -12, registers: [[69, 0x1cd6], [72, 0x2222]] });
+  const example = (heading) => {
+    const start = spec.indexOf(heading);
+    return /```yaml\n([\s\S]*?)```/.exec(spec.slice(start, spec.indexOf("\n### ", start + 1)))[1];
+  };
+  const tuning = parseSidwave(example("### Example: player options and tuning"));
+  assert.deepEqual(tuning.tuning, { cents: -12, registers: [[69, 0x1cd6]] });
+  assert.equal(tuning.speed, 8);
+  const global = parseSidwave(example("### Example: chip-wide register table"));
   assert.equal(global.globalTable.steps.length, 3);
 });

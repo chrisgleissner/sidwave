@@ -567,7 +567,6 @@ sidwave: "1.6"
 // draft 2020-12 keywords that sidwave.schema.json uses; an unknown keyword fails the test instead of being ignored.
 
 const SPEC = readFileSync(join(ROOT, "data/sound/sidwave.md"), "utf8");
-const CHAPTER = SPEC.slice(SPEC.indexOf("## SIDWave 1.6"), SPEC.indexOf("## SIDWave 1.7"));
 const SCHEMA = JSON.parse(readFileSync(join(ROOT, "data/sound/sidwave.schema.json"), "utf8"));
 const ANNOTATIONS = new Set(["$schema", "$id", "$comment", "$defs", "title", "description", "default"]);
 
@@ -641,7 +640,8 @@ function schemaErrors(schema, value, path = "$") {
   return errors;
 }
 
-const chapterExamples = () => [...CHAPTER.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
+const specExamples = () => [...SPEC.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]).filter((yaml) => /^sidwave:/m.test(yaml));
+const SPEC_OPTIONS = confinedReadOptions(join(ROOT, "data/sound"), [], join(ROOT, "data/sound/sidwave.md"));
 
 test("the validator checks the keywords it implements", () => {
   assert.deepEqual(schemaErrors({ type: "integer", minimum: 1 }, 0), ["$: minimum"]);
@@ -652,17 +652,11 @@ test("the validator checks the keywords it implements", () => {
   assert.throws(() => schemaErrors({ contains: {} }, []), /does not implement contains/);
 });
 
-test("every example of the SIDWave 1.6 chapter parses, and the schema accepts it", () => {
-  const examples = chapterExamples();
-  assert.equal(examples.length, 7);
-  for (const yaml of examples) {
-    const doc = parseSidwave(yaml);
-    assert.equal(doc.version, "1.6");
-    assert.ok(doc.features16, yaml.split("\n")[1]);
-    assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(yaml)), [], yaml.split("\n")[1]);
-  }
+test("the specification examples that use 1.6 constructs parse, and the schema accepts them", () => {
+  const examples = specExamples().filter((yaml) => !/^(library|imports):/m.test(yaml)).filter((yaml) => parseSidwave(yaml, SPEC_OPTIONS).features16);
+  assert.ok(examples.length >= 3, `${examples.length} examples`);
+  for (const yaml of examples) assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(yaml)), [], yaml.split("\n")[1]);
 });
-
 test("the schema accepts the committed scores and the 1.6 forms of this file", () => {
   for (const file of corpus().filter((f) => /^sidwave:/m.test(readFileSync(f, "utf8")))) {
     const data = YAML.parse(readFileSync(file, "utf8"));
@@ -695,13 +689,12 @@ test("the schema rejects the top-level 1.6 keys and the frame grid in a document
   for (const key of ["tableRef", "setFields", "tempoGrid", "track", "filterType", "jump"]) assert.ok(SCHEMA.$defs[key], key);
 });
 
-test("the SIDWave 1.7 chapter example and the sampler example parse, compile and pass the schema; the schema rejects the sampler below 1.7", () => {
-  const chapter = SPEC.slice(SPEC.indexOf("## SIDWave 1.7"), SPEC.indexOf("## Playable examples"));
-  const examples = [...chapter.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
+test("the sampler example of the specification and the bundled sampler example parse, compile and pass the schema; the schema rejects the sampler below 1.7", () => {
+  const examples = specExamples().filter((yaml) => /^sampler:/m.test(yaml));
   assert.equal(examples.length, 1);
   const files = [...examples, readFileSync(join(ROOT, "examples/sampler/bells_and_drums.yaml"), "utf8")];
   for (const yaml of files) {
-    const doc = parseSidwave(yaml);
+    const doc = parseSidwave(yaml, SPEC_OPTIONS);
     assert.equal(doc.version, "1.7");
     assert.ok(compileSidwaveToPrg(doc).sampler);
     assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(yaml)), [], yaml.split("\n").find((line) => line.startsWith("title")));

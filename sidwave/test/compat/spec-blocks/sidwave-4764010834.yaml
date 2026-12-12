@@ -1,0 +1,22 @@
+sidwave: 1.7
+title: Explicit SID list
+tempo: 125.31
+sids:
+  - id: bass
+    address: "$D400"
+    model: "8580"
+    volume: 12
+    pan: Center
+    filter: { owner: v1, route: [1], filter_env: { cutoff_base: 1.2kHz, sweep: 300, speed: 4 }, filter_mod: { sweep: 100, beats: 2 } }
+  - id: lead
+    address: "$D420"
+    model: "6581"
+    volume: 8
+    pan: Right 2
+    filter: { cutoff_base: 800, sweep: 500, speed: 4, voices: [2], type: lowpass+bandpass }
+voices:
+  - { id: 1, waveform: saw, patterns: { a: { groove: "C3 G2 C3 G2" } } }
+  - { sid: lead, channel: 2, name: Lead, waveform: tri, center: { sid: bass, channel: 3, level: 10 }, patterns: { a: { groove: "E4 G4 E4 C4" } } }
+timeline:
+  - { bars: 1, layers: { v1: a, v5: a } }
+  - { bars: 1, volume: { lead: 12 }, filter: { bass: { cutoff: 200, resonance: 6 } }, layers: { v1: a, v5: a } }

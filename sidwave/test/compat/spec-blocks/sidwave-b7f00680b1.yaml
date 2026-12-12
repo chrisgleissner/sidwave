@@ -1,0 +1,25 @@
+sidwave: 1.7
+title: Three songs in one player
+tempo: 110                     # default for songs that set no tempo
+instruments:
+  lead: { waveform: pulse, adsr: [1, 5, 10, 4], pulse_width: 0.4 }
+  bass: { waveform: saw, adsr: [0, 5, 9, 3] }
+voices:
+  - { id: 1, instrument: lead, patterns: { tune: { length: 1, bars: 1, groove: "A4 C5 E5 D5" }, run: { length: 0.5, bars: 1, groove: "A4 C5 E5 A5 G5 E5 C5 E5" } } }
+  - { id: 2, instrument: bass, patterns: { root: { length: 1, bars: 1, groove: "A2 ~ A2 ~" }, low: { length: 4, bars: 1, groove: "A1" } } }
+sections:
+  verse: { bars: 2, layers: { v1: tune, v2: root } }
+  drive: { bars: 2, layers: { v1: run, v2: root } }
+  fallen: { bars: 1, layers: { v2: low } }
+songs:
+  - name: title
+    timeline: [verse, drive, verse]
+  - name: ingame
+    tempo: 140
+    speed: 2
+    loop: drive                # "verse" plays once, then "drive" repeats
+    timeline: [verse, drive]
+  - name: gameover
+    tempo: 90
+    loop: false                # plays once, fades out and stops
+    timeline: [fallen, { bars: 1, layers: { v2: low } }]

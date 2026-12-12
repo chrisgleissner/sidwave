@@ -95,7 +95,7 @@ test("global_table and none are documented in the schema, the spec chapter and t
   const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
   const schema = JSON.parse(read("data/sound/sidwave.schema.json"));
   assert.ok(schema.properties.global_table.properties.steps);
-  assert.match(read("data/sound/sidwave.md"), /#### Global registers: `global_table`/);
+  assert.match(read("data/sound/sidwave.md"), /`global_table` is a table for the chip-wide registers/);
   assert.match(read("CHANGELOG.md"), /`global_table`/);
 });
 

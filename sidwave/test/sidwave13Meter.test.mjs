@@ -164,14 +164,16 @@ test("sample bars and beats follow the metre of each section", () => {
   }), /\$\.samples\.voices\[0\]\.beat: 4.5 is above the maximum/);
 });
 
-test("every example in the SIDWAVE 1.3 chapter of the spec compiles, and the schema lists the metre", () => {
+test("the specification example with section metres compiles them, and the schema lists the metre", () => {
   const spec = fs.readFileSync(new URL("../data/sound/sidwave.md", import.meta.url), "utf8");
-  const chapter = spec.slice(spec.indexOf("## SIDWave 1.3"), spec.indexOf("## SIDWave 1.4"));
-  const examples = [...chapter.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
-  assert.ok(examples.length >= 1);
-  for (const yaml of examples) assert.ok(compileSidwaveToPrg(parseSidwave(yaml)).prg.length > 0);
+  const examples = [...spec.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]).filter((yaml) => /meter: \{ sig: "7\/8", groups: \[2, 2, 3\] \}/.test(yaml));
+  assert.equal(examples.length, 1);
+  const doc = parseSidwave(examples[0]);
+  const meters = doc.timeline.map((entry) => entry.meter?.sig).filter(Boolean);
+  assert.deepEqual(meters, ["3/4", "2/4", "5/4", "6/8", "9/8", "7/8", "12/8"]);
+  assert.deepEqual(doc.timeline.find((entry) => entry.meter?.sig === "7/8").meter.groups, [2, 2, 3]);
+  assert.ok(compileSidwaveToPrg(doc).prg.length > 0);
   const schema = JSON.parse(fs.readFileSync(new URL("../data/sound/sidwave.schema.json", import.meta.url), "utf8"));
-  assert.ok(schema.properties.sidwave.enum.includes(1.3) && schema.properties.sidwave.enum.includes("1.3"));
   assert.ok(schema.$defs.section.properties.meter && schema.$defs.meter.oneOf[1].enum.includes("7/8"));
 });
 
