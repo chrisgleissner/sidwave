@@ -800,8 +800,11 @@ patterns }` plays `drums` patterns whose kit entries are `sample:<name>`, from t
 transposition. A later trigger replaces a sample on the same SID; all SIDs share one CIA2 timer, so overlapping samples
 that need different periods are errors.
 
-Cost: one NMI per sample, 92 to 116 cycles; at 8 kHz on PAL 7 cycles remain on the longest path. The data takes
-`ceil(samples / 2)` bytes per definition (2,000 bytes per second at 4 kHz). The NMI writes the low nibble of `$D418` and
+Cost: one NMI per sample. With samples on one SID it takes 92 to 116 cycles; with samples on several SIDs, 69
+cycles plus 74 per SID. Each SID that plays a looping sample adds 46 cycles, and each SID that plays a sample of more
+than 65,536 samples adds 15. The compiler reports the peak as `digiWorstCaseCyclesPerNmi` and rejects a rate whose
+sample period is shorter than the peak plus 7 cycles: at 8 kHz on PAL (123 cycles per sample) one SID fits with
+nothing to spare. The data takes `ceil(samples / 2)` bytes per definition (2,000 bytes per second at 4 kHz). The NMI writes the low nibble of `$D418` and
 keeps the filter mode bits, so every voice of that SID is affected; `DIGI-SHARED` reports pitched voices on a digi SID.
 Disable other users of CIA2 timer A (such as RS-232) before starting the PRG. On an UltiSID, set **Digis Level** to a
 value other than Off.
