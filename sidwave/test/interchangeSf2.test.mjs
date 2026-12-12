@@ -10,7 +10,8 @@ import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 import { exportEvents } from "../src/interchange/events.js";
 import { Sf2Error, packSequence, parseSf2, readOrderList, readSequence } from "../src/interchange/sf2.js";
 import { importSf2, sf2Vibrato } from "../src/interchange/sf2Import.js";
-import { sf2FrequencyTable } from "../src/interchange/sf2.js";
+// A namespace import, so that this file still loads (and its assertions run) against sources without sf2FrequencyTable.
+import * as sf2 from "../src/interchange/sf2.js";
 import { exportSf2 } from "../src/interchange/sf2Export.js";
 import { InterchangeInputError } from "../src/interchange/errors.js";
 import { runCli } from "../src/cli.js";
@@ -532,11 +533,11 @@ test("the first frame of a note keeps the previous pitch (note: hold) and the dr
     const reg = Math.min(65535, Math.round((440 * 2 ** ((i - 57) / 12) * 16777216) / 985248) + (i === 50 ? 7 : 0));
     bytes[at + i] = reg >> 8; bytes[at + 96 + i] = reg & 255;
   }
-  const table = sf2FrequencyTable(parseSf2(bytes));
+  const table = sf2.sf2FrequencyTable(parseSf2(bytes));
   assert.equal(table.C0, 278);
   assert.equal(table.D4, 5001 + 7);
   assert.equal(table.B7, 65535);
-  assert.equal(sf2FrequencyTable(parseSf2(smallSf2())), undefined, "the hand-built fixtures hold no table");
+  assert.equal(sf2.sf2FrequencyTable(parseSf2(smallSf2())), undefined, "the hand-built fixtures hold no table");
   const doc = yaml.parse(importSf2(bytes).yaml);
   assert.equal(doc.tuning.registers.D4, 5001 + 7);
   assert.equal(Object.keys(doc.tuning.registers).length, 96);

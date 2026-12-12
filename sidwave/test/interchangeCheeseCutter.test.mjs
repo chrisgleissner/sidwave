@@ -9,7 +9,9 @@ import { deflateSync } from "node:zlib";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 import { exportEvents } from "../src/interchange/events.js";
-import { CT, CheeseCutterError, ctFrequencyTable, parseCheeseCutter, writeCheeseCutter } from "../src/interchange/cheesecutter.js";
+import { CT, CheeseCutterError, parseCheeseCutter, writeCheeseCutter } from "../src/interchange/cheesecutter.js";
+// A namespace import, so that this file still loads (and its assertions run) against sources without ctFrequencyTable.
+import * as cheesecutter from "../src/interchange/cheesecutter.js";
 import { importCheeseCutter } from "../src/interchange/cheesecutterImport.js";
 import { exportCheeseCutter } from "../src/interchange/cheesecutterExport.js";
 import { runCli } from "../src/cli.js";
@@ -434,13 +436,13 @@ test("the restart call of a note keeps the previous pitch (note: hold) and the p
     instruments: { 0: [0x08, 0xa5, 0x80, 0x41, 0, 0, 0, 1] },
     wave: [[0x00, 0x41], [0x7e, 0x00]],
   });
-  assert.equal(ctFrequencyTable(parseCheeseCutter(ctFile(image))), undefined, "the hand-built fixtures hold no table");
+  assert.equal(cheesecutter.ctFrequencyTable(parseCheeseCutter(ctFile(image))), undefined, "the hand-built fixtures hold no table");
   const at = 0x1862 + 1;
   for (let i = 0; i < 96; i++) {
     const reg = Math.min(65535, Math.round((440 * 2 ** ((i - 57) / 12) * 16777216) / 985248) + (i === 50 ? 7 : 0));
     image[at + i] = reg & 255; image[at + 96 + i] = reg >> 8;
   }
-  const table = ctFrequencyTable(parseCheeseCutter(ctFile(image)));
+  const table = cheesecutter.ctFrequencyTable(parseCheeseCutter(ctFile(image)));
   assert.equal(table.C0, 278);
   assert.equal(table.D4, 5001 + 7);
   const doc = yaml.parse(importCheeseCutter(ctFile(image)).yaml);
