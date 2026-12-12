@@ -1,0 +1,18 @@
+sidwave: 1.7
+title: Player options
+tempo: 125.31
+speed: 8                                   # player calls per video frame, 1 to 8
+player:
+  soft_start: false                        # no volume ramp at the start
+  idle_writes: control                     # true (default), false, or control
+  init: [{ reg: $D405, value: 0 }]         # written by init, after it clears the SID
+  start:                                   # the first player calls, before the song starts
+    - [{ reg: $D404, value: 8 }]
+    - []
+    - [{ reg: $D417, value: 0 }]
+tuning: { cents: -12, registers: { A4: $1CD6 } }
+instruments:
+  lead: { waveform: pulse, adsr: [0, 5, 10, 4] }
+voices:
+  - { id: 1, instrument: lead, patterns: { a: { length: 1, groove: "A4 C5 E5 A4" } } }
+timeline: [{ bars: 1, layers: { v1: a } }]

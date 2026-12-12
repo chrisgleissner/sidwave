@@ -1,0 +1,24 @@
+sidwave: 1.7
+title: Several SIDs
+tempo: 125.31
+cpu: turbo                                 # allow more than the 1 MHz budget (PRG on Ultimate hardware)
+sids:
+  layout: ultisid8+socket1                 # or ultisid8, ultisid8+sockets, or a list of { id, address, model, pan, volume, filter }
+  pan: wide                                # or narrow
+  overrides:
+    sid1: { model: "6581", volume: 13 }
+    sid2: { model: "8580", filter: { owner: v4, route: [1] } }
+instruments:
+  bass: { waveform: pulse, adsr: [0, 6, 9, 2], hard_restart: { test: true } }
+  arp: { waveform: pulse, adsr: [0, 4, 6, 3] }
+  lead: { waveform: saw, adsr: [1, 5, 10, 5] }
+voices:
+  - { id: 1, role: bass, instrument: bass, center: true, patterns: { b: { length: 1, groove: "C2 C2 G1 A#1" } } }
+  - { id: 2, role: arp, instrument: arp, patterns: { a: { length: 1, groove: "Cm@arp Cm@arp Gm@arp A#@arp" } } }
+  - { id: 3, role: lead, instrument: lead, detune: 6, patterns: { m: { length: 2, groove: "G4 D5" } } }
+  - { id: 4, instrument: lead, patterns: { m: { length: 4, groove: "C4" } } }
+  - { id: 6, echo: { voice: 3, delay_beats: 0.75, volume: 0.4, adsr: [3, 6, 6, 6] } }
+  - { id: 7, unison: { voice: 4, detune: 8 } }
+  - { id: 8, follow: { voice: 3, delay_beats: 1, transpose: -12, level: mf } }
+  - { id: 25, sid: sid9, channel: 1, patterns: { p: { length: 4, groove: "C3" } } }
+timeline: [{ bars: 2, layers: { v1: b, v2: a, v3: m, v4: m, v25: p } }]

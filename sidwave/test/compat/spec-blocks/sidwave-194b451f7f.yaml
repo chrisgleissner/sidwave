@@ -1,0 +1,44 @@
+sidwave: 1.7
+title: Instruments
+tempo: 125.31
+instruments:
+  combo:                                             # wavetable: one step per row, `frames` (video frames) or `calls`
+    waveform: pulse
+    adsr: [0, 8, 6, 4]
+    loop: 2                                          # after the last step, continue at step 2
+    wavetable:
+      - { wave: noise, note: C6, frames: 1 }         # absolute pitch
+      - { wave: tri+pulse, note: "+12", calls: 1 }   # relative pitch; calls = player calls
+      - { wave: saw+pulse, note: "+0", frames: 2 }
+      - { wave: tri+saw, note: "+7", frames: 2 }
+      - { wave: tri+saw+pulse, reg: $1CD6, frames: 2 }   # exact frequency register value
+  zap:
+    waveform: pulse
+    adsr: [0, 8, 0, 0]
+    wavetable: [{ note: G3, slide_to: C2, frames: 4 }, { gate: false, note: C2 }]
+  ringbell:
+    waveform: tri
+    adsr: [0, 9, 0, 6]
+    ring: true                                       # ring modulation for every step
+    source_note: "+7"                                # drive the ring source channel to a fifth above the note
+    wavetable: [{ wave: tri, ring: true }, { wave: tri, ring: true, test: false }]
+  synclead:
+    waveform: saw
+    sync: true
+    source_note: C2
+    wavetable: [{ wave: saw, sync: true }]
+  bass:
+    waveform: pulse
+    adsr: [0, 6, 9, 2]
+    hard_restart: { frames: 2, adsr: [0, 0, 0, 0], test: true, wave: none }
+    pulsetable: { wrap: true, loop: 1, steps: [{ set: 0 }, { add: 300, frames: 8 }] }
+    filtertable:
+      - { cutoff: 900Hz, resonance: 12, type: lowpass+highpass }
+      - { add: 10, frames: 4, type: bandpass+highpass }
+      - { add: -10, frames: 4, type: all }
+sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]
+voices:
+  - { id: 1, instrument: bass, patterns: { b: { length: 0.5, groove: "C2 C2 G1 C2" } } }
+  - { id: 2, patterns: {} }                            # free: voice 3 takes its ring and sync source from voice 2
+  - { id: 3, instrument: ringbell, patterns: { r: { length: 1, groove: "C5 C4@synclead E5@combo C4@zap" } } }
+timeline: [{ bars: 1, layers: { v1: b, v3: r } }]

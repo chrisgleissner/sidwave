@@ -1,0 +1,53 @@
+sidwave: 1.7
+title: Shared tables and changes on held notes
+tempo: 125.31
+tables:
+  wavetable:
+    hit: { steps: [{ wave: noise, note: C6 }, { wave: pulse, note: C3 }, { jump: { use: ring, step: 0 } }] }
+    ring: { loop: 0, steps: [{ note: "+0", frames: 2 }, { note: "+12", frames: 2 }] }
+  pulsetable:
+    sweep: { reset: false, steps: [{ set: 0.25 }, { add: 40, frames: 8 }, { add: -40, frames: 8 }, { jump: 1 }] }
+  filtertable:
+    open: { steps: [{ cutoff: 300, resonance: 10, type: lowpass, route: [2] }, { add: 20, frames: 30 }, { cutoff: 400, voice3_off: false }] }
+instruments:
+  drum: { adsr: [0, 9, 0, 0], wavetable: { use: hit } }
+  lead:
+    waveform: pulse
+    adsr: [1, 4, 11, 5]
+    pulsetable: { use: sweep, step: 1 }               # start at step 1 of the shared table
+    vibrato: { depth: 0.3, rate: 5, delay: 10, fade: 30 }
+  held:
+    waveform: saw
+    adsr: [0, 4, 12, 4]
+    wavetable: [{ note: hold, wave: saw }, { note: "+0", wave: saw }]   # the first frame keeps the previous pitch
+  wobble: { waveform: tri, adsr: [0, 2, 12, 2], vibrato: { depth_reg: 40, rate: 6 }, slide: { add: -3, wrap: false } }
+  pad: { waveform: saw, adsr: [4, 4, 10, 6], legato: true, hard_restart: { frames: 0 }, filtertable: { use: open } }
+voices:
+  - id: 1
+    instrument: drum
+    patterns: { d: { length: 1, groove: "C3 C3 C3 C3" } }
+  - id: 2
+    instrument: pad
+    role: pad
+    patterns:
+      p:
+        length: 1
+        groove:
+          - C3
+          - { note: "~", set: { cutoff: 900, resonance: 14, type: bandpass, route: [2], voice3_off: false } }     # change the held note's filter
+          - { note: G3, legato: true, portamento: { add: 60 }, set: { volume: 12 } }
+          - { note: "~", set: { filtertable: { use: open, step: 1 } } }
+  - id: 3
+    instrument: lead
+    patterns:
+      m:
+        length: 1
+        groove:
+          - E4
+          - { note: "~", set: { adsr: [1, 4, 8, 5], wave: tri, gate: true, ring: false, sync: false, test: false, pulse_width: 0.5 } }
+          - { note: "~", set: { vibrato: { depth_reg: 30, rate: 4, delay: 0 }, slide: { add: 2, wrap: true } } }
+          - { note: "~", set: { vibrato: false, slide: false, wavetable: { use: ring, step: 1 }, pulsetable: { use: sweep } } }
+      w: { length: 2, groove: "C4@wobble F4@held" }
+timeline:
+  - { bars: 1, layers: { v1: d, v2: p, v3: m } }
+  - { bars: 1, layers: { v1: d, v2: p, v3: w } }

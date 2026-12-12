@@ -1,0 +1,33 @@
+sidwave: 1.7
+title: CIA2 volume digis
+tempo: 125.31
+samples:
+  rate: 2500                               # base rate in Hz, 16 to 8000
+  defs:
+    kick: { kit: kick, dither: shaped }
+    snare: { kit: snare, trim: true, gain_db: -2 }
+    click: { file: samples/click.u8, file_rate: 8000, dither: tpdf }
+    tone: { hex: "13579bdf", loop: true }
+    blip: { b64: "ESIzRFVmd4g=" }
+    blip2: { base64: "iHdmVUQzIhE=" }
+    zap: { synth: { osc: square, freq: 750, to: 110, ms: 110, duty: 0.3, gain: 0.8, env: { a: 2, d: 35, s: 0.5, r: 55 } } }
+    chord: { synth: { layers: [{ osc: saw, freq: C4, gain: 0.5 }, { osc: triangle, freq: G4, duty: 0.5 }], lp: 3000, hp: 80, drive: 2, crush: { bits: 6, rate: 2000 } } }
+    noise: { synth: { osc: noise, ms: 80, seed: 7, crush: 4 } }
+    va: { synth: { formant: a, notes: "C4:120 r:60" } }
+    ve: { synth: { formant: e, ms: 100 } }
+    vi: { synth: { formant: i, ms: 100 } }
+    vo: { synth: { formant: o, ms: 100 } }
+    vu: { synth: { formant: u, ms: 100, osc: sine } }
+  voices:                                  # schedules (samples.triggers takes the same entries)
+    - sid: sid1
+      pattern: { steps: "k...s.k.s...", map: { k: kick, s: snare }, from_bar: 1, to_bar: 1, every: 1 }
+    - { sample: zap, bar: 2, beat: 1.5, pitch: 12 }
+    - { sample: tone, at_beat: [{ bar: 2, beat: 3 }, 10.5], length_beats: 0.5 }
+  triggers:
+    - { sample: click, at: [200, 225] }       # zero-based player calls
+    - { sample: va, at_beat: [13] }
+voices:
+  - { id: d1, digi: sid1, patterns: { hits: { length: 1, drums: { kit: { b: "sample:blip", c: "sample:blip2", n: "sample:noise", e: "sample:ve", i: "sample:vi", o: "sample:vo", u: "sample:vu", h: "sample:chord" }, steps: "bcnheiou" } } } }
+timeline:
+  - { bars: 4, layers: {} }                # the schedules under samples play here
+  - { bars: 2, layers: { d1: hits } }      # a digi voice on the timeline, like a drum voice

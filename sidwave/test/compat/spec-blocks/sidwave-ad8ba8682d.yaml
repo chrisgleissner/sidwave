@@ -1,0 +1,50 @@
+sidwave: 1.7
+title: Form and dynamics
+tempo: 125.31
+mode: NTSC
+meter: "4/4"
+accent: 4                                  # level added by a `!` accent
+swing: 0.6                                 # delays every second swing_unit
+swing_unit: 0.25
+kit: { k: lib:kick, s: lib:snare, h: lib:hat }
+global_fx:
+  filter_env: { cutoff_base: 600, sweep: 400, speed: 8, resonance: 9, type: bandpass, voices: [2] }
+  reverb_sim: { depth: 0.4, delay_frames: 3 }
+instruments:
+  bass: { waveform: saw, adsr: [0, 6, 10, 2] }
+  lead: { waveform: pulse, adsr: [1, 4, 12, 5] }
+voices:
+  - id: 1
+    role: drums
+    patterns:
+      beat: { length: 0.5, groove: "k h s h k k s h" }
+      waltz: { length: 1, groove: "k h h" }
+  - id: 2
+    role: bass
+    instrument: bass
+    patterns:
+      b: { length: 1, groove: "C2 G2 A#1 F2" }
+      b3: { length: 1, groove: "C2 G2 G2" }
+  - id: 3
+    role: lead
+    instrument: lead
+    patterns:
+      m: { length: 0.5, bars: 1, groove: "C5 D5! E5 ~ G5 ~ E5 -" }
+      m2: { length: 2, groove: "G4 E4" }
+sections:
+  intro: { bars: 2, level: pp, layers: { v1: beat, v2: b } }
+  verse: { bars: 4, level: { from: mp, to: f }, levels: { v1: mf, v3: ff }, layers: { v1: beat, v2: b, v3: "m*3 m2" } }
+  waltz: { bars: 2, meter: "3/4", volume: { from: 15, to: 10 }, layers: { v1: waltz, v2: b3, v3: m2 } }
+timeline:
+  - intro
+  - verse
+  - "verse+2"                              # transposed up two semitones
+  - waltz
+  - { use: verse, transpose: -2, tempo: { to: 110 }, swing: 0.5, filter: { cutoff: { from: 0, to: 200 } }, layers: { v3: "-" } }
+  - { bars: 1, meter: "2/4", layers: { v1: beat } }
+  - { bars: 1, meter: "5/4", layers: { v1: beat } }
+  - { bars: 1, meter: "6/8", layers: { v1: beat } }
+  - { bars: 1, meter: "9/8", layers: { v1: beat } }
+  - { bars: 1, meter: { sig: "7/8", groups: [2, 2, 3] }, layers: { v1: beat } }
+  - { bars: 1, meter: "12/8", layers: { v1: beat } }
+loop_to: verse                             # or end: { hold_beats: 2, release: true }, or length_bars
