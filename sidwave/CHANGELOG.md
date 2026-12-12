@@ -4,6 +4,8 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 0.13.0 - 2026-12-12
+
 This release reads only SIDWave 1.7. The language versions 1.0 to 1.6 are retired; `npm i sidwave@0.12.1` installs the last release that reads them. No 1.7 behaviour changes.
 
 ### Removed
