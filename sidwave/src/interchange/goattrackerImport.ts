@@ -8,8 +8,10 @@ import { midiToNoteName } from "../sidwave.js";
 import { maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { InterchangeInputError } from "./errors.js";
 import { GT, GoatTrackerError, parseGoatTracker, patternLength, type GtInstrument, type GtSong } from "./goattracker.js";
-import { buildGridScore, type GridBar, type GridCell, type GridVoice } from "./gridScore.js";
 import { IMPORT_DRUMS } from "./gm.js";
+import { canonicalWaveform, type NoteChange, type ProgramLoss, type ProgramVibrato } from "./program/model.js";
+import { GridScoreError } from "./gridScore.js";
+import { trackerSongToScore, type TrackerOrderEntry, type TrackerRow, type TrackerTempo, type TrackerVoice } from "./trackerScore.js";
 
 export interface GoatTrackerImportOptions {
   title?: string;
@@ -33,6 +35,8 @@ export interface GoatTrackerImportOptions {
    * and 1 on which every complete bar plays between 30 and 220 BPM.
    */
   rowsPerBeat?: number;
+  /** The highest SIDWave version the score may declare (default 1.6). Below 1.6 the 1.6 forms fall back, with typed losses. */
+  maxVersion?: "1.3" | "1.4" | "1.5" | "1.6";
 }
 
 export interface GoatTrackerImportReport {
@@ -47,11 +51,17 @@ export interface GoatTrackerImportReport {
   bars: number;
   voices: Array<{ id: number; channel: number; notes: number; octaveShifted: number; retriggeredTonePortamento: number }>;
   instruments: Array<{ number: number; name: string; sidwave: string; notes: number; approximations: string[] }>;
-  tempo: { initialTicksPerRow: number; changes: number; changesNotAtBarLine: number; funkTempo: number; perChannelTempo: number; ticksPerRowRange: [number, number]; clamped: number };
+  tempo: { initialTicksPerRow: number; changes: number; changesNotAtBarLine: number; funkTempo: number; perChannelTempo: number; ticksPerRowRange: [number, number]; clamped: number; singleDrift: number };
   loop: { channel: number; entry: number }[];
   commands: Record<string, number>;
   losses: string[];
   warnings: string[];
+  /** How the order lists were written: shared sections on a timeline, per-voice tracks, or flattened below 1.6. */
+  layout: string;
+  /** The SIDWave version the score declares. */
+  version: string;
+  /** The losses of the score builder, with their kinds and field paths. */
+  typedLosses: ProgramLoss[];
 }
 export interface GoatTrackerImportResult { yaml: string; report: GoatTrackerImportReport }
 
@@ -72,6 +82,15 @@ const FILTER_TYPES: Record<number, string> = { 0x10: "lowpass", 0x20: "bandpass"
 
 /** Imports a GoatTracker song file as SIDWave text. See doc/interchange.md for the mapping and losses. */
 export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportOptions = {}): GoatTrackerImportResult {
+  const first = importWith(bytes, options, false);
+  // A row length that changes after the start of a voice cannot be written for per-voice order lists or inside a shared
+  // pattern. When the mean row length alone stays within 3 calls of the rows of the whole song, the song is imported with it.
+  if (!first.report.typedLosses.some((loss) => loss.kind === "value" && /tempo/.test(loss.message))) return first;
+  const single = importWith(bytes, options, true);
+  return single.report.tempo.singleDrift <= 3 ? single : first;
+}
+
+function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, singleTempo: boolean): GoatTrackerImportResult {
   const song = parseGoatTracker(bytes);
   const mode = options.mode ?? "PAL";
   const speed = options.speed ?? 1;
@@ -89,15 +108,22 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
   const warnings: string[] = [];
   const losses: string[] = [];
   const commands = new Map<string, number>();
-  const count = (name: string) => commands.set(name, (commands.get(name) ?? 0) + 1);
+  const count = (name: string, n = 1) => commands.set(name, (commands.get(name) ?? 0) + n);
+  const allow16 = (options.maxVersion ?? "1.6") === "1.6";
+  const loopEntries: number[] = [];
 
-  // Expand the first pass of each channel's order list into rows.
+  // The order list of each channel: one unit per played pattern (a REPEAT entry gives several units), and the flat rows of
+  // the first pass, which carry the tempo commands.
   interface Row { note: number; inst: number; cmd: number; data: number; trans: number }
+  interface Unit { number: number; trans: number; start: number; length: number; endPos: number; entry: number; offset: number }
   const channels: Row[][] = [];
+  const units: Unit[][] = [];
   const loops: GoatTrackerImportReport["loop"] = [];
+  const loopUnits: number[] = [];
   for (let c = 0; c < GT.MAX_CHN; c++) {
     const list = lists[c]!;
     const rows: Row[] = [];
+    const channelUnits: Unit[] = [];
     let trans = 0;
     let pos = 0;
     let loopEntry = -1;
@@ -112,6 +138,7 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
       const pattern = song.patterns[number];
       const length = patternLength(pattern);
       for (let play = 0; play <= repeat; play++) {
+        if (length > 0) channelUnits.push({ number, trans, start: rows.length, length, endPos: pos, entry: pos, offset: 0 });
         for (let r = 0; r < length; r++) {
           rows.push(pattern ? { note: pattern[r * 4]!, inst: pattern[r * 4 + 1]!, cmd: pattern[r * 4 + 2]!, data: pattern[r * 4 + 3]!, trans }
             : { note: GT.REST, inst: 0, cmd: 0, data: 0, trans });
@@ -121,25 +148,26 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
       pos++;
     }
     if (loopEntry >= 0) loops.push({ channel: c + 1, entry: loopEntry });
+    // The loop position is a position in the order list; the loop continues at the first pattern at or after it.
+    const loopUnit = loopEntry > 0 ? channelUnits.findIndex((u) => u.endPos >= loopEntry) : 0;
+    loopUnits.push(Math.max(0, loopUnit));
     channels.push(rows);
+    units.push(channelUnits);
   }
   let totalRows = 0;
   for (const c of channels) totalRows = Math.max(totalRows, c.length);
   if (totalRows === 0) throw new GoatTrackerError("the song has no rows");
-  const lengths = channels.map((c) => c.length);
-  if (new Set(lengths).size > 1) losses.push(`The channels have ${lengths.join(", ")} rows in their first pass; shorter channels are padded with rests.`);
-  if (loops.some((l) => l.entry !== 0)) losses.push("The song loops back to a position other than the start; SIDWave loops the whole timeline, so the intro plays again on each pass.");
 
-  // Tempo per row (ticks per row), global.
+  // Tempo per row (ticks per row), global: the commands of all channels, read row by row.
   const stl = song.ltable[GT.STBL]!, str = song.rtable[GT.STBL]!;
   const last = song.instruments[GT.MAX_INSTR - 1]!;
   let ticks = last.ad >= 2 && !last.ptr[GT.WTBL] ? last.ad : 6;
   const initialTicks = ticks;
   const funk = { l: 9, r: 6 };
   let funkOn = false;
+  let funkStart = 0;
   const rowTicks: number[] = [];
-  let tempoChanges = 0, funkRows = 0, perChannel = 0;
-  const changeRows: number[] = [];
+  let funkRows = 0, perChannel = 0;
   for (let r = 0; r < totalRows; r++) {
     for (let c = 0; c < GT.MAX_CHN; c++) {
       const row = channels[c]![r];
@@ -147,19 +175,16 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
       if (row.cmd === GT.CMD_SETTEMPO) {
         const data = row.data;
         if (data >= 0x80) { perChannel++; count("tempo per channel"); continue; }
-        const before = funkOn ? -1 : ticks;
-        if (data >= 3) { ticks = data; funkOn = false; } else if (data === 2) { ticks = 3; funkOn = false; } else { funkOn = true; }
-        if ((funkOn ? -1 : ticks) !== before) { tempoChanges++; changeRows.push(r); }
+        if (data >= 3) { ticks = data; funkOn = false; } else if (data === 2) { ticks = 3; funkOn = false; } else { funkOn = true; funkStart = r; }
       } else if (row.cmd === GT.CMD_FUNKTEMPO) {
         if (row.data) { funk.l = stl[row.data - 1] ?? 9; funk.r = str[row.data - 1] ?? 6; }
-        funkOn = true; tempoChanges++; changeRows.push(r);
+        // A funk command restarts the alternation of its two row lengths.
+        funkOn = true; funkStart = r;
       }
     }
-    if (funkOn) { funkRows++; rowTicks.push(Math.max(1, (funk.l + funk.r) / 2)); } else rowTicks.push(ticks);
+    if (funkOn) funkRows++;
+    rowTicks.push(funkOn ? ((r - funkStart) % 2 === 0 ? funk.l : funk.r) : ticks);
   }
-  if (funkRows) losses.push(`Funk tempo (alternating row lengths of ${funk.l} and ${funk.r} ticks, ${funkRows} rows) is played with the average row length.`);
-  if (perChannel) losses.push(`${perChannel} per-channel tempo commands (values 0x80 and above) are not imported; all channels follow the global tempo.`);
-
   // Rows per beat so that every bar tempo is within 30..220 BPM.
   const bpmOf = (t: number, rpb: number): number => 60 * fps / (rpb * t);
   let minT = Infinity, maxT = 0;
@@ -187,92 +212,243 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
   }
   const barRows = 4 * rowsPerBeat;
   const barCount = Math.ceil(totalRows / barRows);
-  if (barCount > 2048) throw new GoatTrackerError(`the song has ${barCount} bars; the limit is 2048`);
-  const totalCells = barCount * barRows;
-  const bars: GridBar[] = [];
-  let clamped = 0, notAtBar = 0;
-  for (const r of changeRows) if (r % barRows !== 0) notAtBar++;
-  for (let b = 0; b < barCount; b++) {
-    // The bar keeps its length: its tempo comes from the mean row length of its rows.
-    const barTicks = rowTicks.slice(b * barRows, Math.min(totalRows, (b + 1) * barRows));
-    const raw = bpmOf(barTicks.reduce((s, t) => s + t, 0) / barTicks.length, rowsPerBeat);
-    const bpm = Math.round(Math.max(30, Math.min(220, raw)) * 10000) / 10000;
-    if (bpm !== Math.round(raw * 10000) / 10000) clamped++;
-    bars.push({ cells: barRows, sig: "4/4", tempo: bpm });
+  const rowBeats = 1 / rowsPerBeat;
+  // The bar length in rows that a pattern is cut into: 4 beats, or 3, 2 or 5 beats when only that divides the pattern.
+  const barSize = (length: number): number => {
+    for (const beats of [4, 3, 2, 5]) if (length % (beats * rowsPerBeat) === 0) return Math.min(length, beats * rowsPerBeat);
+    return barRows;
+  };
+  // A pattern longer than a bar is written as one pattern per bar: SIDWave measures bars, and a per-voice order list has
+  // no metre of its own. Each part is a unit of its own, played from the state that the part before it leaves.
+  for (let c = 0; c < units.length; c++) {
+    const before = units[c]!;
+    const after: Unit[] = [];
+    const first: number[] = [];
+    for (const unit of before) {
+      first.push(after.length);
+      const size = barSize(unit.length);
+      for (let from = 0; from < unit.length;) {
+        // The last part may be up to 5 beats, so that a rest of less than 2 beats does not become a bar of its own.
+        const rest = unit.length - from;
+        const length = rest <= 5 * rowsPerBeat && rest > size ? rest : Math.min(size, rest);
+        after.push({ ...unit, start: unit.start + from, length, offset: unit.offset + from });
+        from += length;
+      }
+    }
+    units[c] = after;
+    loopUnits[c] = first[loopUnits[c]!] ?? 0;
   }
-  if (notAtBar) losses.push(`${notAtBar} tempo change(s) are not on a bar line (${barRows} rows); SIDWave changes tempo at bar lines, so each bar plays at the mean row length of its rows.`);
-  if (clamped) losses.push(`${clamped} bar(s) have a row length outside the SIDWave tempo range of 30 to 220 BPM and are clamped.`);
+  // A regime is a stretch of rows whose lengths repeat with a period of 1 to 8 rows (a constant tempo, a funk tempo, or
+  // the alternating lengths that a tracker writes with a tempo command on every row). It is the unit of the row clock.
+  // A pattern is shared by order entries, so a regime has to start and end at pattern starts. Rows whose lengths change
+  // inside a pattern play at the mean length of the pattern, as a repeating cycle of whole frame counts.
+  interface Regime { ticks: number[]; start: number }
+  const starts = new Set<number>();
+  for (const channelUnits of units) for (const unit of channelUnits) starts.add(unit.start);
+  const regimes: Regime[] = [];
+  const changeRows: number[] = [];
+  let smoothedRows = 0;
+  let singleDrift = 0;
+  const push = (regime: Regime, length: number): void => {
+    // A stretch that continues the cycle of the stretch before it belongs to the same regime.
+    const before = regimes[regimes.length - 1];
+    let used = regime;
+    if (before && before.ticks.join() === regime.ticks.join() && (regime.start - before.start) % before.ticks.length === 0) used = before;
+    else if (regime.start > 0) changeRows.push(regime.start);
+    for (let k = 0; k < length; k++) regimes.push(used);
+  };
+  if (singleTempo) {
+    // One repeating row length for the whole song: the cycle that has the mean row length. Its running total may differ
+    // from the rows of the song by `singleDrift` calls at most.
+    const cycle = meanCycle(rowTicks.reduce((sum, t) => sum + t, 0) / totalRows);
+    const regime: Regime = { ticks: cycle, start: 0 };
+    let exact = 0, mean = 0;
+    for (let r = 0; r < totalRows; r++) {
+      regimes.push(regime);
+      exact += rowTicks[r]!; mean += cycle[r % cycle.length]!;
+      singleDrift = Math.max(singleDrift, Math.abs(exact - mean));
+    }
+  }
+  for (let at = 0; !singleTempo && at < totalRows;) {
+    let period = 1, length = 0;
+    for (let p = 1; p <= MAX_CYCLE && at + p <= totalRows; p++) {
+      let run = p;
+      while (at + run < totalRows && rowTicks[at + run] === rowTicks[at + run - p]) run++;
+      if (run > length) { period = p; length = run; }
+    }
+    let end = at + length;
+    while (end < totalRows && end > at && !starts.has(end)) end--;
+    if (end > at || at + length >= totalRows) {
+      if (end <= at) end = at + length;
+      push({ ticks: rowTicks.slice(at, at + period), start: at }, end - at);
+      at = end;
+      continue;
+    }
+    // The lengths change inside a pattern: the mean length of the rows up to the next pattern start, as a cycle.
+    let stop = at + 1;
+    while (stop < totalRows && !starts.has(stop)) stop++;
+    const mean = rowTicks.slice(at, stop).reduce((sum, t) => sum + t, 0) / (stop - at);
+    push({ ticks: stop - at <= MAX_CYCLE ? rowTicks.slice(at, stop) : meanCycle(mean), start: at }, stop - at);
+    smoothedRows += stop - at;
+    at = stop;
+  }
+  if (singleTempo) losses.push(`The row lengths of the song vary by up to ${singleDrift} calls around their mean; SIDWave keeps one tempo for per-voice order lists, so the song plays at the mean row length.`);
+  else if (smoothedRows) losses.push(`${smoothedRows} rows have a row length that changes inside a pattern; SIDWave keeps the tempo of a pattern, so the pattern repeats its row lengths from its first row.`);
+  const tempoChanges = changeRows.length;
+  if (perChannel) losses.push(`${perChannel} per-channel tempo commands (values 0x80 and above) are not imported; all channels follow the global tempo.`);
 
-  // Instruments used by notes.
+  const framesCycle = (cycle: number[]): number[] => {
+    // A row of t calls lasts t / speed video frames. When that is no whole number the frame counts alternate.
+    if (speed === 1) return cycle.slice();
+    const sum = cycle.reduce((a, b) => a + b, 0);
+    const copies = speed / gcd(sum, speed);
+    if (cycle.length * copies > MAX_CYCLE) return meanCycle(sum / cycle.length / speed);
+    const out: number[] = [];
+    let calls = 0;
+    for (let i = 0; i < cycle.length * copies; i++) {
+      const before = calls;
+      calls += cycle[i % cycle.length]!;
+      out.push(Math.max(1, Math.floor(calls / speed) - Math.floor(before / speed)));
+    }
+    return out;
+  };
+  // SIDWave plays 30 to 220 BPM; a row length outside that range is limited to it.
+  const videoFps = fps / speed;
+  const lowFrames = Math.ceil((60 * videoFps * rowBeats) / 220 - 1e-9), highFrames = Math.floor((60 * videoFps * rowBeats) / 30 + 1e-9);
+  const clampedRegimes = new Set<Regime>();
+  const tempoAt = (r: number): TrackerTempo => {
+    const info = regimes[r]!;
+    const raw = framesCycle(info.ticks);
+    const cycle = raw.map((frames) => clampTo(frames, lowFrames, highFrames));
+    if (cycle.some((frames, k) => frames !== raw[k])) clampedRegimes.add(info);
+    
+    const phase = (r - info.start) % cycle.length;
+    return { framesPerRow: [...cycle.slice(phase), ...cycle.slice(0, phase)], rowBeats };
+  };
+
+  // Walk each channel's units. A pattern becomes one TrackerRow list per distinct state that the rows depend on (the
+  // instrument carried in, whether a note is sounding, the pitch to glide from, the tempo changes inside the pattern,
+  // the transposition when a note would leave the playable range); channels share the variants.
+  const outerCommands = commands, outerLosses = losses;
+  // A per-note vibrato gives the instrument a compiled variant for each depth and rate, and every variant carries its own
+  // copy of the wavetable. A song whose variants exceed the 255 wavetable steps of the compiler is imported again without them.
+  const attempt = (noteVibrato: boolean, setAdsr: boolean): GoatTrackerImportResult => {
+  const commands = new Map(outerCommands);
+  const losses = [...outerLosses];
+  const count = (name: string, n = 1) => commands.set(name, (commands.get(name) ?? 0) + n);
   const usedInstr = new Map<number, number>();
   const pitchRange = new Map<number, { low: number; high: number }>();
   const instrumentNames = new Map<number, string>();
   const drumOwners = new Map<string, number>();
-  const cellInstrument = new Map<GridCell, number>();
   const maxMidi = maxSidwaveMidi(mode);
-  const voices: GridVoice[] = [];
+  const patterns: Record<string, TrackerRow[]> = {};
+  const variants = new Map<string, Variant>();
+  const variantCount = new Map<string, number>();
+  const events = new Map<string, number>();
+  const bump = (key: string, n = 1): void => { events.set(key, (events.get(key) ?? 0) + n); };
   const voiceReports: GoatTrackerImportReport["voices"] = [];
+  const trackerVoices: TrackerVoice[] = [];
   for (let c = 0; c < GT.MAX_CHN; c++) {
-    const cells: GridCell[] = Array.from({ length: totalCells }, () => ({ kind: "rest" as const }));
-    let instr = 1;
-    let sounding = false;
+    let state: ChannelState = { inst: 1, sounding: false, lastPitch: undefined, slide: false, vibrato: false };
     let notes = 0, shifted = 0, toneporta = 0;
-    for (let r = 0; r < totalRows; r++) {
-      const row = channels[c]![r];
-      if (!row) continue;
-      if (row.inst) {
-        if (row.inst >= GT.MAX_INSTR) throw new GoatTrackerError(`channel ${c + 1}, row ${r}: instrument ${row.inst} is above the limit of ${GT.MAX_INSTR - 1}`);
-        instr = row.inst;
+    const order: TrackerOrderEntry[] = [];
+    const channelUnits = units[c]!;
+    channelUnits.forEach((unit, index) => {
+      const whole = song.patterns[unit.number];
+      const pattern = whole && unit.offset > 0 || whole && unit.length * 4 < whole.length ? whole.subarray(unit.offset * 4, (unit.offset + unit.length) * 4) : whole;
+      const dep = dependencies(pattern, unit.length);
+      const changes: string[] = [];
+      for (let k = 1; k < unit.length; k++) {
+        if (regimes[unit.start + k] !== regimes[unit.start + k - 1]) changes.push(`${k}:${regimes[unit.start + k]!.ticks.join(",")}:${(unit.start + k - regimes[unit.start + k]!.start) % regimes[unit.start + k]!.ticks.length}`);
+        const row = channels[c]![unit.start + k]!;
+        if ((row.cmd === GT.CMD_PORTAUP || row.cmd === GT.CMD_PORTADOWN) && row.note >= GT.FIRSTNOTE && row.note <= GT.LASTNOTE) changes.push(`${k}:ticks${rowTicks[unit.start + k]}`);
       }
-      if (row.cmd) count(CMD_NAMES[row.cmd] ?? `command ${row.cmd}`);
-      if (row.note <= GT.LASTNOTE && row.note >= GT.FIRSTNOTE) {
-        let pitch = row.note - GT.FIRSTNOTE + row.trans + 12;
-        if (row.cmd === GT.CMD_TONEPORTA) toneporta++;
-        const original = pitch;
+      const first = channels[c]![unit.start]!;
+      if ((first.cmd === GT.CMD_PORTAUP || first.cmd === GT.CMD_PORTADOWN) && first.note >= GT.FIRSTNOTE && first.note <= GT.LASTNOTE) changes.push(`0:ticks${rowTicks[unit.start]}`);
+      const lowest = Math.min(...Array.from({ length: unit.length }, (_, k) => noteOf(pattern, k)).filter((n) => n >= GT.FIRSTNOTE && n <= GT.LASTNOTE), Infinity);
+      const highest = Math.max(...Array.from({ length: unit.length }, (_, k) => noteOf(pattern, k)).filter((n) => n >= GT.FIRSTNOTE && n <= GT.LASTNOTE), -Infinity);
+      const outside = lowest !== Infinity && (lowest - GT.FIRSTNOTE + 12 + unit.trans < 12 || highest - GT.FIRSTNOTE + 12 + unit.trans > maxMidi);
+      const bake = outside || (dep.pitch && state.lastPitch !== undefined);
+      const key = [unit.number, unit.offset, dep.inst ? state.inst : "", dep.sounding ? `${state.sounding ? 1 : 0}${state.slide ? "s" : ""}${state.vibrato ? "v" : ""}` : "", dep.pitch ? state.lastPitch ?? "" : "",
+        bake ? unit.trans : "", changes.join(";")].join("|");
+      let variant = variants.get(key);
+      if (!variant) {
+        const built = buildRows({ song, pattern, length: unit.length, trans: bake ? unit.trans : 0, bake, maxMidi, state, fps, speed, allow16, noteVibrato, setAdsr, names: instrumentNames,
+          tempoOf: (k) => (k > 0 && regimes[unit.start + k] !== regimes[unit.start + k - 1] ? tempoAt(unit.start + k) : undefined),
+          ticksOf: (k) => rowTicks[unit.start + k]! });
+        const n = (variantCount.get(`${unit.number}:${unit.offset}`) ?? 0) + 1;
+        variantCount.set(`${unit.number}:${unit.offset}`, n);
+        const name = `p${unit.number.toString(16).padStart(2, "0")}${unit.offset ? `_b${unit.offset / barRows}` : ""}${n > 1 ? `_${n}` : ""}`;
+        variant = { name, baked: bake, ...built };
+        variants.set(key, variant);
+        patterns[name] = variant.rows;
+      }
+      state = variant.end;
+      for (const [name, n] of variant.events) bump(name, n);
+      for (const note of variant.notes) {
+        const raw = note.p0 + unit.trans;
+        let pitch = raw;
         while (pitch < 12) pitch += 12;
         while (pitch > maxMidi) pitch -= 12;
-        if (pitch !== original) shifted++;
-        const name = instrumentName(song, instr, instrumentNames);
-        usedInstr.set(instr, (usedInstr.get(instr) ?? 0) + 1);
-        const range = pitchRange.get(instr) ?? { low: pitch, high: pitch };
+        if (pitch !== raw) shifted++;
+        usedInstr.set(note.inst, (usedInstr.get(note.inst) ?? 0) + 1);
+        const range = pitchRange.get(note.inst) ?? { low: pitch, high: pitch };
         range.low = Math.min(range.low, pitch); range.high = Math.max(range.high, pitch);
-        pitchRange.set(instr, range);
-        cells[r] = { kind: "note", pitch, level: 15, inst: name };
-        cellInstrument.set(cells[r], instr);
-        notes++;
-        sounding = true;
-      } else if (row.note === GT.KEYOFF) sounding = false;
-      else if (row.note === GT.REST || row.note === GT.KEYON) { if (sounding) cells[r] = { kind: "tie" }; }
+        pitchRange.set(note.inst, range);
+      }
+      notes += variant.notes.length;
+      toneporta += variant.retriggered;
+      // The plays of one REPEAT entry in the same state merge into one entry (entries of the order list stay apart, so voices keep their common structure); a tempo change starts an entry of its own.
+      const tempo = unit.start > 0 && regimes[unit.start] !== regimes[unit.start - 1] ? tempoAt(unit.start) : undefined;
+      const transpose = variant.baked ? 0 : unit.trans;
+      const previous = order[order.length - 1];
+      if (previous && !tempo && index !== loopUnits[c] && channelUnits[index - 1]!.entry === unit.entry && previous.pattern === variant.name && previous.transpose === transpose) previous.repeat++;
+      else order.push({ pattern: variant.name, transpose, repeat: 1, ...(tempo ? { tempo } : {}) });
+      if (index === loopUnits[c]) loopEntries[c] = order.length - 1;
+    });
+    if (!channelUnits.length) {
+      patterns.rest = Array.from({ length: barRows }, () => ({ kind: "rest" as const }));
+      order.push({ pattern: "rest", transpose: 0, repeat: 1 });
     }
-    voices.push({ name: `Channel ${c + 1}`, cells });
+    trackerVoices.push({ name: `Channel ${c + 1}`, order, loopTo: loopEntries[c] ?? 0 });
     voiceReports.push({ id: c + 1, channel: c + 1, notes, octaveShifted: shifted, retriggeredTonePortamento: toneporta });
   }
   // Drum hits: an instrument with a drum's name and the drum signature that is played at one pitch only.
   if (options.drumHits !== false) {
     for (const [number, range] of pitchRange) {
       if (range.low !== range.high) continue;
+      const written = instrumentName(song, number, instrumentNames);
       const drum = drumInstrument(song, number, drumOwners, instrumentNames);
       if (!drum) continue;
-      for (const voice of voices) for (const cell of voice.cells) {
-        if (cellInstrument.get(cell) === number) { delete cell.inst; cell.drum = drum.letter; cell.drumInst = drum.lib; }
+      for (const rows of Object.values(patterns)) for (const row of rows) {
+        if (row.kind === "note" && row.inst === written) { delete row.inst; row.drum = drum.letter; row.drumInst = drum.lib; }
       }
     }
   }
-  // Ties only make sense after a note: a tie at the start of a channel (before any note) is a rest.
+  const lengths = channels.map((ch) => ch.length);
   const shiftedTotal = voiceReports.reduce((n, v) => n + v.octaveShifted, 0);
   if (shiftedTotal) losses.push(`${shiftedTotal} notes are outside the SIDWave range and were moved by octaves.`);
   const porta = voiceReports.reduce((n, v) => n + v.retriggeredTonePortamento, 0);
-  if (porta) losses.push(`${porta} tone portamento notes are played as new notes (no glide).`);
+  if (porta) losses.push(`${porta} tone portamento notes follow no sounding note and are played as new notes (no glide).`);
+  const handled = new Set(["tempo", "funk tempo", "tempo per channel"]);
+  for (const [name, n] of events) {
+    if (name.startsWith("cmd:")) {
+      const command = name.slice(4);
+      count(command, n);
+      continue;
+    }
+    if (name.startsWith("loss:")) losses.push(name.slice(5).replace("{n}", String(n)));
+  }
   for (const [name, n] of commands) {
-    if (name === "tempo" || name === "funk tempo" || name === "tempo per channel") continue;
-    losses.push(`Pattern command "${name}" (${n} uses) is not imported.`);
+    if (handled.has(name)) continue;
+    if (UNIMPORTED.has(name)) losses.push(`Pattern command "${name}" (${n} uses) is not imported.`);
   }
 
   // Instrument definitions.
   const defs: Record<string, Record<string, unknown>> = {};
   const instReports: GoatTrackerImportReport["instruments"] = [];
   for (const [number, uses] of [...usedInstr].sort((a, b) => a[0] - b[0])) {
-    const converted = convertInstrument(song, number, { fps, speed, hrAdsr }, pitchRange.get(number)!, maxMidi);
+    const converted = convertInstrument(song, number, { fps, speed, hrAdsr, allow16 }, pitchRange.get(number)!, maxMidi);
     const name = instrumentNames.get(number)!;
     defs[name] = converted.def;
     instReports.push({ number, name: song.instruments[number]!.name, sidwave: name, notes: uses, approximations: converted.notes });
@@ -281,21 +457,289 @@ export function importGoatTracker(bytes: Uint8Array, options: GoatTrackerImportO
   if (instReports.length > 63) throw new GoatTrackerError(`the song uses ${instReports.length} instruments; SIDWave allows 63`);
 
   const title = options.title ?? (song.name || "Imported GoatTracker song");
-  const yaml = buildGridScore({
-    title, ...(song.author ? { author: song.author } : {}), mode, ...(speed > 1 ? { speed } : {}), grid: 1 / rowsPerBeat, bars, voices, instruments: defs,
-    header: [`Imported from a ${song.family} song file (${song.magic}) by SIDWave.`, `One grid cell is one pattern row (${rowsPerBeat} rows per beat); see the import report for what was approximated or dropped.`,
+  const tempoStart = tempoAt(0);
+  const built = trackerSongToScore({ tempo: tempoStart, ...(speed > 1 ? { speed } : {}), voices: trackerVoices, patterns }, {
+    title, ...(song.author ? { author: song.author } : {}), mode, instrumentDefs: { defs, version: allow16 ? "1.6" : "1.3" }, ...(options.maxVersion ? { maxVersion: options.maxVersion } : {}),
+    header: [`Imported from a ${song.family} song file (${song.magic}) by SIDWave.`, `One pattern row is ${rowsPerBeat === 1 ? "one beat" : `1/${rowsPerBeat} of a beat`}; see the import report for what was approximated or dropped.`,
       ...(song.copyright ? [`Copyright text of the source: ${song.copyright.replace(/[\r\n]/g, " ")}`] : [])],
     validate: options.validate !== false,
   });
+  for (const loss of built.losses) losses.push(loss.message);
+  if (clampedRegimes.size) losses.push(`${clampedRegimes.size} stretch(es) of the song have a row length outside the SIDWave tempo range of 30 to 220 BPM and are limited to it.`);
+  const yaml = built.yaml;
+  if (new Set(lengths).size > 1) warnings.push(`The channels have ${lengths.join(", ")} rows in their first pass; each channel loops on its own.`);
   return {
     yaml,
     report: {
       format: "goattracker", magic: song.magic, family: song.family, conversions: song.conversions, song: songNumber, songs: song.songs.length,
       rows: totalRows, rowsPerBeat, bars: barCount, voices: voiceReports, instruments: instReports,
-      tempo: { initialTicksPerRow: initialTicks, changes: tempoChanges, changesNotAtBarLine: notAtBar, funkTempo: funkRows, perChannelTempo: perChannel, ticksPerRowRange: [minT, maxT], clamped },
+      tempo: { initialTicksPerRow: initialTicks, changes: tempoChanges, changesNotAtBarLine: changeRows.filter((r) => r % barRows !== 0).length, funkTempo: funkRows, perChannelTempo: perChannel, ticksPerRowRange: [minT, maxT], clamped: clampedRegimes.size, singleDrift },
       loop: loops, commands: Object.fromEntries(commands), losses: [...new Set(losses)], warnings,
+      layout: built.layout, version: built.version, typedLosses: built.losses,
     },
   };
+  };
+  const tooMany = (error: unknown): boolean => error instanceof GridScoreError && /exceeds 255 steps/.test(error.message);
+  try { return attempt(true, true); } catch (error) {
+    if (!tooMany(error)) throw error;
+  }
+  try {
+    const result = attempt(true, false);
+    result.report.losses.push("The AD and SR commands (5xx, 6xx) are not imported: each distinct envelope is a compiled variant of the instrument with its own copy of the wavetable, and together they would exceed the 255 wavetable steps that SIDWave allows.");
+    return result;
+  } catch (error) {
+    if (!tooMany(error)) throw error;
+  }
+  const result = attempt(false, false);
+  result.report.losses.push("The AD, SR and vibrato commands (4xy, 5xx, 6xx) are not imported: the compiled variants of the instruments would exceed the 255 wavetable steps that SIDWave allows.");
+  return result;
+}
+
+
+/** The commands that the import reads but cannot place: they name positions in the tables of an instrument. */
+const UNIMPORTED = new Set(["set wavetable pointer", "set pulse pointer", "set filter pointer"]);
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+/** The longest frame grid that SIDWave accepts (tempo.frames). */
+const MAX_CYCLE = 16;
+/** A repeating cycle of whole numbers, at most MAX_CYCLE long, that averages `mean`: the differences of a running total. */
+function meanCycle(mean: number): number[] {
+  let best = 1, bestError = Infinity;
+  for (let p = 1; p <= MAX_CYCLE; p++) { const error = Math.abs(Math.round(mean * p) / p - mean); if (error < bestError - 1e-9) { best = p; bestError = error; } }
+  const total = Math.round(mean * best);
+  return Array.from({ length: best }, (_, k) => Math.max(1, Math.floor(((k + 1) * total) / best) - Math.floor((k * total) / best)));
+}
+const noteOf = (pattern: Uint8Array | undefined, k: number): number => (pattern ? pattern[k * 4]! : GT.REST);
+const clampTo = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value));
+const round2 = (value: number): number => Math.round(value * 100) / 100;
+/** The SID frequency register of a MIDI note at the PAL clock. */
+const pitchFreq = (midi: number): number => Math.round(440 * 2 ** ((midi - 69) / 12) * 16777216 / 985248);
+
+/** What a channel carries from one pattern into the next. */
+interface ChannelState {
+  inst: number;
+  sounding: boolean;
+  /** Pitch of the last note (after octave folding), the start of a tone portamento. */
+  lastPitch: number | undefined;
+  /** A slide or vibrato from a command on the previous row is running; the next row without such a command stops it. */
+  slide: boolean;
+  vibrato: boolean;
+}
+interface Variant {
+  name: string;
+  /** The transposition is part of the written pitches. */
+  baked: boolean;
+  rows: TrackerRow[];
+  end: ChannelState;
+  notes: Array<{ p0: number; inst: number }>;
+  retriggered: number;
+  events: Map<string, number>;
+}
+
+/**
+ * Which parts of the incoming state the rows of a pattern depend on: the instrument carried in (a note before the first
+ * instrument number), a sounding note (a rest or key-on before the first note), and the pitch to glide from (a tone
+ * portamento on the first note).
+ */
+function dependencies(pattern: Uint8Array | undefined, length: number): { inst: boolean; sounding: boolean; pitch: boolean } {
+  let inst = false, sounding = false, pitch = false;
+  for (let k = 0; k < length; k++) {
+    const note = noteOf(pattern, k), number = pattern ? pattern[k * 4 + 1]! : 0, cmd = pattern ? pattern[k * 4 + 2]! : 0;
+    const isNote = note >= GT.FIRSTNOTE && note <= GT.LASTNOTE;
+    if (number) break;
+    if (isNote || cmd) { inst = true; break; }
+  }
+  for (let k = 0; k < length; k++) {
+    const note = noteOf(pattern, k);
+    if ((note >= GT.FIRSTNOTE && note <= GT.LASTNOTE) || note === GT.KEYOFF) break;
+    if (note === GT.REST || note === GT.KEYON) { sounding = true; break; }
+  }
+  for (let k = 0; k < length; k++) {
+    const note = noteOf(pattern, k);
+    if (note >= GT.FIRSTNOTE && note <= GT.LASTNOTE) { pitch = (pattern ? pattern[k * 4 + 2]! : 0) === GT.CMD_TONEPORTA; break; }
+  }
+  return { inst, sounding, pitch };
+}
+
+/** True when the wavetable of an instrument has a step that sets the pitch (an offset other than 0 or an absolute note). */
+function hasPitchSteps(song: GtSong, number: number): boolean {
+  const pointer = song.instruments[number]?.ptr[GT.WTBL] ?? 0;
+  if (!pointer) return false;
+  const left = song.ltable[GT.WTBL]!, right = song.rtable[GT.WTBL]!;
+  for (let k = pointer - 1; k < GT.MAX_TABLELEN && left[k] !== 0xff; k++) {
+    if (left[k]! >= 0x10 && left[k]! < 0xf0 && right[k] !== 0x80 && right[k] !== 0) return true;
+  }
+  return false;
+}
+
+/** The vibrato that a speed-table entry describes: the swing and its rate, in register units or in semitones. */
+function speedTableVibrato(song: GtSong, pointer: number, fps: number): { absolute: boolean; depthRegister: number; quarterCalls: number; semitones: number; rateHz: number } | undefined {
+  if (!pointer) return undefined;
+  const cmp = song.ltable[GT.STBL]![pointer - 1]!, step = song.rtable[GT.STBL]![pointer - 1]!;
+  const half = (cmp & 0x7f) / 2 + 1;
+  const absolute = cmp < 0x80;
+  const semitones = absolute ? step * half / semitonesPerRegister() : half / 2 ** step;
+  if (!(semitones > 0.01 && step > 0)) return undefined;
+  return { absolute, depthRegister: Math.max(1, Math.round(step * half)), quarterCalls: Math.max(1, Math.round(half)), semitones, rateHz: fps / (4 * half) };
+}
+const toProgramVibrato = (v: NonNullable<ReturnType<typeof speedTableVibrato>>): ProgramVibrato => (v.absolute
+  ? { kind: "register", depth: v.depthRegister, quarterCalls: v.quarterCalls, delayCalls: 0 }
+  : { kind: "semitone", depth: clampTo(round2(v.semitones), 0.03, 6), rateHz: clampTo(round2(v.rateHz), 0.2, 12), delayCalls: 0 });
+
+/** The register units per player call of a speed-table entry (portamento up, down and tone portamento). */
+function tableSpeed(song: GtSong, pointer: number, pitch: number | undefined): number {
+  if (!pointer) return 0;
+  const left = song.ltable[GT.STBL]![pointer - 1]!, right = song.rtable[GT.STBL]![pointer - 1]!;
+  const speed = (left << 8) | right;
+  if (speed < 0x8000) return speed;
+  const base = pitch ?? 60;
+  return (pitchFreq(base + 1) - pitchFreq(base)) >> right;
+}
+
+interface BuildContext {
+  song: GtSong;
+  pattern: Uint8Array | undefined;
+  length: number;
+  trans: number;
+  bake: boolean;
+  maxMidi: number;
+  state: ChannelState;
+  fps: number;
+  speed: number;
+  allow16: boolean;
+  /** Write a vibrato command on a note row as a per-note vibrato. */
+  noteVibrato: boolean;
+  /** Write the AD and SR commands as envelope changes. */
+  setAdsr: boolean;
+  names: Map<number, string>;
+  /** The tempo that starts at row k when it differs from the row before. */
+  tempoOf(k: number): TrackerTempo | undefined;
+  ticksOf(k: number): number;
+}
+
+/**
+ * The rows of one pattern played from `state`. A row with a note is a note cell (a tone portamento is a legato note, a
+ * vibrato or slide command a per-note vibrato or bend). A rest or key-on row after a sounding note is a tie, and a
+ * command on it is a mid-note change (`set`). GoatTracker runs a command for the length of one row, so the row after it
+ * stops the slide or restores the instrument's vibrato. A command on a note row that changes a register at the note's
+ * first call has no SIDWave form (a `set` needs a tie), so it applies on the next row when that is a tie.
+ */
+function buildRows(ctx: BuildContext): Omit<Variant, "name" | "baked"> {
+  const { song, pattern } = ctx;
+  const st: ChannelState = { ...ctx.state };
+  const rows: TrackerRow[] = [];
+  const notes: Variant["notes"] = [];
+  const events = new Map<string, number>();
+  const ev = (key: string, n = 1): void => { events.set(key, (events.get(key) ?? 0) + n); };
+  let retriggered = 0;
+  let ad = song.instruments[st.inst]?.ad ?? 0, sr = song.instruments[st.inst]?.sr ?? 0;
+  let pending: NoteChange | undefined;
+  const instrumentVibrato = (): ProgramVibrato | false => {
+    const v = speedTableVibrato(song, song.instruments[st.inst]?.ptr[GT.STBL] ?? 0, ctx.fps);
+    return v ? toProgramVibrato(v) : false;
+  };
+  /** The register change of a command that sets chip state (5, 6, 7, B, C, D). */
+  const registerChange = (cmd: number, data: number): NoteChange | undefined => {
+    switch (cmd) {
+      case GT.CMD_SETAD: ad = data; return ctx.setAdsr ? { call: 0, adsr: [ad >> 4, ad & 15, sr >> 4, sr & 15] } : undefined;
+      case GT.CMD_SETSR: sr = data; return ctx.setAdsr ? { call: 0, adsr: [ad >> 4, ad & 15, sr >> 4, sr & 15] } : undefined;
+      case GT.CMD_SETWAVE:
+        if (data & 0x0e) ev("loss:The ring, sync and test bits of the waveform command (7xx, {n} uses) are not imported; the waveform and gate are.");
+        return { call: 0, wave: canonicalWaveform(data & 0xf0), gate: (data & 1) !== 0 };
+      case GT.CMD_SETFILTERCTRL: return { call: 0, filter: { resonance: data >> 4, route: data & 7 } };
+      case GT.CMD_SETFILTERCUTOFF: return { call: 0, filter: { cutoff: data << 3 } };
+      case GT.CMD_SETMASTERVOL: return data < 0x10 ? { call: 0, volume: data } : undefined;
+      default: return undefined;
+    }
+  };
+  for (let k = 0; k < ctx.length; k++) {
+    const note = noteOf(pattern, k);
+    const number = pattern ? pattern[k * 4 + 1]! : 0, cmd = pattern ? pattern[k * 4 + 2]! : 0, data = pattern ? pattern[k * 4 + 3]! : 0;
+    if (number) {
+      if (number >= GT.MAX_INSTR) throw new GoatTrackerError(`pattern row ${k}: instrument ${number} is above the limit of ${GT.MAX_INSTR - 1}`);
+      st.inst = number;
+    }
+    if (cmd) ev(`cmd:${CMD_NAMES[cmd] ?? `command ${cmd}`}`);
+    const tempo = ctx.tempoOf(k);
+    const row: TrackerRow = { kind: "rest" };
+    const dropPending = (): void => { if (pending) { ev("loss:{n} command(s) on a note row (AD, SR, waveform, filter or volume) cannot apply at the first call of the note; they are dropped because no tie follows.", 1); pending = undefined; } };
+    if (note >= GT.FIRSTNOTE && note <= GT.LASTNOTE) {
+      dropPending();
+      const p0 = note - GT.FIRSTNOTE + 12;
+      let pitch = p0;
+      if (ctx.bake) {
+        pitch = p0 + ctx.trans;
+        while (pitch < 12) pitch += 12;
+        while (pitch > ctx.maxMidi) pitch -= 12;
+      }
+      // A glide of at least two calls is a legato note with a portamento. An instant change (speed 0 or a short glide)
+      // stays a new note: the compiled legato note and the GoatTracker tone portamento differ on the first frames.
+      const portaSpeed = cmd === GT.CMD_TONEPORTA ? tableSpeed(song, data, st.lastPitch) : 0;
+      const glideCalls = portaSpeed > 0 && st.lastPitch !== undefined ? clampTo(Math.ceil(Math.abs(pitchFreq(pitch) - pitchFreq(st.lastPitch)) / portaSpeed), 1, 255 * ctx.speed) : 0;
+      const glide = cmd === GT.CMD_TONEPORTA && st.sounding && glideCalls >= 2 && !hasPitchSteps(song, st.inst);
+      if (cmd === GT.CMD_TONEPORTA && !glide) retriggered++;
+      Object.assign(row, { kind: "note", pitch, level: 15, inst: instrumentName(song, st.inst, ctx.names) });
+      notes.push({ p0, inst: st.inst });
+      st.vibrato = false;
+      st.slide = false;
+      if (glide) {
+        row.legato = true;
+        row.portamento = glideCalls;
+      } else { ad = song.instruments[st.inst]!.ad; sr = song.instruments[st.inst]!.sr; }
+      if (cmd === GT.CMD_VIBRATO) {
+        const v = ctx.noteVibrato ? speedTableVibrato(song, data, ctx.fps) : undefined;
+        if (v) {
+          row.vibrato = { depth: clampTo(round2(v.semitones), 0.03, 6), rate: clampTo(round2(v.rateHz), 0.2, 12) };
+          st.vibrato = true;
+        }
+      } else if (cmd === GT.CMD_PORTAUP || cmd === GT.CMD_PORTADOWN) {
+        const per = tableSpeed(song, data, pitch) * (cmd === GT.CMD_PORTAUP ? 1 : -1);
+        // The bend has to end inside the note, which loses its last calls to the hard restart before the next note.
+        let held = ctx.ticksOf(k);
+        for (let j = k + 1; j < ctx.length && (noteOf(pattern, j) === GT.REST || noteOf(pattern, j) === GT.KEYON); j++) held += ctx.ticksOf(j);
+        const calls = Math.max(1, Math.min(ctx.ticksOf(k), held - 3));
+        const target = pitchFreq(pitch) + per * calls;
+        if (per !== 0 && target > 0 && hasPitchSteps(song, st.inst)) {
+          ev("loss:The portamento commands (1xx, 2xx, {n} uses) on a note of an instrument whose wavetable changes the pitch are not imported; SIDWave does not combine a bend with wavetable pitch steps.");
+        } else if (per !== 0 && target > 0) {
+          // A bend moves by whole semitones; a slide that is shorter than half a semitone is left out.
+          const to = Math.round(12 * Math.log2(target / pitchFreq(pitch)));
+          if (to !== 0) row.bend = { to, frames: calls };
+          ev("loss:The portamento commands (1xx, 2xx, {n} uses) on a note row are written as a bend of whole semitones over the row, or left out when shorter than half a semitone.");
+        }
+      } else if ((cmd >= GT.CMD_SETAD && cmd <= GT.CMD_SETWAVE) || (cmd >= GT.CMD_SETFILTERCTRL && cmd <= GT.CMD_SETMASTERVOL)) {
+        pending = registerChange(cmd, data);
+      }
+      st.sounding = true;
+      st.lastPitch = pitch;
+    } else if (note === GT.KEYOFF) {
+      dropPending();
+      st.sounding = false; st.slide = false; st.vibrato = false;
+    } else if ((note === GT.REST || note === GT.KEYON) && st.sounding) {
+      row.kind = "tie";
+      const change: NoteChange = { call: 0 };
+      if (pending) { Object.assign(change, pending); pending = undefined; ev("loss:{n} command(s) on a note row (AD, SR, waveform, filter or volume) cannot apply at the first call of the note; they apply from the next row."); }
+      const slides = cmd === GT.CMD_PORTAUP || cmd === GT.CMD_PORTADOWN;
+      const own = registerChange(cmd, data);
+      if (own) Object.assign(change, own);
+      if (slides) {
+        const per = tableSpeed(song, data, st.lastPitch) * (cmd === GT.CMD_PORTAUP ? 1 : -1);
+        change.slide = per === 0 ? false : { kind: "register", add: per, wrap: false };
+      } else if (st.slide) change.slide = false;
+      if (cmd === GT.CMD_VIBRATO && ctx.noteVibrato) {
+        const v = speedTableVibrato(song, data, ctx.fps);
+        change.vibrato = v ? toProgramVibrato(v) : false;
+      } else if (st.vibrato) change.vibrato = instrumentVibrato();
+      st.slide = slides && change.slide !== false;
+      st.vibrato = cmd === GT.CMD_VIBRATO && change.vibrato !== false;
+      if (Object.keys(change).length > 1) row.set = change;
+    } else if (note === GT.REST || note === GT.KEYON) {
+      dropPending();
+    }
+    if (tempo) row.tempo = tempo;
+    rows.push(row);
+  }
+  if (pending) ev("loss:{n} command(s) on a note row (AD, SR, waveform, filter or volume) cannot apply at the first call of the note; they are dropped because no tie follows.");
+  return { rows, end: st, notes, retriggered, events };
 }
 
 const DRUM_LETTERS = new Map(Object.values(IMPORT_DRUMS).map((d) => [d.lib, d.letter]));
@@ -349,8 +793,8 @@ function semitonesPerRegister(): number {
   return 261.6256 * (2 ** (1 / 12) - 1) * 16777216 / 985248;
 }
 
-function convertInstrument(song: GtSong, number: number, player: { fps: number; speed: number; hrAdsr: number }, range: { low: number; high: number }, maxMidi: number): { def: Record<string, unknown>; notes: string[] } {
-  const { fps, speed, hrAdsr } = player;
+function convertInstrument(song: GtSong, number: number, player: { fps: number; speed: number; hrAdsr: number; allow16: boolean }, range: { low: number; high: number }, maxMidi: number): { def: Record<string, unknown>; notes: string[] } {
+  const { fps, speed, hrAdsr, allow16 } = player;
   const inst: GtInstrument = song.instruments[number]!;
   const notes: string[] = [];
   let tooLong = 0;
@@ -481,13 +925,19 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
       indexOf.set(k, steps.length);
       calls.push(fl[k]! > 0 && fl[k]! < 0x80 ? fl[k]! : 1);
       if (fl[k]! >= 0x80) {
-        const t = FILTER_TYPES[fl[k]! & 0x70] ?? "lowpass";
-        if ((fl[k]! & 0x70) === 0x30) notes.push("a filter step selects low-pass plus band-pass, which SIDWave has no name for; it uses band-pass.");
+        let t = FILTER_TYPES[fl[k]! & 0x70] ?? "lowpass";
+        if ((fl[k]! & 0x70) === 0x30) {
+          if (allow16) t = "lowpass+bandpass";
+          else notes.push("a filter step selects low-pass plus band-pass, which needs sidwave 1.6; it uses band-pass.");
+        }
         type = t; resonance = fr[k]! >> 4;
-        if ((fr[k]! & 7) !== 0 && (fr[k]! & 7) !== 1 && (fr[k]! & 7) !== 2 && (fr[k]! & 7) !== 4) routedOther = true;
+        // SIDWave 1.6 keeps the routing mask; before it a step routes the voice of its instrument only.
+        const mask = fr[k]! & 7;
+        const routing = allow16 ? { route: [1, 2, 3].filter((channel) => mask & (1 << (channel - 1))) } : {};
+        if (!allow16 && mask !== 0 && mask !== 1 && mask !== 2 && mask !== 4) routedOther = true;
         let step: Record<string, unknown>;
-        if (k + 1 < seg.end && fl[k + 1] === 0x00) { cutoff = fr[k + 1]! << 3; indexOf.set(k + 1, steps.length); step = { cutoff, resonance, type }; k++; }
-        else { pending = { resonance, type }; calls.pop(); continue; }
+        if (k + 1 < seg.end && fl[k + 1] === 0x00) { cutoff = fr[k + 1]! << 3; indexOf.set(k + 1, steps.length); step = { cutoff, resonance, type, ...routing }; k++; }
+        else { pending = { resonance, type, ...routing }; calls.pop(); continue; }
         steps.push(step);
       } else if (fl[k]! === 0x00) { cutoff = fr[k]! << 3; steps.push({ ...pending, cutoff, resonance, type }); pending = undefined; }
       else { steps.push({ ...pending, add: signed8(fr[k]!) * 8 }); pending = undefined; }
@@ -505,15 +955,16 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
   }
   // Vibrato (speed table) and hard restart.
   if (inst.ptr[GT.STBL]) {
-    const cmp = song.ltable[GT.STBL]![inst.ptr[GT.STBL] - 1]!, step = song.rtable[GT.STBL]![inst.ptr[GT.STBL] - 1]!;
-    const half = (cmp & 0x7f) / 2 + 1;
-    const depth = cmp >= 0x80 ? half / 2 ** step : step * half / semitonesPerRegister();
-    const rate = fps / (4 * half);
-    if (depth > 0.01 && step > 0) {
-      const d = Math.max(0.03, Math.min(6, Math.round(depth * 100) / 100));
-      const rt = Math.max(0.2, Math.min(12, Math.round(rate * 100) / 100));
-      def.vibrato = { depth: d, rate: rt, ...(inst.vibdelay > 1 ? { delay: Math.min(255, Math.max(1, Math.round(inst.vibdelay / speed))) } : {}) };
-      if (cmp < 0x80) notes.push("vibrato is approximated by a triangle of the same speed and period, expressed in semitones at C4 (the GoatTracker vibrato depends on the note).");
+    const v = speedTableVibrato(song, inst.ptr[GT.STBL], fps);
+    if (v) {
+      const delay = inst.vibdelay > 1 ? { delay: Math.min(255, Math.max(1, Math.round(inst.vibdelay / speed))) } : {};
+      if (v.absolute && allow16) {
+        // The register swing is exact: the compiler recovers the quarter period from the rate with six decimals.
+        def.vibrato = { depth_reg: v.depthRegister, rate: Math.round(fps / (4 * v.quarterCalls) * 1e6) / 1e6, ...delay };
+      } else {
+        def.vibrato = { depth: clampTo(round2(v.semitones), 0.03, 6), rate: clampTo(round2(v.rateHz), 0.2, 12), ...delay };
+        if (v.absolute) notes.push("vibrato is approximated by a triangle of the same speed and period, expressed in semitones at C4 (the GoatTracker vibrato depends on the note).");
+      }
     }
   }
   // Hard restart: the gate timer is its length in calls; a first-frame waveform with TEST is a restart with TEST.

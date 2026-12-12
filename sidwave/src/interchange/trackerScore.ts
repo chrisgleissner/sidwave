@@ -211,7 +211,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
   // to one frame off the tracker's rows, differently in a loop pass than in the first pass.
   const tempoOf = (t: TrackerTempo, field: string): TempoValue => {
     if (allow16) { version = "1.6"; return { frames: [...t.framesPerRow], row: t.rowBeats }; }
-    const approx = Math.min(SIDWAVE_TEMPO_RANGE.max, Math.max(SIDWAVE_TEMPO_RANGE.min, Math.round(meanBpm(t, fps))));
+    const approx = Math.min(SIDWAVE_TEMPO_RANGE.max, Math.max(SIDWAVE_TEMPO_RANGE.min, Math.round(meanBpm(t, fps) * 10000) / 10000));
     lose({ kind: "version", field, requires: "1.6", message: `a row clock of [${t.framesPerRow.join(", ")}] frames requires sidwave: 1.6 (tempo: { frames }); ${approx} BPM is written, which places rows up to one frame off` });
     return approx;
   };
@@ -225,9 +225,13 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
     sidwave: Number(version), title: options.title.slice(0, 80) || "Imported", ...(options.author ? { author: options.author.slice(0, 80) } : {}),
     tempo: tempoValue(tempo), mode, ...(speed > 1 ? { speed } : {}),
   });
+  // Kit hits inside pitched voices: the kit letter and the instrument it plays.
+  const inlineKit: Record<string, string> = {};
+  for (const rows of Object.values(patterns)) for (const row of rows) if (row.drum !== undefined && row.drumInst !== undefined) inlineKit[row.drum] = row.drumInst;
   const body = () => ({
     ...(Object.keys(tables).length ? { tables } : {}),
     ...(Object.keys(instruments).length ? { instruments } : {}),
+    ...(Object.keys(inlineKit).length ? { kit: inlineKit } : {}),
   });
   /** Losses for the tempo changes of voices that keep one tempo (tracks and the flattened form). */
   const keepOneTempo = () => voiceTempos.forEach((vt, k) => vt.at.forEach((t, i) => {

@@ -227,9 +227,9 @@ test("a pattern row with an instrument above 63 is an input error, and mutated s
 const EXAMPLE_AGREEMENT = {
   dojo: { gate: [1.0, 0.979, 0.979], note: [0.997, 0.667, 0.667] },
   consultant: { gate: [1.0, 1.0, 1.0], note: [0.984, 0.989, 0.952] },
-  sanction: { gate: [0.973, 0.968, 0.984], note: [0.966, 0.892, 0.72] },
-  funktest: { gate: [0.995, 0.797, 0.995], note: [0.884, 0.697, 0.336] },
-  transylvanian: { gate: [0.93, 0.928, 0.995], note: [0.5, 0.926, 0.894] },
+  sanction: { gate: [0.973, 0.973, 0.984], note: [0.966, 0.967, 0.829] },
+  funktest: { gate: [0.995, 1.0, 0.995], note: [0.968, 0.719, 0.336] },
+  transylvanian: { gate: [0.93, 0.928, 1.0], note: [0.5, 0.926, 0.963] },
 };
 test("differential on example songs of GoatTracker 2.77 (per-song figures are printed and asserted)", { skip: reason || exampleReason }, async () => {
   for (const name of Object.keys(EXAMPLE_AGREEMENT)) {
