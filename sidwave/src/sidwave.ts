@@ -2034,10 +2034,11 @@ function parseFilterEnv(raw: unknown, path: string, modern = false): Record<stri
   return v;
 }
 
+/** Waveform spellings that name the same waveform: the short names and their long forms. */
+export const SIDWAVE_WAVEFORM_ALIASES: Readonly<Record<string, Waveform>> = { saw: "sawtooth", tri: "triangle" };
+
 function normalizeWaveform(w: Waveform): Waveform {
-  if (w === "saw") return "sawtooth";
-  if (w === "tri") return "triangle";
-  return w;
+  return SIDWAVE_WAVEFORM_ALIASES[w] ?? w;
 }
 
 const LAYER_KEY = /^(?:v|voice)?([1-9]|[12][0-9]|30)$/i;
@@ -2756,12 +2757,17 @@ export function midiToNoteName(midi: number): string {
   return `${NOTE_NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
 }
 
+/** The rest tokens of pattern text; letters match in any case. The canonical rest is "-". */
+export const SIDWAVE_REST_TOKENS: readonly string[] = ["-", ".", "r", "rest"];
+/** The tie tokens of pattern text. The canonical tie is "~". */
+export const SIDWAVE_TIE_TOKENS: readonly string[] = ["~", "_"];
+
 export function isRestToken(token: string): boolean {
-  return token === "-" || token === "." || token.toLowerCase() === "r" || token.toLowerCase() === "rest";
+  return SIDWAVE_REST_TOKENS.includes(token.toLowerCase());
 }
 
 export function isTieToken(token: string): boolean {
-  return token === "~" || token === "_";
+  return SIDWAVE_TIE_TOKENS.includes(token);
 }
 
 function requireNote(raw: unknown, path: string): number {
@@ -2773,7 +2779,8 @@ function requireNote(raw: unknown, path: string): number {
   return midi;
 }
 
-const CHORD_QUALITIES: Record<string, number[]> = {
+/** Chord qualities of chord symbols (`Cm7`) and their semitones above the root, aliases included. */
+export const SIDWAVE_CHORD_QUALITIES: Readonly<Record<string, readonly number[]>> = {
   "": [0, 4, 7], maj: [0, 4, 7], M: [0, 4, 7],
   m: [0, 3, 7], min: [0, 3, 7],
   dim: [0, 3, 6], aug: [0, 4, 8], "+": [0, 4, 8],
@@ -2784,6 +2791,7 @@ const CHORD_QUALITIES: Record<string, number[]> = {
   "9": [0, 4, 7, 10, 14], maj9: [0, 4, 7, 11, 14], M9: [0, 4, 7, 11, 14], m9: [0, 3, 7, 10, 14], min9: [0, 3, 7, 10, 14],
   add9: [0, 4, 7, 14],
 };
+const CHORD_QUALITIES = SIDWAVE_CHORD_QUALITIES;
 
 export function parseChordArp(chord: { chord: unknown; arp?: unknown; speed?: unknown }, path: string): { base: number; offsets: number[]; speed: number } {
   const match = typeof chord.chord === "string" && /^([A-G][#b]?)(.*)$/.exec(chord.chord);
@@ -2799,7 +2807,7 @@ export function parseChordArp(chord: { chord: unknown; arp?: unknown; speed?: un
     offsets = chord.arp.split(",").map((value) => requireNumber(value, `${path}.arp`, { min: -48, max: 48, integer: true }));
   }
   const speed = chord.speed === undefined ? 1 : requireNumber(chord.speed, `${path}.speed`, { min: 1, max: 255, integer: true });
-  return { base, offsets, speed };
+  return { base, offsets: [...offsets], speed };
 }
 
 /** Motif entry: a MIDI note, a rest (null) or a tie ("~"). */
