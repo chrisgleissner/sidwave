@@ -12,6 +12,7 @@ import { arrangeSidwave, compileSidwaveToPrg, mergeNoteVibrato } from "../src/si
 import { songDoc } from "../src/sidwaveSongs.ts";
 import { extractInstrumentsFromScore, replaceWithImports } from "../src/analyze/instruments.ts";
 import { confinedReadOptions } from "../src/sidwaveOps.ts";
+import { schemaValidator } from "./helpers/schemaErrors.mjs";
 import { SidwaveFindings, lintArrangement } from "../src/sidwaveLint.ts";
 import { formatSidwave } from "../src/format/sidwaveFormat.ts";
 import { arrangeTracks, CLOCK_FEATURES, frameGridClock, linearizeTables, PLAYER_FEATURES, preparePlayerFeatures, TABLE_FEATURES, TRACK_FEATURES } from "../src/sidwave16/index.ts";
@@ -535,85 +536,15 @@ sidwave: "1.7"
 });
 
 // ---------------------------------------------------------------------------
-// The spec chapter and the schema. The repository has no JSON Schema validator, so `schemaErrors` implements the
-// draft 2020-12 keywords that sidwave.schema.json uses; an unknown keyword fails the test instead of being ignored.
+// The spec examples and the schema, checked with the validator of test/helpers/schemaErrors.mjs.
 
 const SPEC = readFileSync(join(ROOT, "data/sound/sidwave.md"), "utf8");
-const CHAPTER = SPEC.slice(SPEC.indexOf("## SIDWave 1.6"), SPEC.indexOf("## SIDWave 1.7"));
 const SCHEMA = JSON.parse(readFileSync(join(ROOT, "data/sound/sidwave.schema.json"), "utf8"));
-const ANNOTATIONS = new Set(["$schema", "$id", "$comment", "$defs", "title", "description", "default"]);
+/** The errors of `value` against `schema` (`$ref` resolves in sidwave.schema.json), empty when valid. */
+const schemaErrors = (schema, value) => schemaValidator(SCHEMA, schema)(value);
 
-function resolvePointer(ref) {
-  assert.ok(ref.startsWith("#/"), ref);
-  return ref.slice(2).split("/").reduce((node, key) => {
-    const next = node[key.replace(/~1/g, "/").replace(/~0/g, "~")];
-    assert.ok(next !== undefined, `unresolved ${ref}`);
-    return next;
-  }, SCHEMA);
-}
-
-function typeOf(value) {
-  if (value === null) return "null";
-  if (Array.isArray(value)) return "array";
-  if (typeof value === "number") return Number.isInteger(value) ? "integer" : "number";
-  return typeof value;
-}
-
-const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-
-/** The errors of `value` against `schema`, as "<path>: <keyword>" strings; empty when valid. */
-function schemaErrors(schema, value, path = "$") {
-  if (schema === true) return [];
-  if (schema === false) return [`${path}: false`];
-  const errors = [];
-  const fail = (keyword) => errors.push(`${path}: ${keyword}`);
-  const isObject = typeOf(value) === "object";
-  const sub = (s, v = value, p = path) => schemaErrors(s, v, p);
-  for (const [keyword, arg] of Object.entries(schema)) {
-    if (ANNOTATIONS.has(keyword)) continue;
-    switch (keyword) {
-      case "$ref": errors.push(...sub(resolvePointer(arg))); break;
-      case "type": { const t = typeOf(value); if (![arg].flat().some((x) => x === t || (x === "number" && t === "integer"))) fail("type"); break; }
-      case "enum": if (!arg.some((x) => equal(x, value))) fail("enum"); break;
-      case "const": if (!equal(arg, value)) fail("const"); break;
-      case "minimum": if (typeof value === "number" && value < arg) fail(keyword); break;
-      case "maximum": if (typeof value === "number" && value > arg) fail(keyword); break;
-      case "exclusiveMinimum": if (typeof value === "number" && value <= arg) fail(keyword); break;
-      case "exclusiveMaximum": if (typeof value === "number" && value >= arg) fail(keyword); break;
-      case "minLength": if (typeof value === "string" && [...value].length < arg) fail(keyword); break;
-      case "maxLength": if (typeof value === "string" && [...value].length > arg) fail(keyword); break;
-      case "pattern": if (typeof value === "string" && !new RegExp(arg, "u").test(value)) fail(keyword); break;
-      case "minItems": if (Array.isArray(value) && value.length < arg) fail(keyword); break;
-      case "maxItems": if (Array.isArray(value) && value.length > arg) fail(keyword); break;
-      case "uniqueItems": if (arg && Array.isArray(value) && new Set(value.map((x) => JSON.stringify(x))).size !== value.length) fail(keyword); break;
-      case "items": if (Array.isArray(value)) value.forEach((item, i) => errors.push(...sub(arg, item, `${path}[${i}]`))); break;
-      case "required": if (isObject) for (const key of arg) if (!(key in value)) fail(`required ${key}`); break;
-      case "minProperties": if (isObject && Object.keys(value).length < arg) fail(keyword); break;
-      case "maxProperties": if (isObject && Object.keys(value).length > arg) fail(keyword); break;
-      case "properties": if (isObject) for (const [key, s] of Object.entries(arg)) if (key in value) errors.push(...sub(s, value[key], `${path}.${key}`)); break;
-      case "additionalProperties":
-        if (isObject) for (const key of Object.keys(value)) if (!(schema.properties && key in schema.properties)) errors.push(...sub(arg, value[key], `${path}.${key}`));
-        break;
-      case "propertyNames": if (isObject) for (const key of Object.keys(value)) errors.push(...sub(arg, key, `${path}.${key}`)); break;
-      case "dependentRequired": if (isObject) for (const [key, needs] of Object.entries(arg)) if (key in value) for (const need of needs) if (!(need in value)) fail(`dependentRequired ${need}`); break;
-      case "dependentSchemas": if (isObject) for (const [key, s] of Object.entries(arg)) if (key in value) errors.push(...sub(s)); break;
-      case "allOf": for (const s of arg) errors.push(...sub(s)); break;
-      case "anyOf": if (!arg.some((s) => sub(s).length === 0)) fail("anyOf"); break;
-      case "oneOf": { const n = arg.filter((s) => sub(s).length === 0).length; if (n !== 1) fail(`oneOf (${n} match)`); break; }
-      case "not": if (sub(arg).length === 0) fail("not"); break;
-      case "if": {
-        const branch = sub(arg).length === 0 ? schema.then : schema.else;
-        if (branch !== undefined) errors.push(...sub(branch));
-        break;
-      }
-      case "then": case "else": break;
-      default: assert.fail(`schemaErrors does not implement ${keyword}`);
-    }
-  }
-  return errors;
-}
-
-const chapterExamples = () => [...CHAPTER.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
+const specExamples = () => [...SPEC.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]).filter((yaml) => /^sidwave:/m.test(yaml));
+const SPEC_OPTIONS = confinedReadOptions(join(ROOT, "data/sound"), [], join(ROOT, "data/sound/sidwave.md"));
 
 test("the validator checks the keywords it implements", () => {
   assert.deepEqual(schemaErrors({ type: "integer", minimum: 1 }, 0), ["$: minimum"]);
@@ -624,19 +555,12 @@ test("the validator checks the keywords it implements", () => {
   assert.throws(() => schemaErrors({ contains: {} }, []), /does not implement contains/);
 });
 
-test("every example of the spec's SIDWave 1.6 chapter parses as 1.7, and the schema accepts it", () => {
-  // The chapter examples may still declare 1.6; a 1.6 score reads the same with the header changed to 1.7.
-  const examples = chapterExamples().map((yaml) => yaml.replace(/^sidwave: .*$/m, 'sidwave: "1.7"'));
-  assert.equal(examples.length, 7);
-  for (const yaml of examples) {
-    const doc = parseSidwave(yaml);
-    assert.equal(doc.version, "1.7");
-    assert.ok(doc.features16, yaml.split("\n")[1]);
-    assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(yaml)), [], yaml.split("\n")[1]);
-  }
+test("the specification examples that use 1.6 constructs parse, and the schema accepts them", () => {
+  const examples = specExamples().filter((yaml) => !/^(library|imports):/m.test(yaml)).filter((yaml) => parseSidwave(yaml, SPEC_OPTIONS).features16);
+  assert.ok(examples.length >= 3, `${examples.length} examples`);
+  for (const yaml of examples) assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(yaml)), [], yaml.split("\n")[1]);
 });
-
-test("the schema accepts the committed scores and the construct forms of this file", () => {
+test("the schema accepts the committed scores and the 1.6 forms of this file", () => {
   for (const file of corpus().filter((f) => /^sidwave:/m.test(readFileSync(f, "utf8")))) {
     const data = YAML.parse(readFileSync(file, "utf8"));
     if (data.imports) continue;
@@ -665,13 +589,12 @@ test("the schema accepts the table, track and frame-grid forms and rejects their
   for (const key of ["tableRef", "setFields", "tempoGrid", "track", "filterType", "jump"]) assert.ok(SCHEMA.$defs[key], key);
 });
 
-test("the SIDWave 1.7 chapter example and the sampler example parse, compile and pass the schema", () => {
-  const chapter = SPEC.slice(SPEC.indexOf("## SIDWave 1.7"), SPEC.indexOf("## Playable examples"));
-  const examples = [...chapter.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1]);
+test("the sampler example of the specification and the bundled sampler example parse, compile and pass the schema; the schema rejects a sampler voice without the sampler block", () => {
+  const examples = specExamples().filter((yaml) => /^sampler:/m.test(yaml));
   assert.equal(examples.length, 1);
   const files = [...examples, readFileSync(join(ROOT, "examples/sampler/bells_and_drums.yaml"), "utf8")];
   for (const yaml of files) {
-    const doc = parseSidwave(yaml);
+    const doc = parseSidwave(yaml, SPEC_OPTIONS);
     assert.equal(doc.version, "1.7");
     assert.ok(compileSidwaveToPrg(doc).sampler);
     assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(yaml)), [], yaml.split("\n").find((line) => line.startsWith("title")));
@@ -681,6 +604,7 @@ test("the SIDWave 1.7 chapter example and the sampler example parse, compile and
   assert.ok(schemaErrors(SCHEMA, { ...sampler, sampler: { ...sampler.sampler, bank: { load: "uci" } } }).length > 0);
   assert.ok(schemaErrors(SCHEMA, { ...sampler, voices: [{ id: "u1", sampler: 7, patterns: {} }] }).length > 0);
 });
+
 
 test("vol and pan on a groove note are sampler fields: parser and schema accept them on a sampler voice and reject them on a SID voice", () => {
   const doc = (voice) => `sidwave: "1.7"

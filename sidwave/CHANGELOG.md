@@ -18,12 +18,14 @@ This release reads only SIDWave 1.7. The language versions 1.0 to 1.6 are retire
 
 ### Changed
 
+- The language specification (`data/sound/sidwave.md`) is one topic-ordered reference for SIDWave 1.7 instead of a chapter per version. Each feature has one compiling example, `data/sound/sidwave-quick.md` is a short card for language models, and the design rationale moved to `doc/design/language-rationale.md`. `test/sidwaveSpecExamples.test.mjs` checks that every example compiles and passes the schema, that together the examples use every field and enumeration value of the schema, and that the specification names every alias, lint code and built-in instrument.
 - The schema accepts only `sidwave: 1.7`, lists the combined waveforms (`tri+pulse`, `saw+pulse`, `tri+saw`, `tri+saw+pulse`) and the instrument fields `ring` and `sync`, and rejects unknown instrument fields, as the parser does. A test checks that the schema and the parser accept the same keys at the top level, in a voice and in an instrument.
 - Every shipped example, fixture and generated score declares `sidwave: 1.7`. The 1.0 example `fuer_elise` is ported to the 1.7 top-level form; its length and notes are unchanged. `test/golden/example-hashes.json` records the PRG and PSID hashes of the examples, so that a later language version shows that it leaves 1.7 output unchanged.
 - `isModern`, `isV13`, `isV15`, `isV16` and `isV17` always return true and are deprecated; `SIDWAVE_MAX_SPEED_15` is a deprecated alias of `SIDWAVE_MAX_SPEED`. They will be removed before 1.0.0.
 
 ### Added
 
+- Exports `SIDWAVE_WAVEFORM_ALIASES`, `SIDWAVE_REST_TOKENS`, `SIDWAVE_TIE_TOKENS`, `SIDWAVE_CHORD_QUALITIES` and `SIDWAVE_LINT_CODES`, the tables the parser and the linter use.
 - GoatTracker import keeps the song structure and the pattern commands: order lists with transpose, repeat and restart become shared sections or per-voice tracks with `loop_to`, tempo commands (including funk tempo) become the exact frame grid, portamento, vibrato, AD, SR, waveform, filter and volume commands become mid-note changes and legato portamento, absolute speed-table vibrato is written as `depth_reg`, and the filter table keeps low-pass plus band-pass and the routing mask.
 - `SIDWAVE_VERSION`, `SIDWAVE_RETIRED_VERSIONS`, `SIDWAVE_LAST_RELEASE_FOR_RETIRED`, `SIDWAVE_KEYS` and `checkVersion` in the `sidwave` module.
 

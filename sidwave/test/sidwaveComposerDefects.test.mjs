@@ -246,8 +246,7 @@ test("the documented phase-reset unison mirrors a bass without a reserved channe
   const spec = fs.readFileSync(new URL("../data/sound/sidwave.md", import.meta.url), "utf8");
   const example = spec.match(/When every channel is scored[\s\S]*?```yaml\n([\s\S]*?)```/)?.[1];
   assert.ok(example);
-  // The spec may still declare the retired 1.2, whose scores read the same with the header changed to 1.7.
-  const original = parseSidwave(example.replace(/^sidwave: .*$/m, "sidwave: 1.7"));
+  const original = parseSidwave(example);
   const { notes } = arrangeSidwave(original).voices[0];
   const { calls } = runPrg(compileSidwaveToPrg(original), notes[1].start + 1);
   const { regs: reset } = calls[notes[1].start - 2];
