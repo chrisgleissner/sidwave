@@ -16898,6 +16898,18 @@
       ],
       "game": "a52cdee6983fb444dcd4edc9dd8288aa672e97cfa0cc170f4832836c3309c365"
     },
+    "test/compat/inline/sidwave-1.7/inline-11dca369ec.yaml": {
+      "version": "1.7",
+      "source": "7135be3c4a3e953f097281e14deda70d8c0d3a906672ce9a8d99ff66f6fb1931",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "cc07d3303f1c52fcc89d138373b16ea7dbdb203b736d71de6abd0aea5b3fc75b",
+        "loop": "8caddbca68e5612269565acc9ab1a45229a5a943607653621047412414cbd30a"
+      },
+      "psid": null,
+      "game": null
+    },
     "test/compat/spec-blocks/repo-readme-d9ebe6dcdb.yaml": {
       "version": "1.3",
       "source": "d9ebe6dcdbcae3fb04c36f6d869f7706a331fe3d804409fc7aa247a465b01005",
@@ -17039,6 +17051,18 @@
         "663fe443a1aec2de8769b26530b5025919000409306f0c651eaebfacc915d56e"
       ],
       "game": "d4c29d6dc0fca0390a54ad152aec1b7a860b677e69eea720ceaf97f751b5b57b"
+    },
+    "test/compat/spec-blocks/sidwave-6cf0296c07.yaml": {
+      "version": "1.7",
+      "source": "6cf0296c07b960d267d68cb2b1ff2eba0a687534fdd7b2bb8e15031d18765829",
+      "kind": "score",
+      "parse": "ok",
+      "prg": {
+        "once": "7cdf6c4b80867e60172508a5c988d025db35f6e0c0d2c7c5e9a88daed13a8ff3",
+        "loop": "5e9e7e9b70ba852593cc9cd52716e77f1c64efb7ac60ad8d9110cce33321b139"
+      },
+      "psid": null,
+      "game": null
     },
     "test/compat/spec-blocks/sidwave-6e41d73727.yaml": {
       "version": "1.2",

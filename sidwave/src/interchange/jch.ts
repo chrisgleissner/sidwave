@@ -18,6 +18,7 @@ export class JchError extends InterchangeInputError {
 }
 
 export interface JchEvent { /** Instrument, tie or command byte (`$80` none, `$90` tie, `$A0`-`$BF` instrument, `$C0`+ command). */ b0: number; /** `0` gate off, `1`-`$7D` note, `$7E` hold. */ note: number }
+export interface JchOrderEnd { /** Position of the order list that the voice continues at after its last entry. */ loopTo: number }
 export interface JchOrderEntry { /** Transposition in semitones (the stored byte minus `$80`). */ transpose: number; sequence: number }
 export interface JchInstrument { ad: number; sr: number; restart: number; filterSetting: number; filterPointer: number; pulsePointer: number; property: number; wavePointer: number }
 
@@ -36,6 +37,8 @@ export interface JchSong {
   commandA: Uint8Array;
   commandB: Uint8Array;
   orderLists: JchOrderEntry[][];
+  /** The loop point of each order list: `$FF` ends the list and loops to its first entry, `$FE nn` loops to entry `nn`. */
+  orderEnds: JchOrderEnd[];
   /** Sequences by index, as event lists up to the `$7F` end marker. Unreferenced sequences are empty. */
   sequences: JchEvent[][];
   warnings: string[];
@@ -102,13 +105,15 @@ export function parseJch(bytes: Uint8Array): JchSong {
   }
   const groove: number[] = [];
   for (let i = 0; i < 4; i++) { const v = mem[base.filter + i]!; if (v === 0 && i > 0) break; groove.push(v); }
+  const orderEnds: JchOrderEnd[] = [];
   const orderLists: JchOrderEntry[][] = base.lists.map((start, v) => {
     const list: JchOrderEntry[] = [];
     for (let i = 0; i < 0x200 && start + 2 * i + 1 < 0xd000; i++) {
       const t = mem[start + 2 * i]!;
-      if (t >= 0xfe) break;
+      if (t >= 0xfe) { orderEnds[v] = { loopTo: t === 0xfe ? mem[start + 2 * i + 1]! : 0 }; break; }
       list.push({ transpose: t - 0x80, sequence: mem[start + 2 * i + 1]! });
     }
+    orderEnds[v] ??= { loopTo: 0 };
     if (list.length === 0) warnings.push(`order list ${v + 1} is empty`);
     return list;
   });
@@ -132,6 +137,6 @@ export function parseJch(bytes: Uint8Array): JchSong {
     waveNote: Uint8Array.from(mem.subarray(base.wave, base.wave + 256)), waveCtrl: Uint8Array.from(mem.subarray(base.wave + 256, base.wave + 512)),
     pulse: Uint8Array.from(mem.subarray(base.pulse, base.pulse + 256)), filter: Uint8Array.from(mem.subarray(base.filter, base.filter + 256)),
     commandA: Uint8Array.from(mem.subarray(base.commands, base.commands + 32)), commandB: Uint8Array.from(mem.subarray(base.commands + 32, base.commands + 64)),
-    orderLists, sequences, warnings,
+    orderLists, orderEnds, sequences, warnings,
   };
 }

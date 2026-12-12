@@ -8,6 +8,9 @@
 import yaml, { isMap, isScalar, isSeq } from "yaml";
 import { SidwaveValidationError, midiToNoteName, parseSidwave } from "../sidwave.js";
 import { compileSidwaveToPrg, maxSidwaveMidi } from "../sidwaveCompiler.js";
+import { GridScoreError } from "./gridScore.js";
+import { trackerSongToScore, type TrackerRow, type TrackerTempo, type TrackerVoice } from "./trackerScore.js";
+import type { Adsr, NoteChange } from "./program/model.js";
 import { SwmError, instrumentTables, parseSwi, parseSwm, validateModule, SWM_NOTEFX, type SwmInstrument, type SwmModule, type SwmRow } from "./swm.js";
 
 export interface SwmImportOptions {
@@ -18,6 +21,8 @@ export interface SwmImportOptions {
   /** Longest song imported, in seconds. Default 600. */
   maxSeconds?: number;
   validate?: boolean;
+  /** The highest SIDWave version to write (default 1.6). Below 1.6 the tracks are written out with typed losses. */
+  maxVersion?: "1.3" | "1.4" | "1.5" | "1.6";
 }
 
 export interface SwmImportReport {
@@ -33,6 +38,8 @@ export interface SwmImportReport {
   tracks: Array<{ track: number; voice: number; notes: number; gateOffs: number; endedBy: "end" | "jump" | "limit"; jumpTo?: number }>;
   instruments: Array<{ number: number; name: string; id: string; approximated: string[] }>;
   quantisation: { events: number; moved: number };
+  /** How the song structure was written: `timeline`, per-track order lists (`tracks`), or the played-out song (`flat`). */
+  layout?: "timeline" | "tracks" | "flat";
   losses: string[];
   warnings: string[];
 }
@@ -173,11 +180,265 @@ function instrumentFits(instrument: Record<string, unknown>, pitch: number, mode
   try { compileSidwaveToPrg(parseSidwave(text)); return true; } catch (error) { if (error instanceof SidwaveValidationError) return false; throw error; }
 }
 
+/** A tempo program as row lengths in player calls. */
+const callsOf = (entries: number[]): number[] => entries.map((e) => Math.max(1, e & 0x7f));
+
+/**
+ * Imports the subtune as per-track order lists of shared patterns (`trackerSongToScore`): the order lists, their
+ * transposition and loops, the tempo programs and the note-level effects stay in the score. Returns undefined when the
+ * subtune needs the played-on-paper form: a tempo command in the middle of a pattern (a main tempo command changes all
+ * tracks at once), a forward jump, an SWS module, or rows that are not a whole number of video frames.
+ */
+function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, options: SwmImportOptions): SwmImportResult | undefined {
+  if (m.kind === "sws" || m.speed > 8) return undefined;
+  const per = 3;
+  const mode = options.mode ?? "PAL";
+  const maxMidi = maxSidwaveMidi(mode);
+  const speed = m.speed;
+  const programs = tempoPrograms(m.tempoTable);
+  const [fa, fb] = m.subtuneTempos[subtune - 1] ?? [0x86, 0x83];
+  let base: number[] = fa & 0x80 ? [fa] : [fa, fb | 0x80];
+  const seqs = Array.from({ length: per }, (_, t) => m.sequences[(subtune - 1) * per + t] ?? Uint8Array.of(0xfe, 1));
+  const lossSet = new Set<string>();
+  const lose = (what: string): void => { lossSet.add(what); };
+  if (m.tuning !== 0) lose(`tuning type ${m.tuning} (${m.tuning === 1 ? "432 Hz" : "just intonation"}) is played in equal temperament at 440 Hz`);
+
+  interface Entry { ptn: number; transpose: number; tempo?: number[] }
+  const lists: Array<{ entries: Entry[]; loopTo: number; ended: boolean; endedBy: "end" | "jump"; jumpTo?: number }> = [];
+  for (const seq of seqs) {
+    const entries: Entry[] = [];
+    const at = new Map<number, number>();
+    let transpose = 0, tempo: number[] | undefined, pos = 0, loopTo = 0, ended = false, endedBy: "end" | "jump" = "end", jumpTo: number | undefined;
+    for (let guard = 0; guard < 600; guard++) {
+      const v = seq[pos];
+      if (v === undefined) { ended = true; break; }
+      if (v >= 1 && v <= 0x7f) {
+        at.set(pos, entries.length);
+        entries.push({ ptn: v, transpose, ...(tempo ? { tempo } : {}) });
+        tempo = undefined;
+        pos++;
+        continue;
+      }
+      pos++;
+      if (v === 0 || (v >= 0xf0 && v <= 0xfd)) continue;
+      if (v >= 0x80 && v <= 0x9f) { transpose = v - 0x90; continue; }
+      if (v >= 0xa0 && v <= 0xaf) { lose("orderlist volume changes are not imported"); continue; }
+      if (v >= 0xb0 && v <= 0xef) { tempo = [(v - 0xb0) | 0x80]; continue; }
+      if (v === 0xfe) { ended = true; break; }
+      if (v === 0xff) {
+        const target = seq[pos];
+        if (target === undefined || target >= 0x80) { lose("a jump to another subtune is treated as the end of the track"); ended = true; break; }
+        // Only a jump back to an earlier entry is a loop of the track.
+        const entry = [...at.entries()].filter(([p]) => p >= target).sort((a, b) => a[0] - b[0])[0];
+        if (!entry || target > pos) return undefined;
+        loopTo = entry[1]; endedBy = "jump"; jumpTo = target;
+        break;
+      }
+    }
+    if (!ended && endedBy !== "jump") return undefined;
+    lists.push({ entries, loopTo, ended, endedBy, ...(jumpTo !== undefined ? { jumpTo } : {}) });
+  }
+
+  // Tempo commands in patterns: the first row of an entry sets the tempo of its track (or, on the first row of the first
+  // entry, of the main tempo); anywhere else the commands need the played-on-paper form.
+  const patternOf = (n: number): SwmRow[] => m.patterns[n - 1]?.rows ?? [];
+  for (const [t, list] of lists.entries()) {
+    for (const [e, entry] of list.entries.entries()) {
+      for (const [r, row] of patternOf(entry.ptn).entries()) {
+        if (row.fx === undefined || row.fx < 0x10 || row.fx > 0x15) continue;
+        const value = row.value ?? 0;
+        const program = row.fx === 0x12 || row.fx === 0x15 ? programs[value - 1] : row.fx === 0x10 || row.fx === 0x13 ? [(value & 0x7f) | 0x80] : [value >> 4, (value & 15) | 0x80];
+        if (!program) continue;
+        if (r !== 0) return undefined;
+        if (row.fx <= 0x12) { if (e !== 0) return undefined; base = program; } else entry.tempo = program;
+      }
+      void t;
+    }
+  }
+  if (lists.some((l) => l.entries.some((e) => patternOf(e.ptn).length === 0))) return undefined;
+  // A row shorter than the 3 frames that SIDWave needs per note keeps the played-out form, which merges rows into a coarser grid.
+  const durationsOk = (program: number[]): boolean => callsOf(program).every((d) => d % speed === 0 && d >= 3 * speed);
+  const framesOf = (program: number[]): number[] => callsOf(program).map((d) => d / speed);
+  if (!durationsOk(base) || lists.some((l) => l.entries.some((e) => e.tempo && !durationsOk(e.tempo)))) return undefined;
+  if (framesOf(base).some((f) => f < 1 || f > 255)) return undefined;
+
+  const insConv = m.instruments.map((ins, i) => convertInstrument(ins, `i${i + 1}`, mode));
+  const adsrOf = (inst: number): Adsr => { const d = m.instruments[inst - 1]?.data; return d ? [d[3]! >> 4, d[3]! & 15, d[4]! >> 4, d[4]! & 15] : [0, 8, 8, 4]; };
+  const fits = (n: number): boolean => n >= 12 && n <= maxMidi;
+  const patterns: Record<string, TrackerRow[]> = {};
+  const voices: TrackerVoice[] = [];
+  const reports: SwmImportReport["tracks"] = [];
+  const topPitch = new Map<number, number>();
+  const usedInst = new Set<number>();
+  const variants = new Map<string, { base: number; name: string; adsr?: Adsr; wave?: string }>();
+  // The row length in beats that puts the tempo into the range of a tracker song (a row of 1 call is a 64th note at 188 BPM, not a sixteenth at 750).
+  const callRateFps = mode === "PAL" ? 985_248 / 19_656 : 1_022_727 / 17_095;
+  const meanFrames = framesOf(base).reduce((a, c) => a + c, 0) / framesOf(base).length;
+  const rb = [0.25, 0.125, 0.0625, 0.03125, 0.5, 1, 2].find((c) => { const bpm = (60 * callRateFps * c) / meanFrames; return bpm >= 60 && bpm <= 200; }) ?? 0.25;
+  const row16 = { framesPerRow: framesOf(base), rowBeats: rb };
+  let shiftedTotal = 0, effectRows = 0;
+  for (const [t, list] of lists.entries()) {
+    const order: TrackerVoice["order"] = [];
+    let inst = 0, sounding = false, pitch: number | undefined, notes = 0, gateOffs = 0, idx = 0, program = base, running = row16.framesPerRow;
+    for (const entry of list.entries) {
+      const rows = patternOf(entry.ptn);
+      if (entry.tempo) { program = entry.tempo; idx = 0; }
+      const n = program.length;
+      const rotated = framesOf(program.map((_, i) => program[(i + idx) % n]!));
+      const tempo: TrackerTempo | undefined = rotated.join() === running.join() ? undefined : { framesPerRow: rotated, rowBeats: rb };
+      if (tempo) running = rotated;
+      idx = (idx + rows.length) % n;
+      // A pattern can read the instrument, the sounding note and the pitch that the pattern before it left.
+      const octave = (i: number): number => insConv[i - 1]?.octave ?? 0;
+      const raws: number[] = [];
+      { let i0 = inst; for (const row of rows) { if (row.inst !== undefined && row.inst >= 1 && row.inst <= 0x3e) i0 = row.inst; if (row.note >= 1 && row.note <= 95) raws.push(row.note + 11 + octave(i0)); } }
+      const fold = raws.some((p) => !fits(p) || !fits(p + entry.transpose));
+      // The state before the first row matters only to the rows that read it.
+      const firstNote = rows.findIndex((row) => (row.note >= 1 && row.note <= 95) || row.note === SWM_NOTEFX.gateOff);
+      const lead = firstNote < 0 ? rows : rows.slice(0, firstNote);
+      const readsInst = rows.some((row, i) => ((row.note >= 1 && row.note <= 95) || row.note === SWM_NOTEFX.gateOn) && !rows.slice(0, i + 1).some((x) => x.inst !== undefined && x.inst >= 1 && x.inst <= 0x3e));
+      const readsPitch = rows.some((row, i) => row.note === SWM_NOTEFX.gateOn && !rows.slice(0, i).some((x) => x.note >= 1 && x.note <= 95));
+      const readsSounding = lead.some((row) => !(row.note >= 1 && row.note <= 95) && row.note !== SWM_NOTEFX.gateOff);
+      const key = `${String(entry.ptn).padStart(2, "0")}${fold ? `t${entry.transpose < 0 ? "m" : ""}${Math.abs(entry.transpose)}` : ""}${inst && readsInst ? `_i${inst}` : ""}${sounding && readsSounding ? "_s" : ""}${pitch !== undefined && readsPitch ? `_${pitch}` : ""}`;
+      const transpose = fold ? 0 : entry.transpose;
+      if (!patterns[key]) {
+        const out: TrackerRow[] = [];
+        let i0 = inst, snd = sounding, pv = pitch;
+        for (const row of rows) {
+          const cell: TrackerRow = { kind: "rest" };
+          const isNote = row.note >= 1 && row.note <= 95;
+          if (row.inst !== undefined && row.inst >= 1 && row.inst <= 0x3e) i0 = row.inst;
+          const change: NoteChange = { call: 0 };
+          let changed = false;
+          const adsr = adsrOf(i0);
+          const setAdsr = (i: number, value: number): void => { change.adsr = [...(change.adsr ?? adsr)] as Adsr; change.adsr[i] = value; changed = true; };
+          const setWave = (nibble: number): void => { change.wave = waveName(nibble << 4); changed = true; };
+          const fx = row.fx, value = row.value ?? 0;
+          if (fx !== undefined && fx < 0x20 && fx !== 0) {
+            if (fx === 0x04) { change.wave = waveName(value & 0xf0); change.gate = !!(value & 1); changed = true; }
+            else if (fx === 0x05) { change.adsr = [value >> 4, value & 15, (change.adsr ?? adsr)[2], (change.adsr ?? adsr)[3]]; changed = true; }
+            else if (fx === 0x06) { change.adsr = [(change.adsr ?? adsr)[0], (change.adsr ?? adsr)[1], value >> 4, value & 15]; changed = true; }
+            else if (fx === 0x0f) { change.filter = { cutoff: clamp(value << 3, 0, 2047) }; changed = true; }
+          } else if (fx !== undefined && fx >= 0x20) {
+            const hi = fx >> 4, low = fx & 15;
+            if (hi === 2) setAdsr(0, low); else if (hi === 3) setAdsr(1, low); else if (hi === 4) setWave(low); else if (hi === 5) setAdsr(2, low); else if (hi === 6) setAdsr(3, low);
+            else if (hi === 0xa) { change.volume = low; changed = true; }
+          }
+          if (row.inst !== undefined && row.inst >= 0x40 && row.inst <= 0x6f) { const low = row.inst & 15, hi = row.inst >> 4; if (hi === 4) setWave(low); else if (hi === 5) setAdsr(2, low); else if (hi === 6) setAdsr(3, low); }
+          if (changed) effectRows++;
+          if (isNote) {
+            let p = row.note + 11 + octave(i0);
+            if (fold) { const orig = p + entry.transpose; p = orig; while (p < 12) p += 12; while (p > maxMidi) p -= 12; if (p !== orig) shiftedTotal++; }
+            Object.assign(cell, { kind: "note", pitch: p, level: 15, inst: insConv[i0 - 1] ? `i${i0}` : "i1", ...(row.inst === 0x3f ? { legato: true } : {}) });
+            snd = true; pv = p;
+            if (changed) {
+              // A new note takes ADSR and waveform from its instrument, so the change becomes an instrument of its own.
+              if (row.inst === 0x3f) cell.set = change;
+              else if (change.adsr || change.wave) {
+                const vkey = `${i0}|${change.adsr?.join(",") ?? ""}|${change.wave ?? ""}`;
+                if (!variants.has(vkey)) variants.set(vkey, { base: i0, name: `i${i0}_v${variants.size + 1}`, ...(change.adsr ? { adsr: change.adsr } : {}), ...(change.wave ? { wave: change.wave } : {}) });
+                cell.inst = variants.get(vkey)!.name;
+              } else lose("main volume and filter changes on a new note are not imported");
+            }
+            usedInst.add(insConv[i0 - 1] ? i0 : 1);
+            topPitch.set(insConv[i0 - 1] ? i0 : 1, Math.max(topPitch.get(insConv[i0 - 1] ? i0 : 1) ?? 0, p + transpose));
+          } else if (row.note === SWM_NOTEFX.gateOff) snd = false;
+          else if (row.note === SWM_NOTEFX.gateOn && pv !== undefined) {
+            Object.assign(cell, { kind: "note", pitch: pv, level: 15, inst: insConv[i0 - 1] ? `i${i0}` : "i1" });
+            snd = true; usedInst.add(insConv[i0 - 1] ? i0 : 1);
+          } else if (snd) { cell.kind = "tie"; if (changed) cell.set = change; }
+          if (row.note >= 0x60 && row.note <= 0x6f) lose("note-column vibrato effects are not imported");
+          else if (row.note >= 0x78 && row.note !== SWM_NOTEFX.gateOn && row.note !== SWM_NOTEFX.gateOff) lose("note-column effects other than gate on and gate off (portamento, sync, ring) are not imported");
+          if (fx === 0x1d || fx === 0x1e) lose("track and note delay effects are not imported");
+          else if (fx !== undefined && fx < 0x20 && fx !== 0 && ![0x04, 0x05, 0x06, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15].includes(fx)) lose(`big effect $${fx.toString(16).padStart(2, "0")} is not imported`);
+          else if (fx !== undefined && fx >= 0x20 && ![2, 3, 4, 5, 6, 0xa].includes(fx >> 4)) lose("small effects other than attack, decay, sustain, release, waveform and main volume (vibrato, detune, chord speed, filter, control bits) are not imported");
+          if (row.inst !== undefined && row.inst >= 0x70) lose("chord selection in the instrument column is not imported");
+          out.push(cell);
+        }
+        patterns[key] = out;
+      }
+      for (const row of rows) {
+        if (row.inst !== undefined && row.inst >= 1 && row.inst <= 0x3e) inst = row.inst;
+        if (row.note >= 1 && row.note <= 95) { sounding = true; pitch = row.note + 11 + octave(inst) + 0; notes++; if (fold) pitch = undefined; }
+        else if (row.note === SWM_NOTEFX.gateOff) { sounding = false; gateOffs++; }
+      }
+      order.push({ pattern: key, transpose, repeat: 1, ...(tempo ? { tempo } : {}) });
+    }
+    if (list.ended) {
+      patterns.rest ??= [{ kind: "rest" }];
+      order.push({ pattern: "rest", transpose: 0, repeat: 1 });
+      lists[t]!.loopTo = order.length - 1;
+    }
+    voices.push({ name: `Track ${t + 1}`, order, loopTo: list.ended ? order.length - 1 : list.loopTo });
+    reports.push({ track: t + 1, voice: t + 1, notes, gateOffs, endedBy: list.endedBy, ...(list.jumpTo !== undefined ? { jumpTo: list.jumpTo } : {}) });
+  }
+  if (usedInst.size === 0 || reports.every((r) => r.notes === 0)) return undefined;
+  // A pitch table that moves a high note out of the SID's range makes the score invalid: find the weakest degradation per instrument that fits.
+  for (const n of usedInst) {
+    const ins = m.instruments[n - 1];
+    if (!ins) continue;
+    for (let degrade = 0; degrade <= 3; degrade++) {
+      const candidate = convertInstrument(ins, `i${n}`, mode, degrade);
+      if (instrumentFits(candidate.yaml, topPitch.get(n) ?? 60, mode)) {
+        if (degrade > 0) { candidate.approximated.push(["", "relative pitch steps of the waveform table are dropped", "all pitch steps of the waveform table are dropped", "the waveform table is dropped"][degrade]! + " because they leave the SID's playable range at the highest note played with this instrument"); insConv[n - 1] = candidate; }
+        break;
+      }
+    }
+  }
+  const defs: Record<string, Record<string, unknown>> = {};
+  const instReports: SwmImportReport["instruments"] = [];
+  const warnings: string[] = [];
+  for (const n of [...usedInst].sort((a, b) => a - b)) {
+    const conv = insConv[n - 1];
+    if (!conv) { warnings.push(`instrument ${n} is used but not defined; notes with it use instrument 1`); continue; }
+    defs[conv.id] = conv.yaml;
+    instReports.push({ number: n, name: m.instruments[n - 1]!.name.trim(), id: conv.id, approximated: conv.approximated });
+    for (const a of conv.approximated) lose(`instrument ${n} (${m.instruments[n - 1]!.name.trim() || "unnamed"}): ${a}`);
+  }
+  for (const v of variants.values()) {
+    const conv = insConv[v.base - 1];
+    if (conv) defs[v.name] = { ...conv.yaml, ...(v.adsr ? { adsr: v.adsr } : {}), ...(v.wave ? { waveform: v.wave } : {}) };
+  }
+  if (shiftedTotal) lose(`${shiftedTotal} notes are outside the SIDWave range and were moved by octaves`);
+  const authorTitle = m.author.includes(":") ? m.author.split(":").slice(1).join(":").trim() : "";
+  const title = (options.title ?? (authorTitle || "Imported SID-Wizard module")).slice(0, 80);
+  const author = (m.author.includes(":") ? m.author.split(":")[0]!.trim() : m.author.trim()).slice(0, 80);
+  let out: ReturnType<typeof trackerSongToScore>;
+  try {
+    out = trackerSongToScore({ tempo: row16, voices, patterns, ...(speed > 1 ? { speed } : {}) }, {
+      title, ...(author ? { author } : {}), mode, validate: true, maxVersion: options.maxVersion ?? "1.6",
+      header: [`Imported from a SID-Wizard ${m.kind.toUpperCase()} module (subtune ${subtune} of ${subtunes}) by SIDWave.`, `One pattern row is ${rb} beats on a frame grid; see the import report for what was approximated or dropped.`],
+      instrumentDefs: { defs, version: "1.4" },
+    });
+  } catch (error) {
+    if (error instanceof GridScoreError || error instanceof SidwaveValidationError) return undefined;
+    throw error;
+  }
+  for (const loss of out.losses) if (!loss.field.startsWith("instruments.")) lose(loss.message);
+  if (effectRows === 0) void effectRows;
+  const callRate = m.speed * (mode === "PAL" ? 985_248 / 19_656 : 1_022_727 / 17_095);
+  const mean = (p: number[]): number => callsOf(p).reduce((a, b) => a + b, 0) / p.length;
+  // The report names the shortest row length of the song: the base tempo or the tempo of an order entry.
+  const shortest = Math.min(mean(base), ...lists.flatMap((l) => l.entries.flatMap((e) => (e.tempo ? [mean(e.tempo)] : []))));
+  const bpm = Math.round((60 * callRate * rb) / shortest * 1e6) / 1e6;
+  const longest = Math.max(...voices.map((v) => v.order.reduce((s, e) => s + patterns[e.pattern]!.length, 0)));
+  return {
+    yaml: out.yaml,
+    report: {
+      format: m.kind, subtune, subtunes, speed: m.speed, callsPerCell: shortest, cellBeats: rb, tempo: bpm,
+      seconds: Math.round((longest * shortest) / callRate * 100) / 100, truncated: false, tracks: reports,
+      instruments: instReports, quantisation: { events: 0, moved: 0 }, layout: out.layout, losses: [...lossSet], warnings,
+    },
+  };
+}
+
 function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult {
   const per = m.kind === "sws" ? 6 : 3;
   const subtunes = m.sequences.length === 0 ? 1 : Math.floor((m.sequences.length - 1) / per) + 1;
   const subtune = options.subtune ?? 1;
   if (!Number.isInteger(subtune) || subtune < 1 || subtune > subtunes) throw new RangeError(`--subtune ${subtune} is outside 1 to ${subtunes}`);
+  const structured = importSwmStructure(m, subtune, subtunes, options);
+  if (structured) return structured;
   const mode = options.mode ?? "PAL";
   const callRate = m.speed * (mode === "PAL" ? 985_248 / 19_656 : 1_022_727 / 17_095);
   const maxCalls = Math.floor((options.maxSeconds ?? 600) * callRate);
