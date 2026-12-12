@@ -445,9 +445,9 @@ test("restructure reorders the timeline of a sectioned score", () => {
 });
 
 test("restructure keeps timeline entries with their modifiers, overrides and inline definitions", () => {
-  const text = 'sidwave: 1.0\ntimeline:\n  - {section: "a", bars: 1}\n  - "b+2"\n  - {use: "c"}\n';
-  assert.equal(restructure(text, { order: ["c", "a"], validate: "none" }).text, 'sidwave: 1.0\ntimeline:\n  - use: "c"\n  - section: "a"\n    bars: 1\n');
-  assert.equal(restructure(text, { order: ["b", "b", "a", "a"], validate: "none" }).text, 'sidwave: 1.0\ntimeline:\n  - "b+2"\n  - "b+2"\n  - section: "a"\n    bars: 1\n  - "a"\n');
+  const text = 'sidwave: 1.7\ntimeline:\n  - {section: "a", bars: 1}\n  - "b+2"\n  - {use: "c"}\n';
+  assert.equal(restructure(text, { order: ["c", "a"], validate: "none" }).text, 'sidwave: 1.7\ntimeline:\n  - use: "c"\n  - section: "a"\n    bars: 1\n');
+  assert.equal(restructure(text, { order: ["b", "b", "a", "a"], validate: "none" }).text, 'sidwave: 1.7\ntimeline:\n  - "b+2"\n  - "b+2"\n  - section: "a"\n    bars: 1\n  - "a"\n');
   const sectioned = score({ timeline: '["intro", "main+2", "main*2"]' });
   assert.equal(restructure(sectioned, { order: ["main", "intro"] }).text, score({ timeline: '["main+2", "intro"]' }));
 });
