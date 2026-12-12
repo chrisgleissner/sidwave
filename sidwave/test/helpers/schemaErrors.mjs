@@ -1,6 +1,6 @@
 // A validator for the draft 2020-12 keywords that sidwave.schema.json uses. The repository has no JSON Schema
 // validator dependency; an unknown keyword throws instead of being ignored, so the schema cannot grow a keyword that
-// this validator silently skips. (test/sidwave16Parse.test.mjs has its own copy of the same rules.)
+// this validator silently skips.
 
 const ANNOTATIONS = new Set(["$schema", "$id", "$comment", "$defs", "title", "description", "default"]);
 
