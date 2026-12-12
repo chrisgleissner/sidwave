@@ -460,22 +460,22 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.041,
-    "compared": 3021
+    "agreement": 0.871,
+    "compared": 1781
    },
    "pulse": {
-    "agreement": 0.043,
-    "compared": 3021
+    "agreement": 0.886,
+    "compared": 1781
    },
    "cutoff": {
     "agreement": 1,
     "compared": 0
    },
-   "calls": 3021,
+   "calls": 1781,
    "notes": {
-    "matched": 2,
-    "referenceUnmatched": 27,
-    "outputUnmatched": 27
+    "matched": 27,
+    "referenceUnmatched": 2,
+    "outputUnmatched": 2
    }
   },
   "losses": [
