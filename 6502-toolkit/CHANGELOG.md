@@ -2,6 +2,12 @@
 
 All notable changes to `6502-toolkit` are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0.0, a minor version may contain breaking changes.
 
+## Unreleased
+
+### Removed
+
+- Node.js 20 support: `engines.node` is `>=22.12` (was `>=20.19`), and CI tests Node.js 22 and 24 and Bun. Node.js 20 reached its end of life on 30 April 2026.
+
 ## 0.10.0 - 2026-11-30
 
 ### Added

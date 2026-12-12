@@ -4,7 +4,7 @@ This tutorial goes through eight small scores in `data/sound/examples/learn/`. E
 one before. Every score is under 120 lines, begins with a comment that explains what it teaches, compiles to a PRG and a
 PSID file, and produces no lint findings. They are separate from the larger showpieces in `data/sound/examples/`.
 
-You need Node 20 or later and the `sidwave` command (`npm install -g sidwave`, or run `npx sidwave`). Compile any
+You need Node 22.12 or later and the `sidwave` command (`npm install -g sidwave`, or run `npx sidwave`). Compile any
 lesson and play the result in VICE, on a C64 Ultimate or in a SID player:
 
 ```sh

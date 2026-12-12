@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runtime: node, node: 20 }
+          - { runtime: node, node: 22 }
           - { runtime: node, node: 24 }
           - { runtime: bun, node: 24 }
     steps:
