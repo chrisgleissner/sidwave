@@ -512,8 +512,9 @@ test("SIDWAVE player stays inside its memory and the frame budget", () => {
   assert.ok(compiled.endAddress <= 0xd000);
   const run = runPsid(sid, 3000);
   assert.deepEqual(run.strayWrites, [], "no writes outside zero page/stack, the player image and the SID");
-  // A PAL frame has 19,656 cycles (312 lines x 63); the spec example needs about 4,100 (65 raster lines).
-  assert.ok(run.maxPlayCycles < 4500, `play routine took up to ${run.maxPlayCycles} cycles`);
+  // A PAL frame has 19,656 cycles (312 lines x 63); the spec example needs about 5,100 (81 raster lines) with the 1.7
+  // player, against about 4,100 with the retired 1.0 player.
+  assert.ok(run.maxPlayCycles < 5500, `play routine took up to ${run.maxPlayCycles} cycles`);
   assert.equal(run.mem[0xfb], 0, "zero-page pointer restored");
 });
 
