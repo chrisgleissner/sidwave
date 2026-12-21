@@ -154,3 +154,26 @@ timeline:
   - { bars: 1, layers: { v1: a, v2: b } }
   - { bars: 1, tempo: { from: 110, to: 60 }, layers: { v1: z, v2: b } }
 ```
+
+## Slices of a sample
+
+`slices: 8` of a sample definition `loop` defines `loop.1` to `loop.8`, equal parts of it. Only the parts that the score
+plays take memory. A definition can also play one part (`slice: 3/8`, or `start_ms` and `end_ms`) and play backwards
+(`reverse: true`).
+
+```yaml
+sidwave: 1.8
+title: Chopped
+tempo: 150
+sids: [{ id: main, address: $D400, model: "6581" }]
+kit: { p: "sample:loop.1", s: "sample:loop.2", x: "sample:back", h: "sample:half" }
+samples:
+  rate: 4000
+  defs:
+    loop: { kit: snare, slices: 2 }
+    back: { kit: kick, reverse: true, start_ms: 10, end_ms: 90 }
+    half: { kit: hat, slice: 1/2 }
+voices:
+  - { id: d1, digi: main, patterns: { a: { length: 0.5, groove: "p s h p s p [s s s] x" } } }
+timeline: [{ bars: 1, layers: { d1: a } }]
+```

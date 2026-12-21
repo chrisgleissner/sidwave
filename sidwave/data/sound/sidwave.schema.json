@@ -524,7 +524,12 @@
         "loop": {"type": "boolean"},
         "dither": {"enum": ["none", "tpdf", "shaped"]},
         "gain_db": {"type": "number", "minimum": -96, "maximum": 48},
-        "trim": {"type": "boolean"}
+        "trim": {"type": "boolean"},
+        "slices": { "type": "integer", "minimum": 2, "maximum": 64, "description": "Since 1.8: defines name.1 to name.n, equal parts of the sample." },
+        "slice": { "$ref": "#/$defs/sampleSlice" },
+        "start_ms": { "type": "number", "minimum": 0, "description": "Since 1.8." },
+        "end_ms": { "type": "number", "minimum": 0, "description": "Since 1.8." },
+        "reverse": { "type": "boolean", "description": "Since 1.8: plays the sample backwards." }
       },
       "additionalProperties": false,
       "oneOf": [
@@ -550,6 +555,10 @@
         "dither": {"enum": ["none", "tpdf", "shaped"]},
         "gain_db": {"type": "number", "minimum": -96, "maximum": 48},
         "trim": {"type": "boolean"},
+        "slice": { "$ref": "#/$defs/sampleSlice" },
+        "start_ms": { "type": "number", "minimum": 0, "description": "Since 1.8." },
+        "end_ms": { "type": "number", "minimum": 0, "description": "Since 1.8." },
+        "reverse": { "type": "boolean", "description": "Since 1.8: plays the sample backwards." },
         "sid": {"$ref": "#/$defs/sidId"},
         "sample": {"type": "string", "minLength": 1},
         "at": {
@@ -962,6 +971,7 @@
     "gateOff": { "type": "integer", "minimum": 0, "maximum": 255, "description": "Since 1.8: frames to release the gate before the end of every note; the note overrides the pattern and the pattern the instrument." },
     "partSwing": { "type": "number", "minimum": 0.25, "maximum": 0.75, "description": "Since 1.8: replaces the swing of the song for this voice or pattern." },
     "feel": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": -64, "maximum": 64 }, "description": "Since 1.8: player calls by which each pattern step sounds late (positive) or early, repeated." },
+    "sampleSlice": { "type": "string", "pattern": "^[0-9]+/[0-9]+$", "description": "Since 1.8: one of up to 64 equal parts of the sample, such as 3/8." },
     "pitch": { "type": "string", "pattern": "^[A-Ga-g][#b]?[0-7]([+-][0-9]+(\\.[0-9]+)?c)?$", "description": "A note, since 1.8 with an offset in cents such as E4-50c." },
     "bendTarget": { "anyOf": [{ "$ref": "#/$defs/pitch" }, { "type": "number", "minimum": -48, "maximum": 48 }, { "type": "string", "pattern": "^[+-]?[0-9]+(\\.[0-9]+)?$" }] },
     "bendPoint": { "type": "object", "required": ["to", "beats"], "properties": { "to": { "$ref": "#/$defs/bendTarget" }, "beats": { "$ref": "#/$defs/length" } }, "additionalProperties": false, "description": "Since 1.8: a glide to a pitch in beats." },

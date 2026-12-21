@@ -7,7 +7,8 @@
 // - pattern text: cents (`E4-50c`), length in steps (`C4*1.5`, `-*2`), tuplets (`[C4 D4 E4]*2`) and grace notes (`{B4}C5`);
 // - note fields: `grace`, `roll`, `trill` and `bend` with one or more points;
 // - lengths as fractions (`1/3`);
-// - `swing` and `feel` of a pattern or voice.
+// - `swing` and `feel` of a pattern or voice;
+// - `slices` of a sample.
 
 import { SidwaveValidationError, isRestToken, isTieToken, midiToNoteName, noteNameToMidi } from "../sidwave.js";
 
@@ -375,7 +376,33 @@ export function expandExpression(score: Fields): Fields {
   if (holds && /"tempo":\{[^}]*"frames"/.test(JSON.stringify([{ tempo: score.tempo }, score.timeline, score.sections, score.songs]))) {
     fail("$.tempo", "a fermata needs a tempo in BPM, not a frame grid");
   }
-  return { ...score, voices };
+  return { ...score, voices, ...(isMap(score.samples) ? { samples: expandSlices(score) } : {}) };
+}
+
+/**
+ * `slices: 8` of a sample definition `break` defines the samples `break.1` to `break.8`. Only those that the score plays
+ * are kept, and the whole sample only when the score plays it, because every definition takes memory.
+ */
+function expandSlices(score: Fields): Fields {
+  const samples = score.samples as Fields;
+  if (!isMap(samples.defs) || !Object.values(samples.defs).some((def) => isMap(def) && def.slices !== undefined)) return samples;
+  const played = JSON.stringify([score.voices, score.kit, score.instruments, samples.voices, samples.triggers]);
+  const plays = (name: string) => played.includes(JSON.stringify(name)) || played.includes(JSON.stringify(`sample:${name}`));
+  const defs: Fields = {};
+  for (const [name, def] of Object.entries(samples.defs)) {
+    if (!isMap(def) || def.slices === undefined) { defs[name] = def; continue; }
+    const { slices, ...source } = def;
+    const path = `$.samples.defs.${name}.slices`;
+    if (!Number.isInteger(slices) || slices < 2 || slices > 64) fail(path, "expected the number of equal parts, an integer 2..64");
+    if (source.slice !== undefined || source.start_ms !== undefined || source.end_ms !== undefined) fail(path, "slices divides the whole sample; remove slice, start_ms and end_ms");
+    const parts = Array.from({ length: slices }, (_, i) => i + 1).filter((part) => plays(`${name}.${part}`));
+    if (plays(name) || !parts.length) defs[name] = source;
+    for (const part of parts) {
+      if (samples.defs[`${name}.${part}`] !== undefined) fail(path, `${name}.${part} is also defined on its own`);
+      defs[`${name}.${part}`] = { ...source, slice: `${part}/${slices}` };
+    }
+  }
+  return { ...samples, defs };
 }
 
 const CUSTOMARY_METERS = new Set(["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "12/8"]);
@@ -394,6 +421,9 @@ export function findExpression(score: Fields): { path: string; what: string } | 
   if (found) return found;
   for (const [path, section] of sections) if (isMap(section) && isMap(section.tempo) && section.tempo.from !== undefined) return { path: `${path}.tempo.from`, what: "tempo changes with from" };
   if (isMap(score.tuning) && isMap(score.tuning.cents)) return { path: "$.tuning.cents", what: "cents per note name" };
+  if (isMap(score.samples) && isMap(score.samples.defs)) for (const [name, def] of Object.entries(score.samples.defs)) for (const key of ["slices", "slice", "start_ms", "end_ms", "reverse"]) {
+    if (isMap(def) && def[key] !== undefined) return { path: `$.samples.defs.${name}.${key}`, what: `sample fields such as ${key}` };
+  }
   if (isMap(score.instruments)) for (const [name, inst] of Object.entries(score.instruments)) for (const key of ["detune", "gate_off"]) {
     if (isMap(inst) && inst[key] !== undefined) return { path: `$.instruments.${name}.${key}`, what: `instrument fields such as ${key}` };
   }

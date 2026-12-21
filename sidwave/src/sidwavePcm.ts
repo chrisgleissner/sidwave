@@ -41,6 +41,11 @@ export interface SampleSource {
   dither?: "none" | "tpdf" | "shaped";
   gain_db?: number;
   trim?: boolean;
+  /** One of n equal parts, such as "3/8" (1.8). */
+  slice?: string;
+  start_ms?: number;
+  end_ms?: number;
+  reverse?: boolean;
 }
 export interface SampleStats {
   source: "synth" | "file" | "b64" | "hex" | "kit" | "levels";
@@ -57,7 +62,7 @@ export interface RenderedSample {
   stats: SampleStats;
   loop: boolean;
 }
-export const SAMPLE_SOURCE_KEYS = ["synth", "file", "file_rate", "b64", "base64", "hex", "levels", "kit", "loop", "dither", "gain_db", "trim"] as const;
+export const SAMPLE_SOURCE_KEYS = ["synth", "file", "file_rate", "b64", "base64", "hex", "levels", "kit", "loop", "dither", "gain_db", "trim", "slice", "start_ms", "end_ms", "reverse"] as const;
 
 function fields(raw: unknown, label: string, keys: readonly string[]): Record<string, unknown> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(`${label} must be a mapping`);
@@ -443,6 +448,29 @@ export function synthesizeSample(kit: typeof SAMPLE_KITS[number], rate: number):
   });
 }
 
+/** True when a source plays only a part of its recording or plays it backwards. */
+const isCut = (spec: Record<string, unknown>): boolean => ["slice", "start_ms", "end_ms", "reverse"].some((key) => spec[key] !== undefined);
+
+/** The part of a sample that `slice`, `start_ms` and `end_ms` select, at `rate` values per second, reversed on request. */
+function cutSample<T extends Uint8Array | Float64Array>(values: T, rate: number, spec: Record<string, unknown>): T {
+  let from = 0;
+  let to = values.length;
+  if (spec.slice !== undefined) {
+    const match = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(String(spec.slice));
+    const [part, parts] = match ? [Number(match[1]), Number(match[2])] : [0, 0];
+    if (part < 1 || part > parts || parts > 64) throw new Error('slice must name one of up to 64 equal parts, such as "3/8"');
+    if (spec.start_ms !== undefined || spec.end_ms !== undefined) throw new Error("use slice or start_ms and end_ms");
+    [from, to] = [Math.round(values.length * (part - 1) / parts), Math.round(values.length * part / parts)];
+  }
+  const length = values.length / rate * 1000;
+  if (spec.start_ms !== undefined) from = Math.round(number(spec.start_ms, "start_ms", 0, 3_600_000) * rate / 1000);
+  if (spec.end_ms !== undefined) to = Math.min(values.length, Math.round(number(spec.end_ms, "end_ms", 0, 3_600_000) * rate / 1000));
+  if (to <= from) throw new Error(`the selected part is empty; the sample lasts ${length.toFixed(0)} ms`);
+  if (spec.reverse !== undefined && typeof spec.reverse !== "boolean") throw new Error("reverse must be a boolean");
+  const part = values.slice(from, to) as T;
+  return spec.reverse ? part.reverse() as T : part;
+}
+
 /** Shared by the score compiler and the host-only WAV preview. */
 export function renderSample(raw: unknown, rate: number, options: SidwaveReadOptions = {}): RenderedSample {
   const spec = fields(raw, "sample", SAMPLE_SOURCE_KEYS);
@@ -501,6 +529,12 @@ export function renderSample(raw: unknown, rate: number, options: SidwaveReadOpt
     ({ packed: data, peak, rms, snrDb } = result);
     sampleCount = result.samples.length;
   }
+  if (isCut(spec)) {
+    const part = cutSample(unpackNibbles(data, sampleCount), rate, spec);
+    data = packNibbles(part);
+    sampleCount = part.length;
+    ({ peak, rms } = metrics(Float64Array.from(part, (x) => LEVELS[x]!)));
+  }
   return { data, sampleCount, loop: spec.loop === true, stats: { source, rate, duration: sampleCount / rate, bytes: data.length, peak, rms, snrDb } };
 }
 
@@ -520,7 +554,7 @@ export function renderOscillatorSample(raw: unknown, rate: number, period: numbe
       peak: values.reduce((max, value) => Math.max(max, Math.abs(value - 128)), 0) / 128, rms: Math.sqrt(values.reduce((sum, value) => sum + (value - 128) ** 2, 0) / values.length) / 128, snrDb: null } } as RenderedSample;
   }
   // The checks and the statistics of the source are those of the volume method.
-  const nibbles = renderSample({ ...spec, dither: undefined }, Math.min(8000, Math.max(16, Math.round(rate))), options);
+  const nibbles = renderSample({ ...spec, dither: undefined, slice: undefined, start_ms: undefined, end_ms: undefined, reverse: undefined }, Math.min(8000, Math.max(16, Math.round(rate))), options);
   if (spec.dither !== undefined) throw new Error("dither applies to the 4-bit volume method; the oscillator method plays 8 bits");
   const played = rate / 2 ** (pitch / 12);
   let pcm: Float64Array;
@@ -537,7 +571,15 @@ export function renderOscillatorSample(raw: unknown, rate: number, period: numbe
     while (end > start + 1 && Math.abs(pcm[end - 1]!) < quiet) end--;
     pcm = pcm.slice(start, end);
   }
-  return encodeOscillatorSample(pcm, period, { loop: nibbles.loop, source: nibbles.stats.source, rate, ...(spec.gain_db === undefined ? {} : { gainDb: Number(spec.gain_db) }) });
+  let gainDb = spec.gain_db === undefined ? undefined : Number(spec.gain_db);
+  if (isCut(spec)) {
+    // The parts of one recording keep their loudness relative to each other.
+    const mean = pcm.reduce((sum, x) => sum + x, 0) / pcm.length;
+    const peak = pcm.reduce((max, x) => Math.max(max, Math.abs(x - mean)), 0);
+    if (gainDb === undefined && peak) gainDb = -20 * Math.log10(peak);
+    pcm = cutSample(pcm, played, spec);
+  }
+  return encodeOscillatorSample(pcm, period, { loop: nibbles.loop, source: nibbles.stats.source, rate, ...(gainDb === undefined ? {} : { gainDb }) });
 }
 
 export function sampleWav(sample: RenderedSample): Buffer {

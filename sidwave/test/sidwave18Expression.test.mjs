@@ -215,9 +215,23 @@ test("errors name the layer, the note and the way out", () => {
   assert.throws(() => compile(score({ length: 0.0625, groove: "E4 F4 -*62" }, {})), /E4 in bar 1 v1 lasts \d+ player call/);
 });
 
+test("slices of a sample are equal parts, start_ms and end_ms cut it, and reverse turns it round", () => {
+  const defs = (samples) => parse(score("C4 - - -", { more: { samples: { rate: 4000, triggers: [{ sample: "b", bar: 1 }], ...samples } } })).samples.defs;
+  const nibbles = (sample) => [...sample.data].flatMap((byte) => [byte & 15, byte >> 4]).slice(0, sample.sampleCount);
+  const whole = nibbles(defs({ defs: { b: { hex: "0123456789ABCDEF" } } }).get("b"));
+  const sliced = defs({ defs: { b: { hex: "0123456789ABCDEF", slices: 4 } }, triggers: [{ sample: "b.2", bar: 1 }, { sample: "b.4", bar: 1, beat: 3 }] });
+  assert.deepEqual([...sliced.keys()], ["b.2", "b.4"], "only the parts that play take memory");
+  assert.deepEqual(nibbles(sliced.get("b.2")), whole.slice(4, 8));
+  assert.deepEqual(nibbles(defs({ defs: { b: { hex: "0123456789ABCDEF", start_ms: 1, end_ms: 2 } } }).get("b")), whole.slice(4, 8));
+  assert.deepEqual(nibbles(defs({ defs: { b: { hex: "0123456789ABCDEF", reverse: true } } }).get("b")), [...whole].reverse());
+  assert.throws(() => defs({ defs: { b: { hex: "0123", slice: "5/4" } } }), /slice must name one of/);
+  const long = defs({ method: "oscillator", rate: 7800, defs: { b: { kit: "kick", slices: 2 } }, triggers: [{ sample: "b.1", bar: 1 }, { sample: "b.2", bar: 1, beat: 3 }] });
+  assert.ok(long.get("b.1").stats.peak > 2 * long.get("b.2").stats.peak, "the quiet end of a drum stays quiet");
+});
+
 test("every example of the draft section compiles", () => {
   const text = readFileSync(new URL("../data/sound/sidwave-1.8-expression.md", import.meta.url), "utf8");
   const examples = [...text.matchAll(/```yaml\n([\s\S]*?)```/g)].map((match) => match[1]);
-  assert.ok(examples.length >= 7);
+  assert.ok(examples.length >= 8);
   for (const example of examples) assert.doesNotThrow(() => compileSidwaveToPrg(parseSidwave(example)), example.slice(0, 60));
 });
