@@ -1,6 +1,8 @@
 // Differential helpers for CheeseCutter: the player inside a .ct file is run as a PSID and compared with the compiled score.
-import { parseCheeseCutter, songOrderLists, CT } from "../../src/interchange/cheesecutter.ts";
+import * as cheeseCutter from "../../src/interchange/cheesecutter.ts";
 import { writeSidFile } from "../../src/sidFile.ts";
+
+const { parseCheeseCutter, songOrderLists, CT } = cheeseCutter;
 
 /** Builds a PSID (load address $0400 with two stubs that switch to RAM, then the player at $1000 and $1003) that plays one subtune of a .ct song with the player stored in it. */
 export function psidFromCt(bytes, subtune = 0) {

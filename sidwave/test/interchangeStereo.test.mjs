@@ -16,13 +16,13 @@ import { importSwm } from "../src/interchange/swmImport.ts";
 import { parseSwm } from "../src/interchange/swm.ts";
 import { exportCheeseCutter, driverTemplate } from "../src/interchange/cheesecutterExport.ts";
 import { importCheeseCutter } from "../src/interchange/cheesecutterImport.ts";
-import { CT, CheeseCutterError, ctSongCount, isStereoCt, parseCheeseCutter, songOrderLists, subtuneCount, writeCheeseCutter } from "../src/interchange/cheesecutter.ts";
-import { trackerVoices } from "../src/interchange/trackerVoices.ts";
+import * as cheeseCutter from "../src/interchange/cheesecutter.ts";
 import { convert } from "../src/interchange/convert.ts";
 import { ctFile, ctInflated, orderList, rowsToSequence, smallSong } from "./helpers/ctFixtures.mjs";
 import { registerNotes, sidRegisterCalls } from "./helpers/sidRegisters.mjs";
 import { scoreNotes, stereoScore } from "./helpers/stereoScore.mjs";
 
+const { CT, CheeseCutterError, ctSongCount, isStereoCt, parseCheeseCutter, songOrderLists, subtuneCount, writeCheeseCutter } = cheeseCutter;
 const read = (text) => exportEvents(parseSidwave(text));
 const stereoDriver = ctFile(smallSong({ version: 129 }));
 const monoDriver = ctFile(smallSong());
@@ -171,7 +171,8 @@ test("CheeseCutter: the raw player of the stereo editor is told by its version t
   assert.equal(driverTemplate(raw("CC4.07 ")).song.version, 12);
 });
 
-test("a score without a voice on the first SID uses the channels of the first SID; empty voices take no channel of a third SID", () => {
+test("a score without a voice on the first SID uses the channels of the first SID; empty voices take no channel of a third SID", async () => {
+  const { trackerVoices } = await import("../src/interchange/trackerVoices.ts");
   const score = read(stereoScore([4, 5]));
   const chosen = trackerVoices(score.voices, { chosen: false, capacity: 3, mono: "three channels" });
   assert.deepEqual([chosen.voices.map((v) => v.id), chosen.slots, chosen.channels, chosen.losses], [[4, 5], [0, 1], 3, []]);

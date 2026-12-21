@@ -40,6 +40,18 @@
         "SIDWAVE_CHEESECUTTER_DIR"
       ]
     },
+    "cheesecutter-stereo": {
+      "name": "CheeseCutter, stereo editor",
+      "version": "2.9-2SID (branch stereo, commit 5c205331d246414516e5ca8111e9d989be5382dd)",
+      "url": "https://codeload.github.com/theyamo/CheeseCutter/tar.gz/5c205331d246414516e5ca8111e9d989be5382dd",
+      "source": "https://github.com/theyamo/CheeseCutter, source archive of the last commit of the branch stereo, which has no release tag; its song tunes/test.ct supplies the six-voice player",
+      "license": "GPL-2.0 (LICENSE.md in the archive)",
+      "sha256": "0201c060ea51db9ceecca7e52fb42acb6473d6a64a9455965e339ac71044e7aa",
+      "archive": "tar.gz",
+      "provides": [
+        "SIDWAVE_CHEESECUTTER_STEREO_DIR"
+      ]
+    },
     "sid-wizard": {
       "name": "SID-Wizard",
       "version": "1.97 (tag v1.9.7, commit a6174849360e51e8f7008acda78fcdd86942f84d)",

@@ -136,6 +136,7 @@ jobs:
             test/interchangeSf2.test.mjs \
             test/interchangeSwm.test.mjs \
             test/interchangeSwmPlayer.test.mjs \
+            test/interchangeStereoPlayers.test.mjs \
             test/interchangeJch.test.mjs \
             test/interchangeMus.test.mjs \
             test/differentialTools.test.mjs 2>&1 | tee "$RUNNER_TEMP/differential.log"
