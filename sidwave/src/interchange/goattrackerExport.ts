@@ -16,6 +16,7 @@ import { sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { exportEvents, type EventExportOptions, type ExportedInstrument, type ExportedNote, type ExportedScore } from "./events.js";
 import { GT, writeGoatTracker, type GtInstrument } from "./goattracker.js";
 import { InterchangeLimitError } from "./errors.js";
+import { waveSteps } from "./exportPrograms.js";
 import { LossCode, loss, type LossSeverity, type TypedLoss } from "./loss.js";
 import { isJump, waveformBits, type FilterStep, type InstrumentProgram, type PulseStep, type TableProgram, type WaveStep } from "./program/index.js";
 
@@ -116,12 +117,35 @@ function finish(rows: Row[], starts: number[], table: TableProgram<unknown>, jum
   return rows;
 }
 
-/** The wavetable rows of a program. `starts[i]` is the row of step i. */
-function waveRows(p: InstrumentProgram, lose: LossSink, mode: "PAL" | "NTSC"): { rows: Row[]; start: number } {
+/** The wave program with the slide of the instrument added to its pitch steps; undefined when a step has no pitch the slide can be added to. */
+function slidingWave(p: InstrumentProgram): TableProgram<WaveStep> | undefined {
+  const flat = waveSteps(p);
+  if (!flat?.slide || flat.approximated > 0 || !p.wave?.reset || p.wave.start || p.wave.steps.slice(0, -1).some(isJump)) return undefined;
+  return {
+    steps: flat.steps.map(({ offset, absolute, ...step }): WaveStep => ({ ...step, ...(absolute !== undefined ? { pitch: { abs: absolute } } : offset ? { pitch: { rel: offset } } : {}) })),
+    ...(flat.loop === undefined ? {} : { loop: flat.loop }), reset: true,
+  };
+}
+
+/**
+ * The wavetable rows of a program. `starts[i]` is the row of step i. `speed` stores a 16-bit value in the speed table; a slide in register
+ * units is a wavetable command (portamento up or down) that repeats on every call after the steps of the table.
+ */
+function waveRows(p: InstrumentProgram, lose: LossSink, mode: "PAL" | "NTSC", speed: (value: number) => number): { rows: Row[]; start: number } {
   let table: TableProgram<WaveStep>;
+  let slide: Row | undefined;
+  const commandOf = (add: number): Row => [add > 0 ? 0xf0 | GT.CMD_PORTAUP : 0xf0 | GT.CMD_PORTADOWN, speed(Math.min(0x7fff, Math.abs(Math.round(add))))];
   if (p.wave) {
     table = p.wave;
-    if (p.slide) lose(LossCode.SLIDE_DROPPED, "lost", "An instrument slide together with a wavetable is not exported (GoatTracker plays the slide only through the wavetable).");
+    const final = p.wave.steps[p.wave.steps.length - 1];
+    if (p.slide?.kind === "register" && p.slide.add !== 0 && p.wave.loop === undefined && !(final && isJump(final))) {
+      slide = commandOf(p.slide.add);
+      lose(LossCode.SLIDE_APPROXIMATED, "approx", "An instrument slide in frequency register units starts after the wavetable steps of the instrument, because a GoatTracker wavetable does one thing per call.");
+    } else if (p.slide) {
+      const merged = slidingWave(p);
+      if (merged) { table = merged; lose(LossCode.SLIDE_APPROXIMATED, "approx", "An instrument slide is exported as wavetable steps of whole semitones, one per call."); }
+      else lose(LossCode.SLIDE_DROPPED, "lost", "An instrument slide together with a wavetable whose steps cannot be combined with it (jumps, register pitches, glides or no restart at the note) is not exported.");
+    }
   } else if (p.arpeggio && p.arpeggio.offsets.length > 1) {
     const calls = p.arpeggio.callsPerStep;
     table = { steps: p.arpeggio.offsets.map((rel) => ({ gate: true, pitch: { rel }, calls })), loop: 0, reset: true };
@@ -130,7 +154,7 @@ function waveRows(p: InstrumentProgram, lose: LossSink, mode: "PAL" | "NTSC"): {
     table = { steps: [{ gate: true, pitch: { rel: -p.slide.semitones }, slideTo: { rel: 0 }, calls: Math.max(1, p.slide.calls) }, { gate: true, pitch: { rel: 0 }, calls: 1 }], reset: true };
     lose(LossCode.SLIDE_APPROXIMATED, "approx", "An instrument slide is exported as wavetable steps of whole semitones, one per call.");
   } else {
-    if (p.slide) lose(LossCode.SLIDE_DROPPED, "lost", "A slide in frequency register units has no GoatTracker instrument form; it is not exported.");
+    if (p.slide && p.slide.add !== 0) slide = commandOf(p.slide.add);
     table = { steps: [{ gate: true, calls: 1 }], reset: true };
   }
   if (!table.reset) lose(LossCode.WAVETABLE_APPROXIMATED, "approx", "GoatTracker restarts the tables of an instrument at every note; a table that keeps running across notes (reset: false) restarts.");
@@ -184,6 +208,7 @@ function waveRows(p: InstrumentProgram, lose: LossSink, mode: "PAL" | "NTSC"): {
     for (const d of timed(step.calls - 1, 16)) rows.push([d - 1, 0x80]);
   }
   const start = table.start ? starts[table.start] ?? 0 : 0;
+  if (slide) { rows.push(slide, [0xff, rows.length + 1]); return { rows, start }; }
   return { rows: finish(rows, starts, table, jumps), start };
 }
 
@@ -439,11 +464,12 @@ function exportGoatTrackerWith(doc: ParsedSidwave, options: EventExportOptions, 
     out.ad = (p.adsr[0] << 4) | p.adsr[1];
     out.sr = (p.adsr[2] << 4) | p.adsr[3];
     out.name = (p.name ?? inst?.name ?? `inst ${note.instrument}`).replace(/^lib:/, "").slice(0, GT.MAX_INSTRNAMELEN - 1);
-    let wave = waveRows(p, lose, score.mode);
+    const speedOf = (value: number): number => speedTable.add([[value >> 8, value & 255]]);
+    let wave = waveRows(p, lose, score.mode, speedOf);
     if (wave.rows.length > waveRowLimit || !tables[GT.WTBL].fits(wave.rows)) {
       // The wavetable steps do not fit the remaining 255 rows: the instrument keeps its waveform and plays the note.
       lose(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "The wavetables of the instruments do not fit the 255 rows of a GoatTracker table; the instruments with the longest wavetables play their waveform on the note, without wavetable steps.");
-      wave = waveRows({ ...p, wave: undefined, arpeggio: undefined, slide: undefined }, () => undefined, score.mode);
+      wave = waveRows({ ...p, wave: undefined, arpeggio: undefined, slide: undefined }, () => undefined, score.mode, speedOf);
     }
     out.ptr[GT.WTBL] = tables[GT.WTBL].add(wave.rows) + wave.start;
     const pulse = pulseRows(p, lose);

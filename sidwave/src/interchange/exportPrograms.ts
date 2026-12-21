@@ -72,10 +72,25 @@ export interface FlatWave {
   slide?: "exact" | "approx";
 }
 
-/** The wave program in the step form the wave table writers use. Undefined when the instrument has no wave program. */
-export function waveSteps(program: InstrumentProgram): FlatWave | undefined {
+export interface WaveStepOptions {
+  /** False: the wave program without the slide of the instrument, for a table that cannot hold the program with the slide. */
+  slide?: boolean;
+}
+
+/**
+ * The wave program in the step form the wave table writers use, with the slide of the instrument added to its pitch steps. Undefined when
+ * the instrument has neither.
+ */
+export function waveSteps(program: InstrumentProgram, options: WaveStepOptions = {}): FlatWave | undefined {
+  const wave = ownSteps(program);
+  const slide = options.slide === false ? undefined : slideSteps(program);
+  return wave && slide ? addSlide(wave, slide) ?? wave : wave ?? slide;
+}
+
+/** The wave program of the instrument alone. */
+function ownSteps(program: InstrumentProgram): FlatWave | undefined {
   const flat = flatTable<WaveStep>(program.wave);
-  if (!flat) return slideSteps(program);
+  if (!flat) return undefined;
   let approximated = 0;
   const steps = flat.steps.map((step): ExportedWaveStep => {
     const out: ExportedWaveStep = { gate: step.gate, calls: step.calls };
@@ -96,6 +111,57 @@ export function waveSteps(program: InstrumentProgram): FlatWave | undefined {
     && (only.ring === undefined || only.ring === program.ring) && (only.sync === undefined || only.sync === program.sync) && approximated === 0;
   if (restates) return undefined;
   return { steps, ...(flat.loop === undefined ? {} : { loop: flat.loop }), approximated };
+}
+
+/**
+ * The frequency register units per call of a slide that a format with a slide command (one command per row) writes on the row of the
+ * note, exactly as it is; undefined for a slide in semitones and for an instrument whose arpeggio or vibrato takes the command.
+ */
+export function slideCommand(program: InstrumentProgram): number | undefined {
+  if (program.slide?.kind !== "register" || program.slide.add === 0 || program.vibrato || (program.arpeggio && program.arpeggio.offsets.length > 1)) return undefined;
+  return Math.max(-0x7fff, Math.min(0x7fff, Math.round(program.slide.add)));
+}
+
+/** Longest slide, in calls, that is written into the steps of a wave program. */
+const MAX_SLIDE_CALLS = 512;
+
+/**
+ * The wave program with a slide added to it. The player adds the slide to the pitch of the running wave step, so the steps that play during
+ * the slide are unrolled call by call and carry its offset; after the slide the program goes on where it is. Undefined for a slide that is
+ * too long to unroll.
+ */
+function addSlide(wave: FlatWave, slide: FlatWave): FlatWave | undefined {
+  const offsets = slide.steps.slice(0, -1).flatMap((step) => Array.from({ length: step.calls }, () => step.offset ?? 0));
+  const end = slide.steps[slide.steps.length - 1]!.offset ?? 0;
+  if (offsets.length > MAX_SLIDE_CALLS) return undefined;
+  const moved = (step: ExportedWaveStep, by: number, calls: number): ExportedWaveStep => {
+    const { offset, absolute, ...rest } = step;
+    if (absolute !== undefined) return { ...rest, absolute: absolute + by, calls };
+    const sum = (offset ?? 0) + by;
+    return { ...rest, ...(sum === 0 ? {} : { offset: sum }), calls };
+  };
+  const last = wave.steps.length - 1;
+  const steps: ExportedWaveStep[] = [];
+  let index = 0, played = 0, before = "";
+  for (const by of offsets) {
+    const key = `${index}:${by}`;
+    if (key === before && played > 0) steps[steps.length - 1]!.calls++; else steps.push(moved(wave.steps[index]!, by, 1));
+    before = key;
+    if (++played < wave.steps[index]!.calls) continue;
+    if (index === last && wave.loop === undefined) { played = 1; continue; }
+    played = 0;
+    index = index === last ? wave.loop! : index + 1;
+  }
+  let loop: number | undefined;
+  const add = (from: number, skip: number): void => {
+    for (let i = from; i <= last; i++) {
+      if (i === wave.loop && (i !== from || skip === 0)) loop = steps.length;
+      steps.push(moved(wave.steps[i]!, end, wave.steps[i]!.calls - (i === from ? skip : 0)));
+    }
+  };
+  add(index, Math.min(played, wave.steps[index]!.calls - 1));
+  if (wave.loop !== undefined && loop === undefined) add(wave.loop, 0);
+  return { steps, ...(loop === undefined ? {} : { loop }), approximated: wave.approximated, slide: slide.slide! };
 }
 
 /** A sentence, or a loss typed by the exporter (loss.ts). */

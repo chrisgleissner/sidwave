@@ -840,6 +840,9 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
         indexOf.set(k, k === jumpTarget ? target : steps.length);
         steps.push({ ...(noteSpec ? { note: noteSpec } : {}), frames: 1 });
         lastNote = noteSpec;
+      } else if ((left === (0xf0 | GT.CMD_PORTAUP) || left === (0xf0 | GT.CMD_PORTADOWN)) && steps.length && k === seg.end - 1 && k === jumpTarget && tableSpeed(song, right, Math.round((range.low + range.high) / 2)) > 0) {
+        // A portamento command that jumps to itself moves the frequency on every call: the slide of the instrument.
+        def.slide = { add: tableSpeed(song, right, Math.round((range.low + range.high) / 2)) * (left === (0xf0 | GT.CMD_PORTAUP) ? 1 : -1) };
       } else if (left >= 0xf0 && left <= 0xfe) {
         commandSteps++;
         indexOf.set(k, steps.length);
@@ -867,7 +870,7 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
       if (seg.hasJump && wr[seg.end]) {
         const target = wr[seg.end]! - 1;
         if (target >= seg.first && target < seg.end && indexOf.has(target)) def.loop = indexOf.get(target)!;
-        else outside++;
+        else if (def.slide === undefined) outside++;
       }
       if (outside) notes.push("the wavetable jumps outside its own steps; the jump is not imported and the last step holds.");
     }
