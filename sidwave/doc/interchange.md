@@ -332,7 +332,15 @@ Songs of drivers 12 to 16 import as well; the driver is read from the file. Expo
 - **Song settings.** The main volume of the init table becomes the volume of the SID. An init table with four columns, which some builds of driver 12.01 have, also sets the filter registers; it becomes a `global_table` of one step.
 - **One frame late.** Drivers 12, 15 and 16 apply note off rows and tied notes one frame after the start of a new note on the same row. The score applies both on the same frame. This is the main difference in the gate agreement below.
 
-@@RESULTS@@
+Results over the example songs (20 seconds each, the same method and fixed shift as for [driver 11](#differential-check-against-the-driver)). `test/interchangeSf2Drivers.test.mjs` requires a gate median of 0.95 and a note median of 0.85 per driver, and floors per voice and song:
+
+| Driver | Songs | Gate median | Note median | Lowest voice gate | Lowest song mean note |
+| --- | --- | --- | --- | --- | --- |
+| 12 | 5 | 0.986 | 1.000 | 0.936 | 0.987 |
+| 13 | 2 | 1.000 | 1.000 | 1.000 | 0.971 |
+| 14 | 3 | 1.000 | 1.000 | 1.000 | 0.908 |
+| 15 | 2 | 0.962 | 0.998 | 0.953 | 0.958 |
+| 16 | 1 | 0.971 | 1.000 | 0.963 | 0.988 |
 
 ### Import (driver 11)
 
