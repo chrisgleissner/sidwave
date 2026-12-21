@@ -212,7 +212,7 @@ sidwave formats                          # what can be read and written
 
 | Direction | Formats |
 | --- | --- |
-| Read and write | SIDWave score, MIDI, MusicXML (also compressed `.mxl` input), GoatTracker, Furnace, CheeseCutter 2.x, SID Factory II (driver 11), SID-Wizard |
+| Read and write | SIDWave score, MIDI, MusicXML (also compressed `.mxl` input), GoatTracker, Furnace, CheeseCutter 2.x, SID Factory II (import: drivers 11 to 16; export: driver 11), SID-Wizard |
 | Read only | ABC, ProTracker MOD, Compute! Sidplayer (MUS, STR), JCH NewPlayer 20.G, siddump table |
 | Write only | PRG, WAV, event list (JSON), Commodore BASIC V2 program |
 | PSID or RSID tune, VICE register dump | Read through reconstruction (approximate). A score can be written as PSID or as a VICE dump. |
@@ -245,7 +245,7 @@ The tracker import and export tests compare SIDWave with the original players of
 ```sh
 node sidwave/scripts/fetch-differential-tools.mjs --dir ~/.cache/sidwave-differential > differential.env
 set -a; . ./differential.env; set +a   # GT2RELOC, SIDWAVE_*_DIR and SIDWAVE_DIFFERENTIAL=1
-cd sidwave && node --import tsx/esm --test test/interchange{GoatTracker,CheeseCutter,Sf2,Swm,Jch}.test.mjs
+cd sidwave && node --import tsx/esm --test test/interchange{GoatTracker,CheeseCutter,Sf2,Sf2Drivers,Swm,Jch}.test.mjs
 ```
 
 Building `gt2reloc` needs `gcc`, `g++`, `make`, `unzip` and the SDL 1.2 development files (`sdl-config`). The script runs the downloaded build with only `PATH`, `HOME` and `CFLAGS` in its environment. With `SIDWAVE_DIFFERENTIAL=1`, or when the variable of a tool is set, a missing tool is an error instead of a skip.
@@ -290,7 +290,7 @@ SIDWave was extracted from [c64bridge](https://github.com/chrisgleissner/c64brid
 
 **Conversion**
 
-- SID Factory II support covers driver 11 only, and playback fidelity is partial. Over the 54 example songs, the median note agreement with the original driver is 0.709 for import and 0.756 for export.
+- SID Factory II import covers drivers 11 to 16 and export driver 11; NP20 is refused. Playback fidelity is partial for driver 11: over its 54 example songs, the median note agreement with the original driver is 0.709 for import and 0.756 for export.
 - JCH NewPlayer 20.G import is approximate: the filter and most commands are not imported.
 - CheeseCutter stereo songs are not supported. CheeseCutter and SID Factory II export need a driver file that you supply.
 - The Furnace export has not been loaded by Furnace itself.
