@@ -24,32 +24,34 @@ export interface OscillatorDigi {
   channel: number;
   /** CIA2 timer period in cycles, the same on both clocks. */
   period: number;
-  /** The sample data may lie under the BASIC ROM, so the NMI has to select the memory map itself. */
-  banked?: boolean;
 }
 
 /** Cycles from the release of TEST to the write that latches the level, less than the period by the length of the writes. */
 const WRITES = 22;
-/** The timer is read when `period - READ_OFFSET - lateness` cycles are left; the period makes the low three bits of that 7. */
-const READ_OFFSET = 21;
-const BANK_CYCLES = 12;
-/** Longest NMI, from the interrupt to the end of RTI, without and with the memory map switch. */
-const NMI_CYCLES = 100;
-const BANKED_NMI_CYCLES = 117;
+/** The timer is read when `period - READ_OFFSET - padding - lateness` cycles are left; the padding makes the low four bits of that 15. */
+const READ_OFFSET = 14;
+/** Longest NMI, from the interrupt to the end of RTI, without padding. */
+const NMI_CYCLES = 94;
+/** The NMI without the page step of the sample address: what it takes on almost every sample. */
+const COMMON_NMI_CYCLES = 82;
+/** Zero page address of the NMI routine. The KERNAL and BASIC are switched off while the player owns the machine. */
+const ZERO_PAGE = 0x40;
 const MARGIN = 8;
 /** Cycles that the restart of a looping sample adds before the oscillator is released. */
-const LOOP_DELAY = 21;
+const LOOP_DELAY = 19;
+/** Cycles from the timer read in `osc_free` to the last of the four address writes. */
+const FREE_CYCLES = 48;
 export const OSCILLATOR_MAX_RATE = 8_000;
 
-export const oscillatorNmiCycles = (o: OscillatorDigi): number => o.banked ? BANKED_NMI_CYCLES : NMI_CYCLES;
+export const oscillatorNmiCycles = (o: OscillatorDigi): number => NMI_CYCLES + padding(o.period);
+/** Cycles in front of the timer read, 0 to 15. */
+const padding = (period: number): number => (((period - READ_OFFSET - 15) % 16) + 16) % 16;
 
-/** The timer period nearest to a rate that the late start correction can use. */
-export function oscillatorPeriod(clock: number, rate: number, banked = false): number {
-  const rest = (READ_OFFSET + (banked ? BANK_CYCLES : 0) + 7) % 8;
-  const wanted = clock / rate;
-  const period = Math.round((wanted - rest) / 8) * 8 + rest;
-  const least = (banked ? BANKED_NMI_CYCLES : NMI_CYCLES) + MARGIN;
-  return period < least ? period + 8 * Math.ceil((least - period) / 8) : period;
+/** The timer period nearest to a rate that the late start correction can use: a number of cycles with room for the NMI. */
+export function oscillatorPeriod(clock: number, rate: number): number {
+  let period = Math.round(clock / rate);
+  while (period < NMI_CYCLES + padding(period) + MARGIN) period += 1;
+  return period;
 }
 
 const runCycles = (period: number): number => period - WRITES;
@@ -83,24 +85,97 @@ export function encodeOscillatorSample(pcm: Float64Array, period: number, option
 export function validateOscillatorRate(o: OscillatorDigi, clock: number, rate: number): void {
   const least = oscillatorNmiCycles(o) + MARGIN;
   if (clock / rate < least - 4) {
-    throw new SidwaveValidationError("$.samples.rate", `the oscillator method needs at least ${least} cycles per sample${o.banked ? " when the samples reach past $A000" : ""}; the highest rate is ${Math.floor(clock / least)} Hz`);
+    throw new SidwaveValidationError("$.samples.rate", `the oscillator method needs at least ${least} cycles per sample; the highest rate is ${Math.floor(clock / least)} Hz`);
   }
 }
 
 export function oscillatorCyclesPerCall(o: OscillatorDigi, fps: number, clock: number): number {
-  return (Math.ceil(clock / o.period / fps) + 1) * (oscillatorNmiCycles(o) - 4);
+  return (Math.ceil(clock / o.period / fps) + 1) * (COMMON_NMI_CYCLES + padding(o.period)) + 60;
+}
+
+/** With the longest padding. */
+const NMI_SIZE = 56 + 3 + 7;
+const hex2 = (value: number): string => value.toString(16).toUpperCase().padStart(2, "0");
+
+/**
+ * The NMI routine as bytes for the zero page, where it changes its own operands in the fewest cycles, with the offsets
+ * of the operands and entry points that the rest of the player uses.
+ */
+function nmiRoutine(o: OscillatorDigi, base: number): { bytes: number[]; labels: Record<string, number> } {
+  const word = (address: number) => [address & 255, address >> 8];
+  const control = word(base + 4), frequency = word(base + 1);
+  const pad = padding(o.period);
+  // An odd cycle of padding comes from saving A with an absolute address.
+  const head = pad % 2 ? 3 : 2;
+  const wait = Array<number>(Math.floor(pad / 2)).fill(0xea);
+  // The timer value that an NMI without delay reads. Its low bits are 15, so the EOR leaves the cycles of delay.
+  const onTime = o.period - READ_OFFSET - pad;
+  const late = head + wait.length + 7, latch = late + 11, fetch = latch + 10, store = fetch + 5, done = store + 14, restore = done + 3, finish = restore + 3;
+  const saved = ZERO_PAGE + restore + 1;
+  const bytes = [
+    ...(pad % 2 ? [0x8d, saved, 0] : [0x85, saved]), ...wait, 0xad, 0x04, 0xdd, 0x49, onTime, 0x85, ZERO_PAGE + late + 1,
+    // Skips one cycle for each cycle of delay. That is up to 8: a taken branch lets one more instruction run before an interrupt.
+    0x10, 0, 0xc9, 0xc9, 0xc9, 0xc9, 0xc9, 0xc9, 0xc9, 0xc5, 0xea,
+    0xa9, 0x11, 0x8d, ...control, 0xa9, 0x09, 0x8d, ...control, // latch the level, reset the oscillator
+    0xad, 0, 0, 0xf0, finish - (fetch + 5), 0x8d, ...frequency, 0xa9, 0x01, 0x8d, ...control, // next sample
+    0xe6, ZERO_PAGE + fetch + 1, 0xd0, 2, 0xe6, ZERO_PAGE + fetch + 2,
+    0xad, 0x0d, 0xdd, 0xa9, 0, 0x40, 0x4c, 0, 0,
+  ];
+  while (bytes.length < NMI_SIZE) bytes.push(0);
+  return { bytes, labels: { osc_fetch: fetch, osc_store: store, osc_done: done, osc_finish: finish } };
 }
 
 /** Adds the NMI and the start and stop commands to the player. */
 export function addOscillatorDigi(code: string, samples: SidwaveSamples, sids: Array<{ address: number }>, o: OscillatorDigi): string {
   const base = sids[o.chip]!.address + o.channel * 7;
   const at = (reg: number) => "$" + (base + reg).toString(16).toUpperCase();
+  // The ROMs stay off while the player owns the machine: the samples may lie under BASIC, and both interrupts reach their
+  // routines without the KERNAL. When the song ends, the ROMs and the zero page come back for BASIC.
+  const installed = "  sta $0315\n  cli\n  rts\n";
+  if (!code.includes(installed)) throw new Error("SIDWAVE player code changed: the end of the installer was not found");
+  code = code.split("#$36").join("#$35").replace(installed, `  sta $0315
+  lda #$35
+  sta $01
+  cli
+osc_playing:
+  lda osc_stopped
+  beq osc_playing
+  sei
+  lda #$37
+  sta $01
+  ldx #${NMI_SIZE - 1}
+osc_restore:
+  lda osc_saved,x
+  sta $${hex2(ZERO_PAGE)},x
+  dex
+  bpl osc_restore
+  cli
+  rts
+osc_stopped: .byte 0
+osc_saved: .res ${NMI_SIZE}
+osc_irq:
+  pha
+  txa
+  pha
+  tya
+  pha
+  jsr play
+  lda $DC0D
+  pla
+  tay
+  pla
+  tax
+  pla
+  rti
+`);
+  const nmi = nmiRoutine(o, base);
+  const equates = Object.entries(nmi.labels).map(([name, offset]) => `${name} = $${hex2(ZERO_PAGE + offset)}`).join("\n");
   const names = [...samples.defs.keys()];
   const latch = o.period - 1;
   const rest = oscillatorRest(o.period);
   const setup = "  jsr osc_setup\n";
   // init_core clears the SID; the sample voice is set up behind it and stays gated on.
-  code = code.replace("  txa\n  jsr init_core", `  jsr digi_init\n  txa\n  jsr init_core\n${setup.trimEnd()}`);
+  code = code.replace("  txa\n  jsr init_core", `  txa\n  pha\n  jsr digi_init\n  pla\n  jsr init_core\n${setup.trimEnd()}`);
   code = code.includes("soft_release:")
     ? code.replace("soft_release:\n", "soft_release:\n  jsr digi_stop\n")
     : code.replace(/finish_song:\n  lda \$01\n  pha\n  lda #\$36\n  sta \$01\n/, "$&  jsr digi_stop\n");
@@ -114,7 +189,7 @@ digi_start${i}:
     const loop = samples.defs.get(name)!.loop;
     return `
 digi_start${i}:
-  jsr digi_halt
+  jsr osc_free
   lda #<digi_data${index}
   sta osc_fetch+1
   lda #>digi_data${index}
@@ -134,29 +209,29 @@ ${loop ? `osc_loop${i}:
   jmp osc_store
 ` : ""}`;
   }).join("");
-  return code + `
+  return `${equates}\n` + code + `
 digi_init:
   lda #1
   sta $DD0D
   lda #0
   sta $DD0E
   lda $DD0D
-  lda $0318
-  cmp #<digi_nmi
-  bne digi_save_vector
-  lda $0319
-  cmp #>digi_nmi
-  beq digi_vector_saved
-digi_save_vector:
-  lda $0318
-  sta digi_chain+1
-  lda $0319
-  sta digi_chain+2
-digi_vector_saved:
-  lda #<digi_nmi
-  sta $0318
-  lda #>digi_nmi
-  sta $0319
+  ldx #${NMI_SIZE - 1}
+osc_copy:
+  lda $${hex2(ZERO_PAGE)},x
+  sta osc_saved,x
+  lda osc_nmi,x
+  sta $${hex2(ZERO_PAGE)},x
+  dex
+  bpl osc_copy
+  lda #$${hex2(ZERO_PAGE)}
+  sta $FFFA
+  lda #0
+  sta $FFFB
+  lda #<osc_irq
+  sta $FFFE
+  lda #>osc_irq
+  sta $FFFF
   lda #${latch & 255}
   sta $DD04
   lda #${latch >> 8}
@@ -174,20 +249,17 @@ osc_setup:
   jmp osc_rest
 digi_stop:
   jsr digi_halt
-  lda digi_chain+1
-  sta $0318
-  lda digi_chain+2
-  sta $0319
   lda $D011
   and #$7F
   ora #$10
   sta $D011
+  sta osc_stopped
   rts
 ; Stops the timer and leaves the voice at its rest level.
 digi_halt:
   lda #1
   sta $DD0D
-  lda #0
+  lda #$10
   sta $DD0E
   lda $DD0D
 osc_rest:
@@ -215,59 +287,29 @@ c_sample:
   lda digi_start_lo,y
   pha
   rts
+; Returns with enough cycles left before the next NMI to change its addresses. A sample that follows another one takes
+; over at the next NMI, so a recording cut into pieces plays without a gap.
+osc_free:
+  lda $DD04
+  cmp #${FREE_CYCLES}
+  bcc osc_free
+  rts
 digi_enable:
+  lda $DD0E
+  lsr
+  bcs osc_running
   lda #$81
   sta $DD0D
   lda #$11
   sta $DD0E
+osc_running:
   jmp v_read
 ${starts}
 digi_start_lo: .byte ${samples.commands.map((_, i) => `<(digi_start${i}-1)`).join(",")}
 digi_start_hi: .byte ${samples.commands.map((_, i) => `>(digi_start${i}-1)`).join(",")}
-; The KERNAL enters through $FE43 (SEI / JMP ($0318)). The branch below must not cross a page.
-.align 256
-digi_nmi:
-  pha
-${o.banked ? `  lda $01
-  sta osc_bank+1
-  lda #$36
-  sta $01
-` : ""}  ; The low bits of the timer are 7 for an NMI that starts at once and one less for each cycle it is late.
-  lda $DD04
-  and #7
-  eor #7
-  sta osc_late+1
-osc_late:
-  bpl osc_slide
-osc_slide:
-  .byte $C9,$C9,$C9,$C9,$C9,$C5,$EA
-  lda #$11
-  sta ${at(4)}
-  lda #$09
-  sta ${at(4)}
-osc_fetch:
-  lda $FFFF
-  beq osc_finish
-osc_store:
-  sta ${at(1)}
-  lda #$01
-  sta ${at(4)}
-  inc osc_fetch+1
-  bne osc_done
-  inc osc_fetch+2
-osc_done:
-  lda $DD0D
-${o.banked ? `osc_bank:
-  lda #0
-  sta $01
-` : ""}  pla
-  rti
-osc_finish:
-  jmp osc_end
+osc_nmi: .byte ${nmi.bytes.join(",")}
 osc_end:
   jsr digi_halt
   jmp osc_done
-digi_chain:
-  jmp $FE47
 `;
 }

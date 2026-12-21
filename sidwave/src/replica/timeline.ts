@@ -70,6 +70,9 @@ function streamWrites(times: number[]): Uint8Array {
   return marks;
 }
 
+/** Sample values that lie this close together are silence. */
+const QUIET_STREAM = 2;
+
 export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "clock" | "originCycle">, seconds: number): Timeline {
   const { records, count, clock, originCycle } = trace;
   const hz = CLOCK[clock];
@@ -128,6 +131,8 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
   for (let step = 0; step < steps; step += 1) {
     const end = originCycle + (step + 1) * stepCycles;
     const inStream = new Set<string>();
+    /** Lowest and highest sample of each stream in this step: a stream that repeats one value is silent. */
+    const span = new Map<string, [number, number]>();
     for (; i < count && records[4 * i + 3]! < end; i += 1) {
       const c = chipOf[i]!, reg = records[4 * i + 1]!, value = records[4 * i + 2]!, cycle = records[4 * i + 3]!;
       if (reg > 24) continue;
@@ -138,7 +143,13 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
       }
       if (reg > 20) { regs[c]![reg] = value; continue; }
       const v = Math.floor(reg / 7);
-      if (stream && (reg % 7 === 4 || reg % 7 === 1)) { inStream.add(`${c}:${v}`); regs[c]![reg] = value; continue; }
+      if (stream && (reg % 7 === 4 || reg % 7 === 1)) {
+        const key = `${c}:${v}`;
+        inStream.add(key);
+        if (reg % 7 === 1) { const seen = span.get(key); if (!seen) span.set(key, [value, value]); else { seen[0] = Math.min(seen[0], value); seen[1] = Math.max(seen[1], value); } }
+        regs[c]![reg] = value;
+        continue;
+      }
       if (reg % 7 >= 4) advance(c, v, cycle);
       if (reg % 7 === 4 && value & 1 && !(regs[c]![reg]! & 1)) {
         env[c]![v]!.attack = true;
@@ -156,8 +167,12 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
         row.ctrl[step] = r[o + 4]!;
         row.ad[step] = r[o + 5]!;
         row.sr[step] = r[o + 6]!;
-        row.env[step] = env[c]![v]!.level;
-        row.stream[step] = Number(inStream.has(`${c}:${v}`));
+        const streams = inStream.has(`${c}:${v}`);
+        const seen = span.get(`${c}:${v}`);
+        const quiet = streams && seen !== undefined && seen[1] - seen[0] <= QUIET_STREAM;
+        // An oscillator that stands still puts out a constant level, which nobody hears.
+        row.env[step] = quiet || (!streams && row.freq[step] === 0) ? 0 : env[c]![v]!.level;
+        row.stream[step] = Number(streams && !quiet);
       }
       chip.cutoff[step] = (r[21]! & 7) | (r[22]! << 3);
       chip.resonance[step] = r[23]! >> 4;

@@ -259,11 +259,11 @@ voices:
 timeline:
   - { section: Main, bars: 1, layers: { v1: a } }
 `);
-  // Plain notes on the first SID; random writes on the others, whose voices need more than 63 instrument variants.
+  // Plain notes on the first SID; random writes on the others, whose voices need more than 255 instrument variants.
   let seed = 7;
   const random = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
   const writes = [];
-  for (let call = 0, at = 20_000; call < 500; call++, at += 19_656) {
+  for (let call = 0, at = 20_000; call < 2500; call++, at += 19_656) {
     writes.push(0, 1, 20, at, 0, 6, 240, at + 10, 0, 4, call % 12 < 8 ? 0x21 : 0x20, at + 20);
     for (let i = 0; i < 12; i++) {
       const reg = random(21);
@@ -272,7 +272,7 @@ timeline:
   }
   const records = Float64Array.from(writes);
   assert.throws(() => compileSidwaveBytes(parseSidwave(`${recoverScore(buildIr(records, { clock: "PAL" }), { sids: [{ address: 0xd400 }, { address: 0xd420 }, { address: 0xd440 }] }).text}cpu: turbo\n`), { format: "sid", loop: true }));
-  const engine = { trace: async () => ({ records, clock: "PAL", horizonCycles: 500 * 19_656, originCycle: 0 }) };
+  const engine = { trace: async () => ({ records, clock: "PAL", horizonCycles: 2500 * 19_656, originCycle: 0 }) };
   const result = await reconstructSid(header, { engine, seconds: 10 });
   assert.equal(result.report.compile.ok, true, result.report.compile.error);
   assert.doesNotMatch(result.score, /^sids:/m);

@@ -33,12 +33,12 @@ ${timeline}
 const grooveScore = (entries, instrument) => score({ instrument }).replace(/groove: .*? \} \} \}/, `groove: [${entries}] } } }`);
 const at = (path, message) => new RegExp(`at ${path.replace(/[$.[\]]/g, "\\$&")}: ${message}`);
 
-test("a score without player features records none, and only version 1.7 is accepted", () => {
+test("a score without player features records none, and only versions 1.7 and 1.8 are accepted", () => {
   const doc = parseSidwave(score());
   assert.equal(doc.version, "1.7");
   assert.equal(doc.features16, undefined);
   assert.equal(parseSidwave(score().replace('"1.7"', "1.7")).version, "1.7");
-  assert.throws(() => parseSidwave(score({ version: "1.8" })), /unsupported version "?1\.8"?; use 1\.7/);
+  assert.throws(() => parseSidwave(score({ version: "1.9" })), /unsupported version "?1\.9"?; use 1\.8/);
 });
 
 // One document per construct: each is recorded in features16 with the path of its first use.

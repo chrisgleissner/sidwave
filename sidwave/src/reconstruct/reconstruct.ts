@@ -5,6 +5,9 @@
 // reconstructSid: trace a SID tune, recover a SIDWave score, compile it, trace it again and compare the two
 // traces call by call (F-diff).
 
+import YAML from "yaml";
+import { formatSidwave } from "../format/sidwaveFormat.js";
+import { MAX_SAMPLE_BYTES, findSampleStream, recoverSamples, withoutVoice, type RecoveredSamples } from "./oscillatorSamples.js";
 import { parseSidFile, type SidFile } from "../sidFile.js";
 import { SidwaveValidationError, parseSidwave } from "../sidwave.js";
 import { compileSidwaveBytes } from "../sidwaveOps.js";
@@ -233,6 +236,25 @@ export function vbiPlayPeriod(file: SidFile, song: number, ir: FrameIr): number 
   return ir.frameCycles;
 }
 
+/** How far a score ends behind the memory that a tune can use; 0 when it fits or fails for another reason. */
+function bytesPastLimit(text: string): number {
+  try {
+    compileSidwaveBytes(parseSidwave(withTurbo(text)), { format: "sid", loop: true });
+  } catch (error) {
+    const end = error instanceof Error ? /would end at \$([0-9A-F]+), past the \$D000 limit/.exec(error.message) : null;
+    if (end) return Math.max(1, parseInt(end[1]!, 16) - 0xd000);
+  }
+  return 0;
+}
+
+/** The recovered score with its `samples` block. */
+function withSamples(recovered: RecoveredScore, samples: RecoveredSamples): RecoveredScore {
+  const document = { ...recovered.document, samples: samples.block };
+  const unsupported = recovered.unsupported.filter((u) => u.kind !== "non_periodic_writes");
+  if (samples.dropped) unsupported.push({ kind: "samples", detail: `${samples.dropped.toFixed(1)} s of samples do not fit in memory and were left out`, evidence: { bytes: samples.bytes } });
+  return { ...recovered, document, text: formatSidwave(YAML.stringify(document)), unsupported };
+}
+
 export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructOptions): Promise<ReconstructResult> {
   const file: SidFile = parseSidFile(sidBytes);
   const song = options.song ?? file.startSong;
@@ -242,7 +264,9 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   const cpu0 = process.cpuUsage();
   const trace = await options.engine.trace({ sid: sidBytes, song, seconds, clock });
   const t1 = performance.now();
-  const original = irOfTrace(trace);
+  // A sample stream through a voice is recovered on its own; the notes come from the other voices.
+  const stream = options.audible ? findSampleStream(trace, trace.clock === "NTSC" ? 1_022_727 : 985_248) : undefined;
+  const original = irOfTrace(stream ? withoutVoice(trace, stream.sid, stream.voice) : trace);
   const t2 = performance.now();
   const addresses = [0xd400, file.secondSidAddress, file.thirdSidAddress];
   const sids: NonNullable<RecoverOptions["sids"]> = [];
@@ -250,10 +274,27 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     const model = String(file.sidModels[i]);
     sids.push({ address: addresses[i]!, ...(model === "6581" || model === "8580" ? { model } : {}) });
   }
-  const playPeriodCycles = vbiPlayPeriod(file, song, original);
+  // A player whose samples keep the CPU busy is called once per frame; its few register writes do not show the period.
+  const playPeriodCycles = vbiPlayPeriod(file, song, original) ?? (stream ? original.frameCycles : undefined);
   let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}) });
   // One filter serves all voices of a tune, so an audible recovery writes it as one table instead of once per instrument.
   if (options.audible) recovered = withGlobalTable(original, recovered) ?? recovered;
+  if (stream) {
+    const callCycles = recovered.callGrid.playPeriodCycles;
+    // The rows of the score are player calls from `firstCall` on, also the calls without a register write.
+    const first = original.calls[recovered.firstCall]!.startCycle - trace.originCycle + (recovered.rowStart - recovered.firstCall) * callCycles;
+    const silent = recovered;
+    let room = MAX_SAMPLE_BYTES;
+    for (let tries = 0; tries < 4 && room > 0; tries += 1) {
+      const samples = recoverSamples(stream, original.clockHz, callCycles, (cycle) => Math.round((cycle - first) / callCycles), room);
+      if (!samples) break;
+      recovered = withSamples(silent, samples);
+      const excess = bytesPastLimit(recovered.text);
+      if (!excess) break;
+      room = samples.bytes - excess - 256;
+      recovered = silent;
+    }
+  }
   const t3 = performance.now();
   const timings: ReconstructTimings = { traceMs: t1 - t0, irMs: t2 - t1, recoverMs: t3 - t2, compileMs: 0, retraceMs: 0, fdiffMs: 0, totalMs: 0, totalCpuMs: 0 };
   let compiledBytes: Uint8Array | undefined;

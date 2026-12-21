@@ -7,7 +7,7 @@ import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { createLibsidplayfpEngine } from "../src/engine/libsidplayfp.js";
-import { oscillatorPeriod, oscillatorRest, oscillatorTop } from "../src/sidwave18/oscillatorDigi.js";
+import { oscillatorNmiCycles, oscillatorPeriod, oscillatorRest, oscillatorTop } from "../src/sidwave18/oscillatorDigi.js";
 import { parseSidFile } from "../src/sidFile.js";
 
 const bass = { waveform: "saw", adsr: [0, 6, 9, 2] };
@@ -45,6 +45,16 @@ test("a sample score becomes an RSID whose oscillator runs equally long for ever
   assert.ok(steady / lengths.length > 0.995, `${steady} of ${lengths.length} runs are ${period - 22} cycles`);
 });
 
+test("the voices beside the samples play the notes of the machine's own clock", async () => {
+  for (const [mode, frequency] of [["PAL", 7493], ["NTSC", 7218]]) {
+    const doc = score({}, [1, 2].map((id) => ({ id, instrument: "bass", patterns: { a: { length: 1, groove: "A4 A4 A4 A4" } } })), { mode });
+    const { records, count } = await createLibsidplayfpEngine({ emulation: "sidlite" }).trace({ sid: sid(doc), seconds: 1, sampleRate: 8000, clock: mode });
+    const highs = new Set();
+    for (let i = 0; i < count; i += 1) if (records[4 * i + 1] === 1 && records[4 * i + 2]) highs.add(records[4 * i + 2]);
+    assert.deepEqual([...highs], [frequency >> 8], mode);
+  }
+});
+
 test("the output is the sample: a sine stays a sine at its frequency, also with a pitch", async () => {
   const silent = [1, 2].map((id) => ({ id, instrument: "bass", patterns: { a: { length: 1, groove: "- - - -" } } }));
   for (const [pitch, freq] of [[0, 440], [12, 880]]) {
@@ -66,16 +76,25 @@ test("a loop restarts without a step in the oscillator run that the level does n
   const doc = score({ defs: { tone: { synth: { osc: "sine", freq: 400, ms: 50 }, loop: true } }, triggers: [{ sample: "tone", bar: 1, beat: 2, length_beats: 2 }] });
   const lengths = await runs(doc);
   const period = oscillatorPeriod(985_248, 7800);
-  assert.ok(lengths.filter((n) => Math.abs(n - (period - 22 - 21)) <= 1).length >= 15, "the restarts run 21 cycles less");
+  assert.ok(lengths.filter((n) => Math.abs(n - (period - 22 - 19)) <= 1).length >= 15, "the restarts run 19 cycles less");
 });
 
-test("periods keep the low timer bits, stay above the NMI length and use the range of the triangle", () => {
-  for (const rate of [2000, 3500, 5000, 7800, 8000]) for (const banked of [false, true]) {
-    const period = oscillatorPeriod(985_248, rate, banked);
-    assert.equal((period - 21 - (banked ? 12 : 0)) % 8, 7);
-    assert.ok(period >= (banked ? 125 : 108));
+test("every period leaves room for the NMI and uses the range of the triangle", () => {
+  for (const rate of [2000, 3500, 5000, 7800, 7819, 8000]) {
+    const period = oscillatorPeriod(985_248, rate);
+    assert.ok(period >= oscillatorNmiCycles({ chip: 0, channel: 2, period }) + 8);
+    assert.ok(Math.abs(period - 985_248 / rate) <= 1, `${rate} Hz has the period ${period}`);
     assert.ok(oscillatorTop(period) * 256 * (period - 22) < 0x800000);
     assert.ok(oscillatorRest(period) > 1);
+  }
+});
+
+test("odd and even periods run equally long for every sample", async () => {
+  for (const rate of [7000, 7050, 7100, 7819]) {
+    const period = oscillatorPeriod(985_248, rate);
+    const lengths = await runs(score({ rate }));
+    const steady = lengths.filter((n) => Math.abs(n - (period - 22)) <= 1).length;
+    assert.ok(steady / lengths.length > 0.995, `period ${period}: ${steady} of ${lengths.length}`);
   }
 });
 

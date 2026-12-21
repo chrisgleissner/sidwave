@@ -560,7 +560,7 @@ export function emulate(doc, compiled, { loop, maxCalls }, fault, stats = {}) {
 /** Checks the PSID header against the document, or that the compiler refuses cleanly when PSID cannot hold it. */
 export function checkPsidRoundTrip(doc, compiled, fault) {
   const primary = doc.sids.find(({ address }) => address === 0xd400);
-  const psidOk = doc.sids.length <= 3 && primary && !doc.samples;
+  const psidOk = doc.sids.length <= 3 && primary;
   let sid;
   try { ({ sid } = compileSidwaveToSid(doc, compiled.prg)); } catch (error) {
     if (psidOk) fault("psid-refused-valid-doc", `${error?.message}`.split("\n")[0]);

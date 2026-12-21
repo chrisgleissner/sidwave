@@ -4,7 +4,7 @@
 
 import { Buffer } from "node:buffer";
 import { extname } from "node:path";
-import { encodeOscillatorSample } from "./sidwave18/oscillatorDigi.js";
+import { encodeOscillatorSample, oscillatorTop } from "./sidwave18/oscillatorDigi.js";
 
 const MAX_SAMPLES = 0x18000;
 export const SAMPLE_KITS = ["kick", "snare", "clap", "hat", "tom", "zap"] as const;
@@ -43,7 +43,7 @@ export interface SampleSource {
   trim?: boolean;
 }
 export interface SampleStats {
-  source: "synth" | "file" | "b64" | "hex" | "kit";
+  source: "synth" | "file" | "b64" | "hex" | "kit" | "levels";
   rate: number;
   duration: number;
   bytes: number;
@@ -57,7 +57,7 @@ export interface RenderedSample {
   stats: SampleStats;
   loop: boolean;
 }
-export const SAMPLE_SOURCE_KEYS = ["synth", "file", "file_rate", "b64", "base64", "hex", "kit", "loop", "dither", "gain_db", "trim"] as const;
+export const SAMPLE_SOURCE_KEYS = ["synth", "file", "file_rate", "b64", "base64", "hex", "levels", "kit", "loop", "dither", "gain_db", "trim"] as const;
 
 function fields(raw: unknown, label: string, keys: readonly string[]): Record<string, unknown> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(`${label} must be a mapping`);
@@ -447,6 +447,7 @@ export function synthesizeSample(kit: typeof SAMPLE_KITS[number], rate: number):
 export function renderSample(raw: unknown, rate: number, options: SidwaveReadOptions = {}): RenderedSample {
   const spec = fields(raw, "sample", SAMPLE_SOURCE_KEYS);
   if (!Number.isInteger(rate) || rate < 16 || rate > 8000) throw new Error("rate must be an integer in 16..8000");
+  if (spec.levels !== undefined) throw new Error("levels belongs to samples.method: oscillator");
   const keys = ["synth", "file", "kit", "hex", "b64", "base64"] as const;
   const present = keys.filter((key) => spec[key] !== undefined);
   if (present.length !== 1) throw new Error("Provide exactly one of synth, file, kit, hex or b64 (alias base64)");
@@ -506,6 +507,18 @@ export function renderSample(raw: unknown, rate: number, options: SidwaveReadOpt
 /** A sample for `method: oscillator`: 8-bit values instead of nibbles, resampled for `pitch` semitones. */
 export function renderOscillatorSample(raw: unknown, rate: number, period: number, pitch = 0, options: SidwaveReadOptions = {}): RenderedSample {
   const spec = fields(raw, "sample", SAMPLE_SOURCE_KEYS);
+  if (spec.levels !== undefined) {
+    // The values as the player writes them, for a sample that was taken from a tune.
+    if (Object.keys(spec).some((key) => key !== "levels" && key !== "loop")) throw new Error("levels can be combined with loop only");
+    if (typeof spec.levels !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(spec.levels)) throw new Error("levels must be base64 text of the values 0 to 255");
+    if (pitch) throw new Error("levels cannot be played at another pitch");
+    const values = Buffer.from(spec.levels, "base64");
+    const data = new Uint8Array(values.length + 1);
+    const top = oscillatorTop(period);
+    values.forEach((value, i) => { data[i] = Math.max(1, Math.min(top, value)); });
+    return { data, sampleCount: values.length, loop: spec.loop === true, stats: { source: "levels", rate, duration: values.length / rate, bytes: data.length,
+      peak: values.reduce((max, value) => Math.max(max, Math.abs(value - 128)), 0) / 128, rms: Math.sqrt(values.reduce((sum, value) => sum + (value - 128) ** 2, 0) / values.length) / 128, snrDb: null } } as RenderedSample;
+  }
   // The checks and the statistics of the source are those of the volume method.
   const nibbles = renderSample({ ...spec, dither: undefined }, Math.min(8000, Math.max(16, Math.round(rate))), options);
   if (spec.dither !== undefined) throw new Error("dither applies to the 4-bit volume method; the oscillator method plays 8 bits");

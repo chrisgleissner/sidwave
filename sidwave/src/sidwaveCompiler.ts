@@ -399,7 +399,8 @@ function preparePlayerCore(doc: ParsedSidwave, { loop = true, compress = true, s
   const digiCycles = digiCyclesAt(arrangement.system);
   const worstCaseCyclesPerCall = musicCycles + digiCycles;
   const budgetAt = (system: SystemMode) => arrangement.samples
-    ? Math.floor((CYCLES_PER_FRAME[system] - 1_100) * sidwaveFrameRate(system) / arrangement.fps) - 500
+    ? arrangement.samples.oscillator ? Math.floor(CLOCK_HZ[system] / arrangement.fps) - OSCILLATOR_CALL_OVERHEAD
+      : Math.floor((CYCLES_PER_FRAME[system] - 1_100) * sidwaveFrameRate(system) / arrangement.fps) - 500
     : stockPlayerBudget(system, Math.max(doc.speed, arrangement.fps / sidwaveFrameRate(system)));
   const requiresTurbo = (system: SystemMode) => musicCycles + digiCyclesAt(system) > budgetAt(system);
   const turboOnly = Number(requiresTurbo("PAL")) | (Number(requiresTurbo("NTSC")) << 1);
@@ -571,6 +572,8 @@ function checkMemoryFit({ streams, arrangement }: PreparedPlayer, streamStart: n
 const MEASURED_MAX_CALLS = 100_000;
 /** Cycles kept free above the measured worst call, for player state that differs in later passes of a loop. */
 const MEASURED_MARGIN_CYCLES = 50;
+/** Cycles per call besides the player and the sample NMI with the oscillator method: the IRQ entry; the display is off. */
+const OSCILLATOR_CALL_OVERHEAD = 120;
 /** How much more the slowest `gt_tick` (a loop back and a step that sets four registers) costs than the fastest one. */
 const GLOBAL_TABLE_VARIATION_CYCLES = 170;
 
@@ -607,7 +610,7 @@ function measuredCalls(arrangement: Arrangement, loop: boolean): { calls: number
  * every alignment was run. It stops at the first call above `limit`. Undefined for what is not measured: several songs, effects, samples, and songs longer than MEASURED_MAX_CALLS.
  */
 function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, turboOnly }: PreparedPlayer, limit: number): number | undefined {
-  if (arrangement.songs || arrangement.effects || arrangement.samples || arrangement.perVoiceLoops) return undefined;
+  if (arrangement.songs || arrangement.effects || (arrangement.samples && !arrangement.samples.oscillator) || arrangement.perVoiceLoops) return undefined;
   const { calls, aligned } = measuredCalls(arrangement, loop);
   if (calls > MEASURED_MAX_CALLS) return undefined;
   const extra = aligned ? 0 : GLOBAL_TABLE_VARIATION_CYCLES;
@@ -615,6 +618,7 @@ function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, t
   const mem = new Uint8Array(0x10000);
   mem.set(prg.subarray(2), SIDWAVE_LOAD_ADDRESS);
   mem[1] = 0x37;
+  mem[0xdd04] = 0xff; // the oscillator method waits for room before its next NMI
   const cpu = new Cpu6502(mem);
   cpu.call(SIDWAVE_INIT_ADDRESS);
   let worst = 0;
@@ -629,7 +633,7 @@ function checkCycleBudget(doc: ParsedSidwave, prepared: PreparedPlayer, planned?
   const availableCycles = tightest.available;
   const required = tightest.cycles / availableCycles;
   if (!planned && requiresTurbo(arrangement.system) && !doc.cpu) {
-    const limit = availableCycles - MEASURED_MARGIN_CYCLES;
+    const limit = availableCycles - MEASURED_MARGIN_CYCLES - digiCycles;
     const measured = measurePlayerCycles(doc, prepared, limit);
     if (measured !== undefined && measured <= limit) return measured;
     throw new SidwaveValidationError("$.cpu",
@@ -1554,7 +1558,8 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
     endTail, onPart, pool: sharedPool, createPool: () => createInstrumentPool(instrumentLimit(doc)), arrangeChip,
     findings: new SidwaveFindings(), fps: playerCallRate(doc), filterModOp: OP.FILTERMOD,
   });
-  if (tracked) return tracked;
+  // A 1.7 score with tracks ignores its tuning, and its output must not change.
+  if (tracked) return doc.version === "1.7" ? tracked : { ...tracked, ...tunedNotes(doc) };
   doc = linearizeTables(doc);
   doc = preparePlayerFeatures(doc);
   const first = doc.sids[0]!;
@@ -1628,16 +1633,17 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
     ...(doc.player?.start ? { startSteps: doc.player.start } : {}),
     ...(doc.player?.init ? { initWrites: doc.player.init } : {}),
     ...(doc.globalTable ? { globalTable: doc.globalTable } : {}),
-    ...(doc.tuning && (doc.tuning.cents || doc.tuning.registers.length) ? { noteTable: noteTableOf(doc) } : {}),
+    ...tunedNotes(doc),
   };
 }
 
 /** The 96 register values C0..B7 of a document with a `tuning`, for its own clock. */
-function noteTableOf(doc: ParsedSidwave): number[] {
-  const { cents, registers } = doc.tuning!;
+function tunedNotes(doc: ParsedSidwave): Pick<Arrangement, "noteTable"> {
+  if (!doc.tuning || (!doc.tuning.cents && !doc.tuning.registers.length)) return {};
+  const { cents, registers } = doc.tuning;
   const table = Array.from({ length: 96 }, (_, n) => hzToSidFrequency(midiToHz(n + 12 + cents / 100), doc.song.mode));
   for (const [midi, reg] of registers) table[midi - 12] = reg;
-  return table;
+  return { noteTable: table };
 }
 
 /**

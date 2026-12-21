@@ -353,7 +353,9 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
     // delay row); otherwise one row per arpeggio tone with a jump back to the first, or a stop row after a single row.
     const flatWave = program && !arp ? waveSteps(program) : undefined;
     let wprogram = flatWave ? waveProgram(program!, flatWave, wave) : undefined;
-    if (wprogram && wlen + wprogram.rows.length + 1 > 255) wprogram = undefined;
+    // The instruments after this one need at least a waveform row and a stop row each.
+    const reserved = 2 * Math.max(0, exported.size - id - 1);
+    if (wprogram && wlen + wprogram.rows.length + 1 + reserved > 255) wprogram = undefined;
     if (flatWave && !wprogram) wavetableDropped++;
     if (flatWave && wprogram) wavePitchApprox += flatWave.approximated;
     const rows: Array<[number, number]> = wprogram ? wprogram.rows : [];

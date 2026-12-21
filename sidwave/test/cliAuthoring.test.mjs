@@ -278,10 +278,10 @@ test("the default transform check finds instrument tables that are too long in t
   const message = (fn) => { try { fn(); } catch (e) { return e.message; } return undefined; };
   for (const [table, step] of [["wavetable", { wave: "tri" }], ["pulsetable", { set: 1000, frames: 1 }], ["filtertable", { cutoff: 100, frames: 1 }]]) {
     const score = YAML.parse(fs.readFileSync(path.join(packageRoot, "data", "sound", "examples", "learn", "05_arpeggios_and_vibrato.yaml"), "utf8"));
-    for (const name of ["arp", "solo"]) score.instruments[name][table] = Array.from({ length: 130 }, () => ({ ...step }));
+    for (const name of ["arp", "solo"]) score.instruments[name][table] = Array.from({ length: 1030 }, () => ({ ...step }));
     const text = formatSidwave(YAML.stringify(score));
     const long = message(() => compileSidwaveToPrg(parseSidwave(text), { loop: false }));
-    assert.match(long, new RegExp(`${table} data exceeds 255 steps`));
+    assert.match(long, new RegExp(`${table} data exceeds 2040 steps`));
     assert.equal(message(() => checkSidwaveCompiles(parseSidwave(text), { loop: false })), long);
     assert.throws(() => setTempo(text, { bpm: 120 }), /does not compile/);
   }

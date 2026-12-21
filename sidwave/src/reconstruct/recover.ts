@@ -730,7 +730,8 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
       for (let k = n - r; k < n; k++) if (track.ctl[k]! & 8) test = true;
       const known = segs.slice(1).map((x) => x.restart.calls).filter((c) => c >= r);
       const total = known.length ? known.sort((a, b) => a - b)[Math.floor(known.length / 2)]! : Math.max(r, 2 * speed);
-      segs.push({
+      // A release with its own envelope that lasts longer than any restart is not the start of the next note.
+      if (!audible || r <= HARD_RESTART_MAX_FRAMES * restartUnit) segs.push({
         start: n - r + total, gateOff: n - r + total + 1, entryEnd: n - r + total + speed, restart: { calls: total, ad, sr, test, ...(track.ctl.subarray(n - r).every((c) => (c & 0xf0) === 0) && (track.ctl[lastSeg.start]! & 0xf0) !== 0 ? { silent: true } : {}) }, length: total + speed,
         midi: lastSeg.midi, ad: lastSeg.ad, sr: lastSeg.sr, program: [], pitchApprox: false, instrument: -1, phantom: true, freqs: [], modulated: false,
       });

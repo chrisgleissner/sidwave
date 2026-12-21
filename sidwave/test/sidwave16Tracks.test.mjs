@@ -367,3 +367,10 @@ test("a play-once PRG ends after the longest first pass and keeps the shorter vo
   const once = compileSidwaveToPrg(doc, { loop: false });
   assert.equal(once.totalFrames, 5 * BAR);
 });
+
+test("tuning applies to a score with tracks from version 1.8 on; the output of a 1.7 score stays the same", () => {
+  const tuned = (version) => arrangeSidwave(parseSidwave(`${three.replace('"1.7"', `"${version}"`)}tuning: { cents: 0, registers: { C3: 2345 } }\n`)).noteTable;
+  assert.equal(tuned("1.7"), undefined);
+  assert.equal(tuned("1.8").length, 96);
+  assert.equal(tuned("1.8")[36], 2345);
+});

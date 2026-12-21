@@ -28,7 +28,7 @@ test("each retired version is rejected with a message that names 1.7 and sidwave
   for (const version of ["1", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "\"1.6\""]) {
     assert.throws(() => parseSidwave(`sidwave: ${version}\n${body}`), (err) => {
       assert.match(err.message, /\$\.sidwave/);
-      assert.match(err.message, /is retired; this release reads only sidwave: 1\.7/);
+      assert.match(err.message, /is retired; this release reads sidwave: 1\.7 and 1\.8/);
       assert.match(err.message, /sidwave 0\.12\.1 from npm/);
       return true;
     }, version);
@@ -41,9 +41,9 @@ test("a 1.2 to 1.6 score is told to change its header; a 1.0 or 1.1 score is tol
 });
 
 test("a missing header, an unknown version and the 1.0 song block are rejected", () => {
-  assert.throws(() => parseSidwave(body), /missing language version; a score starts with sidwave: 1\.7/);
-  assert.throws(() => parseSidwave(`sidwave: 1.8\n${body}`), /unsupported version 1\.8; use 1\.7/);
-  assert.throws(() => parseSidwave(`sidwave: 2\n${body}`), /unsupported version 2; use 1\.7/);
+  assert.throws(() => parseSidwave(body), /missing language version; a score starts with sidwave: 1\.8/);
+  assert.throws(() => parseSidwave(`sidwave: 1.9\n${body}`), /unsupported version 1\.9; use 1\.8/);
+  assert.throws(() => parseSidwave(`sidwave: 2\n${body}`), /unsupported version 2; use 1\.8/);
   assert.throws(() => parseSidwave("song: { title: T, tempo: 120 }\nvoices: []\n"), /'song' block of SIDWave 1\.0 is retired/);
 });
 
@@ -57,7 +57,7 @@ test("an imported library must declare sidwave: 1.7", () => {
     fs.writeFileSync(path.join(dir, "kit.yaml"), library("1.7"));
     assert.equal(parseSidwave(score, confinedReadOptions(dir, [], file)).version, "1.7");
     fs.writeFileSync(path.join(dir, "kit.yaml"), library("1.4"));
-    assert.throws(() => parseSidwave(score, confinedReadOptions(dir, [], file)), /\$\.sidwave: SIDWave 1\.4 is retired; this release reads only sidwave: 1\.7/);
+    assert.throws(() => parseSidwave(score, confinedReadOptions(dir, [], file)), /\$\.sidwave: SIDWave 1\.4 is retired; this release reads sidwave: 1\.7 and 1\.8/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

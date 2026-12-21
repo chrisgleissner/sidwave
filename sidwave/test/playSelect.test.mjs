@@ -184,7 +184,7 @@ test("sample triggers move with --from-bar, and the local engine plays a score w
     const tune = buildPlayTune({ kind: "score", format: "sidwave", doc, notes: [] }, { target: "local", fromBar });
     assert.ok(tune.prg.length > 0);
     assert.ok(tune.sid, "a PSID without the samples");
-    assert.match(tune.notes.join("\n"), /does not play digi samples/);
+    assert.doesNotMatch(tune.notes.join("\n"), /does not play/);
   }
   const vice = buildPlayTune({ kind: "score", format: "sidwave", doc, notes: [] }, { target: "vice" });
   assert.equal(vice.sid, undefined);
