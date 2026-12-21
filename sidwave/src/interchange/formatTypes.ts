@@ -89,6 +89,8 @@ export interface FormatDefinition {
   /** Short description of how the format is recognised, for `sidwave formats`. */
   detection: string;
   caps: FormatCaps;
+  /** The voices that a file written with this `--driver` holds, when the driver decides it; at most `caps.maxVoices`. */
+  driverVoices?: (driver: Uint8Array) => number | undefined;
   /** One sentence on what the format loses when it is the target (or the source). */
   lossSummary: string;
   read?(bytes: Uint8Array, ctx: ReadContext): ReadOutput | Promise<ReadOutput>;

@@ -30,7 +30,7 @@ export const CT = {
   PTR_COUNT: 96,
   OFS: {
     featureBits: 0, masterVolume: 1, editorActive: 2, songTable: 3, speedSettings: 4, instrumentDescriptions: 7, frequencyTable: 12, arpeggioFirst: 14, arpeggioSecond: 15,
-    filterProgram: 16, pulseProgram: 17, instrumentTable: 18, orderListVoice1: 19, orderListVoice2: 20, orderListVoice3: 21, sequenceLow: 22, sequenceHigh: 23, commandTable: 24, speedTable: 26,
+    filterProgram: 16, pulseProgram: 17, instrumentTable: 18, orderListVoice1: 19, orderListVoice2: 20, orderListVoice3: 21, sequenceLow: 22, sequenceHigh: 23, /** Voices 4 to 6, only in the player of the stereo editor. */ orderListVoice4: 34, commandTable: 24, speedTable: 26,
     chordNotes: 30, chordStarts: 32,
   },
   TITLE: 65536 + 256 + 5,
@@ -44,12 +44,14 @@ export const CT = {
    */
   MAX_INFLATED: 400_000,
   MAX_FILE: 1_000_000,
+  /** Revisions above this one are songs of the stereo editor (2.9-2SID writes 129). */
+  STEREO_REVISION: 128,
   END_MARK: 0xbf,
   TIE_MARK: 0x5f,
 } as const;
 
 export interface CtSong {
-  /** File revision (CheeseCutter 2.x writes 12; revisions 6 and above load). */
+  /** File revision (CheeseCutter 2.x writes 12; revisions 6 and above load; the stereo editor writes 129). */
   version: number;
   /** 0 PAL, 1 NTSC. */
   clock: number;
@@ -58,6 +60,8 @@ export interface CtSong {
   /** 0 6581, 1 8580. */
   sidModel: number;
   fppres: number;
+  /** The SID model and the filter preset of the second SID of a stereo song (revision 129 and above). */
+  second?: { sidModel: number; fppres: number };
   speeds: Uint8Array;
   highlight: number;
   highlightOffset: number;
@@ -67,7 +71,10 @@ export interface CtSong {
   image: Uint8Array;
   /** Pointer table entries ($0FA0, 96 words). */
   pointers: number[];
-  /** Order lists: [subtune][voice] = 1024 bytes, 512 two-byte entries (transposition, sequence number). */
+  /**
+   * Order lists: [subtune][voice] = 1024 bytes, 512 two-byte entries (transposition, sequence number). Song n of a stereo file has its
+   * voices 1 to 3 in subtune 2n and its voices 4 to 6 in subtune 2n + 1 (see songOrderLists).
+   */
   orderLists: Uint8Array[][];
   /** Everything after the subtune data in the inflated stream (normally empty). */
   trailer: Uint8Array;
@@ -95,13 +102,14 @@ export function parseCheeseCutter(bytes: Uint8Array): CtSong {
   let o = CT.IMAGE;
   const version = d[o++]!;
   if (version < 6) throw new CheeseCutterError(`song revision ${version} is older than CheeseCutter 2.x supports (6 and above)`);
-  if (version >= 128) throw new CheeseCutterError("stereo (2-SID, ccstereo) CheeseCutter songs are not supported yet (the song has revision 128 or above)");
+  if (version === CT.STEREO_REVISION) throw new CheeseCutterError("song revision 128 is not written by any known version of CheeseCutter");
   const clock = d[o++]!, multiplier = d[o++]!, sidModel = d[o++]!, fppres = d[o++]!;
   const speeds = Uint8Array.from(d.subarray(o, o + 32));
   o += 32;
   // The loader reads the two highlight bytes only for revisions above 10.
   let highlight = 4, highlightOffset = 0;
   if (version > 10) { highlight = d[o++]!; highlightOffset = d[o++]!; }
+  const second = version > CT.STEREO_REVISION ? { sidModel: d[o++]!, fppres: d[o++]! } : undefined;
   if (multiplier < 1 || multiplier > 15) throw new CheeseCutterError(`the multiplier ${multiplier} is outside 1..15`);
   const image = Uint8Array.from(d.subarray(0, CT.IMAGE));
   const pointers: number[] = [];
@@ -115,7 +123,7 @@ export function parseCheeseCutter(bytes: Uint8Array): CtSong {
     orderLists.push(voices);
   }
   const song: CtSong = {
-    version, clock, multiplier, sidModel, fppres, speeds, highlight, highlightOffset,
+    version, clock, multiplier, sidModel, fppres, ...(second ? { second } : {}), speeds, highlight, highlightOffset,
     title: text(d.subarray(CT.TITLE, CT.TITLE + 32)), author: text(d.subarray(CT.TITLE + 32, CT.TITLE + 64)),
     release: text(d.subarray(CT.TITLE + 64, CT.TITLE + 96)), message: text(d.subarray(CT.TITLE + 96, CT.TITLE + 128)),
     instrumentNames, image, pointers, orderLists, trailer: Uint8Array.from(d.subarray(CT.SUBTUNE_DATA + CT.SUBTUNES * 3 * CT.TRACK_BYTES)),
@@ -130,6 +138,18 @@ export function parseCheeseCutter(bytes: Uint8Array): CtSong {
     if (p + CT.SEQ_BYTES > CT.IMAGE) throw new CheeseCutterError(`sequence ${n} starts at $${p.toString(16)}, which leaves no room for 256 bytes in the image`);
   }
   return song;
+}
+
+/** True for a song of the stereo editor: six voices on two SIDs. */
+export const isStereoCt = (song: Pick<CtSong, "version">): boolean => song.version > CT.STEREO_REVISION;
+
+/** Number of songs in the file; a song of a stereo file takes two subtunes. */
+export const ctSongCount = (song: CtSong): number => (isStereoCt(song) ? Math.ceil(subtuneCount(song) / 2) : subtuneCount(song));
+
+/** The order lists and the speed of song `n` (0-based): three lists, or six in a stereo file. */
+export function songOrderLists(song: CtSong, n: number): { lists: Uint8Array[]; speed: number } {
+  if (!isStereoCt(song)) return { lists: song.orderLists[n]!, speed: song.speeds[n]! };
+  return { lists: [...song.orderLists[n * 2]!, ...song.orderLists[n * 2 + 1]!], speed: song.speeds[n * 2]! };
 }
 
 /** Number of subtunes that hold data: the last one whose order lists differ from an empty list. */
@@ -150,6 +170,7 @@ export function writeCheeseCutter(song: CtSong): Uint8Array {
   d[o++] = song.version; d[o++] = song.clock; d[o++] = song.multiplier; d[o++] = song.sidModel; d[o++] = song.fppres;
   d.set(song.speeds, o); o += 32;
   d[o++] = song.highlight; d[o++] = song.highlightOffset;
+  if (song.second) { d[o++] = song.second.sidModel; d[o++] = song.second.fppres; }
   d.set(pad(song.title, 32), CT.TITLE); d.set(pad(song.author, 32), CT.TITLE + 32);
   d.set(pad(song.release, 32), CT.TITLE + 64); d.set(pad(song.message, 32), CT.TITLE + 96);
   for (let i = 0; i < CT.INSTRUMENTS; i++) d.set(pad(song.instrumentNames[i] ?? "", 32), CT.INSTRUMENT_NAMES + i * 32);

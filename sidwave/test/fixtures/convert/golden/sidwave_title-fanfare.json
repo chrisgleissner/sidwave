@@ -176,33 +176,25 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.444,
-    "compared": 2344
+    "agreement": 0.912,
+    "compared": 2360
    },
    "pulse": {
-    "agreement": 0.032,
+    "agreement": 1,
     "compared": 562
    },
    "cutoff": {
-    "agreement": 0.549,
+    "agreement": 0.776,
     "compared": 1584
    },
-   "calls": 2344,
+   "calls": 2360,
    "notes": {
-    "matched": 65,
-    "referenceUnmatched": 39,
-    "outputUnmatched": 17
+    "matched": 84,
+    "referenceUnmatched": 20,
+    "outputUnmatched": 20
    }
   },
   "losses": [
-   {
-    "stage": "plan",
-    "code": "voices.dropped",
-    "severity": "lost",
-    "count": 2,
-    "where": "v4,v3",
-    "message": "2 voices dropped to fit 3 voices (22 notes): kept v1, v2, v5, ranked by notes x pitch range."
-   },
    {
     "stage": "write",
     "code": "filter.approximated",
@@ -244,6 +236,13 @@
     "severity": "approx",
     "count": 1,
     "message": "Voice levels and chip volume changes are not exported; notes play at their instrument's sustain level and full volume."
+   },
+   {
+    "stage": "write",
+    "code": "warning",
+    "severity": "approx",
+    "count": 1,
+    "message": "The song has six channels: open it with GoatTracker Stereo or GTUltra, or export at most three voices for GoatTracker 2."
    }
   ]
  },
@@ -252,22 +251,22 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.44,
-    "compared": 2350
+    "agreement": 0.702,
+    "compared": 2256
    },
    "pulse": {
-    "agreement": 0.032,
+    "agreement": 0,
     "compared": 562
    },
    "cutoff": {
-    "agreement": 0.653,
+    "agreement": 0.417,
     "compared": 1584
    },
-   "calls": 2350,
+   "calls": 2256,
    "notes": {
-    "matched": 64,
-    "referenceUnmatched": 40,
-    "outputUnmatched": 18
+    "matched": 75,
+    "referenceUnmatched": 29,
+    "outputUnmatched": 0
    }
   },
   "losses": [
@@ -276,8 +275,8 @@
     "code": "voices.dropped",
     "severity": "lost",
     "count": 2,
-    "where": "v4,v3",
-    "message": "2 voices dropped to fit 3 voices (22 notes): kept v1, v2, v5, ranked by notes x pitch range."
+    "where": "v5,v3",
+    "message": "2 voices dropped to fit 3 voices (29 notes): kept v1, v2, v4, ranked by notes x pitch range."
    },
    {
     "stage": "write",
@@ -299,13 +298,6 @@
     "severity": "approx",
     "count": 122,
     "message": "61 vibrato(s) start after a delay in the score; the vibrato effect starts with the note. | Vibrato fade is not kept; the vibrato effect (04xy) has the speed and depth rounded to 15 steps each."
-   },
-   {
-    "stage": "write",
-    "code": "wavetable.dropped",
-    "severity": "approx",
-    "count": 4,
-    "message": "1 wavetable step(s) switch the gate off, which a waveform macro cannot do; the gate follows the note. | 3 wavetable step(s) use a register pitch, a hold or a glide that the arpeggio macro cannot hold and play the note's pitch."
    },
    {
     "stage": "write",
@@ -421,7 +413,7 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.458,
+    "agreement": 0.702,
     "compared": 2256
    },
    "pulse": {
@@ -429,13 +421,13 @@
     "compared": 562
    },
    "cutoff": {
-    "agreement": 0.621,
+    "agreement": 0.408,
     "compared": 1584
    },
    "calls": 2256,
    "notes": {
-    "matched": 61,
-    "referenceUnmatched": 43,
+    "matched": 75,
+    "referenceUnmatched": 29,
     "outputUnmatched": 0
    }
   },
@@ -445,8 +437,8 @@
     "code": "voices.dropped",
     "severity": "lost",
     "count": 2,
-    "where": "v4,v3",
-    "message": "2 voices dropped to fit 3 voices (22 notes): kept v1, v2, v5, ranked by notes x pitch range."
+    "where": "v5,v3",
+    "message": "2 voices dropped to fit 3 voices (29 notes): kept v1, v2, v4, ranked by notes x pitch range."
    },
    {
     "stage": "plan",
@@ -471,10 +463,10 @@
    },
    {
     "stage": "write",
-    "code": "voices.dropped",
-    "severity": "lost",
-    "count": 1,
-    "message": "Only the first three voices of the first SID are exported (the score has 3 voices)."
+    "code": "instrument.simplified",
+    "severity": "approx",
+    "count": 2,
+    "message": "The voices of more than one SID fit the three channels of one SID and are written there; they share its filter. | Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
    },
    {
     "stage": "write",
@@ -487,15 +479,8 @@
     "stage": "write",
     "code": "pulse.modulation",
     "severity": "approx",
-    "count": 1,
-    "message": "1 pulse or filter step(s) are rounded: an add per call is a whole number up to 255 (pulse) or an even number up to 254 (filter), a cadence is averaged, and a filter step of one call sets its cutoff."
-   },
-   {
-    "stage": "write",
-    "code": "instrument.simplified",
-    "severity": "approx",
-    "count": 1,
-    "message": "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."
+    "count": 2,
+    "message": "2 pulse or filter step(s) are rounded: an add per call is a whole number up to 255 (pulse) or an even number up to 254 (filter), a cadence is averaged, and a filter step of one call sets its cutoff."
    },
    {
     "stage": "write",
@@ -593,33 +578,25 @@
   "timbre": {
    "available": true,
    "waveform": {
-    "agreement": 0.433,
+    "agreement": 0.917,
     "compared": 2296
    },
    "pulse": {
-    "agreement": 0,
+    "agreement": 1,
     "compared": 562
    },
    "cutoff": {
-    "agreement": 0.623,
+    "agreement": 0.846,
     "compared": 1614
    },
    "calls": 2296,
    "notes": {
-    "matched": 51,
-    "referenceUnmatched": 53,
+    "matched": 73,
+    "referenceUnmatched": 31,
     "outputUnmatched": 10
    }
   },
   "losses": [
-   {
-    "stage": "plan",
-    "code": "voices.dropped",
-    "severity": "lost",
-    "count": 2,
-    "where": "v4,v3",
-    "message": "2 voices dropped to fit 3 voices (22 notes): kept v1, v2, v5, ranked by notes x pitch range."
-   },
    {
     "stage": "plan",
     "code": "bend.dropped",
@@ -660,7 +637,7 @@
     "code": "expression.dropped",
     "severity": "approx",
     "count": 1,
-    "message": "Note velocities (24 distinct values) are not exported; the module plays at full volume."
+    "message": "Note velocities (29 distinct values) are not exported; the module plays at full volume."
    }
   ]
  }

@@ -34,7 +34,9 @@ export interface GtSong {
   magic: string;
   family: "GoatTracker 1.x" | "GoatTracker 2.0 beta" | "GoatTracker 2.x";
   name: string; author: string; copyright: string;
-  /** Per subsong, three order lists as stored: entries, LOOPSONG (0xff) and the loop position. */
+  /** Channels of the song: 3, or 6 in a stereo song of GoatTracker Stereo or GTUltra (channels 4 to 6 play the second SID). */
+  channels: 3 | 6;
+  /** Per subsong, one order list per channel as stored: entries, LOOPSONG (0xff) and the loop position. */
   songs: Uint8Array[][];
   /** Instruments 1..63 (index 0 is unused). */
   instruments: GtInstrument[];
@@ -85,12 +87,29 @@ function makeSpeed(l: Uint8Array, r: Uint8Array, data: number, mode: number): nu
   return -1;
 }
 
-function readOrderLists(r: Reader, songs: Uint8Array[][]): void {
+/**
+ * True when the order lists at `pos` are those of a song with six channels. A stereo song has the magic of a mono song and no mark; the
+ * stereo editors recognise it by its order lists: six lists per subsong, each of which ends with LOOPSONG and a loop position inside it.
+ */
+function isStereo(b: Uint8Array, pos: number): boolean {
+  const amount = b[pos++] ?? 0;
+  for (let d = 0; d < amount * 6; d++) {
+    const length = b[pos]!;
+    if (!(pos + length + 1 < b.length) || length < 1 || b[pos + length] !== GT.LOOPSONG || b[pos + length + 1]! > length) return false;
+    pos += length + 2;
+  }
+  return amount > 0;
+}
+
+/** Tag of the editor settings that GTUltra appends to a song. */
+const ULTRA_SETTINGS = 0x1f;
+
+function readOrderLists(r: Reader, songs: Uint8Array[][], channels: number): void {
   const amount = r.u8();
   if (amount > GT.MAX_SONGS) throw new GoatTrackerError(`the file has ${amount} songs; the limit is ${GT.MAX_SONGS}`);
   for (let d = 0; d < amount; d++) {
     const lists: Uint8Array[] = [];
-    for (let c = 0; c < GT.MAX_CHN; c++) {
+    for (let c = 0; c < channels; c++) {
       const length = r.u8();
       lists.push(Uint8Array.from(r.bytes(length + 1)));
     }
@@ -109,12 +128,13 @@ export function parseGoatTracker(input: Uint8Array): GtSong {
   r.pos = 4;
   const song: GtSong = {
     magic, family: magic === "GTS!" ? "GoatTracker 1.x" : magic === "GTS2" ? "GoatTracker 2.0 beta" : "GoatTracker 2.x",
-    name: "", author: "", copyright: "", songs: [], instruments: Array.from({ length: GT.MAX_INSTR }, emptyInstrument),
+    name: "", author: "", copyright: "", channels: 3, songs: [], instruments: Array.from({ length: GT.MAX_INSTR }, emptyInstrument),
     ltable: Array.from({ length: 4 }, () => new Uint8Array(GT.MAX_TABLELEN)), rtable: Array.from({ length: 4 }, () => new Uint8Array(GT.MAX_TABLELEN)),
     patterns: [], conversions: [],
   };
   song.name = text(r.bytes(32)); song.author = text(r.bytes(32)); song.copyright = text(r.bytes(32));
-  readOrderLists(r, song.songs);
+  if (magic !== "GTS!" && magic !== "GTS2" && isStereo(input, r.pos)) song.channels = 6;
+  readOrderLists(r, song.songs, song.channels);
   const readPatterns4 = (convert?: (rows: Uint8Array) => void): void => {
     const amount = r.u8();
     if (amount > GT.MAX_PATT) throw new GoatTrackerError(`the file has ${amount} patterns; the limit is ${GT.MAX_PATT}`);
@@ -141,6 +161,13 @@ export function parseGoatTracker(input: Uint8Array): GtSong {
       song.ltable[c]!.set(r.bytes(size)); song.rtable[c]!.set(r.bytes(size));
     }
     readPatterns4();
+    // GTUltra settings: five bytes and three 32-bit values, the last of which is the number of channels the song plays on. A song for 9
+    // or 12 channels is stored as pairs of subsongs with six channels each.
+    if (input[r.pos] === ULTRA_SETTINGS && r.pos + 18 <= input.length) {
+      const channels = input[r.pos + 14]!;
+      if (channels === 3 && song.channels === 6) { song.channels = 3; song.songs = song.songs.map((lists) => lists.slice(0, 3)); }
+      if (channels > 6) song.conversions.push(`the song has ${channels} channels in GTUltra, stored as pairs of subsongs; each subsong is read as a song of six channels`);
+    }
   } else if (magic === "GTS2") {
     const amount = r.u8();
     if (amount > GT.MAX_INSTR - 1) throw new GoatTrackerError(`the file has ${amount} instruments; the limit is ${GT.MAX_INSTR - 1}`);
@@ -390,6 +417,7 @@ const pad = (value: string, size: number): Uint8Array => {
 
 /** Writes a GTS5 song file (the format of GoatTracker 2.77). */
 export function writeGoatTracker(song: Pick<GtSong, "name" | "author" | "copyright" | "songs" | "instruments" | "ltable" | "rtable" | "patterns">): Uint8Array {
+  if (song.songs.some((lists) => lists.length !== 3 && lists.length !== 6)) throw new GoatTrackerError("a song has three order lists, or six in a stereo song");
   const out: number[] = [0x47, 0x54, 0x53, 0x35];
   const put = (bytes: ArrayLike<number>) => { for (let i = 0; i < bytes.length; i++) out.push(bytes[i]! & 0xff); };
   put(pad(song.name, 32)); put(pad(song.author, 32)); put(pad(song.copyright, 32));

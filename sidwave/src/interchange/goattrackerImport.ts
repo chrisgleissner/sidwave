@@ -115,7 +115,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   const units: Unit[][] = [];
   const loops: GoatTrackerImportReport["loop"] = [];
   const loopUnits: number[] = [];
-  for (let c = 0; c < GT.MAX_CHN; c++) {
+  for (let c = 0; c < song.channels; c++) {
     const list = lists[c]!;
     const rows: Row[] = [];
     const channelUnits: Unit[] = [];
@@ -164,7 +164,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   const rowTicks: number[] = [];
   let funkRows = 0, perChannel = 0;
   for (let r = 0; r < totalRows; r++) {
-    for (let c = 0; c < GT.MAX_CHN; c++) {
+    for (let c = 0; c < song.channels; c++) {
       const row = channels[c]![r];
       if (!row) continue;
       if (row.cmd === GT.CMD_SETTEMPO) {
@@ -343,7 +343,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   const bump = (key: string, n = 1): void => { events.set(key, (events.get(key) ?? 0) + n); };
   const voiceReports: GoatTrackerImportReport["voices"] = [];
   const trackerVoices: TrackerVoice[] = [];
-  for (let c = 0; c < GT.MAX_CHN; c++) {
+  for (let c = 0; c < song.channels; c++) {
     let state: ChannelState = { inst: 1, sounding: false, lastPitch: undefined, slide: false, vibrato: false };
     let notes = 0, shifted = 0, toneporta = 0;
     const order: TrackerOrderEntry[] = [];
@@ -457,6 +457,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
     title, ...(song.author ? { author: song.author } : {}), mode, instrumentDefs: defs,
     header: [`Imported from a ${song.family} song file (${song.magic}) by SIDWave.`, `One pattern row is ${rowsPerBeat === 1 ? "one beat" : `1/${rowsPerBeat} of a beat`}; see the import report for what was approximated or dropped.`,
       ...(song.copyright ? [`Copyright text of the source: ${song.copyright.replace(/[\r\n]/g, " ")}`] : [])],
+    ...(song.channels === 6 ? { extra: { sids: [{ id: "sid1", address: "$D400" }, { id: "sid2", address: "$D420" }] } } : {}),
     validate: options.validate !== false,
   });
   for (const loss of built.losses) losses.push(loss.message);

@@ -182,15 +182,18 @@ function instrumentFits(instrument: Record<string, unknown>, pitch: number, mode
 /** A tempo program as row lengths in player calls. */
 const callsOf = (entries: number[]): number[] => entries.map((e) => Math.max(1, e & 0x7f));
 
+/** The two SIDs of an SWS module: tracks 1 to 3 play the first, tracks 4 to 6 the second. */
+const STEREO_SIDS = [{ id: "sid1", address: "$D400" }, { id: "sid2", address: "$D420" }];
+
 /**
  * Imports the subtune as per-track order lists of shared patterns (`trackerSongToScore`): the order lists, their
  * transposition and loops, the tempo programs and the note-level effects stay in the score. Returns undefined when the
  * subtune needs the played-on-paper form: a tempo command in the middle of a pattern (a main tempo command changes all
- * tracks at once), a forward jump, an SWS module, or rows that are not a whole number of video frames.
+ * tracks at once), a forward jump, or rows that are not a whole number of video frames.
  */
 function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, options: SwmImportOptions): SwmImportResult | undefined {
-  if (m.kind === "sws" || m.speed > 8) return undefined;
-  const per = 3;
+  if (m.speed > 8) return undefined;
+  const per = m.kind === "sws" ? 6 : 3;
   const mode = options.mode ?? "PAL";
   const maxMidi = maxSidwaveMidi(mode);
   const speed = m.speed;
@@ -409,7 +412,7 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
   let out: ReturnType<typeof trackerSongToScore>;
   try {
     out = trackerSongToScore({ tempo: row16, voices, patterns, ...(speed > 1 ? { speed } : {}) }, {
-      title, ...(author ? { author } : {}), mode, validate: true,
+      title, ...(author ? { author } : {}), mode, validate: true, ...(m.kind === "sws" ? { extra: { sids: STEREO_SIDS } } : {}),
       header: [`Imported from a SID-Wizard ${m.kind.toUpperCase()} module (subtune ${subtune} of ${subtunes}) by SIDWave.`, `One pattern row is ${rb} beats on a frame grid; see the import report for what was approximated or dropped.`],
       instrumentDefs: defs,
     });
@@ -664,7 +667,7 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
   const doc: Record<string, unknown> = {
     sidwave: SIDWAVE_VERSION, title: title.slice(0, 80), ...(author ? { author: author.slice(0, 80) } : {}), tempo: Math.round(bpm * 1e6) / 1e6, mode,
     ...(m.speed > 1 ? { speed: m.speed } : {}),
-    ...(m.kind === "sws" ? { sids: [{ id: "sid1", address: "$D400" }, { id: "sid2", address: "$D420" }] } : {}),
+    ...(m.kind === "sws" ? { sids: STEREO_SIDS } : {}),
     ...(Object.keys(instruments).length ? { instruments } : {}), voices: voiceDefs, timeline,
   };
   const document = new yaml.Document(doc);

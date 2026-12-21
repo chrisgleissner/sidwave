@@ -9,6 +9,7 @@
 import type { ParsedSidwave } from "../sidwave.js";
 import { InterchangeLimitError } from "./errors.js";
 import { exportEvents, type ExportedInstrument, type ExportedScore, type ExportedWaveStep } from "./events.js";
+import { trackerVoices } from "./trackerVoices.js";
 import { filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
 import { LossCode, loss } from "./loss.js";
 import { planRowGrid } from "./rowGrid.js";
@@ -257,7 +258,7 @@ const ORDER_TEMPO_MAX = 0x3f;
 const TRACK_TEMPO_PROGRAM = 0x15;
 /** Longest tempo program of the format, and the bytes of its tempo table that programs can use beside the main and track tempos. */
 const MAX_TEMPO_PROGRAM = 32;
-const MAX_TEMPO_TABLE = 128 - 8;
+const MAX_TEMPO_TABLE = 128 - 14;
 
 /**
  * The grid of a score with tempo changes: every tempo has rows of a sixteenth note, of a whole number of frames or with a repeating
@@ -310,10 +311,9 @@ export function exportSwm(doc: ParsedSidwave, options: SwmExportOptions = {}): S
   const pitched = ev.voices.filter((v) => v.kind === "pitched" && v.notes.length > 0);
   const dropped = ev.voices.filter((v) => v.kind === "drums" && v.notes.length > 0);
   if (dropped.length) losses.push(loss(LossCode.NOTES_DRUMS, "lost", `Drum voices (${dropped.map((v) => `v${v.id}`).join(", ")}) are not exported: SID-Wizard drums are instruments, which this export does not build from SIDWave kits.`, { count: dropped.length }));
-  const voices = options.voiceIds ? pitched.slice(0, 3) : pitched.filter((v) => v.sid === 0).slice(0, 3);
-  const others = pitched.filter((v) => !voices.includes(v));
-  if (others.length) losses.push(loss(LossCode.VOICES_DROPPED, "lost", `Voices ${others.map((v) => `v${v.id}`).join(", ")} are not exported: an SWM module has three tracks (one SID).`, { count: others.length }));
-  if (voices.length === 0) throw new SwmError("the score has no pitched voice on the first SID to export");
+  const { voices, slots, channels, losses: voiceLosses } = trackerVoices(pitched, { chosen: options.voiceIds !== undefined, capacity: 6, mono: "an SWM module has three tracks (one SID)." });
+  losses.push(...voiceLosses);
+  if (voices.length === 0) throw new SwmError("the score has no pitched voice to export");
 
   // Row grid. The module's player speed is the score's. A row of a whole number of calls has the length of a sixteenth note
   // when the beat is a multiple of four calls to 0.35 %; else a tempo program gives the exact mean (below). The
@@ -365,7 +365,7 @@ export function exportSwm(doc: ParsedSidwave, options: SwmExportOptions = {}): S
 
   // Instruments.
   const voiceMask = new Map<number, number>();
-  voices.forEach((voice, v) => { for (const n of voice.notes) voiceMask.set(n.instrument, (voiceMask.get(n.instrument) ?? 0) | (1 << v)); });
+  voices.forEach((voice, v) => { for (const n of voice.notes) voiceMask.set(n.instrument, (voiceMask.get(n.instrument) ?? 0) | (1 << slots[v]! % 3)); });
   const instrumentIndex = new Map<number, number>();
   const instruments: SwmInstrument[] = [];
   const instReport: SwmExportResult["report"]["instruments"] = [];
@@ -395,11 +395,11 @@ export function exportSwm(doc: ParsedSidwave, options: SwmExportOptions = {}): S
   if (notes.jumps) losses.push(loss(LossCode.PULSE_MODULATION, "lost", `${notes.jumps} jump step(s) inside a pulse or filter table are not exported; only a jump at the end (a loop) is.`, { count: notes.jumps }));
 
   // Rows per track.
-  const trackRows: SwmRow[][] = [0, 1, 2].map(() => Array.from({ length: rowCount }, () => ({ note: 0 })));
+  const trackRows: SwmRow[][] = Array.from({ length: channels }, () => Array.from({ length: rowCount }, () => ({ note: 0 })));
   const trackReport: SwmExportResult["report"]["tracks"] = [];
   let folded = 0, effectsLost = 0, collided = 0;
   voices.forEach((v, t) => {
-    const rows = trackRows[t]!;
+    const rows = trackRows[slots[t]!]!;
     const sorted = [...v.notes].sort((a, b) => a.on.time - b.on.time);
     sorted.forEach((n, k) => {
       const on = rowOf(calls(n.on.time)), off = rowOf(calls(n.off.time));
@@ -458,7 +458,7 @@ export function exportSwm(doc: ParsedSidwave, options: SwmExportOptions = {}): S
   const sequences: Uint8Array[] = [];
   // A track without a voice plays empty patterns: the player reads a pattern even when an orderlist starts with the end mark, and
   // then plays whatever lies in memory, including tempo effects that change every track.
-  for (let t = 0; t < 3; t++) {
+  for (let t = 0; t < channels; t++) {
     const order: number[] = [];
     for (let c = 0; c < chunks; c++) {
       const from = cuts[c]!, to = changes.length ? cuts[c + 1] ?? rowCount : from + P;
@@ -483,7 +483,7 @@ export function exportSwm(doc: ParsedSidwave, options: SwmExportOptions = {}): S
   const header = doc.song.title ? `${(ev.author ?? "").slice(0, 16)}:${ev.title.slice(0, 22)}` : ev.author ?? "";
   const rowCalls = grid.segments[0]!.callsPerRow;
   const module: SwmModule = {
-    kind: "swm", loadAddress: 0x3333, speed: grid.speed, defaultPatternLength: P, driver: 0, tuning: 0, author: header.slice(0, 40),
+    kind: channels === 6 ? "sws" : "swm", loadAddress: 0x3333, speed: grid.speed, defaultPatternLength: P, driver: 0, tuning: 0, author: header.slice(0, 40),
     sequences, patterns, instruments, chordTable: Uint8Array.of(0x00, 0x7f), tempoTable: Uint8Array.from(programs.flatMap((chain) => chain.map((c, i) => (i === chain.length - 1 ? c | 0x80 : c)))),
     subtuneTempos: [[rowCalls | 0x80, rowCalls | 0x80]], header: defaultSwmHeader(),
   };

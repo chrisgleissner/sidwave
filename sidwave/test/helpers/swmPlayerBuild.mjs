@@ -56,6 +56,8 @@ function prepare(swm, sids) {
   mem.set(data, at("MUSICDATA"));
   const end = at("MUSICDATA") + data.length;
   mem[at("compzptr")] = end & 255; mem[at("compzptr") + 1] = end >> 8;
+  // The editor passes the address of the second SID to its exporter in memory.
+  if (sids > 1) { mem[at("SID2add")] = 0x20; mem[at("SID2add") + 1] = 0xd4; }
   const cpu = new Cpu6502(mem);
   // The module names its player variant (normal, medium, light, extra or bare); the exporter copies it to the player address.
   call(cpu, at("altplayers.CopyPlayer"), data[at("DRIVERTYPE_POS")]);
@@ -69,7 +71,7 @@ function prepare(swm, sids) {
 export function psidFromSwm(swm, { sids = 1, clock = "PAL" } = {}) {
   const { mem, last, start } = prepare(swm, sids);
   return Buffer.from(writeSidFile({
-    magic: "PSID", version: 2, loadAddress: start, initAddress: start, playAddress: start + 3, songs: 1, startSong: 1, speed: 0,
+    magic: "PSID", version: sids > 1 ? 3 : 2, ...(sids > 1 ? { secondSidAddress: 0xd420 } : {}), loadAddress: start, initAddress: start, playAddress: start + 3, songs: 1, startSong: 1, speed: 0,
     name: "swm", author: "", released: "", clock, payload: mem.subarray(start, last + 16),
   }, { strict: false }));
 }

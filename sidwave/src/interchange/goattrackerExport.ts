@@ -17,6 +17,7 @@ import { exportEvents, type EventExportOptions, type ExportedInstrument, type Ex
 import { GT, writeGoatTracker, type GtInstrument } from "./goattracker.js";
 import { InterchangeLimitError } from "./errors.js";
 import { waveSteps } from "./exportPrograms.js";
+import { trackerVoices } from "./trackerVoices.js";
 import { LossCode, loss, type LossSeverity, type TypedLoss } from "./loss.js";
 import { isJump, waveformBits, type FilterStep, type InstrumentProgram, type PulseStep, type TableProgram, type WaveStep } from "./program/index.js";
 
@@ -366,9 +367,10 @@ function exportGoatTrackerWith(doc: ParsedSidwave, options: EventExportOptions, 
   const callRate = score.callRate;
   const multiplier = Math.max(1, Math.round(callRate / fps));
   if (multiplier > 1) lose(LossCode.TIMING_MULTISPEED, "info", `The score calls its player ${multiplier} times per frame; a GoatTracker song file has no speed multiplier, so play it with goattrk2 -S${multiplier} or gt2reloc -S${multiplier} and import it with --speed ${multiplier}.`);
-  const voices = options.voiceIds ? score.voices.slice(0, 3) : score.voices.filter((v) => v.sid === 0).slice(0, 3);
-  if (!options.voiceIds && score.voices.length > voices.length) losses.push(`Only the first three voices of the first SID are exported (the score has ${score.voices.length} voices).`);
-  if (voices.length === 0) throw new RangeError("the score has no voice on the first SID");
+  const { voices, slots, channels, losses: voiceLosses } = trackerVoices(score.voices, { chosen: options.voiceIds !== undefined, capacity: 6, mono: "a mono song has three channels." });
+  losses.push(...voiceLosses);
+  if (voices.length === 0) throw new RangeError("the score has no voice to export");
+  if (channels === 6) warnings.push("The song has six channels: open it with GoatTracker Stereo or GTUltra, or export at most three voices for GoatTracker 2.");
 
   // Calls of ticks: the note times of the score are exact calls; other ticks follow the tempo map.
   const callOf = (seconds: number): number => Math.round(seconds * callRate);
@@ -474,7 +476,7 @@ function exportGoatTrackerWith(doc: ParsedSidwave, options: EventExportOptions, 
     out.ptr[GT.WTBL] = tables[GT.WTBL].add(wave.rows) + wave.start;
     const pulse = pulseRows(p, lose);
     if (pulse) out.ptr[GT.PTBL] = tables[GT.PTBL].add(pulse);
-    if (p.filter) out.ptr[GT.FTBL] = tables[GT.FTBL].add(filterRows(p.filter, (p.filterRoute.mask ?? 0) | (1 << channel), lose));
+    if (p.filter) out.ptr[GT.FTBL] = tables[GT.FTBL].add(filterRows(p.filter, (p.filterRoute.mask ?? 0) | (1 << channel % 3), lose));
     else if (p.filterRoute.filtered) staticFilter = true;
     if (p.vibrato) {
       const vib = gtVibrato(p.vibrato, callRate);
@@ -508,7 +510,8 @@ function exportGoatTrackerWith(doc: ParsedSidwave, options: EventExportOptions, 
   let shifted = 0, glides = 0, dropped = 0, maxError = 0;
   const channelRows: Uint8Array[] = [];
   const emptyRows = () => { const d = new Uint8Array(rows * 4); for (let r = 0; r < rows; r++) d[r * 4] = GT.REST; return d; };
-  for (const [channel, voice] of voices.entries()) {
+  for (const [index, voice] of voices.entries()) {
+    const channel = slots[index]!;
     const data = emptyRows();
     const notes = [...voice.notes].sort((a, b) => a.on.tick - b.on.tick || a.id - b.id);
     for (const [ni, note] of notes.entries()) {
@@ -529,9 +532,9 @@ function exportGoatTrackerWith(doc: ParsedSidwave, options: EventExportOptions, 
       maxError = Math.max(maxError, Math.abs(starts[row]! - onCall), Math.abs(starts[offRow]! - offCall));
       if (offRow < nextRow && offRow < rows && data[offRow * 4] === GT.REST) data[offRow * 4] = GT.KEYOFF;
     }
-    channelRows.push(data);
+    channelRows[channel] = data;
   }
-  while (channelRows.length < 3) channelRows.push(emptyRows());
+  for (let c = 0; c < channels; c++) channelRows[c] ??= emptyRows();
   for (const [row, [cmd, value]] of commands) { channelRows[0]![row * 4 + 2] = cmd; channelRows[0]![row * 4 + 3] = value; }
   if (maxError > 1) warnings.push(`Some note starts or ends are up to ${maxError} calls away from their row.`);
   if (dropped) losses.push(loss(LossCode.NOTES_DROPPED, "lost", `${dropped} notes share a row with an earlier note of the same voice and are dropped.`, { count: dropped }));
