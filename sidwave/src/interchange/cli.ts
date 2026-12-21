@@ -451,7 +451,7 @@ export const INTERCHANGE_HELP = `  Examples (the format is detected from the fil
   GoatTracker: sidwave import song.sng --speed 2 --hard-restart-adsr 0000   (the -S multiplier and -A ADSR the song is played with; the file stores neither), --rows-per-beat 8 (rows per beat when not 4)
   CheeseCutter: sidwave import song.ct                                  (found by the CC2 magic or the .ct extension; --song <n> picks a subtune)
                 sidwave export score.yaml --driver song.ct -o out.ct    (--driver: any .ct file or the CheeseCutter player binary; SIDWave does not ship the player)
-  SID Factory II: sidwave import song.sf2                               (driver 11.xx; found by the 0x1337 id or the .sf2 extension; --song <n> picks a song)
+  SID Factory II: sidwave import song.sf2                               (drivers 11 to 16; found by the 0x1337 id or the .sf2 extension; --song <n> picks a song)
                 sidwave export score.yaml --driver sf2driver11_05.prg -o out.sf2   (--driver: an .sf2 file or a driver 11 PRG from the SID Factory II distribution)
 `;
 

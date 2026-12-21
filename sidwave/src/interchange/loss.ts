@@ -32,6 +32,7 @@ export const LossCode = {
   BEND_NOT_WRITTEN: "bend.not-written",
   COMMAND_DROPPED: "command.dropped",
   COMPILE_ADVISORY: "compile.advisory",
+  DRIVER_UNSUPPORTED: "driver.unsupported",
   EFFECTS_LEGATO: "effects.legato",
   EFFECTS_SFX: "effects.sfx",
   EXPRESSION_DROPPED: "expression.dropped",
