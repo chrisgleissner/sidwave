@@ -2116,7 +2116,7 @@ function normalizeKit(raw: unknown, path: string): Record<string, string> {
   if (!isPlainObject(raw) || !Object.keys(raw).length) throw new SidwaveValidationError(path, "expected kit keys mapped to instruments");
   for (const [key, instrument] of Object.entries(raw)) {
     if (!/^[A-Za-z]$/.test(key) || key.toUpperCase() in CHORD_QUALITIES || /^[A-Ga-g]$/.test(key) || typeof instrument !== "string") {
-      throw new SidwaveValidationError(path + "." + key, "use a one-letter key that is not a note, chord, rest or tie");
+      throw new SidwaveValidationError(path + "." + key, "use a one-letter key that is not a note, chord, rest or tie: a to g, r, m and M are taken, so name a clap or cymbal for example p, x or z");
     }
   }
   return { ...raw } as Record<string, string>;

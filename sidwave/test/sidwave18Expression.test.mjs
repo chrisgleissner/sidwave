@@ -235,3 +235,12 @@ test("every example of the draft section compiles", () => {
   assert.ok(examples.length >= 8);
   for (const example of examples) assert.doesNotThrow(() => compileSidwaveToPrg(parseSidwave(example)), example.slice(0, 60));
 });
+
+test("messages name the instrument, the pitch and the way out", () => {
+  const high = { ...lead, wavetable: [{ note: "+24", cents: 10 }] };
+  assert.throws(() => compile(score("B6 - - -", { inst: high })), /outside the playable SID frequency range on PAL: .* while B6 plays; the highest note is/);
+  const bare = score("C2 - - -", { more: { instruments: { a: { extends: "lib:filter_bass" } } } });
+  delete bare.sids;
+  assert.throws(() => compile(bare), /instrument "a" has a cutoff in Hz, of its own or from the instrument it extends: declare sids\[\]\.model/);
+  assert.throws(() => compile(score("c - - -", { more: { kit: { c: "lib:clap" } } })), /name a clap or cymbal for example p, x or z/);
+});

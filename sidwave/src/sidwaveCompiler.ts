@@ -1939,7 +1939,7 @@ function checkDetunedPitch(midi: number, inst: Instrument, cents: number, system
   for (const pitch of pitches) {
     const units = Math.round(midiToHz(pitch + cents / 100) * 16_777_216 / CLOCK_HZ[system]);
     if (pitch < 12 || pitch > 107 || units > 0xffff) {
-      throw new SidwaveValidationError(path, `wavetable, slide or detune pitch lies outside the playable SID frequency range on ${system}`);
+      throw new SidwaveValidationError(path, `the wavetable, slide or detune pitch lies outside the playable SID frequency range on ${system}: ${midiToNoteName(pitch)}${cents ? ` with ${cents} cents` : ""} while ${midiToNoteName(midi)} plays; the highest note is ${midiToNoteName(maxSidwaveMidi(system))}`);
     }
   }
 }
@@ -2177,7 +2177,7 @@ function arrangeChip(
               findings?.once("FILTER-IGNORED", String(instrumentName ?? `v${id}`), `bar ${barOf(b)} v${idByChannel?.get(id) ?? id}`, "Move the filter table to the owner voice or remove it");
             }
             if (!sid?.model && !isLibrary && JSON.stringify(fx.filtertable ?? "").includes('"hz"')) {
-              throw new SidwaveValidationError(`${patPath}.instrument`, "declare sids[].model before using a cutoff in Hz");
+              throw new SidwaveValidationError(`${patPath}.instrument`, `instrument ${JSON.stringify(instrumentName ?? `v${id}`)} has a cutoff in Hz, of its own or from the instrument it extends: declare sids[].model before using a cutoff in Hz`);
             }
             // The pitch only reaches the instrument through a wavetable. Without one, every pitch of the
             // entry yields an equal instrument, so it is built, serialised and pooled once.
