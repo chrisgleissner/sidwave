@@ -11,6 +11,12 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 - Slides of instruments with a wave program of their own are exported by the CheeseCutter, SID Factory II, SID-Wizard, Furnace and GoatTracker exporters where the format holds the steps, and slides in register units as slide commands in CheeseCutter, SID Factory II and GoatTracker. The GoatTracker importer reads the last form as `slide`.
 - Furnace import: cutoff, resonance, filter mode and their macros become a filter table, and the vibrato effect `04xy` a vibrato.
 
+- Six voices on two SIDs: export and import of GoatTracker Stereo and GTUltra songs (`.sng` with six order lists), SID-Wizard `.sws` modules and CheeseCutter stereo songs (revision 129, with a driver of the stereo editor). `sidwave convert` writes a six-channel file for a score with more than three voices; `--voices 3` keeps a song for one SID. Before, the exporters wrote the first three voices of the first SID, and stereo CheeseCutter files were refused.
+
+### Changed
+
+- For a target without drums (`sidwave convert` to CheeseCutter, SID-Wizard, SID Factory II and Furnace), a drum voice is kept only when no pitched voice needs its place.
+
 ### Fixed
 
 - SID-Wizard vibrato depth: the export wrote and the import read about twice the depth that the SID-Wizard player plays.
