@@ -150,20 +150,20 @@ test("--dry-run writes nothing; --strict exits 1 on a lost loss and writes nothi
   assert.equal(dry.code, 0);
   assert.equal(fs.existsSync(path.join(dir, "out.mid")), false);
   assert.match(dry.out, /dry run, would write .*out\.mid; nothing written/);
-  // Five voices to GoatTracker: two voices are lost.
+  // Five voices to a GoatTracker song for one SID: two voices are lost.
   const five = copy(dir, score("sidwave-1.2/title_fanfare.yaml"), "fanfare.yaml");
   assert.ok(fs.existsSync(five));
-  const strict = await run(["convert", "fanfare.yaml", "out.sng", "--strict"], dir);
+  const strict = await run(["convert", "fanfare.yaml", "out.sng", "--voices", "3", "--strict"], dir);
   assert.equal(strict.code, 1);
   assert.equal(fs.existsSync(path.join(dir, "out.sng")), false);
   assert.match(strict.out, /voices\.dropped/);
   assert.match(strict.out, /nothing was written/);
-  const json = JSON.parse((await run(["convert", "fanfare.yaml", "out.sng", "--strict", "--json"], dir)).out);
+  const json = JSON.parse((await run(["convert", "fanfare.yaml", "out.sng", "--voices", "3", "--strict", "--json"], dir)).out);
   assert.equal(json.ok, false);
   assert.equal(json.result.strictFailed, true);
   assert.deepEqual(json.result.plan.dropped.length, 2);
   // Without --strict the conversion is written and the drop list is reported.
-  const lenient = await run(["convert", "fanfare.yaml", "out.sng"], dir);
+  const lenient = await run(["convert", "fanfare.yaml", "out.sng", "--voices", "3"], dir);
   assert.equal(lenient.code, 0);
   assert.match(lenient.out, /voices dropped: v\d, v\d/);
   assert.ok(fs.existsSync(path.join(dir, "out.sng")));
