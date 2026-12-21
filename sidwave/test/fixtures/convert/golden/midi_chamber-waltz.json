@@ -503,8 +503,57 @@
   ]
  },
  "midi:chamber-waltz -> sidwizard": {
-  "ok": false,
-  "category": "limit_exceeded",
-  "message": "the song needs 208 patterns per track; an SWM orderlist holds 124. Use patternRows 64 or a shorter score"
+  "ok": true,
+  "timbre": {
+   "available": true,
+   "waveform": {
+    "agreement": 1,
+    "compared": 3598
+   },
+   "pulse": {
+    "agreement": 1,
+    "compared": 1334
+   },
+   "cutoff": {
+    "agreement": 1,
+    "compared": 0
+   },
+   "calls": 3598,
+   "notes": {
+    "matched": 748,
+    "referenceUnmatched": 0,
+    "outputUnmatched": 0
+   }
+  },
+  "losses": [
+   {
+    "stage": "read",
+    "code": "tempo.quantised",
+    "severity": "approx",
+    "count": 15,
+    "message": "15 tempo change(s) fall inside a bar; SIDWave tempo changes at section starts, so each takes effect at the next bar line."
+   },
+   {
+    "stage": "plan",
+    "code": "tempo.folded",
+    "severity": "approx",
+    "count": 6,
+    "message": "6 tempo changes cannot be stored: the target has one tempo and the row grid carries the timing."
+   },
+   {
+    "stage": "write",
+    "code": "tempo.quantised",
+    "severity": "info",
+    "count": 6,
+    "message": "6 tempo change(s) are written as tempo commands at the start of a pattern on every track."
+   },
+   {
+    "stage": "write",
+    "code": "expression.dropped",
+    "severity": "approx",
+    "count": 1,
+    "message": "Note velocities (7 distinct values) are not exported; the module plays at full volume."
+   }
+  ]
  }
 }

@@ -256,11 +256,11 @@
     "compared": 2707
    },
    "pulse": {
-    "agreement": 0.428,
+    "agreement": 0.429,
     "compared": 1745
    },
    "cutoff": {
-    "agreement": 0.288,
+    "agreement": 0.502,
     "compared": 299
    },
    "calls": 2707,

@@ -205,6 +205,22 @@ test("SID-Wizard: tempo changes are written on every track at the start of a pat
   }
 });
 
+test("SID-Wizard: a tempo change in the middle of a bar reads back as sections with metres of their own", () => {
+  const { bytes } = exportSwm(parseSidwave(yaml.stringify({
+    sidwave: 1.7, title: "Change", tempo: 125.3114, meter: "2/4",
+    instruments: { a: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 2048 } },
+    voices: [1, 2].map((id) => ({ id, instrument: "a", patterns: { p: { length: 0.5, bars: 1, groove: "C4 E4 G4 C5" }, q: { length: 0.5, bars: 1, groove: "C4 E4 G4 C5 E5 G5 C5 G4 E4 C4" } } })),
+    timeline: [{ section: "one", bars: 4, layers: { v1: "p", v2: "p" } }, { section: "two", bars: 1, tempo: 187.967, layers: { v1: "p", v2: "p" } }, { section: "three", bars: 1, meter: "5/4", layers: { v1: "q", v2: "q" } }],
+  })));
+  assert.deepEqual(parseSwm(bytes).patterns.map((p) => p.rows.length), [32, 8, 20, 32, 8, 20]);
+  const back = importSwm(bytes);
+  assert.deepEqual(back.report.losses, []);
+  const starts = exportEvents(parseSidwave(back.yaml)).voices.map((v) => v.notes.map((n) => Math.round(n.on.time * 50.124542)));
+  // Eighth notes of 12 calls, of 8 calls in the four notes after the tempo change, and of 12 calls again.
+  const calls = [...Array.from({ length: 16 }, (_, i) => i * 12), ...[0, 1, 2, 3].map((i) => 192 + i * 8), ...Array.from({ length: 10 }, (_, i) => 224 + i * 12)];
+  assert.deepEqual(starts, [calls, calls, []], "the third track of the module is empty");
+});
+
 test("SID-Wizard: the tempo of a row of whole calls is an orderlist command, another tempo is a tempo program; the tracks without a voice hold them too", () => {
   const whole = parseSwm(exportSwm(tempoChange(125.3114, 150.3737)).bytes);
   assert.equal(whole.tempoTable.length, 0);

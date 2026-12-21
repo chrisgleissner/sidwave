@@ -417,6 +417,8 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
     if (error instanceof GridScoreError || error instanceof SidwaveValidationError) return undefined;
     throw error;
   }
+  // Tracks of unlike patterns have no timeline entry that could hold a tempo change of the order lists: the played-out form keeps it.
+  if (out.losses.some((loss) => /\.order\[\d+\]\.tempo$/.test(loss.field))) return undefined;
   for (const loss of out.losses) if (!loss.field.startsWith("instruments.")) lose(loss.message);
   if (effectRows === 0) void effectRows;
   const callRate = m.speed * (mode === "PAL" ? 985_248 / 19_656 : 1_022_727 / 17_095);

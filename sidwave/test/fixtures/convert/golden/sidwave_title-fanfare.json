@@ -260,7 +260,7 @@
     "compared": 562
    },
    "cutoff": {
-    "agreement": 0,
+    "agreement": 0.653,
     "compared": 1584
    },
    "calls": 2350,
