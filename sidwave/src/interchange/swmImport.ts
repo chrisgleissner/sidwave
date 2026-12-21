@@ -146,11 +146,12 @@ export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | 
   const timer = ctrl & 3;
   out.hard_restart = timer === 0 ? { frames: 0 } : { frames: timer, adsr: [d[1]! >> 4, d[1]! & 15, d[2]! >> 4, d[2]! & 15], ...(ctrl & 8 ? { test: true } : {}) };
   // Vibrato (player.asm, SETVIBR and SETFMOD): the high nibble of byte 5 is the amplitude, the low nibble the rate (a period of 2 x rate calls);
-  // byte 6 is the delay in calls. Each call adds the frequency of the note `4 x amplitude - 96` semitones from the played note, for half a
-  // period, so the swing is `2^((4 x amplitude - 96) / 12) x rate / 2` of the note frequency on each side, whatever the note.
+  // byte 6 is the delay in calls. Each call adds the frequency of the note `4 x amplitude - 108` semitones from the played note, for half a
+  // period, so the swing is `2^((4 x amplitude - 108) / 12) x rate / 2` of the note frequency on each side, whatever the note. Checked
+  // against the frequencies that the player writes (test/interchangeSwmPlayer.test.mjs).
   const vibRate = d[5]! & 15, vibAmp = d[5]! >> 4;
   if (vibRate !== 0 && vibAmp !== 0) {
-    const swing = 2 ** ((4 * vibAmp - 96) / 12) * vibRate / 2;
+    const swing = 2 ** ((4 * vibAmp - 108) / 12) * vibRate / 2;
     const depth = Math.max(0.03, Math.min(6, Math.round(12 * Math.log2(1 + swing) * 1000) / 1000));
     const rate = Math.max(0.2, Math.min(12, Math.round((callRate / (2 * vibRate)) * 1000) / 1000));
     out.vibrato = { depth, rate, ...((d[6]! & 0x7f) > 0 ? { delay: d[6]! & 0x7f } : {}) };
@@ -275,6 +276,7 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
   const rb = [0.25, 0.125, 0.0625, 0.03125, 0.5, 1, 2].find((c) => { const bpm = (60 * callRateFps * c) / meanFrames; return bpm >= 60 && bpm <= 200; }) ?? 0.25;
   const row16 = { framesPerRow: framesOf(base), rowBeats: rb };
   let shiftedTotal = 0, effectRows = 0;
+  const changesTempo = lists.some((l) => l.entries.some((e) => e.tempo));
   for (const [t, list] of lists.entries()) {
     const order: TrackerVoice["order"] = [];
     let inst = 0, sounding = false, pitch: number | undefined, notes = 0, gateOffs = 0, idx = 0, program = base, running = row16.framesPerRow;
@@ -282,7 +284,10 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
       const rows = patternOf(entry.ptn);
       if (entry.tempo) { program = entry.tempo; idx = 0; }
       const n = program.length;
-      const rotated = framesOf(program.map((_, i) => program[(i + idx) % n]!));
+      // A section of a timeline starts its row lengths again, so a song with tempo changes lists the row lengths of the whole
+      // pattern when the program does not end with it.
+      const listed = changesTempo && rows.length % n !== 0 ? rows : program;
+      const rotated = framesOf(listed.map((_, i) => program[(i + idx) % n]!));
       const tempo: TrackerTempo | undefined = rotated.join() === running.join() ? undefined : { framesPerRow: rotated, rowBeats: rb };
       if (tempo) running = rotated;
       idx = (idx + rows.length) % n;
