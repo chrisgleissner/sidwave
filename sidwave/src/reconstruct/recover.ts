@@ -77,8 +77,14 @@ export const VIBRATO_MAX_DELAY_CALLS = 64;
 /** At most this many distinct notes of an instrument are checked by every vibrato candidate. */
 export const VIBRATO_MAX_MEMBERS = 24;
 /** The language limits of the player, shared by all instruments of a score: distinct instrument shapes and steps per table kind. */
-export const MAX_INSTRUMENT_SHAPES = 63;
-export const MAX_TABLE_STEPS_TOTAL = 255;
+/** The registers of the pitches that a recovered note may have (about C0 to B7), the widest step offset and the largest change per call. */
+const LOWEST_NOTE_REGISTER = 0x100;
+const HIGHEST_NOTE_REGISTER = 0xf000;
+const MAX_STEP_OFFSET = 36;
+const MAX_STEP_ADD = 0x1000;
+export const MAX_INSTRUMENT_SHAPES = 255;
+/** The player holds eight pages of 255 steps; one page is kept free for the steps that do not fill the others exactly. */
+export const MAX_TABLE_STEPS_TOTAL = 7 * 255;
 /** A gate-off span with changed ADSR before a note is a hard restart only up to this many frames; a longer span is an ordinary rest. */
 export const HARD_RESTART_MAX_FRAMES = 8;
 /** The 1.4 player ramps the volume over its first 15 frames; a tune whose volume is 15 for this many frames has no ramp. */
@@ -184,6 +190,10 @@ interface ProgramCall {
   offset: number;
   /** The exact frequency register when the call is not an equal-temperament pitch under the tuning (written as a wavetable `reg` step). */
   reg?: number;
+  /** Register units added to the frequency of the call before (a wavetable `add` step). */
+  add?: number;
+  /** The pitch of the call was written by markPitchSteps: `offset`, `add` or `reg` give it exactly. */
+  exact?: true;
   pw: number;
   /** The filter state while this voice is routed through the filter; absent when it is not. */
   filt?: { cutoff: number; res: number; type: number };
@@ -224,12 +234,17 @@ export interface RecoveredScore {
   extensions: LanguageExtension[];
   tuningEvidence: { distinctRegisters: number; matched: number; histogramModeCents: number };
   /** The language version of the emitted score: 1.5 only when it uses a 1.5 construct. */
-  languageVersion: "1.7";
+  languageVersion: "1.7" | "1.8";
   /** True when the original has no soft-start volume ramp, so the score sets player.soft_start to false. */
   softStartOff: boolean;
 }
 
 export interface RecoverOptions {
+  /**
+   * Recovers what a listener hears rather than the register writes of SIDWave 1.7: the tune's own call rate, the pitch of
+   * a note from the call that first sounds one, and slides, vibrato and drum pitches as SIDWave 1.8 wavetable steps.
+   */
+  audible?: boolean;
   /** Title of the emitted score. */
   title?: string;
   /**
@@ -500,17 +515,19 @@ function writtenSpacing(ir: FrameIr, from: number): number {
  * When the rate is a whole number of calls per frame within CALL_RATE_TOLERANCE, a row is one play period. Otherwise the
  * speed is the next whole number above the rate, so that the score's calls are never further apart than the tune's.
  */
-export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number): CallGrid {
+export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number, exactRate = false): CallGrid {
   const calls = ir.calls;
   const n = Math.max(0, calls.length - from);
   const period = playPeriodCycles ?? measuredPeriod(ir, from);
   const rate = ir.frameCycles / period;
   const nearest = Math.max(1, Math.round(rate));
-  const retimed = n >= 2 && Math.abs(rate - nearest) > CALL_RATE_TOLERANCE * nearest;
+  const offGrid = n >= 2 && Math.abs(rate - nearest) > CALL_RATE_TOLERANCE * nearest;
   // A player that never writes on two calls in a row needs a row for each call that writes, not for each player call: the
   // speed of a retimed grid then follows the shortest spacing of those calls (all but COMMON_SPACING_OUTLIERS of them).
   const written = writtenSpacing(ir, from);
-  const sparse = retimed && written >= GAP_COUNT_MIN_PERIODS * period;
+  const sparse = offGrid && written >= GAP_COUNT_MIN_PERIODS * period;
+  // With `call_rate` the score calls the player at the tune's own rate.
+  const retimed = offGrid && (!exactRate || sparse);
   const speed = retimed ? Math.max(1, Math.ceil(ir.frameCycles / (sparse ? written : period))) : nearest;
   const rowCycles = retimed ? ir.frameCycles / speed : period;
   const rows = new Int32Array(n);
@@ -565,12 +582,27 @@ function reproducer(ir: FrameIr, sid: number, voice: number, call: number): Repr
 
 // ---- step 2: tuning ------------------------------------------------------------------------------------------------
 
-function estimateTuning(tracks: Track[], clockHz: number): { cents: number; distinct: number; matched: number; mode: number; counts: Map<number, number> } {
+/** True when a voice sounds a pitch at a call: a waveform other than noise, no test bit, and a register inside the note range. */
+function soundsPitch(track: Track, k: number): boolean {
+  const c = track.ctl[k]!;
+  return (c & 0x70) !== 0 && (c & 0x88) === 0 && track.freq[k]! >= LOWEST_NOTE_REGISTER && track.freq[k]! < HIGHEST_NOTE_REGISTER;
+}
+
+/** The call that gives a note its pitch: the first one that sounds a pitch before the gate goes off, else the first call. */
+function pitchCall(track: Track, start: number): number {
+  for (let k = start; k < track.ctl.length && track.ctl[k]! & 1; k++) if (soundsPitch(track, k)) return k;
+  return start;
+}
+
+function estimateTuning(tracks: Track[], clockHz: number, audible = false): { cents: number; distinct: number; matched: number; mode: number; counts: Map<number, number> } {
   const counts = new Map<number, number>();
   for (const t of tracks) {
     // Only the frequency at a gate-on edge is a note pitch; later calls of a note may be modulated.
     for (let k = 0; k < t.freq.length; k++) {
-      if (t.ctl[k]! & 1 && (k === 0 || !(t.ctl[k - 1]! & 1)) && t.freq[k]! > 0) counts.set(t.freq[k]!, (counts.get(t.freq[k]!) ?? 0) + 1);
+      if (t.ctl[k]! & 1 && (k === 0 || !(t.ctl[k - 1]! & 1)) && t.freq[k]! > 0) {
+        const freq = t.freq[audible ? pitchCall(t, k) : k]!;
+        if (freq > 0) counts.set(freq, (counts.get(freq) ?? 0) + 1);
+      }
     }
   }
   if (!counts.size) return { cents: 0, distinct: 0, matched: 0, mode: 0, counts };
@@ -646,7 +678,7 @@ function extractTracks(ir: FrameIr, first: number): Track[] {
 }
 
 function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: number, maxMidi: number, notes: { unsupported: Array<{ call: number; kind: string; detail: string }> },
-  lead: boolean): NoteSegment[] {
+  lead: boolean, audible = false, restartUnit = speed): NoteSegment[] {
   const n = track.ctl.length;
   const starts: number[] = [];
   for (let k = 0; k < n; k++) if (track.ctl[k]! & 1 && (k === 0 || !(track.ctl[k - 1]! & 1))) starts.push(k);
@@ -669,7 +701,7 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
         let test = false;
         for (let k = r; k < start; k++) if (track.ctl[k]! & 8) test = true;
         const silent = track.ctl.subarray(r, start).every((c) => (c & 0xf0) === 0) && (track.ctl[prev.start]! & 0xf0) !== 0;
-        if (start - r <= HARD_RESTART_MAX_FRAMES * speed) restart = { calls: start - r, ad: rAd, sr: rSr, test, ...(silent ? { silent } : {}) };
+        if (start - r <= HARD_RESTART_MAX_FRAMES * restartUnit) restart = { calls: start - r, ad: rAd, sr: rSr, test, ...(silent ? { silent } : {}) };
       }
     }
     const seg: NoteSegment = {
@@ -735,12 +767,13 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
     // A note that starts with a frequency of zero (a test bit call) takes its pitch from the first call that sounds.
     let pitched = seg.start;
     while (pitched + 1 < progEnd && track.freq[pitched] === 0) pitched++;
+    if (audible) pitched = Math.min(progEnd - 1, pitchCall(track, seg.start));
     const base = exactSemitone(track.freq[pitched]!, tune, clockHz);
     seg.pitchApprox = base === undefined;
     seg.midi = base ?? Math.max(MIDI_MIN, Math.min(maxMidi, track.freq[pitched] ? nearestSemitone(track.freq[pitched]!, tune.cents, clockHz) : 60));
     // The vibrato continues through the release and the restart calls, so the whole span up to the next note is checked.
     for (let k = seg.start; k < (next ? next.start : n); k++) seg.freqs.push(track.freq[k]!);
-    seg.modulated = seg.freqs.some((f) => exactSemitone(f, tune, clockHz) === undefined);
+    seg.modulated = !audible && seg.freqs.some((f) => exactSemitone(f, tune, clockHz) === undefined);
     if (seg.modulated) notes.unsupported.push({ call: seg.start, kind: "pitch", detail: "frequency register is not an equal-temperament semitone under the measured tuning" });
     for (let k = seg.start; k < progEnd; k++) {
       const m = exactSemitone(track.freq[k]!, tune, clockHz);
@@ -753,7 +786,8 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
         ...(track.route[k]! & (1 << track.voice) ? { filt: { cutoff: track.cutoff[k]!, res: track.route[k]! >> 4, type: track.mode[k]! & 0x70 } } : {}),
       });
     }
-    markSlides(seg, track, progEnd, clockHz);
+    if (audible) markPitchSteps(seg, track, tune, clockHz);
+    else markSlides(seg, track, progEnd, clockHz);
     // Pitch that is approximated keeps the semitone offset of the first call.
     if (seg.length < 1) seg.length = 1;
   }
@@ -880,6 +914,31 @@ function matchesVibrato(ft: number, up: [number, number], down: [number, number]
 
 
 /**
+ * Writes the pitch of every call as a wavetable step can play it exactly: a semitone offset from the note, an absolute
+ * register (drum noise, and pitches outside the note range), or register units added to the pitch of the call before
+ * (slides and vibrato of any shape). The choice depends only on earlier calls, so a shorter note of the same instrument
+ * gets the start of the same steps.
+ */
+function markPitchSteps(seg: NoteSegment, track: Track, tune: TuningSpec, clockHz: number): void {
+  let slope = 0;
+  for (const [i, call] of seg.program.entries()) {
+    const k = seg.start + i;
+    const freq = track.freq[k]!;
+    const change = i ? freq - track.freq[k - 1]! : 0;
+    const m = exactSemitone(freq, tune, clockHz);
+    const offset = m === undefined ? undefined : m - seg.midi;
+    delete call.reg;
+    call.exact = true;
+    call.offset = 0;
+    if (i && slope && change === slope) call.add = change;
+    else if (offset === 0) slope = 0;
+    else if (offset !== undefined && Math.abs(offset) <= MAX_STEP_OFFSET && (soundsPitch(track, k) || freq < LOWEST_NOTE_REGISTER)) { call.offset = offset; slope = 0; }
+    else if (i && Math.abs(change) < MAX_STEP_ADD && soundsPitch(track, k) && soundsPitch(track, k - 1)) { call.add = change; slope = change; }
+    else { call.reg = freq; slope = 0; }
+  }
+}
+
+/**
  * Marks runs of calls whose frequency registers are a linear interpolation in Hz between two equal-temperament
  * pitches (the `slide_to` of a wavetable step, which the player writes as raw registers, without the voice tuning).
  * The run starts on an equal-temperament call, ends on one, and the calls between are not equal-temperament pitches.
@@ -937,7 +996,7 @@ function dominantWave(program: ProgramCall[]): number | undefined {
 }
 
 function sameCall(a: ProgramCall, b: ProgramCall): boolean {
-  return a.wave === b.wave && a.gate === b.gate && a.offset === b.offset && a.pw === b.pw
+  return a.wave === b.wave && a.gate === b.gate && a.offset === b.offset && a.pw === b.pw && a.add === b.add && (a.exact ? a.reg === b.reg : true)
     && a.slide?.from === b.slide?.from && a.slide?.to === b.slide?.to && a.slide?.count === b.slide?.count
     && a.filt?.cutoff === b.filt?.cutoff && a.filt?.res === b.filt?.res && a.filt?.type === b.filt?.type;
 }
@@ -970,7 +1029,7 @@ function wavetableSteps(program: ProgramCall[], regSteps: boolean): Array<Record
       continue;
     }
     let j = i + 1;
-    const regOf = (x: ProgramCall): number | undefined => (regSteps ? x.reg : undefined);
+    const regOf = (x: ProgramCall): string | number | undefined => (x.add !== undefined ? `+${x.add}` : regSteps ? x.reg : undefined);
     while (j < program.length && !program[j]!.slide && program[j]!.wave === c.wave && program[j]!.gate === c.gate && program[j]!.offset === c.offset && regOf(program[j]!) === regOf(c)) j++;
     const name = stepWaveName(c.wave);
     if (!name) return undefined;
@@ -979,7 +1038,8 @@ function wavetableSteps(program: ProgramCall[], regSteps: boolean): Array<Record
     if (c.wave & 0x04) step.ring = true;
     if (c.wave & 0x02) step.sync = true;
     if (!c.gate) step.gate = false;
-    if (regSteps && c.reg !== undefined) step.reg = c.reg;
+    if (c.add !== undefined) step.add = c.add;
+    else if (regSteps && c.reg !== undefined) step.reg = c.reg;
     else if (c.offset !== 0) step.note = c.offset > 0 ? `+${c.offset}` : String(c.offset);
     step.calls = Math.min(255, j - i);
     steps.push(step);
@@ -1129,6 +1189,7 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
     const table: Record<string, unknown> = { steps: folded.steps };
     if (folded.loop !== undefined) table.loop = folded.loop;
     if (pulseResult!.wrap) table.wrap = true;
+    if (folded.steps.length > MAX_TABLE_STEPS && first.exact) folded.steps.length = MAX_TABLE_STEPS;
     if (folded.steps.length > MAX_TABLE_STEPS) gap.unsupported.push({ kind: "pulsetable", detail: `${folded.steps.length} steps exceed ${MAX_TABLE_STEPS}` });
     inst.pulsetable = table;
   } else if (first.pw !== 0x800 && first.pw >= 1 && first.pw <= 4094) {
@@ -1142,17 +1203,19 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
   if (filter) {
     const folded = foldLoop(filter);
     const table: Record<string, unknown> = { steps: folded.steps };
+    if (folded.steps.length > MAX_TABLE_STEPS && first.exact) folded.steps.length = MAX_TABLE_STEPS;
     if (folded.loop !== undefined) table.loop = folded.loop;
     inst.filtertable = table;
     gap.filterRecovered = true;
   } else if (program.some((c) => c.filt)) {
     gap.unsupported.push({ kind: "filtertable", detail: "the filter state of a routed note cannot be written as a filter table" });
   }
-  const needsWavetable = !name || program.some((c) => c.wave !== first.wave || !c.gate || c.offset !== 0 || !!c.slide || (regSteps && c.reg !== undefined));
+  const needsWavetable = !name || program.some((c) => c.wave !== first.wave || !c.gate || c.offset !== 0 || c.add !== undefined || !!c.slide || (regSteps && c.reg !== undefined));
   if (needsWavetable) {
     const steps = wavetableSteps(program, regSteps);
     if (steps) {
       const folded = foldLoop(steps);
+      if (folded.steps.length > MAX_TABLE_STEPS && first.exact) folded.steps.length = MAX_TABLE_STEPS;
       if (folded.steps.length > MAX_TABLE_STEPS) gap.unsupported.push({ kind: "wavetable", detail: `${folded.steps.length} steps exceed ${MAX_TABLE_STEPS}` });
       inst.wavetable = folded.steps;
       if (folded.loop !== undefined) inst.loop = folded.loop;
@@ -1357,6 +1420,7 @@ function simplifyInstrument(y: Record<string, unknown>, level: number): Record<s
  * differs from note to note).
  */
 function usesRegSteps(def: InstrumentDef, members: NoteSegment[]): boolean {
+  if (def.program[0]?.exact) return true;
   if (!members.some((m) => m.modulated)) return false;
   for (const m of members) {
     for (let k = 0; k < m.program.length; k++) if (m.program[k]!.reg !== def.program[k]?.reg) return false;
@@ -1413,7 +1477,7 @@ function exceedsBudget(document: Record<string, unknown>): boolean {
     compileSidwaveBytes(parseSidwave(YAML.stringify(document)), { format: "sid", loop: true });
     return false;
   } catch (error) {
-    return error instanceof Error && /more than 63 distinct|data exceeds 255 steps/.test(error.message);
+    return error instanceof Error && /more than \d+ distinct|data exceeds \d+ steps/.test(error.message);
   }
 }
 
@@ -1613,7 +1677,7 @@ export function withGlobalTable(source: FrameIr, recovered: RecoveredScore): Rec
   return {
     ...recovered, document: next, text: formatSidwave(YAML.stringify(next)), unsupported,
     extensions: recovered.extensions.filter((e) => e.id !== "global-register-sequence" && e.id !== "table-filtertable"),
-    languageVersion: "1.7", softStartOff: recovered.softStartOff || volume,
+    languageVersion: recovered.languageVersion, softStartOff: recovered.softStartOff || volume,
   };
 }
 
@@ -1655,7 +1719,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   // Rows are player calls of the score at absolute positions from the first call after the player's start-up on: write-less
   // calls are filled in, and a call rate that is not a whole multiple of the frame rate is placed on the calls of the next
   // higher speed. The start-up steps and the rows use the same grid.
-  const grid = callGrid(source, firstCall, options.playPeriodCycles);
+  const grid = callGrid(source, firstCall, options.playPeriodCycles, options.audible);
   ir = onCallGrid(source, firstCall, grid);
   const extract = (from: number): Track[] => extractTracks(ir, from).filter((t) => t.sid < sidsRecovered);
   let tracks = extract(firstCall);
@@ -1668,7 +1732,10 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     tracks = extract(rowStart);
   }
   const rows = ir.calls.length - rowStart;
-  const speed = grid.speed;
+  // An audible recovery writes the player's own call rate and counts frames in player calls, so that every restart, gate
+  // and table step keeps its length to the call.
+  const speed = options.audible ? 1 : grid.speed;
+  const callRate = options.audible ? ir.clockHz / grid.rowCycles : undefined;
   if (grid.retimed) {
     const rate = grid.callsPerFrame;
     // Listed first, as before the call grid existed.
@@ -1684,9 +1751,10 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
       },
     });
   }
-  let callsPerBeat = CALLS_PER_BEAT_PER_SPEED * speed;
-  if ((60 * frameRate * speed) / callsPerBeat > TEMPO_LIMIT) callsPerBeat = CALLS_PER_BEAT_PER_SPEED_FAST * speed;
-  const tempo = (60 * frameRate * speed) / callsPerBeat;
+  let callsPerBeat = CALLS_PER_BEAT_PER_SPEED * grid.speed;
+  const callsPerSecond = callRate ?? frameRate * speed;
+  if ((60 * callsPerSecond) / callsPerBeat > TEMPO_LIMIT) callsPerBeat = CALLS_PER_BEAT_PER_SPEED_FAST * grid.speed;
+  const tempo = (60 * callsPerSecond) / callsPerBeat;
   let cutNotes = 0;
   if (ir.sidCount > sidsRecovered) {
     unsupported.push({
@@ -1699,7 +1767,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const firstGateOf = (t: Track): number => { const k = t.ctl.findIndex((c) => (c & 1) !== 0); return k < 0 ? t.ctl.length : k; };
   const leading = new Set(tracks.filter((t) => firstGateOf(t) > 0 && needsLeadNote(ir, rowStart, t, firstGateOf(t))));
   const used = tracks.filter((t) => leading.has(t) || t.ctl.some((c) => c & 1));
-  const tuning = estimateTuning(used, ir.clockHz);
+  const tuning = estimateTuning(used, ir.clockHz, options.audible);
   // Gate-on registers that equal temperament under the measured shift does not explain get exact note registers (SIDWave 1.5 `tuning.registers`).
   const tune = buildNoteTable(tuning.counts, tuning.cents, ir.clockHz);
   let explained = 0;
@@ -1716,7 +1784,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     });
   }
   const gaps = { unsupported: [] as Array<{ call: number; kind: string; detail: string }> };
-  const segsByTrack = used.map((t) => segmentTrack(t, tune, ir.clockHz, speed, maxSidwaveMidi(system), gaps, leading.has(t)));
+  const segsByTrack = used.map((t) => segmentTrack(t, tune, ir.clockHz, speed, maxSidwaveMidi(system), gaps, leading.has(t), options.audible, grid.speed));
   // A note longer than MAX_NOTE_BEATS is cut, so that every pattern stays within the 64-beat limit of the language.
   for (const segs of segsByTrack) {
     for (const seg of segs) {
@@ -1809,7 +1877,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   }
   const segIndex = new Map<NoteSegment, number>();
   allSegs.forEach((seg, i) => segIndex.set(seg, i));
-  const callKey = (c: ProgramCall | undefined): string => c ? `${c.wave}:${c.gate}:${c.offset}:${c.pw}:${c.slide?.count ?? 0}:${c.filt?.cutoff ?? -1}` : "";
+  const callKey = (c: ProgramCall | undefined): string => c ? `${c.wave}:${c.gate}:${c.offset}:${c.pw}:${c.slide?.count ?? 0}:${c.filt?.cutoff ?? -1}:${c.add ?? ""}:${c.exact ? c.reg ?? "" : ""}` : "";
   for (const list of [...groups.values()].sort((a, b) => segIndex.get(a[0]!)! - segIndex.get(b[0]!)!)) {
     const sorted = [...list].sort((a, b) => b.program.length - a.program.length);
     // Representatives are bucketed by their first call: a program can only be a prefix of a representative with the same first call.
@@ -2004,13 +2072,13 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     ...(startSteps.length ? { start: startSteps.map((step) => step.map((w) => ({ reg: registerName(w.reg), value: w.value }))) } : {}),
   };
   const build = (layout: Layout): Record<string, unknown> => ({
-    sidwave: "1.7",
+    sidwave: callRate ? "1.8" : "1.7",
     ...(Object.keys(playerOptions).length ? { player: playerOptions } : {}),
     ...(useTable ? { tuning: { ...(tune.cents ? { cents: tune.cents } : {}), registers: Object.fromEntries([...tune.override].sort((a, b) => a[0] - b[0]).map(([midi, reg]) => [midiToNoteName(midi), reg])) } } : {}),
     title: options.title ?? "Reconstructed",
     tempo,
     mode: system,
-    speed,
+    ...(callRate ? { call_rate: callRate } : { speed }),
     ...(sidMap ? { sids: sidMap.map((sid, i) => {
       // The volume the tune holds shortly after the rows begin: a SID may receive it one or two calls later.
       const volume = (ir.calls[Math.min(ir.calls.length - 1, rowStart + SID_VOLUME_CALLS)]?.sids[i]?.regs[0x18] ?? 15) & 15;
@@ -2071,7 +2139,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     },
     unsupported, extensions: [...extensions.values()],
     tuningEvidence: { distinctRegisters: tuning.distinct, matched: tuning.matched, histogramModeCents: tuning.mode },
-    languageVersion: "1.7", softStartOff,
+    languageVersion: callRate ? "1.8" : "1.7", softStartOff,
   };
 }
 

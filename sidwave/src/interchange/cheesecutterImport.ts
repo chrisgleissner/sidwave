@@ -584,7 +584,7 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
     yaml = built.yaml;
     for (const loss of built.losses) losses.push(loss.message);
   } catch (error) {
-    if (error instanceof Error && /exceeds 255 steps/.test(error.message) && options.chords !== false && [...variants.values()].some((v) => v.chord !== undefined)) {
+    if (error instanceof Error && /data exceeds \d+ steps/.test(error.message) && options.chords !== false && [...variants.values()].some((v) => v.chord !== undefined)) {
       const again = importCheeseCutter(bytes, { ...options, chords: false });
       again.report.losses.unshift("Chord commands are not imported: the chord variants of the instruments exceed the 255 wavetable steps SIDWave allows in one score.");
       return again;

@@ -40,9 +40,9 @@ export function songDoc(doc: ParsedSidwave, index: number): ParsedSidwave {
  * The 32-bit PSID speed field: bit n is set when song n+1 is timed by the CIA timer, which is how the player runs a
  * song with more than one play call per video frame. A document without songs sets bit 0 for its speed.
  */
-export function psidSpeedBits(doc: Pick<ParsedSidwave, "songs" | "speed">): number {
+export function psidSpeedBits(doc: Pick<ParsedSidwave, "songs" | "speed" | "callRate">): number {
   const speeds = doc.songs ? doc.songs.map((song) => song.speed) : [doc.speed];
-  return speeds.reduce((bits, speed, i) => (speed > 1 ? (bits | (1 << i)) >>> 0 : bits), 0);
+  return speeds.reduce((bits, speed, i) => (speed > 1 || doc.callRate !== undefined ? (bits | (1 << i)) >>> 0 : bits), 0);
 }
 
 /**

@@ -180,6 +180,7 @@ function parseArgs(args: string[], command: string): Options {
       else options.output = value;
     } else if (inline !== undefined) throw new UsageError(`${arg} does not take a value`);
     else if (arg === "--loop") options.loop = true;
+    else if (arg === "--audible") options.run.audible = true;
     else if (arg === "--no-loop") options.loop = false;
     else if (arg === "--no-sampler" && command === "compile") options.noSampler = true;
     else if (arg === "--json") options.json = true;

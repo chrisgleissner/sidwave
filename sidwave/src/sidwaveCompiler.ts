@@ -3,6 +3,8 @@
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 // SIDWave to PRG Compiler
 
+import { assemblePlayer } from "./sidwave18/longBranches.js";
+import { layOutPages, MAX_TABLE_PAGES, MAX_TABLE_STEPS_TOTAL, pagedColumn, PAGED_TABLE_CYCLES, pageTableCode, TABLE_PAGE_STEPS } from "./sidwave18/pagedTables.js";
 import { MODERN_LIBRARY } from "./sidwaveInstrumentLibrary.js";
 export { SIDWAVE_INSTRUMENT_LIBRARY } from "./sidwaveInstrumentLibrary.js";
 import { Buffer } from "node:buffer";
@@ -12,7 +14,7 @@ import { digiTriggers, makeTimelineClock, rampValue, timelinePatternPasses, type
 import type { SampleStats } from "./sidwavePcm.js";
 import { addDigiPlayer, digiCyclesPerCall, digiDataAsm, digiPeakCycles, digiPeriod, validateDigiRate } from "./sidwaveDigi.js";
 import { buildSamplerBank, SAMPLER_OPCODE, samplerCommandCycles, samplerEmbeddedBytes, samplerFrameCommands, samplerFrames, samplerFrameWrites, samplerHits, samplerPlayerAsm, type SamplerBank, type SamplerBankEntry, type SamplerConfig, type SamplerEvents, type SamplerSpan } from "./sidwaveSampler.js";
-import { AssemblyError, assemblyToPrgDetailed } from "6502-toolkit/assembler";
+import { AssemblyError } from "6502-toolkit/assembler";
 import { sectionBarBeats, type GlobalTable } from "./sidwave.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidwave16/index.js";
 import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidwave16/tables.js";
@@ -398,7 +400,7 @@ function preparePlayerCore(doc: ParsedSidwave, { loop = true, compress = true, s
   const worstCaseCyclesPerCall = musicCycles + digiCycles;
   const budgetAt = (system: SystemMode) => arrangement.samples
     ? Math.floor((CYCLES_PER_FRAME[system] - 1_100) * sidwaveFrameRate(system) / arrangement.fps) - 500
-    : stockPlayerBudget(system, doc.speed);
+    : stockPlayerBudget(system, Math.max(doc.speed, arrangement.fps / sidwaveFrameRate(system)));
   const requiresTurbo = (system: SystemMode) => musicCycles + digiCyclesAt(system) > budgetAt(system);
   const turboOnly = Number(requiresTurbo("PAL")) | (Number(requiresTurbo("NTSC")) << 1);
   return { loop, streams, arrangement, digiCycles, worstCaseCyclesPerCall, budgetAt, requiresTurbo, turboOnly,
@@ -492,7 +494,7 @@ function prepareSongs(doc: ParsedSidwave, { loop = true, compress = true, song =
     const digiAt = (system: SystemMode) => samples ? digiCyclesPerCall(samples, part.fps, CLOCK_HZ[system]) : 0;
     const budgetAt = (system: SystemMode) => samples
       ? Math.floor((CYCLES_PER_FRAME[system] - 1_100) * sidwaveFrameRate(system) / part.fps) - 500
-      : stockPlayerBudget(system, part.speed);
+      : stockPlayerBudget(system, Math.max(part.speed, part.fps / sidwaveFrameRate(system)));
     return { musicCycles, digiAt, budgetAt, speed: part.speed };
   });
   const system = arrangement.system;
@@ -609,7 +611,7 @@ function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, t
   const { calls, aligned } = measuredCalls(arrangement, loop);
   if (calls > MEASURED_MAX_CALLS) return undefined;
   const extra = aligned ? 0 : GLOBAL_TABLE_VARIATION_CYCLES;
-  const prg = assemblyToPrgDetailed(buildPlayerAsm(arrangement, streams, loop, turboOnly), { fileName: "sidwave_player.asm", loadAddress: SIDWAVE_LOAD_ADDRESS }).prg;
+  const prg = assemblePlayer(buildPlayerAsm(arrangement, streams, loop, turboOnly), { fileName: "sidwave_player.asm", loadAddress: SIDWAVE_LOAD_ADDRESS }).prg;
   const mem = new Uint8Array(0x10000);
   mem.set(prg.subarray(2), SIDWAVE_LOAD_ADDRESS);
   mem[1] = 0x37;
@@ -652,7 +654,7 @@ function checkPlayerFits(prepared: PreparedPlayer): void {
   const asm = buildPlayerAsm(arrangement, streams.map(() => [OP.LOOP]), loop, turboOnly, false);
   let layout;
   try {
-    layout = assemblyToPrgDetailed(asm, { fileName: "sidwave_player.asm", loadAddress: SIDWAVE_LOAD_ADDRESS });
+    layout = assemblePlayer(asm, { fileName: "sidwave_player.asm", loadAddress: SIDWAVE_LOAD_ADDRESS });
   } catch (error) {
     if (!arrangement.effects || !isPastAddressSpace(error)) throw error;
     const bytes = arrangement.effects.reduce((sum, effect) => sum + effect.steps.length * SIDWAVE_EFFECT_STEP_BYTES, 0);
@@ -698,7 +700,7 @@ function compilePlayer(doc: ParsedSidwave, options: SidwaveCompileOptions,
     if (sawtooth) warnings.push(sawtooth);
   }
   const asm = buildPlayerAsm(arrangement, streams, loop, turboOnly);
-  const assembled = assemblyToPrgDetailed(asm, { fileName: "sidwave_player.asm", loadAddress: SIDWAVE_LOAD_ADDRESS });
+  const assembled = assemblePlayer(asm, { fileName: "sidwave_player.asm", loadAddress: SIDWAVE_LOAD_ADDRESS });
   const prg = Buffer.from(assembled.prg);
   const endAddress = SIDWAVE_LOAD_ADDRESS + prg.length - 2;
   for (const [label, expected] of [["install", SIDWAVE_PRG_ENTRY], ["init_vec", SIDWAVE_INIT_ADDRESS], ["play_vec", SIDWAVE_PLAY_ADDRESS],
@@ -974,7 +976,7 @@ export function compileSidwaveGameImage(doc: ParsedSidwave, layout: SidwaveGameL
   const sourceName = { fileName: "sidwave_game.asm", loadAddress: layout.origin };
   const assemble = (source: string) => {
     try {
-      return assemblyToPrgDetailed(source, sourceName);
+      return assemblePlayer(source, sourceName);
     } catch (error) {
       if (error instanceof AssemblyError && /Overlapping output/.test(error.message)) {
         throw new SidwaveValidationError("$.dataOrigin", "the data block overlaps the player; move it or the origin");
@@ -1216,6 +1218,11 @@ const CLOCK_HZ: Record<SystemMode, number> = { PAL: 985_248, NTSC: 1_022_727 };
 /** CPU cycles per video frame: 312 lines x 63 cycles (PAL), 263 lines x 65 cycles (NTSC). */
 const CYCLES_PER_FRAME: Record<SystemMode, number> = { PAL: 312 * 63, NTSC: 263 * 65 };
 /** Video frame rate of a real C64: 50.1245 Hz on PAL, 59.8262 Hz on NTSC. The player runs once per frame. */
+/** Player calls per second: `call_rate`, or `speed` calls per video frame. */
+export function playerCallRate(doc: Pick<ParsedSidwave, "callRate" | "speed" | "song">): number {
+  return doc.callRate ?? sidwaveFrameRate(doc.song.mode) * doc.speed;
+}
+
 export function sidwaveFrameRate(system: SystemMode): number {
   return CLOCK_HZ[system] / CYCLES_PER_FRAME[system];
 }
@@ -1540,7 +1547,7 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
   // seams (src/sidwave16/index.ts); each returns its input when the document does not use its constructs.
   const tracked = arrangeTracks(doc, {
     endTail, onPart, pool: sharedPool, createPool: () => createInstrumentPool(instrumentLimit(doc)), arrangeChip,
-    findings: new SidwaveFindings(), fps: sidwaveFrameRate(doc.song.mode) * doc.speed, filterModOp: OP.FILTERMOD,
+    findings: new SidwaveFindings(), fps: playerCallRate(doc), filterModOp: OP.FILTERMOD,
   });
   if (tracked) return tracked;
   doc = linearizeTables(doc);
@@ -1550,7 +1557,7 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
   const pool = sharedPool ?? createInstrumentPool(instrumentLimit(doc));
   const mirrors = resolveCenterMirrors(doc);
   const findings = new SidwaveFindings();
-  const clockFps = sidwaveFrameRate(doc.song.mode) * doc.speed;
+  const clockFps = playerCallRate(doc);
   const clock = frameGridClock(doc, makeTimelineClock(doc, clockFps), clockFps);
   const parts = doc.sids.map((sid, chip) => {
     const idByChannel = new Map<number, number>();
@@ -1912,7 +1919,7 @@ function arrangeChip(
   emitStart = true,
 ): Arrangement {
   const system: SystemMode = doc.song.mode ?? "PAL";
-  const fps = sidwaveFrameRate(system) * doc.speed;
+  const fps = playerCallRate(doc);
   const framesPerBeat = (fps * 60) / doc.song.tempo;
   const frameAt = clock?.frameAt ?? ((beat: number) => Math.round(beat * framesPerBeat + BEAT_EPS));
   const maxMidi = maxSidwaveMidi(system);
@@ -2830,6 +2837,11 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
   const hasMod = arr.chips?.some((chip) => chip.hasFilterMod);
   const hasSweep = arr.chips?.some((chip) => chip.filter.stepFixed);
   const hasFade = arr.instruments.some((inst) => inst.vibFade);
+  const pagedKinds = {
+    wavetable: layOutTables(arr.instruments.map((inst) => (inst.wavetable ?? []).map((step) => ({ ...step, own: step.wave ?? inst.wave })))).rows.length > TABLE_PAGE_STEPS,
+    pulsetable: layOutTables(arr.instruments.map((inst) => inst.pulsetable?.steps ?? [])).rows.length > TABLE_PAGE_STEPS,
+    filtertable: layOutTables(arr.instruments.map((inst) => inst.filtertable?.steps ?? [])).rows.length > TABLE_PAGE_STEPS,
+  };
   let bursts = new Map<number, number>();
   let voicePeaks = 0;
   const peak = () => [...bursts.values()].reduce((max, cycles) => Math.max(max, cycles), 0);
@@ -2877,6 +2889,9 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
     if (hasWave) regular += used.some((inst) => inst.wavetable?.length) ? 100 : 20;
     if (hasPulse) regular += used.some((inst) => inst.pulsetable) ? 145 : 25;
     if (hasFilter) regular += used.some((inst) => inst.filtertable) ? 190 : 25;
+    for (const [has, name] of [[hasWave, "wavetable"], [hasPulse, "pulsetable"], [hasFilter, "filtertable"]] as const) {
+      if (has && pagedKinds[name]) regular += PAGED_TABLE_CYCLES;
+    }
     if (used.some((inst) => inst.arp.length)) regular += 85;
     if (notes.some((note) => note.portamento || note.portamentoAdd || arr.instruments[note.inst]!.slideSpeed)) regular += 110;
     if (used.some((inst) => inst.vibRate)) regular += 390;
@@ -4080,7 +4095,7 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const hasRestart = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.RESTART));
   const hasLegato = arr.voices.some(({ events }) => events.some((event) => event.order === ORDER.note && event.bytes[0] === OP.LEGATO));
   const hasPortamento = arr.voices.some(({ events }) => events.some((event) => event.order === ORDER.note && event.bytes.length > 2));
-  const hasRawWavePitch = insts.some((i) => i.wavetable?.some((step) => step.hz !== undefined || step.reg !== undefined));
+  const hasRawWavePitch = insts.some((i) => i.wavetable?.some((step) => step.hz !== undefined || step.reg !== undefined || step.add));
   const hasWavetable = insts.some((i) => i.wavetable?.length);
   const hasPulseTable = insts.some((i) => i.pulsetable?.steps?.length);
   const hasFilterTable = insts.some((i) => i.filtertable?.steps?.length);
@@ -4279,7 +4294,7 @@ vr_wt_integer:
     playerCode = playerCode.replace("init:\n  lda doc_clock\n", "init:\n  sta song_sel\n  lda doc_clock\n")
       .replace("  ldy #95\n  cpx #0\n", "  jsr song_select\n  ldy #95\n  cpx #0\n");
   }
-  if (arr.speed > 1 && !game && !speedsDiffer) {
+  if ((arr.speed > 1 || Math.abs(arr.fps - sidwaveFrameRate(arr.system) * arr.speed) > 1e-6) && !game && !speedsDiffer) {
     // PSID hosts use the CIA latch written by init when song 1 selects CIA timing.
     // The PRG installer already sets the latch and enters at init_core.
     playerCode = playerCode.replace("  lda doc_clock\ninit_core:", `  ldx doc_clock
@@ -4555,6 +4570,30 @@ c_ret:
   col("i_slreclo", insts.map((i) => i.slideRecip & 0xff));
   col("i_slrechi", insts.map((i) => i.slideRecip >> 8));
   col("i_filt", insts.map((i) => i.filter));
+  /**
+   * Places the tables of one kind and returns its steps in the order of its columns. Up to 255 steps the player reads
+   * them directly; more steps go to pages (see sidwave18/pagedTables.ts), padded so that a column stays one array.
+   */
+  const paged: Array<[string, Set<string>]> = [];
+  const tableLayout = <R>(prefix: string, name: string, tables: ReadonlyArray<readonly R[]>, groups: string[]) => {
+    const plain = layOutTables(tables, groups);
+    const wrapsAt = (starts: number[], count: number) => Array.from({ length: count }, (_, i) => Number(tables.some((table, t) => groups[t] === "wrap" && i >= starts[t]! && i < starts[t]! + table.length)));
+    if (plain.rows.length <= TABLE_PAGE_STEPS) return { rows: plain.rows, starts: plain.starts, wraps: wrapsAt(plain.starts, plain.rows.length), tabCol: col };
+    const { pages, page, starts } = layOutPages(tables, groups);
+    if (pages.length > MAX_TABLE_PAGES || pages.some((rows) => rows.length > TABLE_PAGE_STEPS)) {
+      throw new SidwaveValidationError("$.instruments", `${name} data exceeds ${MAX_TABLE_STEPS_TOTAL} steps: the instruments need ${pages.reduce((sum, rows) => sum + rows.length, 0)} different steps`);
+    }
+    const columns = new Set<string>();
+    paged.push([prefix, columns]);
+    col(`i_${prefix}pg`, page);
+    const wraps = pages.flatMap((rows, p) => rows.map((_, i) => Number(tables.some((table, t) => groups[t] === "wrap" && page[t] === p && i >= starts[t]! && i < starts[t]! + table.length))));
+    const tabCol = (label: string, values: number[]) => {
+      let from = 0;
+      columns.add(label);
+      pagedColumn(label, pages.map((rows) => values.slice(from, from += rows.length)), col, (line) => T.push(line));
+    };
+    return { rows: pages.flat(), starts, wraps, tabCol };
+  };
   type WaveRow = { ctrl: number; note: number; mode: number; frames: number; hz?: number; reg?: number; setsWave: boolean };
   const waveRows = insts.map((inst) => (inst.wavetable ?? []).map((s): WaveRow => {
     const wave = s.wave === undefined ? inst.wave & 0xf0 : waveformToCtrl(String(s.wave));
@@ -4563,26 +4602,26 @@ c_ret:
     const ctrl = wave | (s.gate === false ? 0 : 1) | (ring ? 4 : 0) | (sync ? 2 : 0) | (s.test ? 8 : 0);
     const n = s.note === undefined ? "" : String(s.note);
     // Mode 4 (`note: hold`) keeps the frequency that the voice wrote on the previous call.
-    const mode = !n ? 0 : n === "hold" ? 4 : /^[+-]/.test(n) ? 1 : 2;
-    const note = mode === 0 || mode === 4 ? 0 : mode === 1 ? (Number(n) & 255) : (noteNameToMidi(n)! - 12);
-    return { ctrl, note, mode: s.hz === undefined && s.reg === undefined ? mode : 3, frames: Number(s.frames ?? 1), hz: s.hz, reg: s.reg, setsWave: s.wave !== undefined };
+    // Mode 5 (`add`) adds register units to it.
+    const mode = s.add ? 5 : !n ? 0 : n === "hold" ? 4 : /^[+-]/.test(n) ? 1 : 2;
+    const note = mode === 0 || mode >= 4 ? 0 : mode === 1 ? (Number(n) & 255) : (noteNameToMidi(n)! - 12);
+    return { ctrl, note, mode: s.hz === undefined && s.reg === undefined ? mode : 3, frames: Number(s.frames ?? 1), hz: s.hz, reg: s.add ? s.add & 0xffff : s.reg, setsWave: s.wave !== undefined };
   }));
-  const { rows: wt, starts: wtStart } = layOutTables(waveRows);
-  if (wt.length > 255) throw new SidwaveValidationError("$.instruments", `wavetable data exceeds 255 steps: the instruments need ${wt.length} different steps. Chord, drum-attack and "with" variants count with the steps they change`);
+  const { rows: wt, starts: wtStart, tabCol: wtCol } = tableLayout("wt", "wavetable", waveRows, []);
   if (hasWavetable) {
     col("i_wtst", wtStart);
     col("i_wtlen", insts.map((i) => i.wavetable?.length ?? 0));
     col("i_wtlp", insts.map((i) => i.wavetable?.length ? (i.waveloop ?? i.wavetable.length - 1) : 0));
-    col("wt_ctrl", wt.length ? wt.map((s) => s.ctrl) : [0]);
-    col("wt_note", wt.length ? wt.map((s) => s.note) : [0]);
-    col("wt_mode", wt.length ? wt.map((s) => s.mode) : [0]);
-    col("wt_frames", wt.length ? wt.map((s) => s.frames) : [1]);
+    wtCol("wt_ctrl", wt.length ? wt.map((s) => s.ctrl) : [0]);
+    wtCol("wt_note", wt.length ? wt.map((s) => s.note) : [0]);
+    wtCol("wt_mode", wt.length ? wt.map((s) => s.mode) : [0]);
+    wtCol("wt_frames", wt.length ? wt.map((s) => s.frames) : [1]);
     // A step that sets `wave` ends the waveform part of a SET override.
-    if (use16.ctrlOverride) col("wt_setw", wt.length ? wt.map((s) => Number(s.setsWave)) : [0]);
+    if (use16.ctrlOverride) wtCol("wt_setw", wt.length ? wt.map((s) => Number(s.setsWave)) : [0]);
     if (hasRawWavePitch) for (const system of ["PAL", "NTSC"] as const) {
       const freq = wt.map(({ hz, reg }) => reg !== undefined ? reg : hz === undefined ? 0 : hzToSidFrequency(hz, system));
-      col(`wt_raw_${system.toLowerCase()}_lo`, freq.map((v) => v & 255));
-      col(`wt_raw_${system.toLowerCase()}_hi`, freq.map((v) => v >> 8));
+      wtCol(`wt_raw_${system.toLowerCase()}_lo`, freq.map((v) => v & 255));
+      wtCol(`wt_raw_${system.toLowerCase()}_hi`, freq.map((v) => v >> 8));
     }
   }
   for (const [enabled, prefix, name] of [
@@ -4591,22 +4630,21 @@ c_ret:
     if (!enabled) continue;
     const tables = insts.map((inst) => inst[name]);
     // A wrapping table never shares its steps with a clamping one: `pt_wrap` is a column of the steps.
-    const { rows: steps, starts } = layOutTables(tables.map((table) => table?.steps ?? []), tables.map((table) => table?.wrap ? "wrap" : ""));
-    if (steps.length > 255) throw new SidwaveValidationError("$.instruments", `${name} data exceeds 255 steps: the instruments need ${steps.length} different steps. A curved or very slow ramp takes several steps`);
+    const { rows: steps, starts, wraps, tabCol } = tableLayout(prefix, name, tables.map((table) => table?.steps ?? []), tables.map((table) => table?.wrap ? "wrap" : ""));
     col(`i_${prefix}st`, starts);
     col(`i_${prefix}len`, tables.map((table) => table?.steps.length ?? 0));
     col(`i_${prefix}lp`, tables.map((table) => table?.loop ?? 255));
-    col(`${prefix}_lo`, steps.map((step) => step.value & 255));
-    col(`${prefix}_hi`, steps.map((step) => (step.value >> 8) & 255));
-    col(`${prefix}_add`, steps.map((step) => +step.add));
-    col(`${prefix}_frames`, steps.map((step) => step.frames));
-    if (prefix === "pt" ? pulseCadence : filterCadence) col(`${prefix}_cadence`, steps.map((step) => step.cadence ?? 1));
-    if (prefix === "pt" && pulseWrap) col("pt_wrap", steps.map((_, i) => Number(tables.some((table, t) => table?.wrap && i >= starts[t]! && i < starts[t]! + table.steps.length))));
+    tabCol(`${prefix}_lo`, steps.map((step) => step.value & 255));
+    tabCol(`${prefix}_hi`, steps.map((step) => (step.value >> 8) & 255));
+    tabCol(`${prefix}_add`, steps.map((step) => +step.add));
+    tabCol(`${prefix}_frames`, steps.map((step) => step.frames));
+    if (prefix === "pt" ? pulseCadence : filterCadence) tabCol(`${prefix}_cadence`, steps.map((step) => step.cadence ?? 1));
+    if (prefix === "pt" && pulseWrap) tabCol("pt_wrap", wraps);
     if (prefix === "pt" ? pulseReset : filterReset) col(`i_${prefix}reset`, tables.map((table) => Number(table?.reset !== false)));
     if (prefix === "ft") {
-      col("ft_res", steps.map((step) => step.resonance === undefined ? 255 : step.resonance << 4));
-      col("ft_type", steps.map((step) => step.type ?? 255));
-      for (const [label, values] of filterStepColumns(steps, filterSteps)) col(label, values);
+      tabCol("ft_res", steps.map((step) => step.resonance === undefined ? 255 : step.resonance << 4));
+      tabCol("ft_type", steps.map((step) => step.type ?? 255));
+      for (const [label, values] of filterStepColumns(steps, filterSteps)) tabCol(label, values);
     }
   }
   col("arptab", arpTable.length ? arpTable.map((v) => v & 0xff) : [0]);
@@ -4642,6 +4680,7 @@ c_ret:
   if (arr.startSteps) R.push("st_i: .res 1");
   if (arr.globalTable) R.push("gt_left: .res 1", "gt_posl: .res 1", "gt_posh: .res 1", "gt_mode: .res 1", "gt_add: .res 1", "gt_v15: .res 1", "gt_v16: .res 1", "gt_v17: .res 1", "gt_v18: .res 1");
   R.push(`vars_end:`);
+  for (const [prefix] of paged) R.push(`g_${prefix}pg: .res 1`);
   // Outside vars..vars_end, so init does not clear the detection result.
   if (ua) R.push(ua.vars);
   if (arr.effects) R.push(...effectRam(channels, arr.chips!.length, arr.effects.some((effect) => effect.steps.some((step) => step.filter === "off"))));
@@ -4655,14 +4694,15 @@ c_ret:
   streams.forEach((s, i) => pushByteRows(T, `stream${i}`, s.map((b) => typeof b === "string" ? b : `$${hex2(b)}`)));
   if (arr.samples) L.push(includeSamples ? digiDataAsm(arr.samples) :
     [...arr.samples.defs.keys()].map((_, i) => `digi_data${i}:`).join("\n"));
+  const finish = (asm: string) => paged.reduce((code, [prefix, columns]) => pageTableCode(code, prefix, columns), asm);
   if (game) {
     L.push(`game_image_end:`, ...R, `game_ram_end:`);
     if (split) L.push(`* = $${game.dataOrigin!.toString(16).toUpperCase().padStart(4, "0")}`, `game_data:`, ...T, `game_data_end:`);
-    return L.join("\n");
+    return finish(L.join("\n"));
   }
   if (ua) L.push(ua.bank);
   L.push(`prg_end:`);
-  return L.join("\n");
+  return finish(L.join("\n"));
 }
 
 const VOICE_VARS = [

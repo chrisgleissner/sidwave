@@ -467,6 +467,8 @@ export interface ParsedSidwave {
   };
   voices: SidwaveVoice[];
   instruments: Record<string, Record<string, any>>;
+  /** Player calls per second when they are not `speed` calls per video frame (SIDWave 1.8). */
+  callRate?: number;
   speed: number;
   cpu?: "turbo";
   sids: SidMapEntry[];
@@ -588,7 +590,7 @@ function rejectReserved(present: boolean, key: string, path: string): void {
   if (present) throw new SidwaveValidationError(path, `${key} is reserved for a later SIDWave version`);
 }
 
-const TOP_LEVEL_KEYS = new Set(["tables", "tracks", "player", "tuning", "global_table", "sidwave", "title", "author", "tempo", "mode", "length_bars", "global_fx", "voices", "timeline", "instruments", "speed", "meter", "sids", "cpu", "samples", "kit", "sections", "loop_to", "accent", "end", "swing", "swing_unit", "songs", "effects", "sampler"]);
+const TOP_LEVEL_KEYS = new Set(["tables", "tracks", "player", "tuning", "global_table", "sidwave", "title", "author", "tempo", "mode", "length_bars", "global_fx", "voices", "timeline", "instruments", "speed", "call_rate", "meter", "sids", "cpu", "samples", "kit", "sections", "loop_to", "accent", "end", "swing", "swing_unit", "songs", "effects", "sampler"]);
 const VOICE_KEYS = new Set(["id", "sid", "channel", "name", "waveform", "pulse_width", "adsr", "patterns", "instrument", "echo", "unison", "detune", "level", "role", "center", "follow"]);
 const INSTRUMENT_KEYS = new Set(["waveform", "wave", "adsr", "pulse_width", "hard_restart", "wavetable", "loop", "pulsetable", "filtertable", "vibrato", "slide", "portamento", "legato", "ring", "sync", "source_note"]);
 
@@ -811,6 +813,8 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
   const song: ParsedSidwave["song"] = { title, tempo: songs ? songs[0]!.tempo : tempo, mode, length_bars, meter, global_fx, ...(meterSig ? { meterSig } : {}) };
   if (author !== undefined) song.author = author;
   const speed = songs ? songs[0]!.speed : obj.speed === undefined ? 1 : requireNumber(obj.speed, "$.speed", { min: 1, max: SIDWAVE_MAX_SPEED, integer: true });
+  const callRate = obj.call_rate === undefined ? undefined : requireNumber(obj.call_rate, "$.call_rate", { min: 16, max: 60 * SIDWAVE_MAX_SPEED });
+  if (callRate !== undefined && songs) throw new SidwaveValidationError("$.call_rate", "call_rate cannot be combined with songs");
   if (obj.cpu !== undefined && obj.cpu !== "turbo") throw new SidwaveValidationError("$.cpu", "expected turbo");
   const version = declared;
   let sampler: SamplerConfig | undefined;
@@ -845,7 +849,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
     if (samples && globalTable.registers.includes(0x18)) throw new SidwaveValidationError("$.global_table", "a table that sets d418 cannot be combined with samples, which also write that register");
     if (globalTable.registers.includes(0x18) && player?.softStart !== false) throw new SidwaveValidationError("$.global_table", "a table that sets d418 needs player.soft_start: false, because the volume ramp also writes that register");
   }
-  return { version, ...(sampler ? { sampler } : {}), ...(player ? { player } : {}), ...(tuning ? { tuning } : {}), ...(globalTable ? { globalTable } : {}), song, voices, timeline, instruments, speed, sids, samples, voiceSlots, cpu: obj.cpu,
+  return { version, ...(sampler ? { sampler } : {}), ...(player ? { player } : {}), ...(tuning ? { tuning } : {}), ...(globalTable ? { globalTable } : {}), song, voices, timeline, instruments, speed, ...(callRate === undefined ? {} : { callRate }), sids, samples, voiceSlots, cpu: obj.cpu,
     accent, swing, swingUnit, loopTo, end, layout, digiVoices, ...(effects?.length ? { effects } : {}), ...(songs ? { songs, definedSections: isPlainObject(obj.sections) ? Object.keys(obj.sections) : [] } : {}), ...(libraries ? { libraries } : {}),
     ...(Object.keys(features).length ? { features16: { ...features } } : {}), ...(tables ? { tables } : {}), ...(tempoGrid ? { tempoGrid } : {}), ...(tracks ? { tracks } : {}) };
 
@@ -1174,13 +1178,19 @@ function normalizeWaveSteps(list: unknown[], base: string): Array<SidwaveWaveSte
     rejectReserved(step.set !== undefined, "wavetable step set", sp + ".set");
     const hold = step.note === "hold";
     if (hold) useFeature("noteHold", sp + ".note");
-    checkKeys(step, new Set(["wave", "test", "gate", "ring", "sync", "note", "frames", ...["calls", "slide_to"], ...["reg"], "cents"]), sp);
+    checkKeys(step, new Set(["wave", "test", "gate", "ring", "sync", "note", "frames", ...["calls", "slide_to"], ...["reg"], "cents", "add"]), sp);
     if (step.reg !== undefined) {
       const text = typeof step.reg === "string" ? step.reg.trim() : step.reg;
       const reg = typeof text === "string" ? (/^\$[0-9a-fA-F]{1,4}$/.test(text) ? Number.parseInt(text.slice(1), 16) : Number.NaN) : text;
       if (typeof reg !== "number" || !Number.isInteger(reg) || reg < 0 || reg > 0xffff) throw new SidwaveValidationError(sp + ".reg", "expected a 16-bit frequency register value such as $1CD6");
       if (step.note !== undefined || step.slide_to !== undefined) throw new SidwaveValidationError(sp, "reg cannot be combined with note or slide_to");
       step = { ...step, reg };
+    }
+    if (step.add !== undefined) {
+      requireNumber(step.add, sp + ".add", { min: -32768, max: 32767, integer: true });
+      if (step.note !== undefined || step.reg !== undefined || step.slide_to !== undefined || step.cents !== undefined) throw new SidwaveValidationError(sp, "add continues from the pitch of the step before it and cannot be combined with note, reg, slide_to or cents");
+      step = step.add === 0 ? { ...step, note: "hold", add: undefined } : step;
+      useFeature("noteHold", sp + ".add");
     }
     if (step.cents !== undefined) {
       requireNumber(step.cents, sp + ".cents", { min: -100, max: 100 });

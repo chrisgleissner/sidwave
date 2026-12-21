@@ -30,6 +30,8 @@ export interface ReconstructOptions {
   /** Horizon in seconds. Default 180. */
   seconds?: number;
   engine: SidEngine;
+  /** Recover what a listener hears, as a SIDWave 1.8 score; see RecoverOptions.audible. */
+  audible?: boolean;
   title?: string;
   /**
    * "staged" (default): the recompiled score is traced for the first PROBE_SECONDS first; the retrace over the whole horizon
@@ -249,7 +251,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     sids.push({ address: addresses[i]!, ...(model === "6581" || model === "8580" ? { model } : {}) });
   }
   const playPeriodCycles = vbiPlayPeriod(file, song, original);
-  let recovered = recoverScore(original, { title: options.title, sids, ...(playPeriodCycles ? { playPeriodCycles } : {}) });
+  let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}) });
   const t3 = performance.now();
   const timings: ReconstructTimings = { traceMs: t1 - t0, irMs: t2 - t1, recoverMs: t3 - t2, compileMs: 0, retraceMs: 0, fdiffMs: 0, totalMs: 0, totalCpuMs: 0 };
   let compiledBytes: Uint8Array | undefined;
@@ -311,7 +313,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     } catch (error) {
       // The voices of several SIDs can exceed a limit of one score (instrument variants, table steps, memory). The first SID alone is then recovered.
       if (!(error instanceof SidwaveValidationError) || !recovered.document.sids) throw error;
-      recovered = recoverScore(original, { title: options.title, ...(playPeriodCycles ? { playPeriodCycles } : {}) });
+      recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), ...(playPeriodCycles ? { playPeriodCycles } : {}) });
       scoreText = recovered.text;
       best = await attempt(recovered);
     }

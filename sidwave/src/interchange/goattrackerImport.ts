@@ -474,7 +474,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
     },
   };
   };
-  const tooMany = (error: unknown): boolean => error instanceof GridScoreError && /exceeds 255 steps/.test(error.message);
+  const tooMany = (error: unknown): boolean => error instanceof GridScoreError && /data exceeds \d+ steps/.test(error.message);
   try { return attempt(true, true); } catch (error) {
     if (!tooMany(error)) throw error;
   }

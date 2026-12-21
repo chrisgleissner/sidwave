@@ -102,7 +102,7 @@ export function modelOfScoreText(text: string): ScoreModel {
   const doc = YAML.parse(text) as Record<string, any>;
   const mode = doc.mode === "NTSC" ? "NTSC" : "PAL";
   const speed = Number(doc.speed ?? 1);
-  const fps = sidwaveFrameRate(mode) * speed;
+  const fps = Number(doc.call_rate ?? sidwaveFrameRate(mode) * speed);
   const tempo = Number(doc.tempo ?? 120);
   const framesPerBeat = (fps * 60) / tempo;
   const meter = typeof doc.meter === "number" ? doc.meter : 4;
