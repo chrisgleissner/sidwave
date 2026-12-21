@@ -46,6 +46,14 @@ export function vibratoOf(effect: Sf2PitchEffect | undefined, pitch: number, mod
   return { kind: "semitone", depth: round(Math.max(0.03, Math.min(6, room, depth))), rateHz: round(Math.max(0.2, Math.min(12, sidwaveFrameRate(mode) / (2 * effect.period)))), delayCalls: 0 };
 }
 
+/**
+ * True when the period of the vibrato is not a whole number of player steps. The player moves the phase by a whole number
+ * of 1/256 per frame, so such a vibrato slowly runs out of phase with the driver.
+ */
+function drifts(vibrato: { rateHz: number }, period: number, mode: "PAL" | "NTSC"): boolean {
+  return Math.round((256 * vibrato.rateHz) / sidwaveFrameRate(mode)) * 2 * period !== 256;
+}
+
 /** Imports song 1 of a driver 12 to 16 file. */
 export function importDriverSong(song: Sf2Song, driver: Sf2DriverDescription, options: Sf2ImportOptions): Sf2ImportResult {
   requireColumns(song, driver.columns, `driver ${driver.name}`);
@@ -112,7 +120,7 @@ function convert(song: Sf2Song, driver: Sf2DriverDescription, options: Sf2Import
   const voices: TrackerVoice[] = [];
   const voiceReports: Sf2ImportReport["voices"] = [];
   const loops: Sf2ImportReport["loop"] = [];
-  let totalTicks = 0, reopened = 0, releaseCommands = 0, ended = 0, droppedSlides = 0, divingTies = 0;
+  let totalTicks = 0, reopened = 0, releaseCommands = 0, ended = 0, droppedSlides = 0, divingTies = 0, driftingVibratos = 0;
   /** Notes with a filter program by track. */
   const filterNotes = [0, 0, 0];
 
@@ -198,6 +206,7 @@ function convert(song: Sf2Song, driver: Sf2DriverDescription, options: Sf2Import
         instrument.low = Math.min(instrument.low, pitch); instrument.high = Math.max(instrument.high, pitch);
         named = false;
         const vibrato = vibratoOf(effect, pitch, mode, maxMidi);
+        if (vibrato && effect?.kind === "vibrato" && drifts(vibrato, effect.period, mode)) driftingVibratos++;
         rows[tick] = { kind: "note", pitch, level: 15, inst: instrument.name, ...(vibrato ? { vibrato: { depth: vibrato.depth, rate: vibrato.rateHz } } : {}) };
         slides = effect?.kind === "slide" && effect.add ? [{ row: rows[tick]!, instrument, add: effect.add, pitch, from: frame }] : [];
         if (driver.instrument(song, playing, {}).program.filter) filterNotes[track]!++;
@@ -211,7 +220,10 @@ function convert(song: Sf2Song, driver: Sf2DriverDescription, options: Sf2Import
         const slide = slideOf(), vibrato = vibratoOf(effect, pitch, mode, maxMidi);
         const out: NoteChange = { call: 0 };
         if (slide !== slideBefore) out.slide = slide ? { kind: "register", add: slide, wrap: true } : false;
-        if (vibrato) { if (command?.effect) out.vibrato = vibrato; } else if (vibratoBefore) out.vibrato = false;
+        if (vibrato) {
+          if (command?.effect) out.vibrato = vibrato;
+          if (command?.effect?.kind === "vibrato" && drifts(vibrato, command.effect.period, mode)) driftingVibratos++;
+        } else if (vibratoBefore) out.vibrato = false;
         // The wave program of a note starts after its first step, which holds the pitch of the note before.
         if (command?.waveRow !== undefined) {
           const target = useOf(playing, { waveRow: command.waveRow });
@@ -308,6 +320,7 @@ function convert(song: Sf2Song, driver: Sf2DriverDescription, options: Sf2Import
   if (reopened) losses.push(loss(LossCode.TIMING_APPROXIMATED, "approx", `${reopened} row(s) open the gate again after a note off; each is imported as a new note of the same pitch.`, { count: reopened }));
   if (releaseCommands) losses.push(loss(LossCode.COMMAND_DROPPED, "lost", `${releaseCommands} command(s) on a note off row are not imported.`, { count: releaseCommands }));
   if (droppedSlides) losses.push(loss(LossCode.SLIDE_DROPPED, "lost", `${droppedSlides} slide(s) that a tied note ends are not imported, because the instrument sets pitches in its wave program or several slides follow each other.`, { count: droppedSlides }));
+  if (driftingVibratos) losses.push(loss(LossCode.VIBRATO_APPROXIMATED, "approx", `${driftingVibratos} vibrato(s) have a period that SIDWave rounds, so they slowly run out of phase with the driver.`, { count: driftingVibratos }));
   if (divingTies) losses.push(loss(LossCode.SLIDE_APPROXIMATED, "approx", `${divingTies} tied note(s) on an instrument with a dive start below their pitch: the dive goes on from the note before.`, { count: divingTies }));
   if (ended) losses.push(loss(LossCode.LOOP_RESTART, "approx", `${ended} track(s) stop at the end of their order list; in the score they start again.`, { count: ended }));
 

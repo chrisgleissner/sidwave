@@ -50,11 +50,13 @@ test("driver 12: waveform, swapped pulse width, a gate off of two frames, tempo 
 });
 
 test("driver 12: slide and vibrato commands on notes and held rows, and where the driver ends them", () => {
-  const { doc } = imported(driverFile(12, {
+  const { doc, losses } = imported(driverFile(12, {
     tables: { 1: { 0: [0x07, 0x58, 0x21, 0] }, 0: { 0: [0x00, 0x20], 1: [0x10, 0x20], 2: [0x24, 0x02], 3: [0x30, 0x00], 4: [0x24, 0x0f] } },
     sequences: { 1: [[0, 0x30, 0], ...hold(3), [null, 0x30, 2], [null, 0x7e, 1], [null, 0x7e, 3], [null, 0x7e, 4], [null, 0x32], [null, 0x7e, 2], [null, 0x34, null, true], [null, 0x34, null, true]] },
   }));
   assert.deepEqual(doc.instruments.i00_su32.slide, { add: 32, wrap: true });
+  // A period of 10 frames is 25.6 steps of 1/256 per frame; the player uses 26.
+  assert.deepEqual(losses, ["vibrato.approximated: 2 vibrato(s) have a period that SIDWave rounds, so they slowly run out of phase with the driver."]);
   const row = groove(doc);
   assert.equal(row[0].inst ?? doc.voices[0].instrument, "i00_su32");
   // Five frames per direction, a quarter of a semitone per frame: 12 x log2(1 + 2.5 x (2^(1/12) - 1) / 4) = 0.63 semitones.
@@ -185,6 +187,7 @@ test("driver 14: two tracks with filter programs, a row without a passband, slid
   assert.deepEqual(doc.instruments.i01_su16.slide, { add: 16, wrap: true });
   // Four frames of $50 per direction swing 160 register units around C4 (4455): 0.61 semitones at 50.12 / 8 Hz.
   assert.deepEqual(groove(doc)[2].vibrato, { depth: 0.61, rate: 6.27 });
+  assert.doesNotMatch(losses.join("\n"), /vibrato/, "a period of 8 frames is exact");
   assert.match(losses.join("\n"), /without a passband/);
   assert.match(losses.join("\n"), /newest note with a filter program/);
 });
