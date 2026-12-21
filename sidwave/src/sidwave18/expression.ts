@@ -41,7 +41,8 @@ export function parseBeats(raw: unknown, path: string): number {
   for (const part of [3, 6, 12, 7, 24]) {
     const count = Math.round(value * part);
     const exact = count / part;
-    if (count > 0 && (exact.toFixed(digits) === value.toFixed(digits) || Math.floor(exact * 10 ** digits + EPS) === Math.round(value * 10 ** digits))) return exact;
+    // One unit of the last digit covers 0.333, and 0.334 where a writer makes three lengths add up to 1.
+    if (count > 0 && Math.abs(exact - value) <= 10 ** -digits + EPS) return exact;
   }
   return value;
 }
@@ -282,7 +283,13 @@ function expandPattern(pattern: Fields, voiceTiming: Timing, kit: Fields, path: 
     if (timed && (pattern.swing !== undefined || pattern.feel !== undefined)) fail(path, "swing and feel need a groove or drums pattern");
     return result;
   }
-  if (typeof groove === "string") groove = groove.replace(/^\s*\|/, "").replace(/\|\s*$/, "");
+  // A bar line at the start or the end adds no bar.
+  const trimBars = (text: unknown, first: boolean, last: boolean) => {
+    if (typeof text !== "string") return text;
+    const from = first ? text.replace(/^\s*\|/, "") : text;
+    return last ? from.replace(/\|\s*$/, "") : from;
+  };
+  groove = Array.isArray(groove) ? groove.map((entry, i, all) => trimBars(entry, i === 0, i === all.length - 1)) : trimBars(groove, true, true);
   const list = Array.isArray(groove) ? groove : [groove];
   if (!timed && !list.some((entry) => typeof entry === "string" ? NEW_TEXT.test(entry) : needsWork(entry, kit))) return { ...result, groove };
 

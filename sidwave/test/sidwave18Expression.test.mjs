@@ -121,6 +121,8 @@ test("tuplets, note lengths and fractions last what they say", () => {
   assert.doesNotThrow(() => compile(score([...["C4", "D4", "E4"].map((note) => ({ note, len: 0.333333 })), "C4", "|", "-", "-", "-", "-"].filter((e) => e !== "|").slice(0, 6))));
   const triplet = parse(score({ length: 0.333, groove: "C4 D4 E4 F4 G4 A4 B4 C5 D5 E5 F5 G5 |" }));
   assert.equal(triplet.voices[0].patterns.p.length, 1 / 3);
+  const rounded = [0.333333, 0.333333, 0.333334].map((len) => ({ note: "C4", len }));
+  same(score([...rounded, "D4 E4 F4 |"]), score("[C4 C4 C4] D4 E4 F4 |"), "decimals that add up to a beat");
 });
 
 test("grace notes, trills and rolls stay inside the note", () => {
