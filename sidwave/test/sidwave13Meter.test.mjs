@@ -39,7 +39,8 @@ test("a metre accepts the listed signatures, numbers 3 and 4, and groups that ad
   assert.deepEqual(doc("12/8").song.meterSig.groups, [3, 3, 3, 3]);
   assert.deepEqual(doc({ sig: "7/8", groups: [3, 2, 2] }).song.meterSig, { sig: "7/8", beats: 3.5, groups: [3, 2, 2] });
   assert.throws(() => doc({ sig: "7/8", groups: [3, 3] }), /\$\.meter\.groups: the groups add up to 6; 7\/8 needs 7 eighths/);
-  assert.throws(() => doc("5/8"), /\$\.meter: expected 3, 4 or one of/);
+  assert.throws(() => doc("5/8"), /\$\.meter: the metre 5\/8 .* sidwave: 1\.8/);
+  assert.throws(() => doc("5/7"), /\$\.meter: expected 3, 4 or one of/);
   assert.throws(() => doc({ sig: "7/8", group: [7] }), /\$\.meter\.group: unknown field/);
 });
 
@@ -151,7 +152,7 @@ test("the specification example with section metres compiles them, and the schem
   assert.deepEqual(doc.timeline.find((entry) => entry.meter?.sig === "7/8").meter.groups, [2, 2, 3]);
   assert.ok(compileSidwaveToPrg(doc).prg.length > 0);
   const schema = JSON.parse(fs.readFileSync(new URL("../data/sound/sidwave.schema.json", import.meta.url), "utf8"));
-  assert.ok(schema.$defs.section.properties.meter && schema.$defs.meter.oneOf[1].enum.includes("7/8"));
+  assert.ok(schema.$defs.section.properties.meter && new RegExp(schema.$defs.meter.oneOf[1].pattern).test("7/8"));
 });
 
 test("lint findings number bars in the metre of each section", () => {

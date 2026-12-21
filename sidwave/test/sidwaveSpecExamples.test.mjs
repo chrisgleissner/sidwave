@@ -23,7 +23,9 @@ const SPEC = fs.readFileSync(SPEC_FILE, "utf8");
 const SCHEMA = JSON.parse(fs.readFileSync(new URL("../data/sound/sidwave.schema.json", import.meta.url), "utf8"));
 const schemaErrors = schemaValidator(SCHEMA);
 
-const blocks = [...SPEC.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m, index) => ({ text: m[1], index, data: YAML.parse(m[1]) }));
+// The 1.8 fields have their examples in a section of their own.
+const EXPRESSION = fs.readFileSync(new URL("../data/sound/sidwave-1.8-expression.md", import.meta.url), "utf8");
+const blocks = [...(SPEC + EXPRESSION).matchAll(/```yaml\n([\s\S]*?)```/g)].map((m, index) => ({ text: m[1], index, data: YAML.parse(m[1]) }));
 const isMap = (data) => data !== null && typeof data === "object" && !Array.isArray(data);
 const declared = blocks.filter(({ data }) => isMap(data) && "sidwave" in data);
 /** Complete examples: scores that compile on their own. */

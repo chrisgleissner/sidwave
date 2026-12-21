@@ -8,13 +8,16 @@
 // - pulse and filter table step `{ to, frames, curve }`: a ramp to an absolute value;
 // - wavetable step `note: chord` and the note form `C4:m7`: a chord arpeggio inside any instrument;
 // - the note form `k&C2` and the note field `hit`: a drum attack in front of a pitched note on one channel;
-// - the note field `with`: instrument fields replaced for one note.
+// - the note field `with`: instrument fields replaced for one note;
+// - cents, tuplets, note lengths, ornaments, swing and feel (see expression.ts).
 //
 // The step fields `every` (pulse and filter tables) and `cents` (wavetables) are parsed and compiled directly.
 
 import { SIDWAVE_CHORD_QUALITIES, SidwaveValidationError, compactTokens, noteNameToMidi, midiToNoteName, type SidModel } from "../sidwave.js";
 import { resolveCutoff } from "../sidwaveFilterModel.js";
 import { MODERN_LIBRARY } from "../sidwaveInstrumentLibrary.js";
+
+import { expandExpression, findExpression } from "./expression.js";
 
 type Fields = Record<string, any>;
 type RegisterKind = "pulsetable" | "filtertable";
@@ -72,7 +75,7 @@ export function find18Construct(score: Fields): { path: string; what: string } |
       }
     }
   }
-  return undefined;
+  return findExpression(score);
 }
 
 /** A built-in instrument in the form a score writes. */
@@ -93,7 +96,7 @@ function libraryInstrument(name: string): Fields | undefined {
 
 /** Rewrites a 1.8 score to 1.7 constructs. The input is not changed. */
 export function expandScore(input: Fields): Fields {
-  const score: Fields = { ...input };
+  const score: Fields = { ...expandExpression(input) };
   const model = filterModel(score.sids);
 
   // 1. Inheritance.

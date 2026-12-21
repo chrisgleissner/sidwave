@@ -63,8 +63,8 @@ test("an imported library must declare sidwave: 1.7", () => {
   }
 });
 
-test("the schema accepts only version 1.7", () => {
-  assert.deepEqual(schema.properties.sidwave.enum, [1.7, "1.7"]);
+test("the schema accepts the versions 1.7 and 1.8", () => {
+  assert.deepEqual(schema.properties.sidwave.enum, [1.7, "1.7", 1.8, "1.8"]);
   assert.deepEqual(schema.$defs.libraryFile.properties.sidwave.enum, [1.7, "1.7"]);
 });
 

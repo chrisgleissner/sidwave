@@ -48,6 +48,8 @@ export interface SidwavePatternMotif extends SidwavePatternCommon {
 
 export interface SidwavePatternGroove extends SidwavePatternCommon {
   groove: Array<string | SidwaveGrooveNote | SidwaveChord>;
+  /** Frames by which the gate of every note of the pattern closes early (1.8). */
+  gate_off?: number;
 }
 
 export interface SidwaveGrooveNote {
@@ -63,9 +65,18 @@ export interface SidwaveGrooveNote {
   /** Register and modulator changes at the start of a tie or a legato note. */
   set?: SidwaveSetFields;
   slide_from?: string;
-  bend?: { to: string | number; cents?: number; frames: number };
+  /** Since 1.8 `beats` replaces `frames` when the glide follows the tempo; `cents` is the offset of the target. */
+  bend?: { to: string | number; cents?: number; frames?: number; beats?: number };
   /** Offset from `note` in cents. */
   cents?: number;
+  /** Player calls by which the note starts after its place in the bar; negative values start it earlier. */
+  late?: number;
+  /** Beats by which the note starts after its place in the bar; set by the swing of a pattern or voice. */
+  late_beats?: number;
+  /** Beats that a glide into the note lasts. */
+  portamento_beats?: number;
+  /** Beats by which every voice waits at the end of the note. */
+  fermata?: number;
   gate_off?: number;
   level?: number;
   accented?: boolean;
@@ -75,6 +86,9 @@ export interface SidwaveGrooveNote {
 
 export interface SidwaveChord {
   chord: string;
+  late?: number;
+  late_beats?: number;
+  fermata?: number;
   arp?: string;
   speed?: number;
   inst?: string;
@@ -195,7 +209,8 @@ export interface SidwaveTimelineSection {
   /** The section's metre. Without it the section uses the song metre. */
   meter?: SidwaveMeter;
   /** BPM, or a ramp. With a frame grid this is the BPM that the grid implies (`tempoGrid` is exact). */
-  tempo?: number | { to: number };
+  /** `from` (since 1.8) replaces the song tempo as the start of the change. */
+  tempo?: number | { from?: number; to: number };
   /** The section's exact frame grid (`tempo: { frames, row }`). */
   tempoGrid?: SidwaveTempoGrid;
   swing?: number;
@@ -455,7 +470,7 @@ export interface ParsedSidwave {
   /** Player options; absent when the document sets none. */
   player?: PlayerOptions;
   /** The note-to-register table of the document's clock: a shift of every note in cents and exact register values for single notes (MIDI note to register). */
-  tuning?: { cents: number; registers: Array<[number, number]> };
+  tuning?: { cents: number; registers: Array<[number, number]>; classes?: number[] };
   /** Per-call values of the filter and volume registers; absent when the document sets none. */
   globalTable?: GlobalTable;
   song: Required<Pick<SidwaveSongMeta, "title" | "tempo" | "mode">> & {
@@ -594,7 +609,7 @@ function rejectReserved(present: boolean, key: string, path: string): void {
 
 const TOP_LEVEL_KEYS = new Set(["tables", "tracks", "player", "tuning", "global_table", "sidwave", "title", "author", "tempo", "mode", "length_bars", "global_fx", "voices", "timeline", "instruments", "speed", "call_rate", "meter", "sids", "cpu", "samples", "kit", "sections", "loop_to", "accent", "end", "swing", "swing_unit", "songs", "effects", "sampler"]);
 const VOICE_KEYS = new Set(["id", "sid", "channel", "name", "waveform", "pulse_width", "adsr", "patterns", "instrument", "echo", "unison", "detune", "level", "role", "center", "follow"]);
-const INSTRUMENT_KEYS = new Set(["waveform", "wave", "adsr", "pulse_width", "hard_restart", "wavetable", "loop", "pulsetable", "filtertable", "vibrato", "slide", "portamento", "legato", "ring", "sync", "source_note"]);
+const INSTRUMENT_KEYS = new Set(["waveform", "wave", "adsr", "pulse_width", "hard_restart", "wavetable", "loop", "pulsetable", "filtertable", "vibrato", "slide", "portamento", "legato", "ring", "sync", "source_note", "detune", "gate_off"]);
 
 /**
  * The keys that the parser accepts at the top level of a score, in a SID voice and in an instrument. A voice with `digi`
@@ -606,7 +621,7 @@ export const SIDWAVE_KEYS = {
   instrument: [...INSTRUMENT_KEYS],
 } as const;
 const ARP_KEYS = new Set(["type", "notes", "frame_rate", "length", "transpositions", "fx"]);
-const GROOVE_KEYS = new Set(["groove", "drums", "length", "transpositions", "fx"]);
+const GROOVE_KEYS = new Set(["groove", "drums", "length", "transpositions", "fx", "gate_off"]);
 const MOTIF_KEYS = new Set(["motif", "root", "length", "transpositions", "fx"]);
 /** Upper bound for bars per section, summed timeline bars and length_bars; keeps arranging well under a second. */
 const MAX_SIDWAVE_BARS = 4096;
@@ -614,6 +629,9 @@ const SECTION_KEYS = new Set(["section", "bars", "layers", "tempo", "swing"]);
 const PATTERN_FX_KEYS = new Set(["vibrato", "pwm_sweep", "slide", "filter_mod"]);
 const GLOBAL_FX_KEYS = new Set(["reverb_sim", "filter_env"]);
 const WAVEFORMS = new Set(["pulse", "sawtooth", "saw", "triangle", "tri", "noise"]);
+
+/** The declared version of the score that is being parsed. */
+let currentVersion: SidwaveLanguageVersion = "1.7";
 
 export function parseSidwave(input: string | object, options: SidwaveReadOptions = {}): ParsedSidwave {
   features = {};
@@ -652,6 +670,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
     if (resolved.libraries.length) libraries = resolved.libraries;
   }
   const declared = declaredVersion(obj);
+  currentVersion = declared;
   if (declared === "1.8") {
     obj = expandScore(obj);
   } else {
@@ -1098,10 +1117,12 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
   const fields = INSTRUMENT_KEYS;
   for (const [name, value] of Object.entries(raw)) {
     if (!isPlainObject(value)) throw new SidwaveValidationError(`${path}.${name}`, "expected an instrument mapping");
-    for (const key of ["detune", "keytrack"]) rejectReserved(value[key] !== undefined, key, `${path}.${name}.${key}`);
+    for (const key of ["keytrack"]) rejectReserved(value[key] !== undefined, key, `${path}.${name}.${key}`);
     checkKeys(value, fields, `${path}.${name}`);
     const inst = { ...(value as Record<string, any>) };
     if (inst.source_note !== undefined && !validTablePitch(inst.source_note)) throw new SidwaveValidationError(path + "." + name + ".source_note", "expected a note or signed semitone offset");
+    if (inst.detune !== undefined) inst.detune = requireNumber(inst.detune, `${path}.${name}.detune`, { min: -100, max: 100 });
+    if (inst.gate_off !== undefined) inst.gate_off = requireNumber(inst.gate_off, `${path}.${name}.gate_off`, { min: 0, max: 255, integer: true });
     if (inst.legato !== undefined && typeof inst.legato !== "boolean") throw new SidwaveValidationError(`${path}.${name}.legato`, "expected a boolean");
     if (inst.portamento !== undefined) inst.portamento = parsePortamento(inst.portamento, `${path}.${name}.portamento`);
     const ip = `${path}.${name}`;
@@ -1777,6 +1798,7 @@ function validatePattern(raw: unknown, path: string, meter: number | undefined, 
     p.transpositions = p.transpositions.map((t: unknown, i: number) => requireNumber(t, `${path}.transpositions[${i}]`, { min: -48, max: 48, integer: true }));
   }
   if (p.fx !== undefined) validatePatternFx(p.fx, `${path}.fx`);
+  if (p.gate_off !== undefined) p.gate_off = requireNumber(p.gate_off, `${path}.gate_off`, { min: 0, max: 255, integer: true });
 
   if (p.type !== undefined || p.notes !== undefined) {
     if (p.type !== undefined && p.type !== "arpeggio") {
@@ -1818,17 +1840,22 @@ function validatePattern(raw: unknown, path: string, meter: number | undefined, 
         const entry = { ...n };
         const np = `${path}.groove[${i}]`;
         if (entry.chord !== undefined) {
-          checkKeys(entry, new Set(["chord", "arp", "speed", "inst", "len", "legato", "level", "accented", "glide"]), np);
+          checkKeys(entry, new Set(["chord", "arp", "speed", "inst", "len", "legato", "level", "accented", "glide", "late", "late_beats", "fermata"]), np);
           parseChordArp({ chord: entry.chord, arp: entry.arp, speed: entry.speed }, np);
+        } else if (entry.set === undefined && typeof entry.note === "string" && (isTieToken(entry.note.trim()) || isRestToken(entry.note.trim())) && (entry.len !== undefined || entry.fermata !== undefined)) {
+          // A rest or tie with a length of its own (1.8).
+          checkKeys(entry, new Set(["note", "len", "fermata"]), np);
+          entry.note = isTieToken(entry.note.trim()) ? "~" : "-";
         } else if (typeof entry.note === "string" && isTieToken(entry.note.trim())) {
-          // A tie in object form carries `set` and nothing else.
+          // A tie in object form carries `set` and nothing else before 1.8.
           if (entry.set === undefined) throw new SidwaveValidationError(np, "a tie in object form carries set; write \"~\" for a plain tie");
           useFeature("set", np);
-          checkKeys(entry, new Set(["note", "set"]), np, "a tie with set has no other fields; its length is the pattern length");
-          return { note: "~", set: parseSet(entry.set, np, false) };
+          checkKeys(entry, new Set(currentVersion === "1.8" ? ["note", "set", "len"] : ["note", "set"]), np, "a tie with set has no other fields; its length is the pattern length");
+          return { note: "~", set: parseSet(entry.set, np, false),
+            ...(entry.len === undefined ? {} : { len: requireNumber(entry.len, `${np}.len`, { min: rowMinimum, max: 64 }) }) };
         } else {
           if (entry.set !== undefined) useFeature("set", np);
-          checkKeys(entry, new Set(["note", "inst", "len", "legato", "portamento", "slide_from", ...["bend", "gate_off", "level", "accented", "glide", "kitNote"], ...["vibrato"], ...["set"]]), np);
+          checkKeys(entry, new Set(["note", "inst", "len", "legato", "portamento", "slide_from", ...["bend", "gate_off", "level", "accented", "glide", "kitNote"], ...["vibrato"], ...["set"], "cents", "late", "late_beats", "portamento_beats", "fermata"]), np);
           requireNote(entry.note, `${np}.note`);
           // A per-note vibrato merges over the instrument's or pattern's; the compiler checks the result.
           if (entry.vibrato !== undefined) entry.vibrato = parseVibrato(entry.vibrato, np + ".vibrato", false);
@@ -1840,6 +1867,9 @@ function validatePattern(raw: unknown, path: string, meter: number | undefined, 
         if (entry.inst !== undefined && typeof entry.inst !== "string") throw new SidwaveValidationError(`${path}.groove[${i}].inst`, "expected an instrument name");
         if (entry.level !== undefined) entry.level = parseLevel(entry.level, np + ".level");
         if (entry.len !== undefined) if (entry.len !== undefined) entry.len = requireNumber(entry.len, `${path}.groove[${i}].len`, { min: rowMinimum, max: 64 });
+        if (entry.cents !== undefined) entry.cents = requireNumber(entry.cents, `${np}.cents`, { min: -100, max: 100 });
+        if (entry.late !== undefined) entry.late = requireNumber(entry.late, `${np}.late`, { min: -64, max: 64, integer: true });
+        if (entry.fermata !== undefined) entry.fermata = requireNumber(entry.fermata, `${np}.fermata`, { min: 0, max: 64, exclusiveMin: true });
         for (const key of ["legato", "accented", "glide"]) {
           if (entry[key] !== undefined && typeof entry[key] !== "boolean") throw new SidwaveValidationError(`${path}.groove[${i}].${key}`, "expected a boolean");
         }
@@ -1850,11 +1880,12 @@ function validatePattern(raw: unknown, path: string, meter: number | undefined, 
             throw new SidwaveValidationError(np, "use bend or slide_from/portamento for one note");
           }
           const bp = `${np}.bend`;
-          const bend = requireObject(entry.bend, bp, ["to", "frames"]);
+          const bend = requireObject(entry.bend, bp, ["to", "cents", "frames", "beats"]);
           const to = typeof bend.to === "number" || (typeof bend.to === "string" && /^[+-]?\d+$/.test(bend.to))
             ? requireNumber(bend.to, `${bp}.to`, { min: -48, max: 48, integer: true })
             : (requireNote(bend.to, `${bp}.to`), String(bend.to));
-          entry.bend = { to, frames: requireNumber(bend.frames, `${bp}.frames`, { min: 1, max: 255, integer: true }) };
+          entry.bend = bend.beats === undefined ? { to, frames: requireNumber(bend.frames, `${bp}.frames`, { min: 1, max: 255, integer: true }), ...(bend.cents ? { cents: bend.cents } : {}) }
+            : { to, beats: bend.beats, ...(bend.cents ? { cents: bend.cents } : {}) };
         }
         if (entry.gate_off !== undefined) {
           entry.gate_off = requireNumber(entry.gate_off, `${np}.gate_off`, { min: 0, max: 255, integer: true });
@@ -1989,7 +2020,8 @@ function checkSetAfterRest(groove: unknown[], path: string): void {
   let sounding: boolean | undefined;
   groove.forEach((entry, i) => {
     if (isPlainObject(entry)) {
-      if (entry.chord !== undefined || !isTieToken(String(entry.note))) sounding = true;
+      if (entry.chord === undefined && isRestToken(String(entry.note))) sounding = false;
+      else if (entry.chord !== undefined || !isTieToken(String(entry.note))) sounding = true;
       else if (entry.set !== undefined && sounding === false) throw new SidwaveValidationError(`${path}.groove[${i}]`, "set on a tie after a rest: there is no sounding note");
     } else {
       const token = String(entry).trim();
@@ -2105,7 +2137,7 @@ export function compactTokens(text: string, path: string, kit?: Record<string, s
       entries.push(token);
     } else {
       const match = /^(\/?)([^!@]+)(!?)(?:@([^@!]+))?$/.exec(token);
-      if (!match) throw new SidwaveValidationError(path, `invalid note token ${token}; use [/ ]NOTE[!][@inst] without spaces`);
+      if (!match) throw new SidwaveValidationError(path, /^[!@*]/.test(token) ? `${token} stands alone; it belongs to one note, as in (C4! D4)` : `invalid note token ${token}; use [/ ]NOTE[!][@inst] without spaces`);
       const [, slash, note, accent, instrument] = match;
       const inst = kit?.[note!];
       const flags = { ...(inSlur && !first ? { legato: true } : {}),
@@ -2172,21 +2204,33 @@ function meterOf(beats: number): SidwaveMeter {
   return { sig, beats, groups: METER_GROUPS[sig]! };
 }
 
+/** The groups of a time signature without a customary division: beats in x/2 and x/4, threes or twos and a last three otherwise. */
+function defaultGroups(num: number, den: number): number[] {
+  if (den <= 4) return Array(num).fill(1);
+  if (num % 3 === 0) return Array(num / 3).fill(3);
+  if (num % 2 === 0) return Array(num / 2).fill(2);
+  return num === 1 ? [1] : [...Array((num - 3) / 2).fill(2), 3];
+}
+
 /** Parses `3`, `4`, `"7/8"` or `{ sig: "7/8", groups: [2, 2, 3] }`. Groups count eighths in x/8 and quarters in x/4. */
 function parseMeter(raw: unknown, path: string): SidwaveMeter {
   if (raw === 3 || raw === 4 || raw === "3" || raw === "4") return meterOf(Number(raw));
   const value = isPlainObject(raw) ? requireObject(raw, path, ["sig", "groups"]) : { sig: raw };
   const sig = typeof value.sig === "string" ? value.sig.trim() : undefined;
-  if (sig === undefined || !hasOwn(METER_GROUPS, sig)) {
+  const free = currentVersion === "1.8" && sig !== undefined ? /^([1-9]|[12]\d|3[0-2])\/(2|4|8|16)$/.exec(sig) : null;
+  if (currentVersion === "1.8" && !free) {
+    throw new SidwaveValidationError(isPlainObject(raw) ? path + ".sig" : path, `expected 3, 4 or a time signature such as "7/8", with 1 to 32 over 2, 4, 8 or 16`);
+  }
+  if (sig === undefined || (!free && !hasOwn(METER_GROUPS, sig))) {
     throw new SidwaveValidationError(isPlainObject(raw) ? path + ".sig" : path, `expected 3, 4 or one of ${Object.keys(METER_GROUPS).join(", ")}`);
   }
   const [num, den] = sig.split("/").map(Number) as [number, number];
-  let groups = METER_GROUPS[sig]!;
+  let groups = METER_GROUPS[sig] ?? defaultGroups(num, den);
   if (value.groups !== undefined) {
     if (!Array.isArray(value.groups) || !value.groups.length) throw new SidwaveValidationError(path + ".groups", "expected a list of group sizes");
     groups = value.groups.map((n: unknown, i: number) => requireNumber(n, `${path}.groups[${i}]`, { min: 1, max: num, integer: true }));
     if (groups.reduce((a, b) => a + b, 0) !== num) {
-      throw new SidwaveValidationError(path + ".groups", `the groups add up to ${groups.reduce((a, b) => a + b, 0)}; ${sig} needs ${num} ${den === 8 ? "eighths" : "quarters"}`);
+      throw new SidwaveValidationError(path + ".groups", `the groups add up to ${groups.reduce((a, b) => a + b, 0)}; ${sig} needs ${num} ${({ 2: "halves", 4: "quarters", 8: "eighths", 16: "sixteenths" } as Record<number, string>)[den]}`);
     }
   }
   return { sig, beats: num * 4 / den, groups };
@@ -2314,9 +2358,23 @@ const EFFECT_STEP_KEYS = new Set(["freq", "wave", "pulse", "adsr", "gate", "filt
  * exact 16-bit frequency register values, as integers or `$hhhh`. Both replace entries of the note table that the
  * player copies at init; no player code changes.
  */
-function parseTuning(raw: unknown): { cents: number; registers: Array<[number, number]> } {
+function parseTuning(raw: unknown): NonNullable<ParsedSidwave["tuning"]> {
   const value = requireObject(raw, "$.tuning", ["cents", "registers"]);
-  const cents = value.cents === undefined ? 0 : requireNumber(value.cents, "$.tuning.cents", { min: -100, max: 100 });
+  let classes: number[] | undefined;
+  if (isPlainObject(value.cents)) {
+    // A scale: cents per pitch class, the same in every octave.
+    classes = Array(12).fill(0) as number[];
+    const named = new Set<number>();
+    for (const [name, offset] of Object.entries(value.cents)) {
+      const path = `$.tuning.cents.${name}`;
+      const midi = /^[A-G][#b]?$/.test(name) ? noteNameToMidi(`${name}4`) : undefined;
+      if (midi === undefined) throw new SidwaveValidationError(path, "expected a note name without an octave, such as E or Bb");
+      if (named.has(midi % 12)) throw new SidwaveValidationError(path, "the same key is given twice under two names");
+      named.add(midi % 12);
+      classes[midi % 12] = requireNumber(offset, path, { min: -100, max: 100 });
+    }
+  }
+  const cents = value.cents === undefined || classes ? 0 : requireNumber(value.cents, "$.tuning.cents", { min: -100, max: 100 });
   const registers: Array<[number, number]> = [];
   if (value.registers !== undefined) {
     if (!isPlainObject(value.registers)) throw new SidwaveValidationError("$.tuning.registers", "expected a mapping from note names (C0 to B7) to register values");
@@ -2330,7 +2388,7 @@ function parseTuning(raw: unknown): { cents: number; registers: Array<[number, n
       registers.push([midi, reg]);
     }
   }
-  return { cents, registers };
+  return { cents, registers, ...(classes ? { classes } : {}) };
 }
 
 export const GLOBAL_TABLE_MAX_STEPS = 2048;
@@ -2633,6 +2691,7 @@ function formSection(t: Record<string, any>, path: string, voices: SidwaveVoice[
   const layers: Record<string, string> = {};
   if (t.layers !== undefined && !isPlainObject(t.layers)) throw new SidwaveValidationError(path + ".layers", "expected a mapping");
   let inferred = 0;
+  const lengths: Array<{ key: string; ref: string; beats: number }> = [];
   for (const [raw, value] of Object.entries(t.layers ?? {})) {
     const id = LAYER_KEY.exec(raw)?.[1];
     const key = id ? `v${id}` : raw;
@@ -2641,10 +2700,16 @@ function formSection(t: Record<string, any>, path: string, voices: SidwaveVoice[
     const ref = value == null ? "-" : requireText(value, path + ".layers." + raw).trim();
     if (hasOwn(layers, key)) throw new SidwaveValidationError(path + ".layers." + raw, "voice assigned twice");
     const sequence = parseLayerSequence(ref, Object.keys(patterns ?? {}), path + ".layers." + raw);
-    inferred = Math.max(inferred, sequence.items.reduce((sum, item) => sum + (item.pattern ? patternBeats(patterns![item.pattern]!) : meter), 0));
+    const beats = sequence.items.reduce((sum, item) => sum + (item.pattern ? patternBeats(patterns![item.pattern]!) : meter), 0);
+    lengths.push({ key, ref, beats });
+    inferred = Math.max(inferred, beats);
     layers[key] = ref;
   }
-  const bars = requireNumber(t.bars ?? inferred / meter, path + ".bars", { min: 1, max: MAX_SIDWAVE_BARS, integer: true });
+  if (t.bars === undefined && !Number.isInteger(inferred / meter) && Math.abs(Math.round(inferred / meter) - inferred / meter) > 1e-8) {
+    const longest = lengths.find(({ beats }) => beats === inferred)!;
+    throw new SidwaveValidationError(path + ".bars", `layer ${longest.key} plays ${JSON.stringify(longest.ref)}, which lasts ${Number(inferred.toFixed(4))} beats; that is not a whole number of bars of ${Number(meter.toFixed(4))} beats. Correct the pattern, or set bars`);
+  }
+  const bars = requireNumber(t.bars ?? Math.round(inferred / meter), path + ".bars", { min: 1, max: MAX_SIDWAVE_BARS, integer: true });
   const numberAt = (min: number, max: number) => (value: unknown, name: string) => requireNumber(value, name, { min, max, integer: true });
   const ramp = (raw: unknown, name: string, parse: typeof parseLevel): SidwaveRamp => {
     if (!isPlainObject(raw)) return parse(raw, name);
@@ -2670,7 +2735,8 @@ function formSection(t: Record<string, any>, path: string, voices: SidwaveVoice[
     : Object.fromEntries(ids.map((id) => [id, filterMove(t.filter, path + ".filter")]));
   const tempoGrid = isGridForm(t.tempo) ? parseTempoGrid(t.tempo, path + ".tempo") : undefined;
   const tempo = t.tempo === undefined ? undefined : tempoGrid ? gridBpm(tempoGrid, path + ".tempo") : isPlainObject(t.tempo)
-    ? { to: parseTempo(requireObject(t.tempo, path + ".tempo", ["to"]).to, path + ".tempo.to") }
+    ? { to: parseTempo(requireObject(t.tempo, path + ".tempo", currentVersion === "1.8" ? ["from", "to"] : ["to"]).to, path + ".tempo.to"),
+      ...(t.tempo.from === undefined ? {} : { from: parseTempo(t.tempo.from, path + ".tempo.from") }) }
     : parseTempo(t.tempo, path + ".tempo");
   const swing = t.swing === undefined ? undefined : requireNumber(t.swing, path + ".swing", { min: 0.5, max: 0.75 });
   if (tempoGrid && swing !== undefined) throw new SidwaveValidationError(path + ".swing", "tempo.frames and swing exclude each other");
