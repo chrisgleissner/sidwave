@@ -4,7 +4,7 @@
 // Furnace import (C64 SID subset): .fur modules become a SIDWave score plus a report.
 
 import { midiToNoteName } from "../sidwave.js";
-import { maxSidwaveMidi } from "../sidwaveCompiler.js";
+import { maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { FurnaceError, parseFurnace, type FurEffect, type FurInstrument, type FurSong } from "./furnace.js";
 import { buildGridScore, type GridBar, type GridCell, type GridVoice } from "./gridScore.js";
 import type { NoteChange } from "./program/model.js";
@@ -33,7 +33,65 @@ export interface FurnaceImportResult { yaml: string; report: FurnaceImportReport
 const slug = (v: string): string => v.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 16);
 const WAVES: Record<number, string> = { 1: "tri", 2: "saw", 4: "pulse", 3: "tri+saw", 5: "tri+pulse", 6: "saw+pulse", 7: "tri+saw+pulse" };
 
-function convertInstrument(ins: FurInstrument | undefined): { def: Record<string, unknown>; lost: string[] } {
+/** Filter types by the low three bits of $D418 (1 low, 2 band, 4 high pass), which is also the order of the filter mode macro. */
+const FILTER_TYPES: Record<number, string> = { 1: "lowpass", 2: "bandpass", 3: "lowpass+bandpass", 4: "highpass", 5: "lowpass+highpass", 6: "bandpass+highpass", 7: "all" };
+/** Furnace macro numbers of the C64 filter. */
+const FILTER_MACRO = { mode: 5, resonance: 6, toggle: 7, cutoff: 8 } as const;
+
+/** Player calls at which a run of `ticks` module ticks that starts at tick `from` begins and ends. */
+const callsOf = (from: number, ticks: number, callsPerTick: number): number => Math.round((from + ticks) * callsPerTick) - Math.round(from * callsPerTick);
+
+/**
+ * The filter program of an instrument that switches the filter on for its channel (flag $10): the start values of the instrument and
+ * the macros for the cutoff (8; absolute with flag $10 of the second byte, otherwise added to the cutoff on every tick), the mode
+ * (5) and the resonance (6). Undefined when the instrument sets no cutoff, which the pattern then has to do.
+ */
+function convertFilter(ins: FurInstrument, callsPerTick: number, lost: string[]): Record<string, unknown> | undefined {
+  const c = ins.c64!;
+  const macro = (code: number) => ins.macros.find((m) => m.code === code && m.values.length > 0);
+  const cutoff = macro(FILTER_MACRO.cutoff), mode = macro(FILTER_MACRO.mode), resonance = macro(FILTER_MACRO.resonance);
+  const absolute = (c.flags2 & 0x10) !== 0, initial = (c.flags1 & 0x40) !== 0;
+  if (!initial && !(cutoff && absolute)) { lost.push("the filter is switched on without a cutoff of the instrument; the filter is not imported"); return undefined; }
+  if (macro(FILTER_MACRO.toggle)) lost.push("macro 7 (filter on and off) is not imported; the filter stays on");
+  // The second flag byte has low, high and band pass in bits 0, 1 and 2.
+  let type = (c.flags2 & 1) | ((c.flags2 & 4) >> 1) | ((c.flags2 & 2) << 1), res = c.cutoffRes >> 12, value = Math.min(2047, c.cutoffRes & 0xfff);
+  const used = [cutoff, mode, resonance].filter((m) => m !== undefined);
+  const length = (m: (typeof used)[number]): number => m.delay + m.values.length * m.speed;
+  const ticks = Math.max(1, ...used.map(length));
+  const looping = used.filter((m) => m.loop < m.values.length);
+  const loopTick = looping.length ? Math.max(...looping.map((m) => m.delay + m.loop * m.speed)) : undefined;
+  if (looping.length && used.some((m) => length(m) !== ticks || m.loop !== looping[0]!.loop)) lost.push("filter macros of different lengths repeat together from the latest loop point");
+  const steps: Array<Record<string, unknown>> = [];
+  let start = 0, key = "", loop: number | undefined, off = false;
+  const close = (end: number): void => { if (steps.length && end > start) steps[steps.length - 1]!.calls = callsOf(start, end - start, callsPerTick); };
+  for (let t = 0; t < ticks; t++) {
+    const at = (m: (typeof used)[number] | undefined): number | undefined => (m && t >= m.delay && (t - m.delay) % m.speed === 0 ? m.values[(t - m.delay) / m.speed] : undefined);
+    const next = at(cutoff);
+    if (next !== undefined) value = Math.max(0, Math.min(2047, absolute ? next : value + next));
+    type = (at(mode) ?? type) & 7; res = (at(resonance) ?? res) & 15;
+    if (type === 0) off = true;
+    const state = `${value},${type},${res}`;
+    if (state === key && t !== loopTick) continue;
+    close(t);
+    if (t === loopTick) loop = steps.length;
+    steps.push({ cutoff: value, resonance: res, type: FILTER_TYPES[type] ?? "lowpass", calls: 1 });
+    start = t; key = state;
+  }
+  close(ticks);
+  if (off) lost.push("a filter mode without low, band or high pass is imported as low pass");
+  if (steps.length > 255) lost.push(`the filter program has ${steps.length} steps; the first 255 are imported`);
+  // Two steps can fall on one player call when the module runs faster than the player: the later value counts.
+  const kept: Array<Record<string, unknown>> = [];
+  let target: number | undefined;
+  steps.slice(0, 255).forEach((step, i) => {
+    if (i === loop) target = kept.length;
+    for (let left = step.calls as number; left > 0; left -= 255) kept.push({ ...step, calls: Math.min(255, left) });
+  });
+  if (kept.length === 0) kept.push({ ...steps[steps.length - 1]!, calls: 1 });
+  return { steps: kept, ...(target === undefined || target >= kept.length ? {} : { loop: target }) };
+}
+
+function convertInstrument(ins: FurInstrument | undefined, callsPerTick: number): { def: Record<string, unknown>; lost: string[] } {
   const lost: string[] = [];
   if (!ins || ins.type !== 3 || !ins.c64) {
     lost.push(ins ? `instrument type ${ins.type} is not a C64 instrument; a plain pulse instrument is used` : "the instrument does not exist; a plain pulse instrument is used");
@@ -45,31 +103,43 @@ function convertInstrument(ins: FurInstrument | undefined): { def: Record<string
   const def: Record<string, unknown> = { waveform: waveform === "tri" ? "triangle" : waveform === "saw" ? "sawtooth" : waveform, adsr: [c.ad >> 4, c.ad & 15, c.sr >> 4, c.sr & 15] };
   if (bits & 4) def.pulse_width = Math.max(1, Math.min(4094, c.duty & 0xfff));
   if (c.flags2 & 0xc0) lost.push("ring modulation and hard sync flags are not imported");
-  if (c.flags1 & 0x10 || c.cutoffRes) lost.push("the filter settings are not imported");
+  if (c.flags1 & 0x10) { const filter = convertFilter(ins, callsPerTick, lost); if (filter) def.filtertable = filter; }
   const macro = (code: number) => ins.macros.find((m) => m.code === code && m.values.length > 0);
   const arp = macro(1), wave = macro(3), duty = macro(2);
-  for (const m of ins.macros) if (![1, 2, 3].includes(m.code) && m.values.length) lost.push(`macro ${m.code} (volume, pitch, filter or extended) is not imported`);
+  const filterMacros: number[] = Object.values(FILTER_MACRO);
+  for (const m of ins.macros) if (![1, 2, 3].includes(m.code) && !(c.flags1 & 0x10 && filterMacros.includes(m.code)) && m.values.length) lost.push(`macro ${m.code} (volume, pitch, filter or extended) is not imported`);
   if (arp || wave) {
     const n = Math.min(255, Math.max(arp?.values.length ?? 0, wave?.values.length ?? 0));
     const speed = Math.min(255, (arp ?? wave)!.speed);
     const steps: Array<Record<string, unknown>> = [];
+    const loop = (arp ?? wave)!.loop;
     for (let i = 0; i < n; i++) {
-      const step: Record<string, unknown> = { frames: speed, gate: true };
+      if (i === loop) def.loop = steps.length;
+      const calls = callsOf(i * speed, speed, callsPerTick);
+      if (calls === 0) continue;
+      const step: Record<string, unknown> = { ...(callsPerTick === 1 ? { frames: speed } : { calls: Math.min(255, calls) }), gate: true };
       const w = wave ? wave.values[Math.min(i, wave.values.length - 1)]! & 15 : 0;
       if (w) step.wave = w & 8 ? "noise" : WAVES[w & 7] ?? "pulse";
       const a = arp ? arp.values[Math.min(i, arp.values.length - 1)]! : 0;
-      if (a & 0x40000000) step.note = midiToNoteName(Math.max(12, Math.min(106, (a & 0xffffff) - 48)));
+      // Bit 30 marks an absolute note; it is also set in a small negative offset.
+      if (a > 0 && a & 0x40000000) step.note = midiToNoteName(Math.max(12, Math.min(106, (a & 0xffffff) - 48)));
       else if (a !== 0) step.note = `${a < 0 ? "-" : "+"}${Math.min(60, Math.abs(a))}`;
       steps.push(step);
     }
     def.wavetable = steps;
-    const loop = (arp ?? wave)!.loop;
-    if (loop !== 255 && loop < n) def.loop = loop;
-    lost.push("macro steps count Furnace ticks; SIDWave counts player calls (a different rate), and arpeggio and waveform macros of different lengths are held at their last value");
+    if (typeof def.loop === "number" && def.loop >= steps.length) delete def.loop;
+    if (callsPerTick !== 1) lost.push("macro steps are rounded from module ticks to player calls (a different rate)");
+    if (arp && wave && (arp.values.length !== wave.values.length || arp.loop !== wave.loop || arp.speed !== wave.speed)) lost.push("arpeggio and waveform macros of different lengths are held at their last value and share one loop point and speed");
   }
   if (duty && bits & 4) {
-    const steps = duty.values.slice(0, 255).map((v) => ({ set: Math.max(1, Math.min(4094, v & 0xfff)), frames: Math.min(255, duty.speed) }));
-    def.pulsetable = { steps, ...(duty.loop !== 255 && duty.loop < steps.length ? { loop: duty.loop } : {}) };
+    const steps: Array<Record<string, unknown>> = [];
+    let loop: number | undefined;
+    duty.values.slice(0, 255).forEach((v, i) => {
+      if (i === duty.loop) loop = steps.length;
+      const calls = Math.min(255, callsOf(i * duty.speed, duty.speed, callsPerTick));
+      if (calls > 0) steps.push({ set: Math.max(1, Math.min(4094, v & 0xfff)), ...(callsPerTick === 1 ? { frames: calls } : { calls }) });
+    });
+    def.pulsetable = { steps, ...(loop === undefined || loop >= steps.length ? {} : { loop }) };
   }
   return { def, lost };
 }
@@ -90,6 +160,9 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
   if (song.subsongs > 1) losses.push(`The module has ${song.subsongs} subsongs; only the first is imported.`);
   let effects = 0;
   const maxMidi = maxSidwaveMidi(mode);
+  // A module at the frame rate (50 or 60 Hz, written with or without its fraction) has one player call per tick.
+  const frameRate = sidwaveFrameRate(mode);
+  const callsPerTick = Math.abs(song.tickRate / frameRate - 1) < 0.01 ? 1 : frameRate / song.tickRate;
   const rowsPerChannel: Array<Array<{ note?: number; ins?: number; vol?: number; fx?: FurEffect[] }>> = [];
   const noteRows = song.ordersLength * song.patternLength;
   for (let c = 0; c < 3; c++) {
@@ -145,7 +218,8 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
         set.filter = { ...set.filter, ...(code === 0x11 ? { cutoff: Math.min(2047, value << 3) } : { resonance: value & 15 }) };
         any = true;
       } else if (code === 0x04 && isNote && (value & 15) > 0) {
-        out.vibrato = { depth: Math.round(Math.max(0.1, Math.min(2.5, (value & 15) / 8)) * 100) / 100, rate: Math.min(12, 1 + (value >> 4) * 0.5) };
+        // The vibrato phase advances x of 64 steps per tick and the depth is y sixteenths of a semitone; with x = 0 it stands still.
+        if (value >> 4) out.vibrato = { depth: Math.round((value & 15) / 16 * 1000) / 1000, rate: Math.round(Math.min(12, ((value >> 4) * song.tickRate) / 64) * 1000) / 1000 };
       } else noteLoss(code === 0x11 || code === 0x13 ? `${code === 0x11 ? "cutoff" : "resonance"} on a new note` : EFFECT_NAMES[code] ?? `effect ${code.toString(16).padStart(2, "0")}`);
     }
     if (any) out.set = set;
@@ -188,7 +262,7 @@ export function importFurnace(bytes: Uint8Array, options: FurnaceImportOptions =
   const defs: Record<string, Record<string, unknown>> = {};
   const instReports: FurnaceImportReport["instruments"] = [];
   for (const [index, count] of [...uses].sort((a, b) => a[0] - b[0])) {
-    const converted = convertInstrument(song.instruments[index]);
+    const converted = convertInstrument(song.instruments[index], callsPerTick);
     defs[names.get(index)!] = converted.def;
     instReports.push({ number: index, name: song.instruments[index]?.name ?? "", sidwave: names.get(index)!, notes: count, lost: converted.lost });
     for (const l of converted.lost) losses.push(`Instrument ${index}: ${l}.`);

@@ -35,8 +35,9 @@ test("hand-built Furnace modules (INFO version 228, INF2 version 240, compressed
   assert.deepEqual(inst.adsr, [0, 9, 10, 4]);
   assert.equal(inst.pulse_width, 2048);
   assert.deepEqual(inst.wavetable.map((s) => s.note), [undefined, "+4", "+7"]);
-  assert.equal(inst.wavetable[0].frames, 2);
-  assert.ok(detail.report.losses.some((l) => /arpeggio/.test(l)));
+  // Two module ticks per step at 60 ticks per second are 5 calls of a 50 Hz player for three steps.
+  assert.deepEqual(inst.wavetable.map((s) => s.calls), [2, 1, 2]);
+  assert.ok(detail.report.losses.some((l) => /macro steps are rounded from module ticks/.test(l.message ?? l)));
 });
 
 test("Furnace input is bounded and unsupported modules are refused", () => {
@@ -76,6 +77,45 @@ test("Furnace export: a module the reader and the importer accept, with losses l
   // The compressed form reads back to the same song.
   assert.deepEqual(parseFurnace(writeFurnace({ name: "x", author: "", chip: 0x07, tickRate: 50, speed: 6, patternLength: 8, orders: [[0, 0, 0]],
     patterns: [[[{ note: 108, ins: 0, vol: -1 }, ...Array.from({ length: 7 }, () => ({ note: -1, ins: -1, vol: -1 }))]], [[]], [[]]], instruments: [{ name: "i", flags1: 4, flags2: 0, ad: 0, sr: 0xf0, duty: 100 }] }, true)).chips, [0x07]);
+});
+
+/** The imported instrument of a module with one note on an instrument of the given fields; 50 ticks per second are one player call per tick. */
+const imported = (fields, { tickRate = 50, fx } = {}) => {
+  const rows = [{ note: 108, ins: 0, vol: -1, ...(fx ? { fx } : {}) }, ...Array.from({ length: 7 }, () => ({ note: -1, ins: -1, vol: -1 }))];
+  const bytes = writeFurnace({ name: "x", author: "", chip: 0x47, tickRate, speed: 6, patternLength: 8, orders: [[0, 0, 0]], patterns: [[rows], [[]], [[]]], instruments: [{ name: "i", flags1: 4, flags2: 0, ad: 0, sr: 0xf0, duty: 100, ...fields }] });
+  const result = importFurnace(bytes);
+  compileSidwaveToPrg(parseSidwave(result.yaml));
+  return { inst: Object.values(yaml.parse(result.yaml).instruments)[0], doc: yaml.parse(result.yaml), losses: result.report.losses.map((l) => l.message ?? l) };
+};
+const FILTER = 0x10, INITIAL = 0x40, ABSOLUTE = 0x10;
+const short = (steps) => steps.map((s) => [s.cutoff, s.resonance, s.type, s.calls]);
+
+test("Furnace import: the cutoff, resonance and mode of an instrument and their macros are a filter program", () => {
+  const fixed = imported({ flags1: 4 | FILTER | INITIAL, flags2: 1, cutoffRes: 700 | (9 << 12) });
+  assert.deepEqual(short(fixed.inst.filtertable.steps), [[700, 9, "lowpass", 1]]);
+  // The flag byte has low, high and band pass in bits 0, 1 and 2.
+  for (const [bits, type] of [[2, "highpass"], [4, "bandpass"], [3, "lowpass+highpass"]]) assert.equal(imported({ flags1: 4 | FILTER | INITIAL, flags2: bits, cutoffRes: 700 }).inst.filtertable.steps[0].type, type);
+  const absolute = imported({ flags1: 4 | FILTER, flags2: 1 | ABSOLUTE, macros: [{ code: 8, values: [300, 300, 400, 500], loop: 2, bytes: 2 }] });
+  assert.deepEqual(short(absolute.inst.filtertable.steps), [[300, 0, "lowpass", 2], [400, 0, "lowpass", 1], [500, 0, "lowpass", 1]]);
+  assert.equal(absolute.inst.filtertable.loop, 1);
+  const relative = imported({ flags1: 4 | FILTER | INITIAL, flags2: 1, cutoffRes: 1000, macros: [{ code: 8, values: [0, -50, -50], bytes: 2 }, { code: 5, values: [1, 2, 0], bytes: 1 }, { code: 6, values: [3, 3, 7], bytes: 1 }] });
+  assert.deepEqual(short(relative.inst.filtertable.steps), [[1000, 3, "lowpass", 1], [950, 3, "bandpass", 1], [900, 7, "lowpass", 1]]);
+  assert.ok(relative.losses.some((l) => /without low, band or high pass/.test(l)));
+  const none = imported({ flags1: 4 | FILTER, flags2: 1 });
+  assert.equal(none.inst.filtertable, undefined);
+  assert.ok(none.losses.some((l) => /without a cutoff of the instrument/.test(l)));
+  // At 100 ticks per second two ticks share a call and the later value counts.
+  const fast = imported({ flags1: 4 | FILTER, flags2: 1 | ABSOLUTE, macros: [{ code: 8, values: [100, 200, 300, 400], bytes: 2 }, { code: 7, values: [1], bytes: 1 }] }, { tickRate: 100 });
+  assert.equal(fast.inst.filtertable.steps.reduce((n, s) => n + s.calls, 0), 2);
+  assert.ok(fast.losses.some((l) => /macro 7/.test(l)));
+});
+
+test("Furnace import: the vibrato effect has a depth in sixteenths of a semitone and a rate in phase steps per tick", () => {
+  const vibrato = (value) => JSON.stringify(imported({}, { fx: [4, value] }).doc).match(/"vibrato":(\{[^}]*\}|false)/)?.[1];
+  const read = JSON.parse(vibrato(0x68));
+  assert.ok(Math.abs(read.depth - 0.5) < 0.01, `depth ${read.depth}`);
+  assert.ok(Math.abs(read.rate - (6 * 50) / 64) < 0.05, `rate ${read.rate}`);
+  assert.ok(!vibrato(0x08)?.startsWith("{"), "a speed of 0 does not move the pitch");
 });
 
 test("sidwave import and export handle Furnace modules on the command line", async () => {
