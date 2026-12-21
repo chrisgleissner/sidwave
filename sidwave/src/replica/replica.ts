@@ -20,6 +20,12 @@ export const REPLICA_SCHEMA = "sidwave-replica/1";
  */
 export const AUDIBLE_DIFFERENCE = 0.12;
 export const AUDIBLE_HOPS = 2;
+/**
+ * The perceived difference above which a moment counts although no register differs audibly. The same tune differs from
+ * itself by up to 0.4 when its player calls start up to 320 cycles late, as they do on a real machine: the oscillators
+ * run freely, so voices that share a pitch add up differently on every playback (scripts/calibrate-replica.mjs).
+ */
+export const AUDIBLE_PHASE_DIFFERENCE = 0.45;
 
 /** identical: the registers agree. transparent: every difference is below the hearing thresholds. audible: some are above. */
 export type ReplicaVerdict = "identical" | "transparent" | "audible";
@@ -47,6 +53,8 @@ export interface DifferenceGroup {
 
 export interface ReplicaReport {
   schema: typeof REPLICA_SCHEMA;
+  /** Only the registers were compared; the verdict needs a run with the sound. */
+  registersOnly?: true;
   verdict: ReplicaVerdict;
   /** 100 when nothing is audible; otherwise the share of the sounding time without an audible difference. */
   score: number;
@@ -60,6 +68,8 @@ export interface ReplicaReport {
     seconds: number;
     /** Perceived difference of the rendered sound: 0 equal, 1 sound against silence. */
     mean: number;
+    /** Seconds in which the sound differs although no register does: free-running oscillators in another phase. Not counted as audible. */
+    phaseSeconds: number;
     p95: number;
     worst: number;
   };
@@ -102,6 +112,8 @@ export interface ReplicaOptions {
   /** Renders of the sound (reSIDfp). */
   audioEngine: SidEngine;
   signal?: AbortSignal;
+  /** Compare the registers only, without rendering the sound: about three times as fast, for the steps of a refinement loop. */
+  registersOnly?: boolean;
 }
 
 export interface ReplicaResult { report: ReplicaReport; original: Int16Array; replica: Int16Array }
@@ -151,11 +163,12 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const differences = compareTimelines(a, b, modelsOf(original.bytes, a.chips.length));
 
   const audio = (input: ReplicaInput) => options.audioEngine.render({ ...request(input), sampleRate: HEARING_RATE, model });
-  const pcmA = (await audio(original)).samples, pcmB = (await audio(replica)).samples;
+  const none = new Float32Array(0) as unknown as Awaited<ReturnType<typeof audio>>["samples"];
+  const pcmA = options.registersOnly ? none : (await audio(original)).samples, pcmB = options.registersOnly ? none : (await audio(replica)).samples;
   const length = Math.floor(seconds * HEARING_RATE);
   const startA = Math.round(Math.max(0, -lag) * HEARING_RATE), startB = Math.round(Math.max(0, lag) * HEARING_RATE);
-  const perceived = perceivedDifference(loudness(pcmA, startA, length), loudness(pcmB, startB, length));
   const hop = HEARING_HOP / HEARING_RATE;
+  const perceived = options.registersOnly ? new Float32Array(Math.floor(seconds / hop)) : perceivedDifference(loudness(pcmA, startA, length), loudness(pcmB, startB, length));
 
   // Moments that are audible in the sound: AUDIBLE_HOPS in a row.
   const loud = new Uint8Array(perceived.length);
@@ -167,12 +180,14 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   }
   const explained = new Uint8Array(perceived.length);
   for (const d of differences) explained.fill(1, Math.max(0, Math.floor(d.start / hop) - 2), Math.min(perceived.length, Math.ceil(d.end / hop) + 3));
+  let phaseHops = 0;
+  for (let i = 0; i < perceived.length; i += 1) if (loud[i] && !explained[i] && perceived[i]! <= AUDIBLE_PHASE_DIFFERENCE) { loud[i] = 0; phaseHops += 1; }
   // What is heard but not seen in the registers is a difference of its own.
   for (let from = 0; from < perceived.length; from += 1) {
     if (!loud[from] || explained[from]) continue;
     let to = from, peak = from;
     while (to < perceived.length && loud[to] && !explained[to]) { if (perceived[to]! > perceived[peak]!) peak = to; to += 1; }
-    differences.push({ class: "sound", sid: 1, start: from * hop, end: to * hop, amount: Math.round(perceived[peak]! * 1000) / 1000, unit: "loudness", times: perceived[peak]! / AUDIBLE_DIFFERENCE, original: "", replica: "" });
+    differences.push({ class: "sound", sid: 1, start: from * hop, end: to * hop, amount: Math.round(perceived[peak]! * 1000) / 1000, unit: "loudness", times: perceived[peak]! / AUDIBLE_PHASE_DIFFERENCE, original: "", replica: "" });
     from = to;
   }
   differences.sort((x, y) => x.start - y.start);
@@ -184,12 +199,13 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const matched = a.onsets.reduce((n, voice, v) => n + voice.length - differences.filter((d) => d.class === "missing_note" && d.voice === v + 1).length, 0);
   const same = differences.length === 0 && registersEqual(a, b);
   const report: ReplicaReport = {
-    schema: REPLICA_SCHEMA,
+    schema: REPLICA_SCHEMA, ...(options.registersOnly ? { registersOnly: true } : {}),
     verdict: same ? "identical" : differences.length === 0 ? "transparent" : "audible",
     score: Math.floor(1000 * (1 - audibleCount / Math.max(1, perceived.length))) / 10,
     seconds, clock, lag: Math.round(lag * 10_000) / 10_000,
     notes: { original: count(a.onsets), replica: count(b.onsets), matched },
     audible: { seconds: round(audibleCount * hop), mean: round(perceived.reduce((n, x) => n + x, 0) / Math.max(1, perceived.length), 4),
+      phaseSeconds: round(phaseHops * hop),
       p95: round(sorted[Math.floor(0.95 * (sorted.length - 1))] ?? 0, 4), worst: round(sorted[sorted.length - 1] ?? 0, 4) },
     worst: worstMoments(perceived, differences, hop),
     classes: {},
@@ -299,8 +315,8 @@ const noteText = (midi: number) => `${NOTES[((midi % 12) + 12) % 12]}${Math.floo
 
 export function formatReplica(r: ReplicaReport): string {
   const lines = [
-    `${r.verdict.toUpperCase()}  score ${r.score} of 100 over ${r.seconds} s`,
-    `  audible for ${r.audible.seconds} s; perceived difference: mean ${r.audible.mean}, 95 % ${r.audible.p95}, worst ${r.audible.worst} (audible above ${AUDIBLE_DIFFERENCE})`,
+    `${r.verdict.toUpperCase()}  score ${r.score} of 100 over ${r.seconds} s${r.registersOnly ? " (registers only; run without --registers-only for the verdict on the sound)" : ""}`,
+    `  audible for ${r.audible.seconds} s; perceived difference: mean ${r.audible.mean}, 95 % ${r.audible.p95}, worst ${r.audible.worst} (audible above ${AUDIBLE_DIFFERENCE})${r.audible.phaseSeconds ? `; ${r.audible.phaseSeconds} s differ only in oscillator phase, as two playbacks of one tune do` : ""}`,
     `  notes: ${r.notes.original} in the original, ${r.notes.replica} in the replica, ${r.notes.matched} matched; the replica starts ${r.lag} s later`,
   ];
   if (r.groups.length) lines.push("What differs, most audible first:");

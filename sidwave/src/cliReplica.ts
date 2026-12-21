@@ -19,9 +19,9 @@ import { parseSidwave } from "./sidwave.js";
 import { compileSidwaveBytes, confinedReadOptions } from "./sidwaveOps.js";
 import { defaultHorizon, loadTune, readInput } from "./sidwaveTools.js";
 
-export interface ReplicaFlags { abx?: string; corpus?: string; ledger?: string; jobs?: number }
+export interface ReplicaFlags { abx?: string; corpus?: string; ledger?: string; jobs?: number; registersOnly?: boolean }
 
-export const REPLICA_USAGE = `  sidwave replica  <original.sid> <score> [--song <n>] [--seconds <s>] [--abx <test.html>] [--json]
+export const REPLICA_USAGE = `  sidwave replica  <original.sid> <score> [--song <n>] [--seconds <s>] [--registers-only | --abx <test.html>] [--json]
   sidwave replica  --corpus <tunes.json> [--ledger <results.jsonl>] [--jobs <n>] [--json]
 `;
 export const REPLICA_HELP = `  replica    Judge whether the score, played as a SID program, can be told apart from the original tune. The verdict is
@@ -46,6 +46,7 @@ export async function replicaCommand(io: CliIo, options: Options): Promise<numbe
   const { abx, corpus, ledger, jobs } = options.analyze;
   if (corpus !== undefined) return corpusCommand(io, options, corpus, ledger, jobs);
   if (ledger !== undefined || jobs !== undefined) throw new UsageError("--ledger and --jobs belong to --corpus");
+  if (options.analyze.registersOnly && abx !== undefined) throw new UsageError("--abx needs the sound; leave out --registers-only");
   if (options.positional.length !== 2) throw new UsageError("replica needs the original SID file and the score");
   const [originalFile, scoreFile] = options.positional as [string, string];
   if (abx !== undefined && existsSync(resolve(io.cwd, abx)) && !options.force) throw new SidwaveOperationError("input", `${abx} exists; use --force to replace it`);
@@ -54,6 +55,7 @@ export async function replicaCommand(io: CliIo, options: Options): Promise<numbe
   const seconds = options.run.seconds ?? defaultHorizon(loadTune(scoreFile, { cwd: io.cwd, allowDirs: options.allowDirs }), undefined, undefined);
   const { report, original: pcmA, replica: pcmB } = await judgeReplica(original, replica, {
     seconds, engine: createLibsidplayfpEngine({ emulation: "sidlite" }), audioEngine: createLibsidplayfpEngine({ emulation: "residfp" }), ...(io.signal ? { signal: io.signal } : {}),
+    ...(options.analyze.registersOnly ? { registersOnly: true } : {}),
   });
   if (abx !== undefined) {
     const moments = report.worst.length ? report.worst.slice(0, 4) : [0.1, 0.4, 0.7].map((share) => ({ start: share * seconds, end: share * seconds + 2 }));

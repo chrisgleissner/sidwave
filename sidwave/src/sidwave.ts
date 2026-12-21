@@ -1176,7 +1176,7 @@ function normalizeWaveSteps(list: unknown[], base: string): Array<SidwaveWaveSte
     let step: Record<string, any> = raw;
     if (step.jump !== undefined) return parseJumpStep(step, sp);
     rejectReserved(step.set !== undefined, "wavetable step set", sp + ".set");
-    const hold = step.note === "hold";
+    let hold = step.note === "hold";
     if (hold) useFeature("noteHold", sp + ".note");
     checkKeys(step, new Set(["wave", "test", "gate", "ring", "sync", "note", "frames", ...["calls", "slide_to"], ...["reg"], "cents", "add"]), sp);
     if (step.reg !== undefined) {
@@ -1189,7 +1189,7 @@ function normalizeWaveSteps(list: unknown[], base: string): Array<SidwaveWaveSte
     if (step.add !== undefined) {
       requireNumber(step.add, sp + ".add", { min: -32768, max: 32767, integer: true });
       if (step.note !== undefined || step.reg !== undefined || step.slide_to !== undefined || step.cents !== undefined) throw new SidwaveValidationError(sp, "add continues from the pitch of the step before it and cannot be combined with note, reg, slide_to or cents");
-      step = step.add === 0 ? { ...step, note: "hold", add: undefined } : step;
+      if (step.add === 0) { step = { ...step, note: "hold" }; delete step.add; hold = true; }
       useFeature("noteHold", sp + ".add");
     }
     if (step.cents !== undefined) {

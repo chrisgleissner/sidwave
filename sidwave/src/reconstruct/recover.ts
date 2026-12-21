@@ -783,7 +783,7 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
       seg.program.push({
         wave: track.ctl[k]! & 0xfe, gate: track.ctl[k]! & 1,
         offset: m === undefined ? 0 : m - seg.midi, ...(m === undefined ? { reg: track.freq[k]! } : {}), pw: track.pw[k]!,
-        ...(track.route[k]! & (1 << track.voice) ? { filt: { cutoff: track.cutoff[k]!, res: track.route[k]! >> 4, type: track.mode[k]! & 0x70 } } : {}),
+        ...(!audible && track.route[k]! & (1 << track.voice) ? { filt: { cutoff: track.cutoff[k]!, res: track.route[k]! >> 4, type: track.mode[k]! & 0x70 } } : {}),
       });
     }
     if (audible) markPitchSteps(seg, track, tune, clockHz);
@@ -1171,6 +1171,12 @@ export function foldLoop(steps: Array<Record<string, unknown>>): { steps: Array<
   return { steps: steps.slice(0, bestStart + bestPeriod), loop: bestStart };
 }
 
+/** Ends a table that is longer than the player holds: it plays its start and then keeps the last step. */
+function cutTable(table: { steps: unknown[]; loop?: number }): void {
+  table.steps.length = MAX_TABLE_STEPS;
+  if (table.loop !== undefined && table.loop >= MAX_TABLE_STEPS) delete table.loop;
+}
+
 function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, restart: RestartInfo, speed: number,
   gap: { unsupported: Array<{ kind: string; detail: string }>; filterRecovered?: boolean }, vibrato?: VibratoFit, regSteps = false): Record<string, unknown> {
   const first = program[0]!;
@@ -1186,10 +1192,11 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
   const pulse = pulseResult?.steps;
   if (pulse) {
     const folded = foldLoop(pulse);
+    if (folded.steps.length > MAX_TABLE_STEPS && first.exact) cutTable(folded);
     const table: Record<string, unknown> = { steps: folded.steps };
     if (folded.loop !== undefined) table.loop = folded.loop;
     if (pulseResult!.wrap) table.wrap = true;
-    if (folded.steps.length > MAX_TABLE_STEPS && first.exact) folded.steps.length = MAX_TABLE_STEPS;
+    if (folded.steps.length > MAX_TABLE_STEPS && first.exact) cutTable(folded);
     if (folded.steps.length > MAX_TABLE_STEPS) gap.unsupported.push({ kind: "pulsetable", detail: `${folded.steps.length} steps exceed ${MAX_TABLE_STEPS}` });
     inst.pulsetable = table;
   } else if (first.pw !== 0x800 && first.pw >= 1 && first.pw <= 4094) {
@@ -1203,7 +1210,7 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
   if (filter) {
     const folded = foldLoop(filter);
     const table: Record<string, unknown> = { steps: folded.steps };
-    if (folded.steps.length > MAX_TABLE_STEPS && first.exact) folded.steps.length = MAX_TABLE_STEPS;
+    if (folded.steps.length > MAX_TABLE_STEPS && first.exact) cutTable(folded);
     if (folded.loop !== undefined) table.loop = folded.loop;
     inst.filtertable = table;
     gap.filterRecovered = true;
@@ -1215,7 +1222,7 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
     const steps = wavetableSteps(program, regSteps);
     if (steps) {
       const folded = foldLoop(steps);
-      if (folded.steps.length > MAX_TABLE_STEPS && first.exact) folded.steps.length = MAX_TABLE_STEPS;
+      if (folded.steps.length > MAX_TABLE_STEPS && first.exact) cutTable(folded);
       if (folded.steps.length > MAX_TABLE_STEPS) gap.unsupported.push({ kind: "wavetable", detail: `${folded.steps.length} steps exceed ${MAX_TABLE_STEPS}` });
       inst.wavetable = folded.steps;
       if (folded.loop !== undefined) inst.loop = folded.loop;
@@ -1653,10 +1660,12 @@ export function withGlobalTable(source: FrameIr, recovered: RecoveredScore): Rec
   const from = recovered.rowStart;
   const first = recovered.firstCall;
   const header = recovered.callGrid.periodSource === "header" ? recovered.callGrid.playPeriodCycles : undefined;
-  const ir = onCallGrid(source, first, callGrid(source, first, header));
+  const ir = onCallGrid(source, first, callGrid(source, first, header, recovered.languageVersion === "1.8"));
   // The table construct covers one SID.
   if (recovered.document.sids) return undefined;
-  const regs = [0x15, 0x16, 0x17, 0x18].filter((r) => {
+  // The three low cutoff bits are an eighth of a $D416 step, which is less than a listener hears; they would take a step per call.
+  const audible = recovered.languageVersion === "1.8";
+  const regs = (audible ? [0x16, 0x17, 0x18] : [0x15, 0x16, 0x17, 0x18]).filter((r) => {
     for (let k = from; k < ir.calls.length; k++) if (ir.calls[k]!.sids[0]!.regs[r] !== (r === 0x18 ? 15 : 0)) return true;
     return false;
   });
@@ -1669,7 +1678,7 @@ export function withGlobalTable(source: FrameIr, recovered: RecoveredScore): Rec
   const volume = regs.includes(0x18);
   const player = { ...(document.player as Record<string, unknown> | undefined), ...(volume ? { soft_start: false } : {}) };
   const { sidwave: _version, player: _player, ...rest } = document;
-  const next: Record<string, unknown> = { sidwave: "1.7", ...(Object.keys(player).length ? { player } : {}), global_table: table, ...rest };
+  const next: Record<string, unknown> = { sidwave: recovered.languageVersion, ...(Object.keys(player).length ? { player } : {}), global_table: table, ...rest };
   const unsupported = recovered.unsupported.filter((u) => u.kind !== "global_state" && u.kind !== "filtertable");
   if (truncated) {
     unsupported.push({ kind: "global_table", detail: `the filter and volume registers change more often than ${GLOBAL_TABLE_MAX_STEPS} table steps can hold; the table ends early`, evidence: { steps: folded.steps.length } });

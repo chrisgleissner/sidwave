@@ -252,6 +252,8 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   }
   const playPeriodCycles = vbiPlayPeriod(file, song, original);
   let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}) });
+  // One filter serves all voices of a tune, so an audible recovery writes it as one table instead of once per instrument.
+  if (options.audible) recovered = withGlobalTable(original, recovered) ?? recovered;
   const t3 = performance.now();
   const timings: ReconstructTimings = { traceMs: t1 - t0, irMs: t2 - t1, recoverMs: t3 - t2, compileMs: 0, retraceMs: 0, fdiffMs: 0, totalMs: 0, totalCpuMs: 0 };
   let compiledBytes: Uint8Array | undefined;
@@ -318,7 +320,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       best = await attempt(recovered);
     }
     // When filter or volume differ, a second candidate writes those registers from a global_table; the closer one is kept.
-    if (best.result.fd.classes.filter.differingCalls + best.result.fd.classes.volume.differingCalls > 0) {
+    if (!options.audible && best.result.fd.classes.filter.differingCalls + best.result.fd.classes.volume.differingCalls > 0) {
       const alternative = withGlobalTable(original, recovered);
       if (alternative) {
         try {

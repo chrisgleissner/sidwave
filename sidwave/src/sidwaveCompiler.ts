@@ -1180,7 +1180,7 @@ export function compileSidwaveToSid(
   header.writeUInt16BE(real ? 0 : options?.playAddress ?? SIDWAVE_PLAY_ADDRESS, 12);
   header.writeUInt16BE(doc.songs?.length ?? 1, 14); // songs
   header.writeUInt16BE((options?.startSong ?? 0) + 1, 16); // start song (1-based); the first song by default
-  header.writeUInt32BE(real ? 0 : psidSpeedBits(doc), 18); // bit n selects CIA timer timing for song n+1
+  header.writeUInt32BE(real ? 0 : psidSpeedBits(doc, !doc.songs && needsTimer(doc.song.mode, doc.speed, playerCallRate(doc))), 18); // bit n selects CIA timer timing for song n+1
   writeLatin1(header, doc.song.title ?? "Untitled", 0x16);
   writeLatin1(header, doc.song.author ?? "SIDWAVE", 0x36);
   writeLatin1(header, "c64bridge SIDWAVE", 0x56);
@@ -1221,6 +1221,11 @@ const CYCLES_PER_FRAME: Record<SystemMode, number> = { PAL: 312 * 63, NTSC: 263 
 /** Player calls per second: `call_rate`, or `speed` calls per video frame. */
 export function playerCallRate(doc: Pick<ParsedSidwave, "callRate" | "speed" | "song">): number {
   return doc.callRate ?? sidwaveFrameRate(doc.song.mode) * doc.speed;
+}
+
+/** True when a timer must call the player: more than one call per frame, or a `call_rate` that is not the frame rate. */
+function needsTimer(system: SystemMode, speed: number, callsPerSecond: number): boolean {
+  return speed > 1 || Math.abs(callsPerSecond / sidwaveFrameRate(system) - 1) > 1e-4;
 }
 
 export function sidwaveFrameRate(system: SystemMode): number {
@@ -4294,7 +4299,7 @@ vr_wt_integer:
     playerCode = playerCode.replace("init:\n  lda doc_clock\n", "init:\n  sta song_sel\n  lda doc_clock\n")
       .replace("  ldy #95\n  cpx #0\n", "  jsr song_select\n  ldy #95\n  cpx #0\n");
   }
-  if ((arr.speed > 1 || Math.abs(arr.fps - sidwaveFrameRate(arr.system) * arr.speed) > 1e-6) && !game && !speedsDiffer) {
+  if (needsTimer(arr.system, arr.speed, arr.fps) && !game && !speedsDiffer) {
     // PSID hosts use the CIA latch written by init when song 1 selects CIA timing.
     // The PRG installer already sets the latch and enters at init_core.
     playerCode = playerCode.replace("  lda doc_clock\ninit_core:", `  ldx doc_clock
