@@ -78,6 +78,9 @@ export const VIBRATO_MAX_DELAY_CALLS = 64;
 export const VIBRATO_MAX_MEMBERS = 24;
 /** The language limits of the player, shared by all instruments of a score: distinct instrument shapes and steps per table kind. */
 /** The registers of the pitches that a recovered note may have (about C0 to B7), the widest step offset and the largest change per call. */
+/** Steps a part of a long note may take per table, and the envelope changes a note may have, before it is cut into parts. */
+const CONTINUE_STEPS = 240;
+const MAX_ADSR_CHANGES = 12;
 const LOWEST_NOTE_REGISTER = 0x100;
 const HIGHEST_NOTE_REGISTER = 0xf000;
 const MAX_STEP_OFFSET = 36;
@@ -154,6 +157,10 @@ interface RestartInfo {
 }
 
 interface NoteSegment {
+  /** The segment continues the note before it without a new attack: written as a tie with `set` (new tables, new ADSR). */
+  continues?: true;
+  /** The ADSR changes where this segment begins. */
+  setsAdsr?: true;
   start: number;
   /** First gate-off call after the start (the track length when the gate stays on). */
   gateOff: number;
@@ -748,6 +755,12 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
     for (let k = seg.gateOff; k < end; k++) {
       if (k > 0 && (track.pw[k] !== track.pw[k - 1] || (track.ctl[k]! & ~1) !== (track.ctl[k - 1]! & ~1))) plainTail = false;
     }
+    if (audible) {
+      // The player stops a wavetable when the gate goes off, so a release that keeps moving, or that ends on another pitch
+      // than the note's, is part of the note program. So is a change of the envelope.
+      const pitch = track.freq[Math.min(end - 1, pitchCall(track, seg.start))]!;
+      for (let k = seg.gateOff; k < end; k++) if (track.freq[k] !== pitch || track.ad[k] !== track.ad[k - 1] || track.sr[k] !== track.sr[k - 1]) plainTail = false;
+    }
     // With a plain release the entry runs to the next note and the note's `gate_off` (frames before the end) switches the
     // gate off at the observed call, so the note program covers the gate-on calls only and notes of different duration
     // share one instrument. This needs the distance to the entry end to be a multiple of the call rate per frame.
@@ -792,6 +805,59 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
     if (seg.length < 1) seg.length = 1;
   }
   return segs;
+}
+
+/**
+ * Cuts the notes of a voice where one instrument cannot play on: at a change of ADSR inside the note, where a table would
+ * need more than its 255 steps, and at the longest note of the language. The parts after the first continue the note.
+ * `grid` is a length in calls that the parts keep to where the place is free, so that the rows of a pattern stay long.
+ */
+function continueNotes(segs: NoteSegment[], track: Track, grid: number, longest: number): NoteSegment[] {
+  const fits = (program: ProgramCall[]): boolean => program.length <= CONTINUE_STEPS
+    || [wavetableSteps(program, true), pulseSteps(program)?.steps].every((steps) => !steps || foldLoop(steps).steps.length <= CONTINUE_STEPS);
+  const out: NoteSegment[] = [];
+  for (const seg of segs) {
+    if (seg.phantom || seg.lead) { out.push(seg); continue; }
+    const total = seg.program.length;
+    const cuts: Array<{ at: number; adsr: boolean }> = [];
+    for (let k = 1; k < total; k++) {
+      const at = seg.start + k;
+      if (track.ad[at] !== track.ad[at - 1] || track.sr[at] !== track.sr[at - 1]) cuts.push({ at: k, adsr: true });
+    }
+    if (cuts.length > MAX_ADSR_CHANGES) cuts.length = 0;
+    const parts: Array<{ from: number; to: number; adsr: boolean }> = [];
+    const bounds = [{ at: 0, adsr: false }, ...cuts, { at: total, adsr: false }];
+    for (let i = 0; i + 1 < bounds.length; i++) {
+      let from = bounds[i]!.at;
+      let adsr = bounds[i]!.adsr;
+      const to = bounds[i + 1]!.at;
+      while (from < to) {
+        let size = to - from;
+        const program = seg.program.slice(from, to);
+        if (size > longest || !fits(program)) {
+          let calls = Math.max(1, Math.floor(CONTINUE_STEPS / grid)) * grid;
+          while (calls * 2 < Math.min(size, longest) && fits(program.slice(0, calls * 2))) calls *= 2;
+          size = Math.min(size, calls);
+        }
+        parts.push({ from, to: from + size, adsr });
+        from += size;
+        adsr = false;
+      }
+    }
+    if (parts.length < 2) { out.push(seg); continue; }
+    // The part after the program (a plain release) belongs to the last part.
+    for (const [i, part] of parts.entries()) {
+      const last = i === parts.length - 1;
+      const { splitGateOff: _split, gateOffFrames, ...base } = seg;
+      out.push({
+        ...base, start: seg.start + part.from, length: (last ? seg.length : part.to) - part.from, program: seg.program.slice(part.from, part.to),
+        ad: track.ad[seg.start + part.from]!, sr: track.sr[seg.start + part.from]!,
+        ...(i ? { continues: true as const, restart: { calls: 0, ad: 0, sr: 0, test: false }, ...(part.adsr ? { setsAdsr: true as const } : {}) } : {}),
+        ...(last && gateOffFrames ? { gateOffFrames } : {}),
+      });
+    }
+  }
+  return out;
 }
 
 
@@ -1171,6 +1237,13 @@ export function foldLoop(steps: Array<Record<string, unknown>>): { steps: Array<
   return { steps: steps.slice(0, bestStart + bestPeriod), loop: bestStart };
 }
 
+/** Appends a step after the last one, or puts it in the place of the last one of a full table. */
+function holdEnd(steps: Array<Record<string, unknown>>, step: (last: Record<string, unknown>) => Record<string, unknown>): void {
+  const held = step(steps[steps.length - 1]!);
+  if (steps.length >= MAX_TABLE_STEPS) steps[steps.length - 1] = held;
+  else steps.push(held);
+}
+
 /** Ends a table that is longer than the player holds: it plays its start and then keeps the last step. */
 function cutTable(table: { steps: unknown[]; loop?: number }): void {
   table.steps.length = MAX_TABLE_STEPS;
@@ -1230,6 +1303,15 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
       inst.waveform = WAVE_NAMES[dominantWave(program) ?? 0x40]!;
     }
   }
+  if (first.exact) {
+    // A table repeats its last step. One that ends while the pitch or the width still moves gets a step that holds.
+    const wave = inst.wavetable as Array<Record<string, unknown>> | undefined;
+    if (!wave) inst.wavetable = [{ wave: stepWaveName(first.wave) ?? "none", calls: 1, ...(first.gate ? {} : { gate: false }) }];
+    else if (inst.loop === undefined && wave[wave.length - 1]!.add) holdEnd(wave, (step) => { const { add: _add, ...rest } = step; return { ...rest, note: "hold", calls: 1 }; });
+    const width = inst.pulsetable as { steps: Array<Record<string, unknown>>; loop?: number } | undefined;
+    if (width && width.loop === undefined && width.steps[width.steps.length - 1]!.add) holdEnd(width.steps, () => ({ add: 0, calls: 1 }));
+    if (!width) { inst.pulsetable = { steps: [{ set: Math.min(4094, first.pw), calls: 1 }] }; delete inst.pulse_width; }
+  }
   if (vibrato) inst.vibrato = { depth: vibrato.depth, rate: vibrato.rate, ...(vibrato.delayCalls ? { delay: vibrato.delayCalls / speed } : {}) };
   const frames = restart.calls / speed;
   const isDefault = restart.calls === 2 * speed && restart.ad === 0 && restart.sr === 0 && !restart.test;
@@ -1249,7 +1331,7 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
 // ---- step 6 and 7: structure and emission --------------------------------------------------------------------------
 
 /** A note entry carries the `gate_off` (frames before its end) it is written with, if any. */
-type Entry = { kind: "note"; seg: NoteSegment; len: number; gateOff?: number } | { kind: "rest"; len: number } | { kind: "tie"; len: number };
+type Entry = { kind: "set"; seg: NoteSegment; len: number; gateOff?: undefined } | { kind: "note"; seg: NoteSegment; len: number; gateOff?: number } | { kind: "rest"; len: number } | { kind: "tie"; len: number };
 
 /**
  * The entries of a voice. With `split`, a note whose gate goes off before its entry end (`gate_off`) and whose gate-on part
@@ -1265,6 +1347,8 @@ function voiceEntries(segs: NoteSegment[], rows: number, speed: number, split = 
     const release = (seg.gateOffFrames ?? 0) * speed;
     if (split && seg.splitGateOff && release && seg.length === seg.entryEnd - seg.start) {
       entries.push({ kind: "note", seg, len: seg.length - release }, { kind: "rest", len: release });
+    } else if (seg.continues) {
+      entries.push({ kind: "set", seg, len: seg.length });
     } else {
       entries.push({ kind: "note", seg, len: seg.length, ...(seg.gateOffFrames ? { gateOff: seg.gateOffFrames } : {}) });
     }
@@ -1304,6 +1388,7 @@ export function blockEntries<E extends { kind: string; len: number }>(entries: E
 }
 
 function entryKey(e: Entry): string {
+  if (e.kind === "set") return `s${e.seg.instrument}:${e.seg.setsAdsr ?? false}:${e.len}`;
   return e.kind === "note" ? `n${e.seg.midi}:${e.seg.instrument}:${e.len}:${e.gateOff ?? 0}` : `${e.kind[0]}${e.len}`;
 }
 
@@ -1331,6 +1416,15 @@ function grooveTokens(entries: Entry[], unit: number, callsPerBeat: number, inst
         flush();
         items.push({ note: name, ...(inst ? { inst } : {}), len: e.len / callsPerBeat, ...(e.gateOff ? { gate_off: e.gateOff } : {}) });
       }
+      continue;
+    }
+    if (e.kind === "set") {
+      flush();
+      const use = instNames[e.seg.instrument]!;
+      items.push({ note: "~", set: {
+        ...(e.seg.setsAdsr ? { adsr: [e.seg.ad >> 4, e.seg.ad & 15, e.seg.sr >> 4, e.seg.sr & 15] } : {}), wavetable: { use }, pulsetable: { use },
+      } });
+      for (let i = 1; i < e.len / unit; i++) run.push("~");
       continue;
     }
     for (let i = 0; i < e.len / unit; i++) run.push(e.kind === "rest" ? "-" : "~");
@@ -1663,14 +1757,18 @@ export function withGlobalTable(source: FrameIr, recovered: RecoveredScore): Rec
   const ir = onCallGrid(source, first, callGrid(source, first, header, recovered.languageVersion === "1.8"));
   // The table construct covers one SID.
   if (recovered.document.sids) return undefined;
-  // The three low cutoff bits are an eighth of a $D416 step, which is less than a listener hears; they would take a step per call.
-  const audible = recovered.languageVersion === "1.8";
-  const regs = (audible ? [0x16, 0x17, 0x18] : [0x15, 0x16, 0x17, 0x18]).filter((r) => {
+  const written = [0x15, 0x16, 0x17, 0x18].filter((r) => {
     for (let k = from; k < ir.calls.length; k++) if (ir.calls[k]!.sids[0]!.regs[r] !== (r === 0x18 ? 15 : 0)) return true;
     return false;
   });
-  if (!regs.length || from >= ir.calls.length) return undefined;
-  const folded = foldLoop(globalTableSteps(ir, from, regs));
+  if (!written.length || from >= ir.calls.length) return undefined;
+  let regs = written;
+  let folded = foldLoop(globalTableSteps(ir, from, regs));
+  if (folded.steps.length > GLOBAL_TABLE_MAX_STEPS && recovered.languageVersion === "1.8" && written.length > 1) {
+    // The three low cutoff bits are an eighth of a $D416 step. A sweep that moves them on every call is written without them.
+    regs = written.filter((r) => r !== 0x15);
+    folded = foldLoop(globalTableSteps(ir, from, regs));
+  }
   const truncated = folded.steps.length > GLOBAL_TABLE_MAX_STEPS;
   const table = truncated ? { steps: folded.steps.slice(0, GLOBAL_TABLE_MAX_STEPS) } : folded;
   const document = JSON.parse(JSON.stringify(recovered.document)) as Record<string, unknown>;
@@ -1793,7 +1891,8 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     });
   }
   const gaps = { unsupported: [] as Array<{ call: number; kind: string; detail: string }> };
-  const segsByTrack = used.map((t) => segmentTrack(t, tune, ir.clockHz, speed, maxSidwaveMidi(system), gaps, leading.has(t), options.audible, grid.speed));
+  let segsByTrack = used.map((t) => segmentTrack(t, tune, ir.clockHz, speed, maxSidwaveMidi(system), gaps, leading.has(t), options.audible, grid.speed));
+  if (options.audible) segsByTrack = segsByTrack.map((segs, i) => continueNotes(segs, used[i]!, callsPerBeat / 4, MAX_NOTE_BEATS * callsPerBeat));
   // A note longer than MAX_NOTE_BEATS is cut, so that every pattern stays within the 64-beat limit of the language.
   for (const segs of segsByTrack) {
     for (const seg of segs) {
@@ -1846,6 +1945,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   for (const segs of segsByTrack) {
     const counts = new Map<string, { n: number; restart: RestartInfo }>();
     for (const s of segs.slice(1)) {
+      if (s.continues) continue;
       const k = JSON.stringify(s.restart);
       counts.set(k, { n: (counts.get(k)?.n ?? 0) + 1, restart: s.restart });
     }
@@ -1865,7 +1965,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   for (const segs of segsByTrack) {
     for (const seg of segs) {
       const room = Math.floor((seg.length - speed) / speed) * speed;
-      if (seg.restart.calls > 0 && !seg.phantom && room < seg.restart.calls) {
+      if (seg.restart.calls > 0 && !seg.phantom && !seg.continues && room < seg.restart.calls) {
         seg.restart = room > 0 ? { ...seg.restart, calls: room } : { calls: 0, ad: 0, sr: 0, test: false };
         shortenedRestarts++;
       }
@@ -1879,7 +1979,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const groups = new Map<string, NoteSegment[]>();
   for (const seg of allSegs) {
     const r = seg.restart;
-    const key = `${seg.ad}:${seg.sr}:${r.calls}:${r.ad}:${r.sr}:${r.test}:${r.silent ?? false}:${seg.program[0]?.wave}`;
+    const key = `${seg.ad}:${seg.sr}:${r.calls}:${r.ad}:${r.sr}:${r.test}:${r.silent ?? false}:${seg.program[0]?.wave}:${seg.continues ?? false}`;
     const list = groups.get(key);
     if (list) list.push(seg);
     else groups.set(key, [seg]);
