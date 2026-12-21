@@ -112,7 +112,7 @@ jobs:
       - name: Install the build dependencies of gt2reloc and the tools that the tests compile
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential unzip libsdl1.2-dev
+          sudo apt-get install -y --no-install-recommends build-essential unzip libsdl1.2-dev 64tass
           sdl-config --version
       - run: npm ci
       - run: npm run build
@@ -135,6 +135,7 @@ jobs:
             test/interchangeCheeseCutter.test.mjs \
             test/interchangeSf2.test.mjs \
             test/interchangeSwm.test.mjs \
+            test/interchangeSwmPlayer.test.mjs \
             test/interchangeJch.test.mjs \
             test/interchangeMus.test.mjs \
             test/differentialTools.test.mjs 2>&1 | tee "$RUNNER_TEMP/differential.log"

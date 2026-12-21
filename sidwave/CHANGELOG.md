@@ -4,6 +4,20 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+### Added
+
+- SID Factory II and CheeseCutter export: a score with `tracks` is written with an order list per voice (own length, loop entry and transpositions; passages that differ only in transposition share a sequence). Before, all voices were flat sequences of one length. The event export has `voices[].loop` for such a score.
+- SID-Wizard export and import: tempo changes at section starts, as orderlist tempo commands or tempo programs on every track. Before, the export folded them into one tempo (`tempo.folded`).
+- Slides of instruments with a wave program of their own are exported by the CheeseCutter, SID Factory II, SID-Wizard, Furnace and GoatTracker exporters where the format holds the steps, and slides in register units as slide commands in CheeseCutter, SID Factory II and GoatTracker. The GoatTracker importer reads the last form as `slide`.
+- Furnace import: cutoff, resonance, filter mode and their macros become a filter table, and the vibrato effect `04xy` a vibrato.
+
+### Fixed
+
+- SID-Wizard vibrato depth: the export wrote and the import read about twice the depth that the SID-Wizard player plays.
+- SID-Wizard export: a track without a voice had only an end mark, and the player read patterns from memory outside the module. It has empty patterns now.
+- Furnace export: high pass and band pass were exchanged in the instrument flags; filter type and resonance changes inside a filter table are written as macros.
+- Furnace import: macro steps are converted from module ticks to player calls when the two rates differ.
+
 ## 0.13.0 - 2026-12-12
 
 This release reads only SIDWave 1.7. The language versions 1.0 to 1.6 are retired; `npm i sidwave@0.12.1` installs the last release that reads them. No 1.7 behaviour changes.
