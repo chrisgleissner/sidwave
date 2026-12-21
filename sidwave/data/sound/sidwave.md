@@ -933,6 +933,7 @@ warnings. A lint finding never stops compilation.
 | `FILTER-IGNORED` | A filter table on a voice that is not the SID's filter owner. |
 | `LOOP-TIE` | A tie at the loop target with different preceding notes. |
 | `SEQ-CUT` | A sequence item cut by the end of its entry. |
+| `MOD-DEAD` | Vibrato, slide or portamento on an instrument whose wavetable ends on a fixed pitch (since 1.8). |
 | `VOL-STEP` | A volume ramp with more steps than beats. |
 | `FLAT` | Estimated loudness spans less than 3 dB across the song. |
 | `REPEAT` | More than 75 % of the bars repeat an earlier bar in all voices. |

@@ -18,6 +18,7 @@ import { AssemblyError } from "6502-toolkit/assembler";
 import { sectionBarBeats, type GlobalTable } from "./sidwave.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidwave16/index.js";
 import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidwave16/tables.js";
+import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidwave18/finePitch.js";
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidwave16/instruments.js";
 import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_OPCODE, setCycles, type SetContext, type SetEvent } from "./sidwave16/player.js";
 import { Cpu6502 } from "./sidwaveEmulator.js";
@@ -344,6 +345,11 @@ function voiceLoop(arr: Arrangement, voice: Arrangement["voices"][number], loop:
   return { total: arr.totalFrames, loopFrame: loop ? arr.clock?.loopFrame : undefined };
 }
 
+function layFinePitches(parts: Arrangement[], instruments: Instrument[]): void {
+  const finePitches = assignFinePitches(parts, instruments, true);
+  if (finePitches.length) for (const part of parts) part.finePitches = finePitches;
+}
+
 function preparePlayerCore(doc: ParsedSidwave, { loop = true, compress = true, song = 0 }: SidwaveCompileOptions,
   planned?: Arrangement): PreparedPlayer {
   if (song !== 0 && !hasSongSelect(doc)) {
@@ -383,12 +389,15 @@ function preparePlayerCore(doc: ParsedSidwave, { loop = true, compress = true, s
   };
   // Plain multi-SID scores can be packed and checked one chip at a time. A
   // score with a release tail or generated voices/samples needs the final arrangement.
-  const independent = !planned && doc.sids.length > 1 && !doc.end && !doc.samples && !doc.sampler && !doc.tracks &&
+  const independent = !planned && doc.version !== "1.8" && doc.sids.length > 1 && !doc.end && !doc.samples && !doc.sampler && !doc.tracks &&
     !doc.voices.some(({ echo, unison, center }) => echo || unison || center);
   const arrangement = independent
     ? arrangeAll(doc, 0, (part, chip) => part.voices.forEach((voice, channel) => packVoice(voice, chip * 3 + channel, part)))
     : planned ?? arrangeSidwave(doc);
-  if (!independent) arrangement.voices.forEach((voice, i) => packVoice(voice, i, arrangement));
+  if (!independent) {
+    if (doc.version === "1.8") layFinePitches([arrangement], arrangement.instruments);
+    arrangement.voices.forEach((voice, i) => packVoice(voice, i, arrangement));
+  }
   arrangement.loopOffsets = loopOffsets;
   arrangement.streamCalls = streamCalls;
 
@@ -423,6 +432,7 @@ function prepareSongs(doc: ParsedSidwave, { loop = true, compress = true, song =
     const view = songDoc(doc, k);
     return { entry, view, arrangement: arrangeSidwave(view, pool) };
   });
+  if (doc.version === "1.8") layFinePitches(arranged.map((part) => part.arrangement), pool.instruments);
   const channels = doc.sids.length * 3;
   // Songs share the sample table: renumber every song's sample commands into one.
   const sampleCommands = mergeSampleCommands(arranged.map(({ arrangement }) => arrangement.samples?.commands),
@@ -1309,6 +1319,8 @@ export interface ArrangedNote {
   start: number;
   end: number;
   midi: number;
+  /** Offset of the pitch from `midi` in cents (SIDWave 1.8). */
+  cents?: number;
   inst: number;
   legato?: boolean;
   portamento?: number;
@@ -1317,6 +1329,7 @@ export interface ArrangedNote {
   /** `set` on the note's ties (or on the legato note itself), in frame order. */
   sets?: SetEvent[];
   glideFrom?: number;
+  glideFromCents?: number;
   gateOff?: number;
   releaseFrame?: number;
   sustain?: number;
@@ -1392,6 +1405,8 @@ export interface Arrangement {
   globalTable?: GlobalTable;
   /** `tuning`: the 96 register values C0..B7 of the document's clock; absent without a tuning. */
   noteTable?: number[];
+  /** The pitches with a cents offset, stored in the note table behind the 96 semitones. */
+  finePitches?: FinePitch[];
   clock?: TimelineClock;
   findings?: SidwaveFindings;
   loopOffsets?: number[];
@@ -1437,6 +1452,8 @@ export interface StreamEvent {
   frame: number;
   order: number;
   bytes: number[];
+  /** The pitch of a note command whose table index (`bytes[1]`) is assigned once all notes are known. */
+  fine?: FinePitch;
 }
 
 const BEAT_EPS = 1e-9;
@@ -1782,7 +1799,7 @@ function arrangeDoubles(
       const end = Math.min(note.end + shift, lastGateOff);
       if (end - start < 2) return [];
       const inst = pool.instruments[note.inst]!;
-      checkDetunedPitch(note.midi, inst, cents, timing.system, path);
+      checkDetunedPitch(note.midi, inst, cents + (note.cents ?? 0), timing.system, path);
       if (note.glideFrom !== undefined) checkDetunedPitch(note.glideFrom, inst, cents, timing.system, path);
       const envelope = voice.echo?.adsr;
       const sustain = (envelope?.[2] ?? (inst.sr >> 4)) > 0
@@ -1863,7 +1880,7 @@ function followNotes(
     if (legato) {
       inst = pool.instruments[previous!.inst]!;
     } else if (named) {
-      const key = `${midi}:${JSON.stringify(note.chord ?? null)}`;
+      const key = `${midi}:${note.cents ?? 0}:${JSON.stringify(note.chord ?? null)}`;
       index = shapes.get(key) ?? -1;
       if (index < 0) {
         const fx: Record<string, any> = { ...named };
@@ -1873,7 +1890,7 @@ function followNotes(
         }
         if (owner !== undefined && owner !== slot) fx.filtertable = undefined;
         const built = buildInstrument({ id: voice.id, waveform: (named.waveform ?? named.wave ?? "pulse") as any,
-          pulse_width: named.pulse_width, adsr: named.adsr ?? [2, 2, 10, 3] }, fx, [], 0, 0, timing.fps, doc.speed, midi, sid.model);
+          pulse_width: named.pulse_width, adsr: named.adsr ?? [2, 2, 10, 3] }, fx, [], 0, 0, timing.fps, doc.speed, midi, sid.model, note.cents);
         index = pool.instIndex({ ...built, arp: sourceInst.arp, arpSpeed: sourceInst.arpSpeed, filter: filter(built) });
         shapes.set(key, index);
       }
@@ -1881,7 +1898,7 @@ function followNotes(
     } else {
       inst = sourceInst;
     }
-    checkDetunedPitch(midi, inst, cents, timing.system, path);
+    checkDetunedPitch(midi, inst, cents + (note.cents ?? 0), timing.system, path);
     if (glideFrom !== undefined) checkDetunedPitch(glideFrom, inst, cents, timing.system, path);
     const sustainNibble = inst.sr >> 4;
     // Without its own instrument or level, a follower keeps the source note's sustain like an echo of volume 1.
@@ -1982,11 +1999,11 @@ function arrangeChip(
 
 
   // `set`: the instrument field builders for the variants that a SET selects.
-  const setContext = (midi: number): SetContext => ({
+  const setContext = (midi: number, cents = 0): SetContext => ({
     instruments, instIndex,
     vibrato: (vibrato, path) => vibratoFields(vibrato, fps, doc.speed, path),
     linear: (kind, ref, path) => linearizeReference(doc, kind, ref, path),
-    wavetable: (table) => scaleWaveTable(table.steps as Array<Record<string, any>>, table.loop, doc.speed, midi),
+    wavetable: (table) => scaleWaveTable(table.steps as Array<Record<string, any>>, table.loop, doc.speed, midi, cents),
     registerTable: (table) => scaleRegisterTable(table, doc.speed, sid?.model)!,
     wave: waveformToCtrl,
     // The 1.x filter of the SID (filter_env), as the player's globals write it: a held `set` filter keeps these values.
@@ -2066,7 +2083,7 @@ function arrangeChip(
             const last = out[out.length - 1];
             if (last && last.end === f0) {
               last.end = f1;
-              if (entry.set) applySet(last, f0, entry.set, setContext(last.midi), `${patPath}.groove[${k}]`);
+              if (entry.set) applySet(last, f0, entry.set, setContext(last.midi, last.cents), `${patPath}.groove[${k}]`);
             } else if (entry.set) {
               throw new SidwaveValidationError(`${patPath}.groove[${k}]`, "set on a tie after a rest: there is no sounding note");
             }
@@ -2110,6 +2127,7 @@ function arrangeChip(
           const key = isLibrary ? instrumentName!.slice(4) : instrumentName;
           const namedInstrument = key && Object.prototype.hasOwnProperty.call(bank, key) ? bank[key] : undefined;
           if (instrumentName && !namedInstrument) throw new SidwaveValidationError(`${patPath}.instrument`, `instrument ${JSON.stringify(instrumentName)} is not defined`);
+          let cents = roundCents((entry.cents ?? 0) + Number(namedInstrument?.detune ?? 0));
           // Repeated entries keep their instrument shape unless the voice,
           // pitch or filter routing changes. Section dynamics are applied later.
           let shapes = instrumentShapes.get(entry);
@@ -2153,7 +2171,7 @@ function arrangeChip(
             const pitchFree = !fx.wavetable;
             inst = pitchFree ? shapes.get(pitchFreeKey) : undefined;
             if (!inst) {
-              inst = buildInstrument(instVoice, fx, entry.arp ? offsets : [], entry.arp ? entry.arpSpeed : 0, routed, fps, doc.speed, base, sid?.model);
+              inst = buildInstrument(instVoice, fx, entry.arp ? offsets : [], entry.arp ? entry.arpSpeed : 0, routed, fps, doc.speed, base, sid?.model, cents);
               if (pitchFree) shapes.set(pitchFreeKey, inst);
             }
             shapes.set(shapeKey, inst);
@@ -2166,6 +2184,7 @@ function arrangeChip(
           if (!entry.bend && f1 - f0 < minFrames && truncated) continue;
           let midi = base;
           let glideFrom: number | undefined;
+          let glideFromCents = 0;
           let portamento = entry.portamento ?? (entry.glide ? namedInstrument?.portamento || 3 : namedInstrument?.portamento);
           // `portamento: { add }` (also `set.portamento` of a legato note) glides at a fixed rate.
           let portamentoAdd: number | undefined = legato && entry.set?.portamento ? entry.set.portamento.add : undefined;
@@ -2174,11 +2193,15 @@ function arrangeChip(
             portamento = undefined;
           }
           if (entry.bend) {
-            midi = typeof entry.bend.to === "number" ? base + entry.bend.to : noteNameToMidi(entry.bend.to)! + transpose;
+            const relative = typeof entry.bend.to === "number";
+            midi = relative ? base + Number(entry.bend.to) : noteNameToMidi(String(entry.bend.to))! + transpose;
             glideFrom = base;
+            glideFromCents = cents;
+            cents = roundCents((relative ? cents : Number(namedInstrument?.detune ?? 0)) + (entry.bend.cents ?? 0));
             portamento = entry.bend.frames;
           } else if (entry.slideFrom !== undefined) {
             glideFrom = entry.slideFrom + transpose;
+            glideFromCents = Number(namedInstrument?.detune ?? 0);
             portamento ||= inst.slideSpeed || SIDWAVE_HARD_RESTART_FRAMES * 2;
           }
           if (portamento) portamento = Math.min(255, portamento * doc.speed);
@@ -2186,8 +2209,8 @@ function arrangeChip(
             if (midi < 12 || midi > maxMidi || glideFrom < 12 || glideFrom > maxMidi) {
               throw new SidwaveValidationError(patPath, "bend or slide_from lies outside the playable note range");
             }
-            if (inst.wavetable?.some((step) => step.note !== undefined)) {
-              throw new SidwaveValidationError(patPath, "bend and slide_from require a wavetable without pitch steps");
+            if (blocksGlide(doc, inst)) {
+              throw new SidwaveValidationError(patPath, glideBlocked(doc, instrumentName, barOf(b)));
             }
             // The explicit glide supplies its own initial offset and duration.
             inst = { ...inst, slideSemis: 0, slideSpeed: 0, slideRecip: 0 };
@@ -2215,10 +2238,14 @@ function arrangeChip(
             entry.level !== undefined || entry.accented || !!voice.center;
           if (mark && !sustain && (!transient || targetedLevel)) findings?.once("LEVEL-NOOP", instrumentName ?? `v${voiceId}`, `bar ${barOf(b)} v${voiceId}`, "Use chip volume or a kit variant for sustain-zero sounds");
           const sounding = legato ? instruments[previous!.inst]! : inst;
-          checkDetunedPitch(midi, sounding, voice.detune ?? 0, system, patPath);
+          if (doc.version === "1.8" && (portamento || portamentoAdd || sounding.vibRate || sounding.vibRegQuarter || sounding.slideSpeed) && endsOnFixedPitch(sounding)) {
+            findings?.once("MOD-DEAD", instrumentName ?? `v${voiceId}`, `bar ${barOf(b)} v${voiceId}`,
+              `The wavetable${instrumentName ? ` of ${instrumentName}` : ""} ends on a fixed pitch, so vibrato, slide and portamento are silent; end it on a step without note, or on note "+0"`);
+          }
+          checkDetunedPitch(midi, sounding, (voice.detune ?? 0) + cents, system, patPath);
           if (glideFrom !== undefined && voice.detune) checkDetunedPitch(glideFrom, sounding, voice.detune, system, patPath);
-          if (glideFrom !== undefined && sounding.wavetable?.some((step) => step.note !== undefined)) {
-            throw new SidwaveValidationError(patPath, "bend and slide_from require a wavetable without pitch steps");
+          if (glideFrom !== undefined && blocksGlide(doc, sounding)) {
+            throw new SidwaveValidationError(patPath, glideBlocked(doc, instrumentName, barOf(b)));
           }
           const arranged: ArrangedNote = {
             start: f0, end: f1, midi,
@@ -2226,6 +2253,8 @@ function arrangeChip(
             legato,
             percussion,
             portamento, glideFrom, gateOff,
+            ...(cents ? { cents } : {}),
+            ...(glideFromCents ? { glideFromCents } : {}),
             ...(portamentoAdd ? { portamentoAdd } : {}),
             sustain: mark && !legato ? effective : legato ? previous?.sustain : undefined, beat: b,
             section: sec.index, path: `bar ${barOf(b)} v${voiceId}`,
@@ -2235,7 +2264,7 @@ function arrangeChip(
             ...(instrumentName ? { instrumentName } : {}),
           };
           out.push(arranged);
-          if (entry.set) applySet(arranged, f0, entry.set, setContext(midi), `${patPath}.groove[${k}]`);
+          if (entry.set) applySet(arranged, f0, entry.set, setContext(midi, cents), `${patPath}.groove[${k}]`);
           if (check) lengthChecks.set(arranged, check);
         }
       }
@@ -2320,7 +2349,7 @@ function arrangeChip(
           throw new SidwaveValidationError(`$.voices.v${idByChannel?.get(source + 1) ?? source + 1}`, `the source channel of a source_note instrument must be unscored while the note sounds (${label})`);
         }
         if (hiddenInst < 0) hiddenInst = instIndex({ ...instruments[0]!, wave: 0, ad: 0, sr: 0 });
-        notes[source]!.push({ start: n.start, end: n.end, midi, inst: hiddenInst, hidden: true, beat: n.beat });
+        notes[source]!.push({ start: n.start, end: n.end, midi, ...(n.cents && /^[+-]/.test(spec) ? { cents: n.cents } : {}), inst: hiddenInst, hidden: true, beat: n.beat });
       }
     }
     for (const list of notes) list.sort((a, b) => a.start - b.start);
@@ -2381,7 +2410,7 @@ type PatternEntry =
   | ({
     kind: "note"; notes: number[]; instrument?: string; len?: number; legato?: boolean; portamento?: number;
     level?: number; accented?: boolean; glide?: boolean; kitNote?: boolean;
-    chord?: ReturnType<typeof parseChordArp>; bend?: SidwaveGrooveNote["bend"]; slideFrom?: number; gateOff?: number;
+    chord?: ReturnType<typeof parseChordArp>; bend?: SidwaveGrooveNote["bend"]; slideFrom?: number; gateOff?: number; cents?: number;
     vibrato?: SidwaveGrooveNote["vibrato"]; set?: SidwaveGrooveNote["set"];
   } & ({ arp: false; arpSpeed: 0 } | { arp: true; arpSpeed: number }));
 
@@ -2407,7 +2436,7 @@ function patternEntries(pattern: SidwavePattern, path: string): PatternEntry[] {
         const portamento = raw.portamento as number | undefined;
         return { kind: "note", notes: [noteNameToMidi(note)!], arp: false, arpSpeed: 0, instrument, len, legato, portamento,
           level: raw.level, accented: raw.accented, glide: raw.glide, kitNote: raw.kitNote,
-          bend: raw.bend, slideFrom: slide_from ? noteNameToMidi(slide_from) : undefined, gateOff: raw.gate_off,
+          bend: raw.bend, slideFrom: slide_from ? noteNameToMidi(slide_from) : undefined, gateOff: raw.gate_off, ...(raw.cents ? { cents: raw.cents } : {}),
           ...(raw.vibrato ? { vibrato: raw.vibrato } : {}), ...(raw.set ? { set: raw.set } : {}),
         };
       }
@@ -2426,29 +2455,47 @@ function patternEntries(pattern: SidwavePattern, path: string): PatternEntry[] {
   return entries.map((e) => (e === null ? { kind: "rest" } : e === "~" ? { kind: "tie" } : { kind: "note", notes: [e], arp: false, arpSpeed: 0 }));
 }
 
+/** A wavetable whose steps leave no place for a glide: before 1.8 every pitch step, since then only fixed pitches. */
+function blocksGlide(doc: ParsedSidwave, inst: Instrument): boolean {
+  if (doc.version !== "1.8") return !!inst.wavetable?.some((step) => step.note !== undefined);
+  return endsOnFixedPitch(inst);
+}
+
+function glideBlocked(doc: ParsedSidwave, instrument: string | undefined, bar: number): string {
+  return doc.version !== "1.8" ? "bend and slide_from require a wavetable without pitch steps"
+    : `bar ${bar}: bend and slide_from need a pitch that can move, but the wavetable${instrument ? ` of ${instrument}` : ""} ends on a fixed pitch; end it on a step without note, or on note "+0"`;
+}
+
+/** Every step that sounds until the end of the note (the loop, or the last step) has a pitch of its own. */
+function endsOnFixedPitch(inst: Instrument): boolean {
+  const table = inst.wavetable;
+  return !!table?.length && table.slice(inst.waveloop ?? table.length - 1).every((step) => relativeStep(step) === undefined);
+}
+
 function tablePitch(note: string | undefined, base: number): number {
   return note === undefined || note === "hold" ? base : /^[+-]/.test(note) ? base + Number(note) : noteNameToMidi(note)!;
 }
 
-function scaleWaveTable(table: Array<Record<string, any>> | undefined, loop: number | undefined, speed: number, midi: number) {
+function scaleWaveTable(table: Array<Record<string, any>> | undefined, loop: number | undefined, speed: number, midi: number, noteCents = 0) {
   if (!table) return { steps: undefined, loop };
   const steps: Array<Record<string, any>> = [];
   let start: number | undefined;
-  let pitch = midi;
+  const tuned = midi + noteCents / 100;
+  let pitch = tuned;
   for (const [i, row] of table.entries()) {
     if (i === loop) start = steps.length;
     const calls = row.calls ?? (row.frames ?? 1) * speed;
-    pitch = row.note === undefined ? midi : tablePitch(row.note, midi);
+    pitch = row.note === undefined ? tuned : tablePitch(row.note, tuned);
     if (row.slide_to !== undefined) {
       const from = midiToHz(pitch);
-      const to = midiToHz(tablePitch(row.slide_to, midi));
+      const to = midiToHz(tablePitch(row.slide_to, tuned));
       for (let c = 0; c < calls; c++) {
         const fraction = calls === 1 ? 1 : c / (calls - 1);
         steps.push({ ...row, frames: 1, hz: from + (to - from) * fraction });
       }
     } else {
-      const tuned = row.cents ? { hz: midiToHz(pitch + row.cents / 100) } : {};
-      for (let left = calls; left > 0; left -= 255) steps.push({ ...row, ...tuned, frames: Math.min(left, 255) });
+      const exact = row.cents ? { hz: midiToHz(pitch + row.cents / 100), ...(noteCents ? { fineFrom: noteCents } : {}) } : {};
+      for (let left = calls; left > 0; left -= 255) steps.push({ ...row, ...exact, frames: Math.min(left, 255) });
     }
   }
   return { steps, loop: start };
@@ -2476,7 +2523,7 @@ function scaleRegisterTable(table: SidwaveRegisterTable | undefined, speed: numb
 }
 
 function buildInstrument(voice: SidwaveVoice, fx: Record<string, any>, arp: number[], arpSpeed: number, filter: number, fps: number,
-  speed = 1, midi = 60, model?: ParsedSidwave["sids"][number]["model"]): Instrument {
+  speed = 1, midi = 60, model?: ParsedSidwave["sids"][number]["model"], noteCents = 0): Instrument {
   const adsr = voice.adsr ?? [2, 2, 10, 3];
   const wave = waveformToCtrl(voice.waveform ?? "pulse");
   const baseWidth = voice.pulse_width ?? 0x800;
@@ -2497,7 +2544,7 @@ function buildInstrument(voice: SidwaveVoice, fx: Record<string, any>, arp: numb
   const factor = speed;
   const slideAdd = slide?.add !== undefined ? slide as { add: number; wrap: boolean } : undefined;
   const slideSpeed = slide && !slideAdd ? Math.min(255, Number(slide.speed) * factor) : 0;
-  const waves = scaleWaveTable(fx.wavetable, fx.loop, factor, midi);
+  const waves = scaleWaveTable(fx.wavetable, fx.loop, factor, midi, noteCents);
   const slideRecip = slideSpeed > 1 ? Math.round(65536 / slideSpeed) : 0;
   return {
     ad: ((adsr[0] & 0xf) << 4) | (adsr[1] & 0xf),
@@ -2579,6 +2626,7 @@ export const OP = {
   SAMPLE: 0xea, // index into the sample start table
   CALL: 0xec, // stream subroutine address (16-bit); one level, no nesting
   RET: 0xed,
+  NOTEX: NOTEX_OPCODE, // index of a pitch behind the 96 semitones
   FILTEROFFSET: 0xeb, // section cutoff offset (signed 24-bit, cutoff x 32), resonance + 1 (0 = table value)
 } as const;
 
@@ -2616,27 +2664,30 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       currentInst = n.inst;
     }
     const note = n.midi - 12;
-    const bytes = n.legato && i > 0 && notes[i - 1]!.end === n.start ? [OP.LEGATO, note] : [OP.NOTE + note];
+    // The table index of a pitch with cents follows in assignFinePitches.
+    const bytes = n.legato && i > 0 && notes[i - 1]!.end === n.start ? [OP.LEGATO, note] : n.cents ? [OP.NOTEX, note] : [OP.NOTE + note];
     const previous = notes[i - 1];
     const origin = n.glideFrom ?? previous?.midi;
+    const originCents = cents + (n.glideFrom === undefined ? previous?.cents ?? 0 : n.glideFromCents ?? 0);
+    const noteCents = cents + (n.cents ?? 0);
     if (n.portamento && origin !== undefined) {
-      bytes.push(OP.PORTAMENTO, n.portamento, Number(origin > n.midi));
+      bytes.push(OP.PORTAMENTO, n.portamento, Number(origin + originCents / 100 > n.midi + noteCents / 100));
       for (const system of ["PAL", "NTSC"] as const) {
-        const magnitude = Math.abs(hzToSidFrequency(midiToHz(origin + cents / 100), system) - hzToSidFrequency(midiToHz(n.midi + cents / 100), system));
+        const magnitude = Math.abs(hzToSidFrequency(midiToHz(origin + originCents / 100), system) - hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system));
         const step = Math.floor((magnitude * 256) / n.portamento);
         bytes.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
       }
     } else if (n.portamentoAdd && origin !== undefined) {
       // `portamento: { add }`: the PORTAMENTO command with a step of exactly `add` units per call. The
       // offset clamps at zero, so the glide ends exactly on the note; the count covers the longer of the two clocks.
-      const magnitudes = (["PAL", "NTSC"] as const).map((system) => Math.abs(hzToSidFrequency(midiToHz(origin + cents / 100), system) - hzToSidFrequency(midiToHz(n.midi + cents / 100), system)));
+      const magnitudes = (["PAL", "NTSC"] as const).map((system) => Math.abs(hzToSidFrequency(midiToHz(origin + originCents / 100), system) - hzToSidFrequency(midiToHz(n.midi + noteCents / 100), system)));
       const calls = Math.max(...magnitudes.map((magnitude) => Math.ceil(magnitude / n.portamentoAdd!)));
       if (calls > 255) throw new SidwaveValidationError("$.voices", `${n.path ?? "a note"}: portamento.add ${n.portamentoAdd} needs ${calls} calls to reach the note; the player counts at most 255`);
       const step = n.portamentoAdd * 256;
-      bytes.push(OP.PORTAMENTO, calls, Number(origin > n.midi));
+      bytes.push(OP.PORTAMENTO, calls, Number(origin + originCents / 100 > n.midi + noteCents / 100));
       for (const magnitude of magnitudes) bytes.push(magnitude & 255, magnitude >> 8, step & 255, (step >> 8) & 255, step >> 16);
     }
-    events.push({ frame: n.start, order: ORDER.note, bytes });
+    events.push({ frame: n.start, order: ORDER.note, bytes, ...(n.cents ? { fine: { midi: n.midi, cents: n.cents } } : {}) });
     for (const set of n.sets ?? []) {
       if (set.envelope && set.frame >= gateOff) {
         throw new SidwaveValidationError(set.path!, `set.adsr and set.gate need a sounding call: the entry starts on call ${set.frame}, where the note's ${gateOff < hr ? "gate-off" : "hard restart"} (call ${gateOff}) has begun; lengthen the entry or the note`);
@@ -2887,6 +2938,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
     if (arr.tuning) regular += 135;
     if (arr.mirrors?.some(([source]) => source === slot)) regular += 150;
     if (used.some((inst) => inst.wavetable?.some((step) => step.hz !== undefined || step.reg !== undefined))) regular += 32;
+    if (used.some((inst) => inst.wavetable?.some((step) => step.modulated))) regular += 24;
     if (used.some((inst) => inst.pulsetable?.steps.some((step) => step.cadence))) regular += 25;
     if (used.some((inst) => inst.pulsetable?.wrap)) regular += 14; // wrap branch of the pulse table tick
     if (used.some((inst) => inst.filtertable?.steps.some((step) => step.cadence))) regular += 25;
@@ -2925,9 +2977,9 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
       } else if (op === OP.INSTX) {
         currentInst = args[0]!;
         add(frame, 110); // command dispatch, operand fetch and store: 59 cycles more than INST, measured
-      } else if (op! < OP.INST || op === OP.LEGATO) {
+      } else if (op! < OP.INST || op === OP.LEGATO || op === OP.NOTEX) {
         const inst = arr.instruments[currentInst]!;
-        let cycles = op === OP.LEGATO ? 110 : 169;
+        let cycles = op === OP.LEGATO ? 110 : op === OP.NOTEX ? 239 : 169;
         if (op !== OP.LEGATO) {
           if (hasWave) cycles += 42;
           if (hasPulse) cycles += 47;
@@ -2939,7 +2991,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
           if (inst.slideSemis) cycles += 580;
           if (arr.tuning && (inst.vibRate || inst.slideSemis)) cycles += 96;
         }
-        if (args.length > (op === OP.LEGATO ? 1 : 0)) cycles += 240; // portamento command and operands
+        if (args.length > (op === OP.LEGATO || op === OP.NOTEX ? 1 : 0)) cycles += 240; // portamento command and operands
         add(frame, cycles);
       } else if (op === OP.RESTART || op === OP.SAMPLE) {
         const stopChips = op === OP.SAMPLE ? arr.samples?.commands[args[0]!]?.stopChips?.length ?? 0 : 0;
@@ -3867,7 +3919,7 @@ ${silent ? "cr_set:\n" : ""}  ora t_lo
 `;
 }
 
-function addTunedLookup(code: string, tuning: number[]): string {
+function addTunedLookup(code: string, tuning: number[], finePitches: readonly FinePitch[] = []): string {
   const cents = [...new Set(tuning)].filter(Boolean);
   const key = (c: number) => c === 0 ? "" : `tuned_${cents.indexOf(c)}`;
   const labels = (sys: string, hi: boolean) => tuning.map((c) =>
@@ -3883,6 +3935,7 @@ function addTunedLookup(code: string, tuning: number[]): string {
       banks.push(indexed(`tb_${sys}_${channel}_lo`, names, false), indexed(`tb_${sys}_${channel}_hi`, names, true));
       for (const c of cents) {
         const values = Array.from({ length: 96 }, (_, note) => hzToSidFrequency(midiToHz(note + 12 + c / 100), system));
+        for (const { midi, cents: offset } of finePitches) values.push(hzToSidFrequency(midiToHz(midi + (c + offset) / 100), system));
         pushByteRows(banks, `${key(c)}_${sys}_${channel}`, values.map((freq) => String(hi ? freq >> 8 : freq & 255)));
       }
     }
@@ -4124,6 +4177,7 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const filterSteps = filterStepExtensions(insts.map((i) => i.filtertable));
   const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps)] : [];
   const hasInstx = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTX));
+  const hasNotex = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.NOTEX));
   const stateBytes = channels * (voiceVars.length + pulseVars.length + filterVars.length) + GLOBAL_VARS.length + Number(hasFilterTable)
     + Number(hasFilterTable && !!arr.chips?.some((chip) => chip.owner !== undefined)) + (arr.chips?.some((chip) => chip.hasOffset) ? 4 : 0);
   const clockIndex = arr.system === "NTSC" ? 1 : 0;
@@ -4423,7 +4477,7 @@ c_ret:
       playerCode = addTurboInit(playerCode, arr.speed, turboOnly, arr.softVolume);
       if (arr.softVolume) playerCode = measureTurboStartup(playerCode);
     }
-    if (arr.tuning) playerCode = addTunedLookup(playerCode, arr.tuning);
+    if (arr.tuning) playerCode = addTunedLookup(playerCode, arr.tuning, arr.finePitches);
     if (arr.samples) playerCode = addDigiPlayer(playerCode, arr.samples, arr.chips, [CLOCK_HZ.PAL, CLOCK_HZ.NTSC]);
   }
   if (arr.initWrites) playerCode = addInitWrites(playerCode, arr.initWrites, arr.chips![0]!.address);
@@ -4453,6 +4507,13 @@ c_ret:
   if (arr.effects) playerCode = addEffectEngine(playerCode, arr, !loop);
   if (hasFilterTable) playerCode = addFilterStepExtensions(playerCode, filterSteps);
   if (hasInstx) playerCode += INSTX_CODE;
+  if (hasNotex) playerCode += NOTEX_CODE;
+  if (arr.finePitches) playerCode = extendPitchTable(playerCode, SEMITONES + arr.finePitches.length);
+  if (insts.some((i) => i.wavetable?.some((step) => step.modulated))) {
+    const test = "  cmp #1\n  bne vr_abs_table_note\n";
+    if (!playerCode.includes(test)) throw new Error("SIDWAVE player code changed: the relative wavetable step was not found");
+    playerCode = playerCode.replace(test, MODULATED_STEP);
+  }
   L.push(playerCode);
   // Constants
   if (!game) {
@@ -4534,6 +4595,10 @@ c_ret:
     while (commands.length < SAMPLER_OPCODE - 0xe0) commands.push("c_loop");
     commands.push("c_ua");
   }
+  if (hasNotex) {
+    while (commands.length < OP.NOTEX - 0xe0) commands.push("c_loop");
+    commands.push("c_notex");
+  }
   for (const name of commands) L.push(`  .byte <(${name}-1), >(${name}-1)`);
 
   // Instrument tables. A game build with a data origin collects the pure data (tables and streams) in a second block.
@@ -4614,6 +4679,7 @@ c_ret:
     const n = s.note === undefined ? "" : String(s.note);
     // Mode 4 (`note: hold`) keeps the frequency that the voice wrote on the previous call.
     // Mode 5 (`add`) adds register units to it.
+    if (s.index !== undefined) return { ctrl, note: Number(s.index) & 255, mode: s.modulated ? 6 : 1, frames: Number(s.frames ?? 1), setsWave: s.wave !== undefined };
     const mode = s.add ? 5 : !n ? 0 : n === "hold" ? 4 : /^[+-]/.test(n) ? 1 : 2;
     const note = mode === 0 || mode >= 4 ? 0 : mode === 1 ? (Number(n) & 255) : (noteNameToMidi(n)! - 12);
     return { ctrl, note, mode: s.hz === undefined && s.reg === undefined ? mode : 3, frames: Number(s.frames ?? 1), hz: s.hz, reg: s.add ? s.add & 0xffff : s.reg, setsWave: s.wave !== undefined };
@@ -4669,15 +4735,20 @@ c_ret:
 
   // Frequency tables C0..B7 for both clocks; init copies the right one into ftlo/fthi.
   for (const sys of ["PAL", "NTSC"] as const) {
-    const values = arr.noteTable && sys === arr.system ? arr.noteTable : Array.from({ length: 96 }, (_, n) => hzToSidFrequency(midiToHz(n + 12), sys));
+    const values = arr.noteTable && sys === arr.system ? [...arr.noteTable] : Array.from({ length: 96 }, (_, n) => hzToSidFrequency(midiToHz(n + 12), sys));
+    for (const { midi, cents } of arr.finePitches ?? []) {
+      const semitone = arr.noteTable && sys === arr.system ? arr.noteTable[midi - 12] : undefined;
+      values.push(semitone === undefined ? hzToSidFrequency(midiToHz(midi + cents / 100), sys) : Math.min(0xffff, Math.round(semitone * 2 ** (cents / 1200))));
+    }
     col(`${sys.toLowerCase()}_lo`, values.map((v) => v & 0xff));
     col(`${sys.toLowerCase()}_hi`, values.map((v) => v >> 8));
   }
 
   // RAM: right after the tables in a PRG; behind everything else in a game build, so the file can end where it starts.
   const R: string[] = game ? [] : L;
-  R.push(`ftlo: .res 96`);
-  R.push(`fthi: .res 96`);
+  const pitches = SEMITONES + (arr.finePitches?.length ?? 0);
+  R.push(`ftlo: .res ${pitches}`);
+  R.push(`fthi: .res ${pitches}`);
   R.push(`vars:`);
   for (const name of voiceVars) R.push(`v_${name}: .res ${channels}`);
   for (const name of GLOBAL_VARS) R.push(`${name}: .res 1`);

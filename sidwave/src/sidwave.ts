@@ -63,7 +63,9 @@ export interface SidwaveGrooveNote {
   /** Register and modulator changes at the start of a tie or a legato note. */
   set?: SidwaveSetFields;
   slide_from?: string;
-  bend?: { to: string | number; frames: number };
+  bend?: { to: string | number; cents?: number; frames: number };
+  /** Offset from `note` in cents. */
+  cents?: number;
   gate_off?: number;
   level?: number;
   accented?: boolean;
