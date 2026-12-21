@@ -2,6 +2,7 @@
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 
+import { oscillatorCyclesPerCall, oscillatorNmiCycles, addOscillatorDigi } from "./sidwave18/oscillatorDigi.js";
 import { SidwaveValidationError, type SidwaveSamples } from "./sidwave.js";
 
 // Each total includes the 7-cycle hardware entry and KERNAL SEI / JMP ($0318).
@@ -30,7 +31,7 @@ export function digiSpans(samples: SidwaveSamples, fps: number, totalFrames: num
     }
     if (!command.name) continue;
     const sample = samples.defs.get(command.name)!;
-    const period = digiPeriod(clock, samples.rate, command.pitch);
+    const period = samples.oscillator?.period ?? digiPeriod(clock, samples.rate, command.pitch);
     const end = sample.loop ? totalFrames : Math.min(totalFrames, frame + (sample.sampleCount + 1) * period * fps / clock);
     const span = { chip: command.chip, start: frame, end };
     spans.push(span);
@@ -44,6 +45,7 @@ function trackCount(samples: SidwaveSamples): number {
 }
 
 export function digiPeakCycles(samples: SidwaveSamples): number {
+  if (samples.oscillator) return oscillatorNmiCycles(samples.oscillator);
   const tracks = trackCount(samples);
   const loops = new Set(samples.commands.filter(({ name }) => name && samples.defs.get(name)!.loop).map(({ chip }) => chip)).size;
   const wide = new Set(samples.commands.filter(({ name }) => name && samples.defs.get(name)!.sampleCount > 65536).map(({ chip }) => chip)).size;
@@ -52,6 +54,8 @@ export function digiPeakCycles(samples: SidwaveSamples): number {
 }
 
 export function validateDigiRate(samples: SidwaveSamples, clocks: number[]): void {
+  // The parser chose a period that fits.
+  if (samples.oscillator) return;
   const period = digiPeakCycles(samples) + DIGI_CPU.margin;
   const topPitch = Math.max(...samples.commands.filter(({ name }) => name !== undefined).map(({ pitch }) => pitch));
   if (clocks.some((clock) => digiPeriod(clock, samples.rate, topPitch) < period)) {
@@ -62,6 +66,7 @@ export function validateDigiRate(samples: SidwaveSamples, clocks: number[]): voi
 }
 
 export function digiCyclesPerCall(samples: SidwaveSamples, fps: number, clock: number): number {
+  if (samples.oscillator) return oscillatorCyclesPerCall(samples.oscillator, fps, clock);
   const starts = samples.commands.filter(({ name }) => name !== undefined);
   const ticks = Math.ceil(Math.max(...starts.map(({ pitch }) => clock / digiPeriod(clock, samples.rate, pitch))) / fps) + 1;
   if (trackCount(samples) !== 1 || starts.some(({ name }) => {
@@ -91,6 +96,7 @@ export function digiDataAsm(samples: SidwaveSamples): string {
 export function addDigiPlayer(
   code: string, samples: SidwaveSamples, sids: Array<{ address: number; volume: number }>, clocks: number[],
 ): string {
+  if (samples.oscillator) return addOscillatorDigi(code, samples, sids, samples.oscillator);
   const tracks = [...new Set(samples.commands.map(({ chip }) => chip))];
   const definitions = new Map([...samples.defs.keys()].map((name, i) => [name, i]));
   const baseLatch = clocks.map((clock) => digiPeriod(clock, samples.rate, 0) - 1);

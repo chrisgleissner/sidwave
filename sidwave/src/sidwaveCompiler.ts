@@ -1139,8 +1139,8 @@ export function validateSidwavePsidMap(doc: ParsedSidwave): void {
   if (doc.sampler) {
     throw new SidwaveValidationError("$.sampler", "the Ultimate Audio sampler needs PRG or game output: a SID player cannot load the REU bank or map $DF20. Compile with --no-sampler (compile option sampler: \"off\") for the SID-only PSID");
   }
-  if (doc.samples) {
-    throw new SidwaveValidationError("$.samples", "CIA2 NMI digi samples require standalone PRG output");
+  if (doc.samples && doc.songs?.length) {
+    throw new SidwaveValidationError("$.samples", "a SID file with samples holds one song; use PRG output, or remove songs");
   }
   if (doc.sids.length > 3) {
     throw new SidwaveValidationError("$.sids", "PSID supports at most 3 SID chips; use PRG output for more than 3 SIDs");
@@ -1167,15 +1167,18 @@ export function compileSidwaveToSid(
   // HVSC SID_file_format.txt: v2-v4 all start their data at $7C.
   const headerSize = 0x7c;
   const header = Buffer.alloc(headerSize, 0);
-  header.write("PSID", 0, "ascii");
+  // Samples need the interrupts of a real C64, which only an RSID describes. Its init is the installer of the PRG: it
+  // starts the CIA timer and the NMI itself, so the file has no play address.
+  const real = Boolean(doc.samples);
+  header.write(real ? "RSID" : "PSID", 0, "ascii");
   header.writeUInt16BE(version, 4);
   header.writeUInt16BE(headerSize, 6); // data offset
   header.writeUInt16BE(0, 8); // load address taken from the first two data bytes
-  header.writeUInt16BE(options?.initAddress ?? SIDWAVE_INIT_ADDRESS, 10);
-  header.writeUInt16BE(options?.playAddress ?? SIDWAVE_PLAY_ADDRESS, 12);
+  header.writeUInt16BE(real ? SIDWAVE_PRG_ENTRY : options?.initAddress ?? SIDWAVE_INIT_ADDRESS, 10);
+  header.writeUInt16BE(real ? 0 : options?.playAddress ?? SIDWAVE_PLAY_ADDRESS, 12);
   header.writeUInt16BE(doc.songs?.length ?? 1, 14); // songs
   header.writeUInt16BE((options?.startSong ?? 0) + 1, 16); // start song (1-based); the first song by default
-  header.writeUInt32BE(psidSpeedBits(doc), 18); // bit n selects CIA timer timing for song n+1
+  header.writeUInt32BE(real ? 0 : psidSpeedBits(doc), 18); // bit n selects CIA timer timing for song n+1
   writeLatin1(header, doc.song.title ?? "Untitled", 0x16);
   writeLatin1(header, doc.song.author ?? "SIDWAVE", 0x36);
   writeLatin1(header, "c64bridge SIDWAVE", 0x56);
@@ -1652,7 +1655,7 @@ function arrangeSamples(doc: ParsedSidwave, timing: Arrangement, voices: Arrange
   const scheduled: typeof schedule.triggers = [...schedule.triggers, ...digi.map((d) => ({ chip: d.chip, name: d.name, path: d.path, pitch: 0, at: d.frame }))];
   const triggers = scheduled.map((trigger) => ({
     ...trigger, frame: trigger.at ?? frameAt(trigger.beat!),
-    periods: Object.values(CLOCK_HZ).map((hz) => digiPeriod(hz, rate, trigger.pitch)),
+    periods: Object.values(CLOCK_HZ).map((hz) => schedule.oscillator?.period ?? digiPeriod(hz, rate, trigger.pitch)),
   })).sort((a, b) => a.frame - b.frame);
 
   const commands: SidwaveSamples["commands"] = [];
@@ -1709,7 +1712,7 @@ function arrangeSamples(doc: ParsedSidwave, timing: Arrangement, voices: Arrange
     // This prevents its frame-zero start from retuning another SID's old loop.
     emit(Math.min(...triggers.map(({ chip }) => chip)), totalFrames, 0, undefined, wrapping);
   }
-  return { rate, defs, commands };
+  return { rate, defs, commands, ...(schedule.oscillator ? { oscillator: { ...schedule.oscillator } } : {}) };
 }
 
 function arrangeDoubles(

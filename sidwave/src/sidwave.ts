@@ -3,10 +3,11 @@
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 // SIDWave Parser and Types
 
+import { oscillatorPeriod, validateOscillatorRate, type OscillatorDigi } from "./sidwave18/oscillatorDigi.js";
 import { expandScore, find18Construct } from "./sidwave18/expand.js";
 import { Buffer } from 'node:buffer';
 import pkg from 'yaml';
-import { renderSample, SAMPLE_SOURCE_KEYS, type RenderedSample, type SampleSource, type SidwaveReadOptions, type SidwaveUsedLibrary } from "./sidwavePcm.js";
+import { renderOscillatorSample, renderSample, SAMPLE_SOURCE_KEYS, type RenderedSample, type SampleSource, type SidwaveReadOptions, type SidwaveUsedLibrary } from "./sidwavePcm.js";
 import { checkSamplerBank, parseSamplerBlock, SAMPLER_VOICES, type SamplerConfig, type SamplerVoiceDecl } from "./sidwaveSampler.js";
 const { parse: yamlParse } = pkg;
 
@@ -141,6 +142,8 @@ export interface SidwaveSampleSchedule {
   rate: number;
   defs: Map<string, RenderedSample>;
   triggers: SampleTrigger[];
+  /** `method: oscillator`: samples play through a SID voice instead of the volume register. */
+  oscillator?: OscillatorDigi;
 }
 
 /** Resolved player commands. A command without a name ends a loop. */
@@ -148,6 +151,7 @@ export interface SidwaveSamples {
   rate: number;
   defs: Map<string, RenderedSample>;
   commands: Array<{ chip: number; at: number[]; name?: string; pitch: number; stopChips?: number[] }>;
+  oscillator?: OscillatorDigi;
 }
 
 export interface SidwavePatternDrums extends SidwavePatternCommon {
@@ -803,7 +807,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
     length_bars = requireNumber(header.length_bars, `${headerPath}.length_bars`, { min: 1, max: MAX_SIDWAVE_BARS, integer: true });
   }
 
-  const samples = normalizeSamples(obj.samples, sids, barStartBeats(timeline, length_bars, meter), digiVoices.length > 0, options);
+  const samples = normalizeSamples(obj.samples, sids, barStartBeats(timeline, length_bars, meter), digiVoices.length > 0, options, voices.map((voice) => voice.id), mode === "NTSC" ? 1_022_727 : 985_248);
   const song: ParsedSidwave["song"] = { title, tempo: songs ? songs[0]!.tempo : tempo, mode, length_bars, meter, global_fx, ...(meterSig ? { meterSig } : {}) };
   if (author !== undefined) song.author = author;
   const speed = songs ? songs[0]!.speed : obj.speed === undefined ? 1 : requireNumber(obj.speed, "$.speed", { min: 1, max: SIDWAVE_MAX_SPEED, integer: true });
@@ -930,18 +934,33 @@ function parseSidMix(sid: Record<string, unknown>, path: string): { volume: numb
   return { volume, pan };
 }
 
-function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], digiLayers = false, readOptions: SidwaveReadOptions = {}): SidwaveSampleSchedule | undefined {
+function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], digiLayers = false, readOptions: SidwaveReadOptions = {}, musicVoices: number[] = [], clock = 985_248): SidwaveSampleSchedule | undefined {
   const bars = starts.length - 1;
   const totalBeats = starts[bars]!;
   if (raw === undefined) return;
   const path = "$.samples";
-  const root = requireObject(raw, path, ["rate", "defs", "voices", "triggers"]);
-  const rate = requireNumber(root.rate, path + ".rate", { min: 16, max: 8000, integer: true });
+  const root = requireObject(raw, path, ["rate", "defs", "voices", "triggers", "method", "on_voice"]);
+  let rate = requireNumber(root.rate, path + ".rate", { min: 16, max: 8000, integer: true });
+  if (root.method !== undefined && root.method !== "volume" && root.method !== "oscillator") throw new SidwaveValidationError(path + ".method", "expected volume or oscillator");
+  let oscillator: OscillatorDigi | undefined;
+  if (root.method === "oscillator") {
+    const id = requireNumber(root.on_voice ?? 3, path + ".on_voice", { min: 1, max: sids.length * 3, integer: true });
+    if ((id - 1) % 3 === 0) throw new SidwaveValidationError(path + ".on_voice", "expected the second or third voice of a SID, such as 3; the player writes the first one while the filter moves");
+    if (musicVoices.includes(id)) throw new SidwaveValidationError(path + ".on_voice", `voice ${id} plays the samples, so it cannot also be in voices; remove it there or choose another on_voice`);
+    if (rate < 2000) throw new SidwaveValidationError(path + ".rate", "the oscillator method needs a rate of 2000..8000");
+    // The period is a whole number of cycles; the samples are rendered at the rate that results.
+    const period = oscillatorPeriod(clock, rate);
+    oscillator = { chip: Math.floor((id - 1) / 3), channel: (id - 1) % 3, period };
+    validateOscillatorRate(oscillator, clock, rate);
+    rate = clock / period;
+  } else if (root.on_voice !== undefined) throw new SidwaveValidationError(path + ".on_voice", "on_voice belongs to method: oscillator");
+  const sources = new Map<string, unknown>();
   const defs = new Map<string, RenderedSample>();
   let totalBytes = 0;
   const add = (name: string, value: unknown, sourcePath: string) => {
     try {
-      const sample = renderSample(value, rate, readOptions);
+      sources.set(name, value);
+      const sample = oscillator ? renderOscillatorSample(value, rate, oscillator.period, 0, readOptions) : renderSample(value, rate, readOptions);
       totalBytes += sample.data.length;
       if (totalBytes > 0xc800) {
         throw new Error(`Sample data needs ${totalBytes} bytes and cannot fit below $D000. Use a lower rate or shorter samples`);
@@ -999,6 +1018,22 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
         if (defs.get(name)!.loop !== (lengthBeats !== undefined)) {
           throw new SidwaveValidationError(triggerPath, "a looping sample requires length_beats and a one-shot sample cannot use it");
         }
+        if (oscillator) {
+          if (item.sid !== undefined && chip !== oscillator.chip) throw new SidwaveValidationError(here + ".sid", "on_voice already names the SID");
+          // The timer runs at one speed, so a pitched trigger plays a copy resampled to its pitch.
+          let played = name;
+          if (pitch !== 0) {
+            played = `${name}<${pitch > 0 ? "+" : ""}${pitch}>`;
+            if (!defs.has(played)) {
+              const sample = renderOscillatorSample(sources.get(name), rate, oscillator.period, pitch, readOptions);
+              totalBytes += sample.data.length;
+              if (totalBytes > 0xc800) throw new SidwaveValidationError(triggerPath, `the sample data with its pitched copies needs ${totalBytes} bytes and cannot fit below $D000`);
+              defs.set(played, sample);
+            }
+          }
+          triggers.push({ chip: oscillator.chip, name: played, pitch: 0, lengthBeats, path: triggerPath, ...when });
+          return;
+        }
         if (triggers.length >= 20_000) throw new SidwaveValidationError(path, "at most 20000 sample triggers are supported");
         const key = when.at === undefined ? `${chip}:beat:${when.beat}` : `${chip}:call:${when.at}`;
         if (occupied.has(key)) throw new SidwaveValidationError(triggerPath, "this SID already has a sample scheduled at this position");
@@ -1047,7 +1082,7 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
     });
   }
   if (!triggers.length && !digiLayers) throw new SidwaveValidationError(path, "expected at least one sample trigger");
-  return { rate, defs, triggers };
+  return { rate, defs, triggers, ...(oscillator ? { oscillator } : {}) };
 }
 
 function normalizeInstruments(raw: unknown, path: string): Record<string, Record<string, any>> {

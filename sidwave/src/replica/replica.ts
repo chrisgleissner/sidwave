@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2025-2026 Christian Gleissner
+// See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
+// Judges whether a score, compiled and played as a SID program, can be told apart from an original tune, and lists what
+// differs, grouped by cause and ordered by how much of it is heard. The report is made for a refinement loop: change
+// the score (or the language), run again, compare `score` and `groups`.
+
+import type { SidEngine, TraceResult } from "../engine/types.js";
+import type { SidClock } from "../engine/types.js";
+import type { ScoreModel } from "../analyze/music.js";
+import { parseSidFile } from "../sidFile.js";
+import { CLOCK, buildTimeline, STEP_SECONDS, type Onset, type Timeline } from "./timeline.js";
+import { compareTimelines, waveName, type Difference, type DifferenceClass } from "./differences.js";
+import { HEARING_HOP, HEARING_RATE, loudness, perceivedDifference } from "./hearing.js";
+
+export const REPLICA_SCHEMA = "sidwave-replica/1";
+/**
+ * Perceived difference (see perceivedDifference) above which a moment is audible, and the hops in a row it must last.
+ * Set by scripts/calibrate-replica.mjs: every change that keeps the sound stays below, see the design notes.
+ */
+export const AUDIBLE_DIFFERENCE = 0.12;
+export const AUDIBLE_HOPS = 2;
+
+/** identical: the registers agree. transparent: every difference is below the hearing thresholds. audible: some are above. */
+export type ReplicaVerdict = "identical" | "transparent" | "audible";
+
+export interface ScorePlace { section: string; bar: number; beat: number; voice?: number; note?: string }
+
+export interface DifferenceGroup {
+  class: DifferenceClass;
+  voice?: number;
+  sid: number;
+  /** The sound of the original that the differences belong to: ADSR and first waveform. */
+  instrument?: string;
+  count: number;
+  /** Total length in seconds. */
+  seconds: number;
+  /** Share of the audible difference of the whole tune that falls into these moments, 0..1. */
+  impact: number;
+  /** Largest difference in units of the hearing threshold. */
+  times: number;
+  /** What to look at in the score. */
+  hint: string;
+  /** The largest differences of the group, with their place in the score. */
+  examples: Array<Difference & { place?: ScorePlace }>;
+}
+
+export interface ReplicaReport {
+  schema: typeof REPLICA_SCHEMA;
+  verdict: ReplicaVerdict;
+  /** 100 when nothing is audible; otherwise the share of the sounding time without an audible difference. */
+  score: number;
+  seconds: number;
+  clock: SidClock;
+  /** Seconds that the replica starts later than the original; removed before the comparison. */
+  lag: number;
+  notes: { original: number; replica: number; matched: number };
+  audible: {
+    /** Seconds with a register difference above its threshold or with a perceived difference above the limit. */
+    seconds: number;
+    /** Perceived difference of the rendered sound: 0 equal, 1 sound against silence. */
+    mean: number;
+    p95: number;
+    worst: number;
+  };
+  /** Moments to listen to first: seconds from the start of the original. */
+  worst: Array<{ start: number; end: number; difference: number; classes: DifferenceClass[] }>;
+  classes: Partial<Record<DifferenceClass, { count: number; seconds: number }>>;
+  groups: DifferenceGroup[];
+  /** All differences in time order; left out of the text report. */
+  differences: Difference[];
+}
+
+const HINTS: Record<DifferenceClass, string> = {
+  missing_note: "add the note, or check that the voice is not muted by a too low sustain, a volume or a hard restart",
+  extra_note: "remove the note, tie it (~), or play it legato so that it has no attack of its own",
+  wrong_note: "correct the note, the transposition of its section, or source_note of the instrument",
+  timing: "move the note: tempo, swing, len, or an on_beat grid that matches the original's frames",
+  pitch: "vibrato, slide, portamento, detune, bend, or the note and cents fields of the wavetable steps",
+  waveform: "wave, ring, sync and test of the wavetable steps and their frames",
+  pulse_width: "pulse_width and the pulsetable: start value, add per frame, turning points, reset",
+  level: "adsr, the gate length, hard_restart, level or the volume of the section",
+  cutoff: "the filtertable: cutoff, add per frame, to ramps, or filter moves of the section",
+  resonance: "resonance of the filtertable or of the SID's filter",
+  filter_mode: "type of the filtertable steps",
+  filter_route: "route of the filter owner, or filter: true on the voices that go through it",
+  sample: "samples: method volume for $D418 samples, method oscillator for samples on a voice",
+  sound: "no register value differs here: an earlier pitch or timing difference moved the oscillators against each other (fix that first), or the order of writes in a call, hard_restart, test steps or sample data differ",
+};
+
+export interface ReplicaInput {
+  bytes: Uint8Array;
+  song?: number;
+  /** Note model of the score, to name bars and beats. */
+  model?: ScoreModel;
+}
+
+export interface ReplicaOptions {
+  seconds: number;
+  /** Register traces (SIDLite is enough). */
+  engine: SidEngine;
+  /** Renders of the sound (reSIDfp). */
+  audioEngine: SidEngine;
+  signal?: AbortSignal;
+}
+
+export interface ReplicaResult { report: ReplicaReport; original: Int16Array; replica: Int16Array }
+
+/** The lag at which most attacks of the two tunes fall together, exact to the median of their distances. */
+export function findStart(a: Onset[][], b: Onset[][]): number {
+  const votes: number[] = [];
+  a.forEach((voice, v) => voice.slice(0, 16).forEach((x) => (b[v] ?? []).slice(0, 16).forEach((y) => { if (Math.abs(y.time - x.time) < 3) votes.push(y.time - x.time); })));
+  if (!votes.length) return 0;
+  const residuals = (lag: number) => a.flatMap((voice, v) => {
+    const other = b[v] ?? [];
+    const out: number[] = [];
+    let j = 0;
+    for (const x of voice.slice(0, 400)) {
+      while (j + 1 < other.length && Math.abs(other[j + 1]!.time - lag - x.time) <= Math.abs(other[j]!.time - lag - x.time)) j += 1;
+      if (other[j] && Math.abs(other[j]!.time - lag - x.time) < 0.008) out.push(other[j]!.time - lag - x.time);
+    }
+    return out;
+  });
+  let best = 0, most = -1;
+  for (const lag of [...new Set(votes.map((n) => Math.round(n * 1000) / 1000))]) {
+    const hits = residuals(lag).length;
+    if (hits > most || (hits === most && Math.abs(lag) < Math.abs(best))) { most = hits; best = lag; }
+  }
+  const rest = residuals(best).sort((x, y) => x - y);
+  return best + (rest.length ? rest[rest.length >> 1]! : 0);
+}
+
+function modelsOf(bytes: Uint8Array, chips: number): Array<"6581" | "8580"> {
+  const file = parseSidFile(bytes);
+  return Array.from({ length: chips }, (_, i) => (file.sidModels[i] === "6581" ? "6581" : "8580"));
+}
+
+export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput, options: ReplicaOptions): Promise<ReplicaResult> {
+  const { seconds } = options;
+  const clock: SidClock = parseSidFile(original.bytes).clock === "NTSC" ? "NTSC" : "PAL";
+  const model = modelsOf(original.bytes, 1)[0]!;
+  // The replica is traced a little longer, because it may start later.
+  const margin = 1.5;
+  const request = (input: ReplicaInput) => ({ sid: input.bytes, clock, seconds: seconds + margin, ...(input.song === undefined ? {} : { song: input.song }), ...(options.signal ? { signal: options.signal } : {}) });
+  const [ta, tb] = [await options.engine.trace({ ...request(original), sampleRate: 8000 }), await options.engine.trace({ ...request(replica), sampleRate: 8000 })];
+  const lag = findStart(buildTimeline(ta, Math.min(seconds, 40)).onsets, buildTimeline(tb, Math.min(seconds, 40)).onsets);
+  const shift = (trace: TraceResult, by: number) => ({ records: trace.records, count: trace.count, clock: trace.clock, originCycle: trace.originCycle + by * CLOCK[clock] });
+  // Only the later one is moved, so that nothing is cut off at the start.
+  const a = buildTimeline(shift(ta, Math.max(0, -lag)), seconds);
+  const b = buildTimeline(shift(tb, Math.max(0, lag)), seconds);
+  const differences = compareTimelines(a, b, modelsOf(original.bytes, a.chips.length));
+
+  const audio = (input: ReplicaInput) => options.audioEngine.render({ ...request(input), sampleRate: HEARING_RATE, model });
+  const pcmA = (await audio(original)).samples, pcmB = (await audio(replica)).samples;
+  const length = Math.floor(seconds * HEARING_RATE);
+  const startA = Math.round(Math.max(0, -lag) * HEARING_RATE), startB = Math.round(Math.max(0, lag) * HEARING_RATE);
+  const perceived = perceivedDifference(loudness(pcmA, startA, length), loudness(pcmB, startB, length));
+  const hop = HEARING_HOP / HEARING_RATE;
+
+  // Moments that are audible in the sound: AUDIBLE_HOPS in a row.
+  const loud = new Uint8Array(perceived.length);
+  for (let from = 0; from < perceived.length;) {
+    let to = from;
+    while (to < perceived.length && perceived[to]! > AUDIBLE_DIFFERENCE) to += 1;
+    if (to - from >= AUDIBLE_HOPS) loud.fill(1, from, to);
+    from = Math.max(to, from + 1);
+  }
+  const explained = new Uint8Array(perceived.length);
+  for (const d of differences) explained.fill(1, Math.max(0, Math.floor(d.start / hop) - 2), Math.min(perceived.length, Math.ceil(d.end / hop) + 3));
+  // What is heard but not seen in the registers is a difference of its own.
+  for (let from = 0; from < perceived.length; from += 1) {
+    if (!loud[from] || explained[from]) continue;
+    let to = from, peak = from;
+    while (to < perceived.length && loud[to] && !explained[to]) { if (perceived[to]! > perceived[peak]!) peak = to; to += 1; }
+    differences.push({ class: "sound", sid: 1, start: from * hop, end: to * hop, amount: Math.round(perceived[peak]! * 1000) / 1000, unit: "loudness", times: perceived[peak]! / AUDIBLE_DIFFERENCE, original: "", replica: "" });
+    from = to;
+  }
+  differences.sort((x, y) => x.start - y.start);
+
+  const audibleHops = Uint8Array.from(loud);
+  for (const d of differences) audibleHops.fill(1, Math.max(0, Math.floor(d.start / hop)), Math.min(perceived.length, Math.max(Math.floor(d.start / hop) + 1, Math.ceil(d.end / hop))));
+  const audibleCount = audibleHops.reduce((n, x) => n + x, 0);
+  const sorted = Float32Array.from(perceived).sort();
+  const matched = a.onsets.reduce((n, voice, v) => n + voice.length - differences.filter((d) => d.class === "missing_note" && d.voice === v + 1).length, 0);
+  const same = differences.length === 0 && registersEqual(a, b);
+  const report: ReplicaReport = {
+    schema: REPLICA_SCHEMA,
+    verdict: same ? "identical" : differences.length === 0 ? "transparent" : "audible",
+    score: Math.floor(1000 * (1 - audibleCount / Math.max(1, perceived.length))) / 10,
+    seconds, clock, lag: Math.round(lag * 10_000) / 10_000,
+    notes: { original: count(a.onsets), replica: count(b.onsets), matched },
+    audible: { seconds: round(audibleCount * hop), mean: round(perceived.reduce((n, x) => n + x, 0) / Math.max(1, perceived.length), 4),
+      p95: round(sorted[Math.floor(0.95 * (sorted.length - 1))] ?? 0, 4), worst: round(sorted[sorted.length - 1] ?? 0, 4) },
+    worst: worstMoments(perceived, differences, hop),
+    classes: {},
+    groups: groupDifferences(differences, a, perceived, hop, replica.model, Math.max(0, lag)),
+    differences,
+  };
+  for (const d of differences) {
+    const entry = (report.classes[d.class] ??= { count: 0, seconds: 0 });
+    entry.count += 1;
+    entry.seconds = round(entry.seconds + d.end - d.start);
+  }
+  return { report, original: pcmA.subarray(startA, startA + length), replica: pcmB.subarray(startB, startB + length) };
+}
+
+const count = (onsets: Onset[][]) => onsets.reduce((n, voice) => n + voice.length, 0);
+const round = (n: number, digits = 2) => Math.round(n * 10 ** digits) / 10 ** digits;
+
+function registersEqual(a: Timeline, b: Timeline): boolean {
+  if (a.chips.length !== b.chips.length) return false;
+  return a.chips.every((x, c) => {
+    const y = b.chips[c]!;
+    const near = (m: ArrayLike<number>, n: ArrayLike<number>) => { for (let t = 1; t < a.steps - 1; t += 1) if (m[t] !== n[t] && m[t] !== n[t - 1] && m[t] !== n[t + 1]) return false; return true; };
+    return x.voices.every((p, v) => near(p.freq, y.voices[v]!.freq) && near(p.ctrl, y.voices[v]!.ctrl) && near(p.pulse, y.voices[v]!.pulse) && near(p.ad, y.voices[v]!.ad) && near(p.sr, y.voices[v]!.sr))
+      && near(x.cutoff, y.cutoff) && near(x.volume, y.volume) && near(x.mode, y.mode) && near(x.route, y.route) && near(x.resonance, y.resonance);
+  });
+}
+
+function worstMoments(perceived: Float32Array, differences: Difference[], hop: number): ReplicaReport["worst"] {
+  const span = Math.round(2 / hop);
+  const taken = new Uint8Array(perceived.length);
+  const result: ReplicaReport["worst"] = [];
+  // The perceived difference decides; the register differences alone rank below any audible one.
+  const weight = Float32Array.from(perceived);
+  for (const d of differences) for (let f = Math.max(0, Math.floor(d.start / hop)); f < Math.min(weight.length, Math.ceil(d.end / hop)); f += 1) weight[f]! += 0.01 * Math.min(10, d.times);
+  while (result.length < 10) {
+    let best = -1, most = 0.05;
+    for (let from = 0; from < weight.length; from += Math.max(1, span >> 2)) {
+      let sum = 0;
+      for (let f = from; f < Math.min(weight.length, from + span); f += 1) sum += taken[f] ? 0 : weight[f]!;
+      if (sum / span > most) { most = sum / span; best = from; }
+    }
+    if (best < 0) break;
+    const end = Math.min(weight.length, best + span);
+    taken.fill(1, Math.max(0, best - (span >> 1)), Math.min(weight.length, end + (span >> 1)));
+    const [from, to] = [best * hop, end * hop];
+    result.push({ start: round(from), end: round(to), difference: round(most, 3), classes: [...new Set(differences.filter((d) => d.start < to && d.end > from).map((d) => d.class))] });
+  }
+  return result;
+}
+
+function groupDifferences(differences: Difference[], a: Timeline, perceived: Float32Array, hop: number, model: ScoreModel | undefined, lag: number): DifferenceGroup[] {
+  const energy = (d: Difference) => {
+    let sum = 0;
+    for (let f = Math.max(0, Math.floor(d.start / hop)); f < Math.min(perceived.length, Math.max(Math.ceil(d.end / hop), Math.floor(d.start / hop) + 2)); f += 1) sum += perceived[f]!;
+    // A register difference counts a little even where the sound hides it.
+    return sum + 0.02 * Math.min(10, d.times) * Math.max(1, (d.end - d.start) / hop);
+  };
+  const groups = new Map<string, { group: DifferenceGroup; members: Difference[]; energy: number }>();
+  let all = 0;
+  for (const d of differences) {
+    let instrument: string | undefined;
+    if (d.voice !== undefined) {
+      const voice = a.chips[Math.floor((d.voice - 1) / 3)]?.voices[(d.voice - 1) % 3];
+      const onsets = a.onsets[d.voice - 1] ?? [];
+      const onset = onsets.filter((o) => o.time <= d.start + 0.01).pop();
+      const step = Math.min(a.steps - 1, (onset?.step ?? Math.floor(d.start / STEP_SECONDS)) + 2);
+      if (voice) instrument = `ADSR ${hex(voice.ad[step]!)}${hex(voice.sr[step]!)} ${waveName(voice.ctrl[step]! & 0xf6)}`;
+    }
+    const key = [d.class, d.voice ?? "", instrument ?? "", d.class === "wrong_note" ? Math.round(d.amount) : ""].join("|");
+    const own = energy(d);
+    all += own;
+    const entry = groups.get(key);
+    if (entry) { entry.members.push(d); entry.energy += own; } else {
+      groups.set(key, { members: [d], energy: own, group: { class: d.class, sid: d.sid, ...(d.voice === undefined ? {} : { voice: d.voice }), ...(instrument === undefined ? {} : { instrument }), count: 0, seconds: 0, impact: 0, times: 0, hint: HINTS[d.class], examples: [] } });
+    }
+  }
+  const place = scorePlaces(model, a, lag);
+  return [...groups.values()].sort((x, y) => Number(x.group.class === "sound") - Number(y.group.class === "sound") || y.energy - x.energy).map(({ group, members, energy: own }) => ({
+    ...group, count: members.length, seconds: round(members.reduce((n, d) => n + d.end - d.start, 0)), impact: round(own / Math.max(1e-9, all), 3), times: round(Math.max(...members.map((d) => d.times)), 1),
+    examples: [...members].sort((x, y) => y.times * (y.end - y.start) - x.times * (x.end - x.start)).slice(0, 3).map((d) => ({ ...d, start: round(d.start, 3), end: round(d.end, 3), times: round(d.times, 1), ...(place ? { place: place(d.start, d.voice) } : {}) })),
+  }));
+}
+
+const hex = (n: number) => n.toString(16).toUpperCase().padStart(2, "0");
+
+/** Maps a time to section, bar and beat of the score. The first note of the score falls on the first attack. */
+function scorePlaces(model: ScoreModel | undefined, a: Timeline, _lag: number): ((time: number, voice?: number) => ScorePlace) | undefined {
+  if (!model || !model.notes.length) return undefined;
+  const offsets = model.notes.slice(0, 24).flatMap((note) => (a.onsets[note.voice - 1] ?? []).slice(0, 24).map((o) => Math.round(o.time * model.fps - note.start)));
+  const votes = new Map<number, number>();
+  for (const n of offsets) votes.set(n, (votes.get(n) ?? 0) + 1);
+  const offset = [...votes].sort((x, y) => y[1] - x[1] || Math.abs(x[0]) - Math.abs(y[0]))[0]?.[0] ?? 0;
+  return (time, voice) => {
+    let frame = Math.max(0, Math.round(time * model.fps - offset));
+    if (frame >= model.totalFrames && model.loopFrame !== undefined) frame = model.loopFrame + ((frame - model.loopFrame) % (model.totalFrames - model.loopFrame));
+    let bar = 0;
+    while (bar + 2 < model.barStarts.length && model.barStarts[bar + 1]! <= frame) bar += 1;
+    const section = model.sections.find((s) => frame >= s.startFrame && frame < s.endFrame) ?? model.sections[model.sections.length - 1];
+    const length = Math.max(1, (model.barStarts[bar + 1] ?? model.totalFrames) - model.barStarts[bar]!);
+    const note = voice === undefined ? undefined : model.notes.filter((n) => n.voice === voice && n.start <= frame + 2).pop();
+    return { section: section?.name ?? "", bar: bar + 1, beat: round(1 + ((frame - model.barStarts[bar]!) / length) * model.meterBeats), ...(voice === undefined ? {} : { voice }), ...(note ? { note: noteText(note.midi) } : {}) };
+  };
+}
+
+const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const noteText = (midi: number) => `${NOTES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+
+export function formatReplica(r: ReplicaReport): string {
+  const lines = [
+    `${r.verdict.toUpperCase()}  score ${r.score} of 100 over ${r.seconds} s`,
+    `  audible for ${r.audible.seconds} s; perceived difference: mean ${r.audible.mean}, 95 % ${r.audible.p95}, worst ${r.audible.worst} (audible above ${AUDIBLE_DIFFERENCE})`,
+    `  notes: ${r.notes.original} in the original, ${r.notes.replica} in the replica, ${r.notes.matched} matched; the replica starts ${r.lag} s later`,
+  ];
+  if (r.groups.length) lines.push("What differs, most audible first:");
+  for (const g of r.groups.slice(0, 12)) {
+    lines.push(`  ${(100 * g.impact).toFixed(1).padStart(5)} %  ${g.class}${g.voice === undefined ? "" : ` voice ${g.voice}`}${g.instrument ? ` (${g.instrument})` : ""}: ${g.count} times, ${g.seconds} s, up to ${g.times} times the threshold`);
+    const e = g.examples[0]!;
+    lines.push(`           at ${e.start} s${e.place ? ` (${e.place.section} bar ${e.place.bar} beat ${e.place.beat})` : ""}: ${e.original || "?"} against ${e.replica || "?"}, ${e.amount} ${e.unit}`, `           check ${g.hint}`);
+  }
+  if (r.groups.length > 12) lines.push(`  and ${r.groups.length - 12} more groups in the JSON report`);
+  if (r.worst.length) lines.push(`Listen first: ${r.worst.slice(0, 5).map((w) => `${w.start}-${w.end} s (${w.classes.join(", ") || "sound"})`).join("; ")}`);
+  return `${lines.join("\n")}\n`;
+}

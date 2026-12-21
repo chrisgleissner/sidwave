@@ -4,6 +4,7 @@
 
 import { Buffer } from "node:buffer";
 import { extname } from "node:path";
+import { encodeOscillatorSample } from "./sidwave18/oscillatorDigi.js";
 
 const MAX_SAMPLES = 0x18000;
 export const SAMPLE_KITS = ["kick", "snare", "clap", "hat", "tom", "zap"] as const;
@@ -500,6 +501,30 @@ export function renderSample(raw: unknown, rate: number, options: SidwaveReadOpt
     sampleCount = result.samples.length;
   }
   return { data, sampleCount, loop: spec.loop === true, stats: { source, rate, duration: sampleCount / rate, bytes: data.length, peak, rms, snrDb } };
+}
+
+/** A sample for `method: oscillator`: 8-bit values instead of nibbles, resampled for `pitch` semitones. */
+export function renderOscillatorSample(raw: unknown, rate: number, period: number, pitch = 0, options: SidwaveReadOptions = {}): RenderedSample {
+  const spec = fields(raw, "sample", SAMPLE_SOURCE_KEYS);
+  // The checks and the statistics of the source are those of the volume method.
+  const nibbles = renderSample({ ...spec, dither: undefined }, Math.min(8000, Math.max(16, Math.round(rate))), options);
+  if (spec.dither !== undefined) throw new Error("dither applies to the 4-bit volume method; the oscillator method plays 8 bits");
+  const played = rate / 2 ** (pitch / 12);
+  let pcm: Float64Array;
+  if (spec.synth !== undefined) pcm = resamplePcm(renderSynth(spec.synth, 8000), 8000, played);
+  else if (spec.kit !== undefined) pcm = resamplePcm(synthesizeSample(spec.kit as typeof SAMPLE_KITS[number], 32_000), 32_000, played);
+  else if (spec.file !== undefined) {
+    const imported = readPcmFile(spec.file as string, spec.file_rate as number | undefined, options.readFile, options.maxFileBytes);
+    pcm = resamplePcm(imported.data, imported.rate, played);
+  } else pcm = resamplePcm(Float64Array.from(unpackNibbles(nibbles.data, nibbles.sampleCount), (x) => LEVELS[x]!), rate, played);
+  if (spec.trim === true) {
+    const quiet = Math.max(0.002, metrics(pcm).peak * 0.01);
+    let start = 0, end = pcm.length;
+    while (start < end - 1 && Math.abs(pcm[start]!) < quiet) start++;
+    while (end > start + 1 && Math.abs(pcm[end - 1]!) < quiet) end--;
+    pcm = pcm.slice(start, end);
+  }
+  return encodeOscillatorSample(pcm, period, { loop: nibbles.loop, source: nibbles.stats.source, rate, ...(spec.gain_db === undefined ? {} : { gainDb: Number(spec.gain_db) }) });
 }
 
 export function sampleWav(sample: RenderedSample): Buffer {
