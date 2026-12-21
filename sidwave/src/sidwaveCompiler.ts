@@ -3,6 +3,8 @@
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 // SIDWave to PRG Compiler
 
+import { MODERN_LIBRARY } from "./sidwaveInstrumentLibrary.js";
+export { SIDWAVE_INSTRUMENT_LIBRARY } from "./sidwaveInstrumentLibrary.js";
 import { Buffer } from "node:buffer";
 import { cutoffHz, resolveCutoff } from "./sidwaveFilterModel.js";
 import { RELEASE_MS, SidwaveFindings, lintArrangement, arrangementReport, formatFinding, type SidwaveFinding } from "./sidwaveLint.js";
@@ -2424,7 +2426,8 @@ function scaleWaveTable(table: Array<Record<string, any>> | undefined, loop: num
         steps.push({ ...row, frames: 1, hz: from + (to - from) * fraction });
       }
     } else {
-      for (let left = calls; left > 0; left -= 255) steps.push({ ...row, frames: Math.min(left, 255) });
+      const tuned = row.cents ? { hz: midiToHz(pitch + row.cents / 100) } : {};
+      for (let left = calls; left > 0; left -= 255) steps.push({ ...row, ...tuned, frames: Math.min(left, 255) });
     }
   }
   return { steps, loop: start };
@@ -2440,7 +2443,7 @@ function scaleRegisterTable(table: SidwaveRegisterTable | undefined, speed: numb
     const factor = step.calls ? 1 : speed;
     const calls = step.calls ?? step.frames * factor;
     let value = step.hz ? resolveCutoff(step.hz, model, "$.instruments.filtertable.cutoff") : step.value;
-    const cadence = step.add && value % factor !== 0 ? factor : 1;
+    const cadence = step.every ? step.every * factor : step.add && value % factor !== 0 ? factor : 1;
     if (step.add && cadence === 1) value /= factor;
     // Split without disturbing the per-frame cadence at the boundary.
     const chunk = Math.floor(255 / cadence) * cadence;
@@ -2526,115 +2529,6 @@ export function vibratoFields(vib: Record<string, any> | undefined, fps: number,
     ...(vib?.fade ? { vibFade: Math.ceil(65536 / (Number(vib.fade) * factor)) } : {}),
   };
 }
-
-/** Original recipes using transient noise, pitch steps and PWM from data/sound/sid-programming-best-practices.md. */
-export const SIDWAVE_INSTRUMENT_LIBRARY: Record<string, Record<string, any>> = {
-  kick: {
-    waveform: "noise", adsr: [0, 0, 12, 4],
-    wavetable: [{ wave: "noise", note: "C6", frames: 1 }, { wave: "pulse", note: "C3" }, { wave: "pulse", note: "C2" }, { wave: "tri", note: "C1" }],
-  },
-  snare: {
-    waveform: "noise", adsr: [0, 2, 8, 5],
-    wavetable: [{ wave: "noise", note: "A6", frames: 2 }, { wave: "noise", note: "C6" }, { wave: "pulse", note: "C4" }, { wave: "tri", note: "C3" }],
-  },
-  hat: {
-    waveform: "noise", adsr: [0, 0, 4, 2],
-    wavetable: [{ wave: "noise", note: "G7" }, { wave: "noise", note: "C7" }, { wave: "noise", note: "C7", gate: false }],
-  },
-  bass_pluck: {
-    waveform: "triangle", adsr: [0, 8, 0, 4],
-    wavetable: [{ wave: "pulse", note: "+12" }, { wave: "tri" }],
-  },
-  filter_bass: {
-    waveform: "saw", adsr: [0, 7, 9, 3],
-    filtertable: { steps: [{ value: 1450, add: false, frames: 1, resonance: 8, type: 0x10 }, { value: -36, add: true, frames: 24 }] },
-  },
-  lead_pwm: {
-    waveform: "pulse", pulse_width: 0.3, adsr: [1, 4, 10, 3],
-    pulsetable: { steps: [{ value: 819, add: false, frames: 1 }, { value: 38, add: true, frames: 16 }, { value: -38, add: true, frames: 16 }], loop: 1 },
-  },
-  chip_arp_major: {
-    waveform: "pulse", adsr: [0, 3, 8, 2], loop: 0,
-    wavetable: ["+0", "+4", "+7", "+12"].map((note) => ({ note, frames: 2 })),
-  },
-  chip_arp_minor: {
-    waveform: "pulse", adsr: [0, 3, 8, 2], loop: 0,
-    wavetable: ["+0", "+3", "+7", "+12"].map((note) => ({ note, frames: 2 })),
-  },
-  bell_ring: {
-    waveform: "tri", adsr: [0, 4, 7, 5], ring: true,
-    wavetable: [{ wave: "tri", note: "+12" }, { wave: "tri" }],
-  },
-  sync_lead: {
-    waveform: "saw", adsr: [0, 4, 9, 3], sync: true,
-    wavetable: [{ wave: "saw", note: "+12", frames: 2 }, { wave: "saw" }],
-  },
-  pad_slow: {
-    waveform: "tri", adsr: [5, 4, 11, 7],
-    filtertable: { steps: [
-      { value: 500, add: false, frames: 1, type: 0x10 },
-      { value: 12, add: true, frames: 32 },
-      { value: -12, add: true, frames: 32 },
-    ], loop: 1 },
-  },
-  tom: {
-    waveform: "tri", adsr: [0, 5, 6, 4],
-    wavetable: [{ wave: "noise", note: "D5" }, { wave: "tri", note: "+12" }, { note: "+5" }, { note: "+0" }],
-  },
-  clap: {
-    waveform: "noise", adsr: [0, 3, 9, 4],
-    wavetable: [{ note: "E6" }, { gate: false }, { note: "G6" }, { gate: false }, { note: "D6", frames: 3 }],
-  },
-  open_hat: {
-    waveform: "noise", adsr: [0, 6, 5, 6],
-    wavetable: [{ note: "A7" }, { note: "F7", frames: 3 }, { note: "D7", frames: 8 }, { gate: false }],
-  },
-  crash: {
-    waveform: "noise", adsr: [0, 8, 7, 9],
-    wavetable: [{ note: "G7", frames: 3 }, { note: "F#6", frames: 12 }, { note: "D6", frames: 20 }, { gate: false }],
-  },
-  octave_bass: {
-    waveform: "saw", adsr: [0, 5, 10, 3],
-    wavetable: [{ note: "+12", frames: 2 }, { note: "+0", frames: 3 }], loop: 0,
-  },
-  wide_pwm_pad: {
-    waveform: "pulse", adsr: [5, 5, 12, 7], pulse_width: 0.18,
-    pulsetable: { steps: [{ value: 737, add: false, frames: 1 }, { value: 24, add: true, frames: 100 },
-      { value: -24, add: true, frames: 100 }], loop: 1 },
-  },
-  pluck_arp: {
-    waveform: "pulse", adsr: [0, 6, 3, 4], pulse_width: 1024,
-    wavetable: [{ note: "+0" }, { note: "+7" }, { note: "+12" }, { wave: "tri", note: "+7" }], loop: 0,
-  },
-  noise_lead_attack: {
-    waveform: "saw", adsr: [0, 4, 11, 4],
-    wavetable: [{ wave: "noise", note: "G6" }, { wave: "saw" }],
-  },
-};
-
-const MODERN_LIBRARY = {
-  ...SIDWAVE_INSTRUMENT_LIBRARY,
-  kick: { waveform: "tri", adsr: [0, 9, 0, 0], wavetable: [
-    { note: "E3", slide_to: "G#1", frames: 5 }, { gate: false, note: "G#1" },
-  ] },
-  snare: { waveform: "noise", adsr: [0, 8, 0, 0], wavetable: [
-    { wave: "tri", note: "G3" }, { wave: "noise", note: "A6", frames: 5 },
-  ] },
-  hat: { ...SIDWAVE_INSTRUMENT_LIBRARY.hat, adsr: [0, 4, 0, 0] },
-  ...Object.fromEntries(["tom", "clap", "open_hat", "crash"].map((name) => {
-    const recipe = SIDWAVE_INSTRUMENT_LIBRARY[name]!;
-    return [name, { ...recipe, adsr: [recipe.adsr[0], recipe.adsr[1], 0, recipe.adsr[3]] }];
-  })),
-  filter_bass: { ...SIDWAVE_INSTRUMENT_LIBRARY.filter_bass, filtertable: { steps: [
-    { value: 0, hz: "1.2kHz", add: false, frames: 1, resonance: 8, type: 0x10 },
-    { value: 0, hz: "900Hz", add: false, frames: 2 }, { value: 0, hz: "600Hz", add: false, frames: 2 },
-    { value: 0, hz: "300Hz", add: false, frames: 1 },
-  ] } },
-  pad_slow: { ...SIDWAVE_INSTRUMENT_LIBRARY.pad_slow, legato: true, hard_restart: { frames: 0 }, filtertable: { steps:
-    [400, 800, 1200, 1600, 2000, 1600, 1200, 800].map((hz) => ({ value: 0, hz: hz + "Hz", add: false, frames: 8 })),
-    loop: 0, reset: false } },
-  wide_pwm_pad: { ...SIDWAVE_INSTRUMENT_LIBRARY.wide_pwm_pad, legato: true, hard_restart: { frames: 0 } },
-} as Record<string, Record<string, any>>;
 
 /** Represents 0 < k < 1 as mant / 2^(8 + shift) with the largest shift that keeps mant <= 255 (at least 7 bits of precision). */
 export function mantissaShift(k: number): [number, number] {
@@ -4658,24 +4552,20 @@ c_ret:
   col("i_slreclo", insts.map((i) => i.slideRecip & 0xff));
   col("i_slrechi", insts.map((i) => i.slideRecip >> 8));
   col("i_filt", insts.map((i) => i.filter));
-  const wt: Array<{ ctrl: number; note: number; mode: number; frames: number; hz?: number; reg?: number; setsWave: boolean }> = [];
-  const wtStart = insts.map((inst) => {
-    if (!inst.wavetable?.length) return 0;
-    const start = wt.length;
-    for (const s of inst.wavetable) {
-      const wave = s.wave === undefined ? inst.wave & 0xf0 : waveformToCtrl(String(s.wave));
-      const ring = s.ring ?? Boolean(inst.wave & 4);
-      const sync = s.sync ?? Boolean(inst.wave & 2);
-      const ctrl = wave | (s.gate === false ? 0 : 1) | (ring ? 4 : 0) | (sync ? 2 : 0) | (s.test ? 8 : 0);
-      const n = s.note === undefined ? "" : String(s.note);
-      // Mode 4 (`note: hold`) keeps the frequency that the voice wrote on the previous call.
-      const mode = !n ? 0 : n === "hold" ? 4 : /^[+-]/.test(n) ? 1 : 2;
-      const note = mode === 0 || mode === 4 ? 0 : mode === 1 ? (Number(n) & 255) : (noteNameToMidi(n)! - 12);
-      wt.push({ ctrl, note, mode: s.hz === undefined && s.reg === undefined ? mode : 3, frames: Number(s.frames ?? 1), hz: s.hz, reg: s.reg, setsWave: s.wave !== undefined });
-    }
-    return start;
-  });
-  if (wt.length > 255) throw new SidwaveValidationError("$.instruments", "wavetable data exceeds 255 steps");
+  type WaveRow = { ctrl: number; note: number; mode: number; frames: number; hz?: number; reg?: number; setsWave: boolean };
+  const waveRows = insts.map((inst) => (inst.wavetable ?? []).map((s): WaveRow => {
+    const wave = s.wave === undefined ? inst.wave & 0xf0 : waveformToCtrl(String(s.wave));
+    const ring = s.ring ?? Boolean(inst.wave & 4);
+    const sync = s.sync ?? Boolean(inst.wave & 2);
+    const ctrl = wave | (s.gate === false ? 0 : 1) | (ring ? 4 : 0) | (sync ? 2 : 0) | (s.test ? 8 : 0);
+    const n = s.note === undefined ? "" : String(s.note);
+    // Mode 4 (`note: hold`) keeps the frequency that the voice wrote on the previous call.
+    const mode = !n ? 0 : n === "hold" ? 4 : /^[+-]/.test(n) ? 1 : 2;
+    const note = mode === 0 || mode === 4 ? 0 : mode === 1 ? (Number(n) & 255) : (noteNameToMidi(n)! - 12);
+    return { ctrl, note, mode: s.hz === undefined && s.reg === undefined ? mode : 3, frames: Number(s.frames ?? 1), hz: s.hz, reg: s.reg, setsWave: s.wave !== undefined };
+  }));
+  const { rows: wt, starts: wtStart } = layOutTables(waveRows);
+  if (wt.length > 255) throw new SidwaveValidationError("$.instruments", `wavetable data exceeds 255 steps: the instruments need ${wt.length} different steps. Chord, drum-attack and "with" variants count with the steps they change`);
   if (hasWavetable) {
     col("i_wtst", wtStart);
     col("i_wtlen", insts.map((i) => i.wavetable?.length ?? 0));
@@ -4696,15 +4586,10 @@ c_ret:
     [hasPulseTable, "pt", "pulsetable"], [hasFilterTable, "ft", "filtertable"],
   ] as const) {
     if (!enabled) continue;
-    const steps: SidwaveRegisterTable["steps"] = [];
     const tables = insts.map((inst) => inst[name]);
-    const starts = tables.map((table) => {
-      if (!table) return 0;
-      const start = steps.length;
-      steps.push(...table.steps);
-      return start;
-    });
-    if (steps.length > 255) throw new SidwaveValidationError("$.instruments", `${name} data exceeds 255 steps`);
+    // A wrapping table never shares its steps with a clamping one: `pt_wrap` is a column of the steps.
+    const { rows: steps, starts } = layOutTables(tables.map((table) => table?.steps ?? []), tables.map((table) => table?.wrap ? "wrap" : ""));
+    if (steps.length > 255) throw new SidwaveValidationError("$.instruments", `${name} data exceeds 255 steps: the instruments need ${steps.length} different steps. A curved or very slow ramp takes several steps`);
     col(`i_${prefix}st`, starts);
     col(`i_${prefix}len`, tables.map((table) => table?.steps.length ?? 0));
     col(`i_${prefix}lp`, tables.map((table) => table?.loop ?? 255));
@@ -5714,6 +5599,45 @@ gl_done:
 
 // Both tables use the same cursor and signed arithmetic. A zero counter holds the
 // previous register value. A new note seeds the cursor so its first call enters row 0.
+/**
+ * Places the tables of all instruments one after the other. The player addresses at most 255 steps per kind. Only when
+ * the plain layout exceeds that, instruments share equal runs of steps: a variant that differs in its envelope, its
+ * accent or its other tables then costs no table steps. Scores that fit keep the plain layout and therefore their bytes.
+ */
+export function layOutTables<T>(tables: readonly (readonly T[])[], groups: readonly string[] = []): { rows: T[]; starts: number[] } {
+  const place = (share: boolean) => {
+    const rows: T[] = [];
+    const keys: string[] = [];
+    const starts = tables.map(() => 0);
+    // Long tables first, so that a table that is part of another finds it.
+    const order = tables.map((_, i) => i);
+    if (share) order.sort((a, b) => tables[b]!.length - tables[a]!.length || a - b);
+    for (const i of order) {
+      const table = tables[i]!;
+      if (!table.length) continue;
+      if (share) {
+        const own = table.map((row) => `${groups[i] ?? ""}${JSON.stringify(row)}`);
+        let at = keys.findIndex((_, s) => s + own.length <= keys.length && own.every((key, k) => keys[s + k] === key));
+        if (at < 0) {
+          // The end of the rows placed so far may already hold the first steps of this table.
+          let overlap = Math.min(own.length - 1, keys.length);
+          while (overlap > 0 && !own.slice(0, overlap).every((key, k) => keys[keys.length - overlap + k] === key)) overlap -= 1;
+          at = keys.length - overlap;
+          rows.push(...table.slice(overlap));
+          keys.push(...own.slice(overlap));
+        }
+        starts[i] = at;
+      } else {
+        starts[i] = rows.length;
+        rows.push(...table);
+      }
+    }
+    return { rows, starts };
+  };
+  const plain = place(false);
+  return plain.rows.length > 255 ? place(true) : plain;
+}
+
 function registerTableCode(prefix: "pt" | "ft", value: "pw" | "cut", min: number, max: number, cadence = false, wrap = false): string {
   return `
 ${prefix}_tick:

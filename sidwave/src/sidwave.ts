@@ -3,6 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 // SIDWave Parser and Types
 
+import { expandScore, find18Construct } from "./sidwave18/expand.js";
 import { Buffer } from 'node:buffer';
 import pkg from 'yaml';
 import { renderSample, SAMPLE_SOURCE_KEYS, type RenderedSample, type SampleSource, type SidwaveReadOptions, type SidwaveUsedLibrary } from "./sidwavePcm.js";
@@ -431,7 +432,7 @@ export const SIDWAVE16_CONSTRUCTS: Readonly<Record<Sidwave16Feature, string>> = 
 };
 
 export interface ParsedSidwave {
-  version: "1.7";
+  version: SidwaveLanguageVersion;
   /** The Ultimate Audio sampler (definitions, instruments, bank, voices); absent when the document has no `sampler`. */
   sampler?: SamplerConfig;
   /**
@@ -489,35 +490,48 @@ export interface ParsedSidwave {
   libraries?: SidwaveUsedLibrary[];
 }
 
-/** The SIDWave language version this release reads. A score declares it with `sidwave: 1.7`. */
+/**
+ * The language version that the importers, the reconstruction and the generator write. They use only constructs of 1.7,
+ * so their scores declare the lowest version that reads them.
+ */
 export const SIDWAVE_VERSION = "1.7";
+/** The language versions this release reads. Every 1.7 score is also a 1.8 score and compiles to the same bytes. */
+export const SIDWAVE_VERSIONS = ["1.7", "1.8"] as const;
+export type SidwaveLanguageVersion = (typeof SIDWAVE_VERSIONS)[number];
+/** The newest language version. New scores declare it. */
+export const SIDWAVE_LATEST_VERSION: SidwaveLanguageVersion = "1.8";
 /** Retired language versions, and the last sidwave release that reads them. */
 export const SIDWAVE_RETIRED_VERSIONS = ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"] as const;
 export const SIDWAVE_LAST_RELEASE_FOR_RETIRED = "0.12.1";
 
+/** The declared language version of a document that `checkVersion` accepted. */
+export function declaredVersion(obj: Record<string, unknown>): SidwaveLanguageVersion {
+  return String(obj.sidwave).trim() === "1.8" ? "1.8" : "1.7";
+}
+
 /**
- * Rejects a document that does not declare `sidwave: 1.7`. A retired version gets a message that says how to move on:
+ * Rejects a document that does not declare a version of SIDWAVE_VERSIONS. A retired version gets a message that says how to move on:
  * a 1.2 to 1.6 score compiles to the same output with the header changed to 1.7, and an older release still reads it.
  */
 export function checkVersion(obj: Record<string, unknown>, path = "$.sidwave", what = "a score"): void {
   const value = obj.sidwave;
   if (value === undefined) {
     if (obj.song !== undefined) throw new SidwaveValidationError("$.song", `the 'song' block of SIDWave 1.0 is retired; write the song fields at the top level with sidwave: ${SIDWAVE_VERSION}, or use sidwave ${SIDWAVE_LAST_RELEASE_FOR_RETIRED} from npm`);
-    throw new SidwaveValidationError(path, `missing language version; ${what} starts with sidwave: ${SIDWAVE_VERSION}`);
+    throw new SidwaveValidationError(path, `missing language version; ${what} starts with sidwave: ${SIDWAVE_LATEST_VERSION}`);
   }
   const text = typeof value === "number" ? (Number.isInteger(value) ? value.toFixed(1) : String(value)) : typeof value === "string" ? value.trim() : undefined;
-  if (text === SIDWAVE_VERSION) return;
+  if (SIDWAVE_VERSIONS.some((version) => version === text)) return;
   const retired = text === "1" ? "1.0" : SIDWAVE_RETIRED_VERSIONS.find((v) => v === text);
   if (retired) {
     const move = retired === "1.0" || retired === "1.1"
       ? "its timing and parsing rules differ from 1.7, so port it by hand"
       : `a ${retired} score compiles to the same output after changing the header to sidwave: ${SIDWAVE_VERSION}`;
-    throw new SidwaveValidationError(path, `SIDWave ${retired} is retired; this release reads only sidwave: ${SIDWAVE_VERSION}. ${move[0]!.toUpperCase()}${move.slice(1)}, or use sidwave ${SIDWAVE_LAST_RELEASE_FOR_RETIRED} from npm`);
+    throw new SidwaveValidationError(path, `SIDWave ${retired} is retired; this release reads sidwave: ${SIDWAVE_VERSIONS.join(" and ")}. ${move[0]!.toUpperCase()}${move.slice(1)}, or use sidwave ${SIDWAVE_LAST_RELEASE_FOR_RETIRED} from npm`);
   }
-  throw new SidwaveValidationError(path, `unsupported version ${describeValue(value)}; use ${SIDWAVE_VERSION}`);
+  throw new SidwaveValidationError(path, `unsupported version ${describeValue(value)}; use ${SIDWAVE_LATEST_VERSION}`);
 }
 
-/** Kept for callers that distinguished language versions; every document is 1.7. */
+/** Kept for callers that distinguished language versions; every document is 1.7 or later. */
 export function isModern(_doc?: unknown): boolean { return true; }
 export function isV13(_doc?: unknown): boolean { return true; }
 export function isV15(_doc?: unknown): boolean { return true; }
@@ -628,6 +642,13 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
     const resolved = options.imports(obj as Record<string, unknown>);
     obj = resolved.score;
     if (resolved.libraries.length) libraries = resolved.libraries;
+  }
+  const declared = declaredVersion(obj);
+  if (declared === "1.8") {
+    obj = expandScore(obj);
+  } else {
+    const newer = find18Construct(obj);
+    if (newer) throw new SidwaveValidationError(newer.path, `${newer.what} need sidwave: 1.8; change the version in the first line`);
   }
   checkKeys(obj, TOP_LEVEL_KEYS, "$");
   const header = obj as Record<string, unknown>;
@@ -787,7 +808,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
   if (author !== undefined) song.author = author;
   const speed = songs ? songs[0]!.speed : obj.speed === undefined ? 1 : requireNumber(obj.speed, "$.speed", { min: 1, max: SIDWAVE_MAX_SPEED, integer: true });
   if (obj.cpu !== undefined && obj.cpu !== "turbo") throw new SidwaveValidationError("$.cpu", "expected turbo");
-  const version = SIDWAVE_VERSION;
+  const version = declared;
   let sampler: SamplerConfig | undefined;
   if (obj.sampler !== undefined) {
     sampler = parseSamplerBlock(obj.sampler, options);
@@ -1118,13 +1139,17 @@ function normalizeWaveSteps(list: unknown[], base: string): Array<SidwaveWaveSte
     rejectReserved(step.set !== undefined, "wavetable step set", sp + ".set");
     const hold = step.note === "hold";
     if (hold) useFeature("noteHold", sp + ".note");
-    checkKeys(step, new Set(["wave", "test", "gate", "ring", "sync", "note", "frames", ...["calls", "slide_to"], ...["reg"]]), sp);
+    checkKeys(step, new Set(["wave", "test", "gate", "ring", "sync", "note", "frames", ...["calls", "slide_to"], ...["reg"], "cents"]), sp);
     if (step.reg !== undefined) {
       const text = typeof step.reg === "string" ? step.reg.trim() : step.reg;
       const reg = typeof text === "string" ? (/^\$[0-9a-fA-F]{1,4}$/.test(text) ? Number.parseInt(text.slice(1), 16) : Number.NaN) : text;
       if (typeof reg !== "number" || !Number.isInteger(reg) || reg < 0 || reg > 0xffff) throw new SidwaveValidationError(sp + ".reg", "expected a 16-bit frequency register value such as $1CD6");
       if (step.note !== undefined || step.slide_to !== undefined) throw new SidwaveValidationError(sp, "reg cannot be combined with note or slide_to");
       step = { ...step, reg };
+    }
+    if (step.cents !== undefined) {
+      requireNumber(step.cents, sp + ".cents", { min: -100, max: 100 });
+      if (hold || step.reg !== undefined || step.slide_to !== undefined) throw new SidwaveValidationError(sp, "cents cannot be combined with note: hold, reg or slide_to");
     }
     if (hold && step.slide_to !== undefined) throw new SidwaveValidationError(sp, "note: hold cannot be combined with slide_to");
     if (step.wave !== undefined && /noise\+|\+noise/.test(requireText(step.wave, sp + ".wave"))) {
@@ -1331,7 +1356,7 @@ function checkTableReferences(instruments: Record<string, Record<string, any>>, 
 
 export interface SidwaveRegisterTable {
   /** filtertable steps may add `route` (local channels) and `voice3Off`. */
-  steps: Array<{ value: number; add: boolean; frames: number; resonance?: number; type?: number; calls?: number; hz?: string; cadence?: number; route?: number[]; voice3Off?: boolean }>;
+  steps: Array<{ value: number; add: boolean; frames: number; resonance?: number; type?: number; calls?: number; hz?: string; cadence?: number; every?: number; route?: number[]; voice3Off?: boolean }>;
   loop?: number;
   reset?: boolean;
   /** Pulse tables: an `add` wraps modulo 4096 instead of clamping to 1..4094. */
@@ -1357,7 +1382,7 @@ function normalizeRegisterTable(
     loopValue, mapped ? `${path}.loop` : path.replace(/[^.]+$/, "loop"), { min: 0, max: list.length - 1, integer: true },
   );
   const filter = setKey === "cutoff";
-  const keys = new Set([setKey, "add", "frames", ...["calls"], ...(filter ? ["resonance", "type"] : []), ...(filter ? ["route", "voice3_off"] : [])]);
+  const keys = new Set([setKey, "add", "frames", "every", ...["calls"], ...(filter ? ["resonance", "type"] : []), ...(filter ? ["route", "voice3_off"] : [])]);
   const steps = list.map((step, i): SidwaveRegisterTable16["steps"][number] => {
     const sp = `${stepPath}[${i}]`;
     if (!isPlainObject(step)) throw new SidwaveValidationError(sp, "expected a step mapping");
@@ -1371,6 +1396,8 @@ function normalizeRegisterTable(
     const calls = step.calls === undefined ? undefined : requireNumber(step.calls, sp + ".calls", { min: 1, max: 255, integer: true });
     const frames = calls !== undefined || (step.frames === undefined && !(add && !filter)) ? 1
       : requireNumber(step.frames, `${sp}.frames`, { min: 1, max: 255, integer: true });
+    const every = step.every === undefined ? undefined : requireNumber(step.every, sp + ".every", { min: 1, max: 31, integer: true });
+    if (every !== undefined && (!add || calls !== undefined)) throw new SidwaveValidationError(sp + ".every", "every spaces the additions of an add step that lasts frames");
     let value: number;
     let hz: string | undefined;
     if (add) {
@@ -1391,7 +1418,7 @@ function normalizeRegisterTable(
       : requireNumber(step.resonance, `${sp}.resonance`, { min: 0, max: 15, integer: true });
     const type = step.type === undefined ? undefined : parseFilterType(step.type, `${sp}.type`, true);
     if (step.voice3_off !== undefined && typeof step.voice3_off !== "boolean") throw new SidwaveValidationError(`${sp}.voice3_off`, "expected a boolean");
-    return { value, add, frames, resonance, type, ...(calls === undefined ? {} : { calls }), ...(hz ? { hz } : {}),
+    return { value, add, frames, resonance, type, ...(calls === undefined ? {} : { calls }), ...(hz ? { hz } : {}), ...(every !== undefined && every > 1 ? { every } : {}),
       ...(step.route === undefined ? {} : { route: parseStepRoute(step.route, `${sp}.route`) }),
       ...(step.voice3_off === undefined ? {} : { voice3Off: step.voice3_off }) };
   });
@@ -2016,7 +2043,7 @@ function normalizeKit(raw: unknown, path: string): Record<string, string> {
   return { ...raw } as Record<string, string>;
 }
 
-function compactTokens(text: string, path: string, kit?: Record<string, string>, motifRoot?: string): unknown[] {
+export function compactTokens(text: string, path: string, kit?: Record<string, string>, motifRoot?: string): unknown[] {
   const entries: unknown[] = [];
   let inSlur = false;
   let first = true;
