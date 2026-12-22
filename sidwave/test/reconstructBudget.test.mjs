@@ -22,7 +22,7 @@ function overfull() {
   const names = Object.keys(instruments);
   const groove = names.map((name) => `C4@${name}`);
   groove[1] = { note: "C4", inst: "i1" };
-  return { sidwave: "1.8", tempo: 120, instruments, voices: [{ id: 1, instrument: "i0", patterns: { a: { length: 0.25, groove } } }], timeline: [{ bars: Math.ceil(COUNT / 16), layers: { v1: "a" } }] };
+  return { sidwave: "1.7", tempo: 120, instruments, voices: [{ id: 1, instrument: "i0", patterns: { a: { length: 0.25, groove } } }], timeline: [{ bars: Math.ceil(COUNT / 16), layers: { v1: "a" } }] };
 }
 
 test("a score with too many instruments merges near duplicates and keeps every table", () => {

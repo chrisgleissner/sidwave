@@ -725,12 +725,13 @@ already running the same effect; else the request is rejected. The first step pl
 
 ## Player options
 
-`player` accepts only `soft_start`, `idle_writes`, `start` and `init`.
+`player` accepts only `soft_start`, `idle_writes`, `steady_writes` (1.8), `start` and `init`.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `soft_start` | boolean | true | `true` raises the chip volume from 0 one step per frame at start-up; `false` writes the song volume in the first call. |
 | `idle_writes` | `true`, `false`, `control` | true | What the player writes for a voice that has not played a note yet: all its registers, none, or only its control register. |
+| `steady_writes` | boolean (1.8) | false | `true` collects the register values of a player call and writes them together at the start of the next call. Each register is then written at the same time in every call, so that an attack about as long as its note always reaches the same level. The sound starts one call later. It costs about 200 cycles per SID and call, and cannot be combined with `samples` or with `idle_writes: false` or `control`. |
 | `init` | 1 to 32 `{ reg, value }` | none | Writes that `init` makes after clearing the SID. |
 | `start` | 1 to 8 lists of 0 to 32 `{ reg, value }` | none | The first player calls write only these registers (an empty list writes nothing); the song starts in the next call. |
 
@@ -1318,7 +1319,7 @@ timeline: [{ bars: 1, layers: { v1: a } }]
 | Program end | below `$D000` (about 50 KB) |
 | SIDs, voices | 10 SIDs and 30 voices in a PRG; 3 SIDs in a PSID |
 | Bars | 4096 per song |
-| Compiled instruments | 481 distinct voice/pattern/effect combinations in 1.8, 255 in 1.7. An instrument behind the first 225 costs up to 630 more cycles in the call that selects it. |
+| Compiled instruments | 481 distinct voice/pattern/effect combinations in 1.8, 255 in 1.7. In 1.8, combinations that differ only in the hard restart count once. An instrument behind the first 225 costs up to 630 more cycles in the call that selects it. |
 | Table steps | 255 per table kind after copying references |
 | Songs, effects | 32 each; songs × channels ≤ 255 |
 | Speed | 1..8 calls per frame |
@@ -1836,7 +1837,7 @@ tempo: 125.31
 speed: 8                                   # player calls per video frame, 1 to 8
 player:
   soft_start: false                        # no volume ramp at the start
-  idle_writes: control                     # true (default), false, or control
+  idle_writes: control                     # true (default), false, or control; 1.8 also has steady_writes
   init: [{ reg: $D405, value: 0 }]         # written by init, after it clears the SID
   start:                                   # the first player calls, before the song starts
     - [{ reg: $D404, value: 8 }]

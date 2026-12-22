@@ -863,6 +863,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
   const effects = obj.effects === undefined ? undefined : parseEffects(obj.effects);
   rejectReserved(obj.global_table !== undefined && songs !== undefined, "global_table with songs", "$.global_table");
   const globalTable = obj.global_table === undefined ? undefined : parseGlobalTable(obj.global_table, currentVersion === "1.8");
+  if (player?.steadyWrites && samples) throw new SidwaveValidationError("$.player.steady_writes", "steady_writes cannot be combined with samples, whose interrupt writes the same registers");
   if (globalTable) {
     if (songs) throw new SidwaveValidationError("$.global_table", "global_table cannot be combined with songs");
     if (effects?.length) throw new SidwaveValidationError("$.global_table", "global_table cannot be combined with effects");
@@ -2455,6 +2456,8 @@ export interface PlayerOptions {
   softStart: boolean;
   /** true: an idle voice (no note played yet) writes all its registers; false: none; "control": only its control register. */
   idleWrites: boolean | "control";
+  /** 1.8: the registers of a call are written together, at the start of the next call. */
+  steadyWrites?: boolean;
   /** Register writes of the first player calls, in order; one entry per call. The song starts after the last one. */
   start?: Array<Array<{ reg: number; value: number }>>;
   /** Register writes that init makes after clearing the SID. */
@@ -2466,10 +2469,12 @@ export const PLAYER_START_MAX_WRITES = 32;
 
 /**
  * Parses `player`, the player options. `soft_start: false` removes the volume ramp that the player runs over its first calls (default true).
- * `idle_writes` is true (default), false or "control". `start` lists the register writes ($D400 to $D418 of the first SID) of the first player calls.
+ * `steady_writes` (1.8) sends the registers of a call together at the start of the next one. `idle_writes` is true (default), false or "control". `start` lists the register writes ($D400 to $D418 of the first SID) of the first player calls.
  */
 function parsePlayer(raw: unknown): PlayerOptions {
-  const value = requireObject(raw, "$.player", ["soft_start", "idle_writes", "start", "init"]);
+  const value = requireObject(raw, "$.player", ["soft_start", "idle_writes", "start", "init", ...(currentVersion === "1.8" ? ["steady_writes"] : [])]);
+  if (value.steady_writes !== undefined && typeof value.steady_writes !== "boolean") throw new SidwaveValidationError("$.player.steady_writes", "expected true or false");
+  if (value.steady_writes && value.idle_writes !== undefined && value.idle_writes !== true) throw new SidwaveValidationError("$.player.steady_writes", "steady_writes sends every register in every call and cannot be combined with idle_writes: false or control");
   if (value.idle_writes !== undefined && typeof value.idle_writes !== "boolean" && value.idle_writes !== "control") throw new SidwaveValidationError("$.player.idle_writes", "expected true, false or control");
   if (value.soft_start !== undefined && typeof value.soft_start !== "boolean") throw new SidwaveValidationError("$.player.soft_start", "expected true or false");
   const writes = (list: unknown, path: string, min: number) => {
@@ -2490,7 +2495,7 @@ function parsePlayer(raw: unknown): PlayerOptions {
     start = value.start.map((step: unknown, i: number) => writes(step, `${path}[${i}]`, 0));
   }
   const init = value.init === undefined ? undefined : writes(value.init, "$.player.init", 1);
-  return { softStart: value.soft_start !== false, idleWrites: value.idle_writes === "control" ? "control" : value.idle_writes !== false, ...(start ? { start } : {}), ...(init ? { init } : {}) };
+  return { softStart: value.soft_start !== false, idleWrites: value.idle_writes === "control" ? "control" : value.idle_writes !== false, ...(value.steady_writes ? { steadyWrites: true } : {}), ...(start ? { start } : {}), ...(init ? { init } : {}) };
 }
 
 /**

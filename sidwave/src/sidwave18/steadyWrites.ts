@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2025-2026 Christian Gleissner
+// See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
+// SIDWave 1.8 compile: `player.steady_writes`. The player normally writes a register as soon as it knows its value, so the
+// time of a write within the call depends on what the voices before it had to do. An attack that is about as long as
+// the note then sometimes reaches its peak and sometimes does not. With `steady_writes` the player calculates into a copy of the
+// registers in memory, and the next call sends the whole copy first. Every register is then written at the same time in
+// every call, one call later.
+
+/** Registers of one SID that the player writes. */
+const REGISTERS = 25;
+/** Voice by voice: envelope, control register, pulse width and frequency; then the filter and the volume. */
+const ORDER = [...[0, 7, 14].flatMap((voice) => [6, 5, 4, 3, 2, 1, 0].map((register) => voice + register)), 21, 22, 23, 24];
+
+/** Cycles per call for `sids` chips. */
+export function steadyWritesCycles(sids: number): number {
+  return 20 + sids * ORDER.length * 8;
+}
+
+const hex = (value: number): string => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
+
+/** Rewrites the complete player code; `addresses` are the base addresses of the SIDs in the order of the chip tables. */
+export function steadyWrites(asm: string, addresses: readonly number[]): string {
+  const once = (code: string, from: string, to: string): string => {
+    if (code.split(from).length !== 2) throw new Error(`SIDWAVE player code changed: the steady write patch point ${JSON.stringify(from)} was not found once`);
+    return code.replace(from, () => to);
+  };
+  let code = asm.replace(/^( {2}j(?:sr|mp)) play$/gm, "$1 play_steady");
+  if (code === asm) throw new Error("SIDWAVE player code changed: no caller of the play routine was found");
+  const send = addresses.flatMap((address, i) => ORDER.map((register) => `  lda sid_copy+${i * REGISTERS + register}\n  sta ${hex(address + register)} ; steady\n`)).join("");
+
+  // `global_table`, `player.start` and `player.init` write the first SID by its address. Init also has to reach the copy.
+  code = code.replace(/^ {2}sta \$([0-9A-F]{4})( ; init| ; start)?$/gm, (line, digits: string, kind?: string) => {
+    const register = Number.parseInt(digits, 16) - addresses[0]!;
+    if (register < 0 || register >= REGISTERS) return line;
+    const copy = `  sta sid_copy+${register}`;
+    return kind === " ; init" ? `${line}\n${copy}` : copy;
+  });
+  code = once(code, "\nplay:\n", `\nplay_steady:\n  lda $01\n  pha\n  lda #$36\n  sta $01\n${send}  pla\n  sta $01\nplay:\n`);
+
+  // Init and the end of a song that plays once write the SID itself and the copy; everything else writes the copy.
+  code = once(code, "ini_chips:\n  jsr chip_base\n", "ini_chips:\n  jsr chip_sid\n");
+  code = code.replace(/^finish_chip:\n {2}jsr chip_base\n[\s\S]*?^ {2}bne finish_chip\n/m, (loop) =>
+    `${loop.replace(/finish_chip/g, "finish_copy")}  ldx #0\n${loop.replace("jsr chip_base", "jsr chip_sid")}`);
+  code = once(code, "ini_state:\n", `ini_state:\n  lda #0\n  ldx #${addresses.length * REGISTERS}\nini_copy:\n  sta sid_copy-1,x\n  dex\n  bne ini_copy\n`);
+  const volume = "  lda chip_volume,x\n  ldy #$18\n  sta (sid_io),y\n";
+  code = once(code, `${volume}  inx\n`, `${volume}  jsr chip_base\n${volume}  inx\n`);
+  code = once(code, "\nchip_base:\n", "\nchip_base:\n  lda sid_copy_lo,x\n  sta sid_io\n  lda sid_copy_hi,x\n  sta sid_io+1\n  rts\nchip_sid:\n");
+  const pointers = (part: string) => addresses.map((_, i) => `  .byte ${part}(sid_copy+${i * REGISTERS})`).join("\n");
+  return once(code, "\nchip_index: .res 1\n", `\nsid_copy_lo:\n${pointers("<")}\nsid_copy_hi:\n${pointers(">")}\nsid_copy: .res ${addresses.length * REGISTERS}\nchip_index: .res 1\n`);
+}

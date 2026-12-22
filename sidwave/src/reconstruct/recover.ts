@@ -2502,6 +2502,8 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const playerOptions = {
     ...(initWrites.length ? { init: initWrites.map((w) => ({ reg: registerName(w.reg), value: w.value })) } : {}),
     ...(softStartOff ? { soft_start: false } : {}),
+    // The envelope of a short note depends on the exact time between its writes.
+    ...(callRate && !idleOff && !idleControl ? { steady_writes: true } : {}),
     ...(idleOff ? { idle_writes: false } : {}),
     ...(idleControl ? { idle_writes: "control" } : {}),
     ...(startSteps.length ? { start: startSteps.map((step) => step.map((w) => ({ reg: registerName(w.reg), value: w.value }))) } : {}),

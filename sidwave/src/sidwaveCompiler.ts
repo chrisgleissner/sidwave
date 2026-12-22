@@ -21,8 +21,10 @@ import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures }
 import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidwave16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidwave18/finePitch.js";
 import { compactInstrumentColumns } from "./sidwave18/compactColumns.js";
+import { steadyWrites, steadyWritesCycles } from "./sidwave18/steadyWrites.js";
+import { buildWaveDictionary, MAX_DICTIONARY_TABLE_PAGES, WAVE_DICTIONARY_CYCLES, waveDictionaryCode } from "./sidwave18/waveDictionary.js";
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidwave16/instruments.js";
-import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, recordColumn, setWithoutInstrument, tableIdentities } from "./sidwave18/instrumentRecords.js";
+import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, setWithoutInstrument, tableIdentities } from "./sidwave18/instrumentRecords.js";
 import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_OPCODE, setCycles, type SetContext, type SetEvent } from "./sidwave16/player.js";
 import { Cpu6502 } from "./sidwaveEmulator.js";
 import { SIDWAVE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidwaveEffects.js";
@@ -1401,6 +1403,8 @@ export interface Arrangement {
   softVolume?: boolean;
   /** `player.idle_writes: false`: a voice that has not played a note writes no register. */
   idleSilent?: boolean;
+  /** `player.steady_writes`: all registers of a call are written at the start of the next one. */
+  steadyWrites?: boolean;
   /** `player.idle_writes: control`: a voice that has not played a note writes only its control register. */
   idleControl?: boolean;
   /** SIDWave 1.8: leave out the instrument columns that no code needs. */
@@ -1481,6 +1485,8 @@ export function createInstrumentPool(limit = 63) {
   const instruments: Instrument[] = [{ ad: 0, sr: 0, wave: 0, pw: 0, pwStep: 0, pwMin: 0, pwMax: 0, vibUp: [0, 0], vibDown: [0, 0], vibRate: 0, vibDelay: 0, arp: [], arpSpeed: 0, slideSemis: 0, slideSpeed: 0, slideRecip: 0, filter: 0 }];
   const instKeys = new Map<string, number>();
   const instObjects = new WeakMap<Instrument, number>();
+  // Records exist from 1.8 on; there the limit counts what the player stores.
+  const stored = limit > 255 ? new Set([playerInstrumentKey(instruments[0]!)]) : undefined;
   const instIndex = (inst: Instrument): number => {
     const cached = instObjects.get(inst);
     if (cached !== undefined) return cached;
@@ -1488,7 +1494,8 @@ export function createInstrumentPool(limit = 63) {
     let idx = instKeys.get(key);
     if (idx === undefined) {
       idx = instruments.length;
-      if (idx > limit) throw new SidwaveValidationError("$.voices", `more than ${limit} distinct voice/pattern/effect combinations; reuse patterns or effects`);
+      stored?.add(playerInstrumentKey(inst));
+      if ((stored ? stored.size - 1 : idx) > limit) throw new SidwaveValidationError("$.voices", `more than ${limit} distinct voice/pattern/effect combinations; reuse patterns or effects`);
       instruments.push(inst);
       instKeys.set(key, idx);
     }
@@ -1658,6 +1665,7 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
     ...(doc.player?.idleWrites === false ? { idleSilent: true } : {}),
     ...(doc.player?.idleWrites === "control" ? { idleControl: true } : {}),
     ...(doc.player?.start ? { startSteps: doc.player.start } : {}),
+    ...(doc.player?.steadyWrites ? { steadyWrites: true } : {}),
     ...(doc.player?.init ? { initWrites: doc.player.init } : {}),
     ...(doc.globalTable ? { globalTable: doc.globalTable } : {}),
     ...(doc.version === "1.8" ? { compactColumns: true } : {}),
@@ -2677,6 +2685,8 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
   const events: StreamEvent[] = [];
   const wrap = (f: number) => (f >= total && gateFrame === undefined ? f - total + (loopFrame ?? 0) : f);
   let currentInst = -1;
+  const numbers = records ? playerInstruments(instruments).numbers : undefined;
+  const number = (inst: number): number => numbers?.[inst] ?? inst;
   for (let i = 0; i < notes.length; i += 1) {
     const n = notes[i]!;
     const nextNote = notes[i + 1];
@@ -2700,8 +2710,8 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       events.push({ frame: gateOff, order: ORDER.gate, bytes: [OP.GATEOFF] });
     }
     if (n.inst !== currentInst || (loopFrame !== undefined && (i === 0 || notes[i - 1]!.start < loopFrame) && n.start >= loopFrame)) {
-      events.push({ frame: n.start, order: ORDER.inst, bytes: n.inst < 64 ? [OP.INST + n.inst]
-        : records && n.inst >= DIRECT_INSTRUMENTS ? [OP.INSTF, n.inst - DIRECT_INSTRUMENTS] : [OP.INSTX, n.inst] });
+      events.push({ frame: n.start, order: ORDER.inst, bytes: number(n.inst) < 64 ? [OP.INST + number(n.inst)]
+        : records && number(n.inst) >= DIRECT_INSTRUMENTS ? [OP.INSTF, number(n.inst) - DIRECT_INSTRUMENTS] : [OP.INSTX, number(n.inst)] });
       currentInst = n.inst;
     }
     const note = n.midi - 12;
@@ -2733,9 +2743,9 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       if (set.envelope && set.frame >= gateOff) {
         throw new SidwaveValidationError(set.path!, `set.adsr and set.gate need a sounding call: the entry starts on call ${set.frame}, where the note's ${gateOff < hr ? "gate-off" : "hard restart"} (call ${gateOff}) has begun; lengthen the entry or the note`);
       }
-      const record = records && set.inst !== undefined && set.inst >= DIRECT_INSTRUMENTS;
-      if (record) events.push({ frame: wrap(set.frame), order: ORDER.set, bytes: [OP.INSTF, set.inst! - DIRECT_INSTRUMENTS] });
-      const bytes = record ? setWithoutInstrument(set.bytes) : set.bytes;
+      const record = records && set.inst !== undefined && number(set.inst) >= DIRECT_INSTRUMENTS;
+      if (record) events.push({ frame: wrap(set.frame), order: ORDER.set, bytes: [OP.INSTF, number(set.inst!) - DIRECT_INSTRUMENTS] });
+      const bytes = record ? setWithoutInstrument(set.bytes) : set.inst === undefined ? set.bytes : setWithInstrument(set.bytes, number(set.inst));
       if (bytes) events.push({ frame: wrap(set.frame), order: ORDER.set, bytes });
       if (set.inst !== undefined) currentInst = set.inst;
     }
@@ -2937,6 +2947,7 @@ export function compressVoiceTokens(tokens: number[][], voice: number, setLoopOf
 const PLAYER16_CYCLES = { regVibrato: 150, slideAdd: 120, hold: 40, ctrlOverride: 75 } as const;
 
 function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
+  const stored = arr.compactColumns ? playerInstruments(arr.instruments).stored : arr.instruments;
   const hasWave = arr.instruments.some((inst) => !!inst.wavetable?.length);
   const hasPulse = arr.instruments.some((inst) => !!inst.pulsetable);
   const hasFilter = arr.instruments.some((inst) => !!inst.filtertable);
@@ -2953,7 +2964,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
   const peak = () => [...bursts.values()].reduce((max, cycles) => Math.max(max, cycles), 0);
   const add = (frame: number, cycles: number) => bursts.set(frame, (bursts.get(frame) ?? 0) + cycles);
   // global_table: the step load and the four writes of gt_tick, at most 170 cycles (a loop back adds the reload).
-  let regular = (arr.globalTable ? 200 : 0) + (arr.globalTable?.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0) + (arr.startSteps ? 6 : 0) + 180 + (arr.softVolume ? 35 + 135 * (arr.chips?.length ?? 1) : 0) + (arr.samples ? 48 * (arr.chips?.length ?? 1) : 0); // entry, pointer/banking saves, play-once wrapper and return
+  let regular = (arr.steadyWrites ? steadyWritesCycles(arr.chips?.length ?? 1) : 0) + (arr.globalTable ? 200 : 0) + (arr.globalTable?.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0) + (arr.startSteps ? 6 : 0) + 180 + (arr.softVolume ? 35 + 135 * (arr.chips?.length ?? 1) : 0) + (arr.samples ? 48 * (arr.chips?.length ?? 1) : 0); // entry, pointer/banking saves, play-once wrapper and return
   for (const chip of arr.chips ?? [{ filter: arr.filter, hasFilterTable: hasFilter }]) {
     regular += arr.chips ? 155 : 0; // base table lookup, 3-channel dispatch and unfiltered volume
     if (chip.filter.used || chip.hasFilterTable || !arr.chips) {
@@ -2998,6 +3009,8 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
     if (hasFilter) regular += used.some((inst) => inst.filtertable) ? 190 : 25;
     for (const [has, name] of [[hasWave, "wavetable"], [hasPulse, "pulsetable"], [hasFilter, "filtertable"]] as const) {
       if (has && pagedKinds[name]) regular += PAGED_TABLE_CYCLES;
+      // The dictionary of a large wavetable kind can have pages of its own.
+      if (has && name === "wavetable" && arr.compactColumns) regular += WAVE_DICTIONARY_CYCLES + (pagedKinds[name] ? PAGED_TABLE_CYCLES : 0);
     }
     if (used.some((inst) => inst.arp.length)) regular += 85;
     if (notes.some((note) => note.portamento || note.portamentoAdd || arr.instruments[note.inst]!.slideSpeed)) regular += 110;
@@ -3025,7 +3038,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
         currentInst = DIRECT_INSTRUMENTS + args[0]!;
         add(frame, INSTF_CYCLES + INSTF_COLUMN_CYCLES * INSTF_MAX_COLUMNS);
       } else if (op! < OP.INST || op === OP.LEGATO || op === OP.NOTEX) {
-        const inst = arr.instruments[currentInst]!;
+        const inst = stored[currentInst]!;
         let cycles = op === OP.LEGATO ? 110 : op === OP.NOTEX ? 239 : 169;
         if (op !== OP.LEGATO) {
           if (hasWave) cycles += 42;
@@ -4220,7 +4233,7 @@ function addEffectEngine(code: string, arr: Arrangement, ended: boolean): string
 function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean, turboOnly: number, includeSamples = true,
   game?: SidwaveGameLayout): string {
   const L: string[] = [];
-  const insts = arr.instruments;
+  const insts = arr.compactColumns ? playerInstruments(arr.instruments).stored : arr.instruments;
   const hasRestart = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.RESTART));
   const hasLegato = arr.voices.some(({ events }) => events.some((event) => event.order === ORDER.note && event.bytes[0] === OP.LEGATO));
   const hasPortamento = arr.voices.some(({ events }) => events.some((event) => event.order === ORDER.note && event.bytes.length > 2));
@@ -4737,13 +4750,13 @@ c_ret:
    */
   const paged: Array<[string, Set<string>, boolean]> = [];
   const pagedRows: string[] = [];
-  const tableLayout = <R>(prefix: string, name: string, tables: ReadonlyArray<readonly R[]>, groups: string[]) => {
+  const tableLayout = <R>(prefix: string, name: string, tables: ReadonlyArray<readonly R[]>, groups: string[], maxPages = MAX_TABLE_PAGES) => {
     const plain = layOutTables(tables, groups);
     const wrapsAt = (starts: number[], count: number) => Array.from({ length: count }, (_, i) => Number(tables.some((table, t) => groups[t] === "wrap" && i >= starts[t]! && i < starts[t]! + table.length)));
     if (plain.rows.length <= TABLE_PAGE_STEPS) return { rows: plain.rows, starts: plain.starts, wraps: wrapsAt(plain.starts, plain.rows.length), tabCol: col };
     const { pages, page, starts } = layOutPages(tables, groups);
-    if (pages.length > MAX_TABLE_PAGES || pages.some((rows) => rows.length > TABLE_PAGE_STEPS)) {
-      throw new SidwaveValidationError("$.instruments", `${name} data exceeds ${MAX_TABLE_STEPS_TOTAL} steps: the instruments need ${pages.reduce((sum, rows) => sum + rows.length, 0)} different steps`);
+    if (pages.length > maxPages || pages.some((rows) => rows.length > TABLE_PAGE_STEPS)) {
+      throw new SidwaveValidationError("$.instruments", `${name} data exceeds ${maxPages * TABLE_PAGE_STEPS} steps: the instruments need ${pages.reduce((sum, rows) => sum + rows.length, 0)} different steps`);
     }
     const columns = new Set<string>();
     paged.push([prefix, columns, pagesNeedAdd(pages.length)]);
@@ -4770,21 +4783,53 @@ c_ret:
     const note = mode === 0 || mode >= 4 ? 0 : mode === 1 ? (Number(n) & 255) : (noteNameToMidi(n)! - 12);
     return { ctrl, note, mode: s.hz === undefined && s.reg === undefined ? mode : 3, frames: Number(s.frames ?? 1), hz: s.hz, reg: s.add ? s.add & 0xffff : s.reg, setsWave: s.wave !== undefined };
   }));
-  const { rows: wt, starts: wtStart, tabCol: wtCol } = tableLayout("wt", "wavetable", waveRows, []);
+  const rawFrequency = ({ hz, reg }: WaveRow, system: "PAL" | "NTSC") => reg !== undefined ? reg : hz === undefined ? 0 : hzToSidFrequency(hz, system);
+  const waveColumns = 4 + (hasRawWavePitch ? 4 : 0) + Number(use16.ctrlOverride);
+  const dictionary = arr.compactColumns && hasWavetable
+    ? buildWaveDictionary(waveRows, ({ ctrl, note, mode, hz, reg }) => JSON.stringify([ctrl, note, mode, hz, reg]), waveColumns) : undefined;
+  const oneStandard = !waveRows.some((rows) => rows.some((row) => rawFrequency(row, "PAL") !== rawFrequency(row, "NTSC")));
+  type StoredRow = Partial<WaveRow> & Pick<WaveRow, "frames" | "setsWave"> & { number?: number; page?: number };
+  const storedRows: StoredRow[][] = dictionary
+    ? waveRows.map((rows, i) => rows.map(({ frames, setsWave }, k) => ({ number: dictionary.numbers[i]![k]!, page: dictionary.page[i]!, frames, setsWave }))) : waveRows;
+  const { rows: wt, starts: wtStart, tabCol: wtCol } = tableLayout("wt", "wavetable", storedRows, [], dictionary ? MAX_DICTIONARY_TABLE_PAGES : MAX_TABLE_PAGES);
   if (hasWavetable) {
     col("i_wtst", wtStart);
     col("i_wtlen", insts.map((i) => i.wavetable?.length ?? 0));
     col("i_wtlp", insts.map((i) => i.wavetable?.length ? (i.waveloop ?? i.wavetable.length - 1) : 0));
-    wtCol("wt_ctrl", wt.length ? wt.map((s) => s.ctrl) : [0]);
-    wtCol("wt_note", wt.length ? wt.map((s) => s.note) : [0]);
-    wtCol("wt_mode", wt.length ? wt.map((s) => s.mode) : [0]);
+    const contents = (name: string, rows: readonly WaveRow[], column: (label: string, values: number[]) => void) => {
+      column(`${name}_ctrl`, rows.length ? rows.map((s) => s.ctrl) : [0]);
+      column(`${name}_note`, rows.length ? rows.map((s) => s.note) : [0]);
+      column(`${name}_mode`, rows.length ? rows.map((s) => s.mode) : [0]);
+    };
+    const frequencies = (name: string, rows: readonly WaveRow[], column: (label: string, values: number[]) => void) => {
+      if (hasRawWavePitch) for (const system of dictionary && oneStandard ? ["PAL"] as const : ["PAL", "NTSC"] as const) {
+        const freq = rows.map((row) => rawFrequency(row, system));
+        column(`${name}_raw_${system.toLowerCase()}_lo`, freq.map((v) => v & 255));
+        column(`${name}_raw_${system.toLowerCase()}_hi`, freq.map((v) => v >> 8));
+      }
+    };
+    if (dictionary) wtCol("wt_number", wt.map((s) => s.number!));
+    else contents("wt", wt as WaveRow[], wtCol);
     wtCol("wt_frames", wt.length ? wt.map((s) => s.frames) : [1]);
     // A step that sets `wave` ends the waveform part of a SET override.
     if (use16.ctrlOverride) wtCol("wt_setw", wt.length ? wt.map((s) => Number(s.setsWave)) : [0]);
-    if (hasRawWavePitch) for (const system of ["PAL", "NTSC"] as const) {
-      const freq = wt.map(({ hz, reg }) => reg !== undefined ? reg : hz === undefined ? 0 : hzToSidFrequency(hz, system));
-      wtCol(`wt_raw_${system.toLowerCase()}_lo`, freq.map((v) => v & 255));
-      wtCol(`wt_raw_${system.toLowerCase()}_hi`, freq.map((v) => v >> 8));
+    if (!dictionary) frequencies("wt", wt as WaveRow[], wtCol);
+    else {
+      const several = dictionary.pages.length > 1;
+      const columns = new Set<string>();
+      const contentCol = (label: string, values: number[]) => {
+        if (!several) { col(label, values); return; }
+        let from = 0;
+        columns.add(label);
+        pagedColumn(label, dictionary.pages.map((rows) => values.slice(from, from += rows.length)), (name, bytes) => pushByteRows(pagedRows, name, bytes.map((v) => `$${hex2(v)}`)), (line) => pagedRows.push(line));
+      };
+      if (several) {
+        col("i_wdst", insts.map(() => 0));
+        col("i_wdpg", dictionary.page);
+        paged.push(["wd", columns, pagesNeedAdd(dictionary.pages.length)]);
+      }
+      contents("wd", dictionary.pages.flat(), contentCol);
+      frequencies("wd", dictionary.pages.flat(), contentCol);
     }
   }
   for (const [enabled, prefix, name] of [
@@ -4877,7 +4922,8 @@ c_ret:
   if (arr.samples) L.push(includeSamples ? digiDataAsm(arr.samples) :
     [...arr.samples.defs.keys()].map((_, i) => `digi_data${i}:`).join("\n"));
   const finish = (asm: string) => {
-    const complete = paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), asm);
+    const read = dictionary ? waveDictionaryCode(asm, dictionary.pages.length > 1, oneStandard) : asm;
+    const complete = paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), read);
     return arr.compactColumns ? compactInstrumentColumns(complete) : complete;
   };
   if (game) {
@@ -4889,7 +4935,8 @@ c_ret:
   L.push(`prg_end:`);
   const code = finish(L.join("\n"));
   // Only `call_rate` gives a rate that is not a whole number of calls per frame.
-  return arr.fps > CATCH_UP_CALL_RATE && Math.abs(arr.fps - sidwaveFrameRate(arr.system) * arr.speed) > 1e-6 ? withCatchUp(code) : code;
+  const timed = arr.fps > CATCH_UP_CALL_RATE && Math.abs(arr.fps - sidwaveFrameRate(arr.system) * arr.speed) > 1e-6 ? withCatchUp(code) : code;
+  return arr.steadyWrites ? steadyWrites(timed, arr.chips!.map((chip) => chip.address)) : timed;
 }
 
 /** Above this many calls per second a single slow call can last longer than the time between two calls. */

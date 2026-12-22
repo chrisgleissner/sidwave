@@ -250,7 +250,10 @@ function bytesPastLimit(text: string): number {
 
 /** The recovered score with its `samples` block. */
 function withSamples(recovered: RecoveredScore, samples: RecoveredSamples): RecoveredScore {
-  const document = { ...recovered.document, samples: samples.block };
+  // The interrupt of the samples writes the same registers, so the player cannot send them from a copy.
+  const { steady_writes: _, ...player } = (recovered.document.player ?? {}) as Record<string, unknown>;
+  const { player: __, ...rest } = recovered.document;
+  const document = { ...rest, ...(Object.keys(player).length ? { player } : {}), samples: samples.block };
   const unsupported = recovered.unsupported.filter((u) => u.kind !== "non_periodic_writes");
   if (samples.dropped) unsupported.push({ kind: "samples", detail: `${samples.dropped.toFixed(1)} s of samples do not fit in memory and were left out`, evidence: { bytes: samples.bytes } });
   return { ...recovered, document, text: formatSidwave(YAML.stringify(document)), unsupported };

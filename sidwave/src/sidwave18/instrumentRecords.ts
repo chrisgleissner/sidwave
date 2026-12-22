@@ -20,6 +20,31 @@ export const INSTF_COLUMN_CYCLES = 10;
 /** Upper bound of the columns of one instrument. */
 export const INSTF_MAX_COLUMNS = 48;
 
+type PlayerInstrument = { pulsetable?: { reset?: boolean }; filtertable?: { reset?: boolean }; restart?: unknown };
+
+/**
+ * What the player stores of an instrument. The hard restart is part of the note stream, so instruments that differ only
+ * in it are one instrument for the player. Tables with `reset: false` tell instruments apart, so those stay separate.
+ */
+export function playerInstrumentKey(instrument: PlayerInstrument): string {
+  if (instrument.pulsetable?.reset === false || instrument.filtertable?.reset === false) return JSON.stringify(instrument);
+  const { restart: _, ...stored } = instrument;
+  return JSON.stringify(stored);
+}
+
+/** The instruments of the player in the order of their first appearance, and the number of each arranged instrument among them. */
+export function playerInstruments<T extends PlayerInstrument>(instruments: readonly T[]): { stored: T[]; numbers: number[] } {
+  const known = new Map<string, number>();
+  const stored: T[] = [];
+  const numbers = instruments.map((instrument) => {
+    const key = playerInstrumentKey(instrument);
+    let number = known.get(key);
+    if (number === undefined) { number = stored.length; known.set(key, number); stored.push(instrument); }
+    return number;
+  });
+  return { stored, numbers };
+}
+
 /** The slots of a column and, unless all records agree in it, the records that INSTF copies from. */
 export function recordColumn(values: readonly number[]): { slots: number[]; records?: number[] } {
   const records = values.slice(DIRECT_INSTRUMENTS);
@@ -42,6 +67,11 @@ export function tableIdentities(instruments: ReadonlyArray<{ pulsetable?: { rese
 export function setWithoutInstrument(bytes: readonly number[]): number[] | undefined {
   const [opcode, mask, , ...rest] = bytes;
   return mask === SET_BIT.inst ? undefined : [opcode!, mask! & ~SET_BIT.inst, ...rest];
+}
+
+/** The bytes of a SET that selects an instrument, with the number of that instrument in the player. */
+export function setWithInstrument(bytes: readonly number[], number: number): number[] {
+  return [bytes[0]!, bytes[1]!, number, ...bytes.slice(3)];
 }
 
 /** The INSTF handler; the operand is the number of the record. `columns` are the labels of the copied columns. */
