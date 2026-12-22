@@ -37,3 +37,21 @@ test("a score with too many instruments merges near duplicates and keeps every t
   assert.equal(new Set(Object.values(doc.instruments).map((i) => JSON.stringify(i.wavetable))).size, COUNT / 2);
   assert.ok(Object.values(doc.instruments).every((i) => i.wavetable && i.pulsetable));
 });
+
+test("an instrument is not merged into one whose table would move its notes out of the range of the SID", () => {
+  const doc = overfull();
+  // Different hard restarts keep all instruments apart, except i0 and i1. The table of i0 reaches 4 semitones above the note.
+  for (const [n, name] of Object.keys(doc.instruments).entries()) if (n > 1) doc.instruments[name].hard_restart = { frames: 1, adsr: [n >> 8, (n >> 4) & 15, n & 15, 0] };
+  doc.instruments.i0.wavetable = [{ wave: "pulse", note: "+4", frames: 1 }, { wave: "pulse", note: "+0", frames: 1 }];
+  for (let n = 256; n < COUNT; n += 1) delete doc.instruments[`i${n}`];
+  const pattern = doc.voices[0].patterns.a;
+  pattern.groove = pattern.groove.slice(0, 256);
+  const usage = new Map(Object.keys(doc.instruments).map((name) => [name, name === "i1" ? 1 : 2]));
+  const instrumentOfSecondNote = (notes) => {
+    const copy = structuredClone(doc);
+    assert.ok(fitCompilerBudgets(copy, usage, notes) > 0);
+    return copy.voices[0].patterns.a.groove[1].inst;
+  };
+  assert.equal(instrumentOfSecondNote(new Map([["i1", [60, 100]]])), "i0");
+  assert.equal(instrumentOfSecondNote(new Map([["i1", [60, 104]]])), "i1");
+});

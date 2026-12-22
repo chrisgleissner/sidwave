@@ -221,6 +221,8 @@ interface InstrumentDef {
 export interface RecoveredScore {
   /** Notes per instrument name. */
   instrumentUse: Map<string, number>;
+  /** The lowest and the highest MIDI note per instrument name. */
+  instrumentNotes: Map<string, [number, number]>;
   document: Record<string, unknown>;
   text: string;
   speed: number;
@@ -1683,12 +1685,16 @@ function withMergedInstruments(document: Record<string, unknown>, alias: Map<str
   return { ...document, instruments: Object.fromEntries(Object.entries(instruments).filter(([key]) => !alias.has(key))), voices: walk(document.voices) };
 }
 
+const LOWEST_MIDI = 12;
+/** A#7, the highest note that both the PAL and the NTSC clock reach. */
+const HIGHEST_MERGED_MIDI = 106;
+
 /**
  * Merges instruments into their nearest neighbour until the score fits. The pairs are taken in order of notes times
  * distance, so rare instruments and near duplicates go first; the number of merges is found by binary search. Returns the
  * notes that changed instrument, or 0 when merging alone does not make the score fit (the document is then unchanged).
  */
-function mergeNearestInstruments(document: Record<string, unknown>, usage: Map<string, number>): number {
+function mergeNearestInstruments(document: Record<string, unknown>, usage: Map<string, number>, notes?: Map<string, [number, number]>): number {
   const instruments = document.instruments as Record<string, Record<string, any>>;
   const names = Object.keys(instruments);
   const calls = new Map(names.map((n) => [n, heardCalls(instruments[n]!)]));
@@ -1699,6 +1705,9 @@ function mergeNearestInstruments(document: Record<string, unknown>, usage: Map<s
       const distance = instrumentDistance(instruments[a]!, instruments[b]!, calls.get(a)!, calls.get(b)!);
       if (distance === Infinity) continue;
       const [from, to] = (usage.get(a) ?? 0) < (usage.get(b) ?? 0) ? [a, b] : [b, a];
+      // The table of the other instrument may move the notes of this one out of the range of the SID.
+      const range = notes?.get(from);
+      if (range && calls.get(to)!.some(({ kind, pitch }) => kind === "note" && (range[0] + pitch < LOWEST_MIDI || range[1] + pitch > HIGHEST_MERGED_MIDI))) continue;
       pairs.push({ from, to, cost: distance * Math.max(1, usage.get(from) ?? 0) });
     }
   }
@@ -1745,11 +1754,11 @@ function exceedsBudget(document: Record<string, unknown>): boolean {
  * fewest simplified instruments (binary search, about log2(instruments) compiles per level); deterministic. Returns the
  * number of notes that now use a simplified instrument, or 0 when nothing changed.
  */
-export function fitCompilerBudgets(document: Record<string, unknown>, usage: Map<string, number>): number {
+export function fitCompilerBudgets(document: Record<string, unknown>, usage: Map<string, number>, notes?: Map<string, [number, number]>): number {
   if (!exceedsBudget(document)) return 0;
   const instruments = document.instruments as Record<string, Record<string, unknown>> | undefined;
   if (!instruments) return 0;
-  const merged = mergeNearestInstruments(document, usage);
+  const merged = mergeNearestInstruments(document, usage, notes);
   if (merged) return merged;
   const original = JSON.parse(JSON.stringify(instruments)) as typeof instruments;
   const names = Object.keys(original).sort((a, b) => (usage.get(a) ?? 0) - (usage.get(b) ?? 0) || a.localeCompare(b));
@@ -1941,7 +1950,7 @@ export function withGlobalTable(source: FrameIr, recovered: RecoveredScore): Rec
   }
   // The table takes memory that the instruments were not fitted for.
   if (recovered.languageVersion === "1.8") {
-    const refitted = fitCompilerBudgets(next, recovered.instrumentUse);
+    const refitted = fitCompilerBudgets(next, recovered.instrumentUse, recovered.instrumentNotes);
     if (refitted) {
       dropMissingTables(next);
       unsupported.push({ kind: "instrument_budget", detail: `${refitted} further notes use the nearest other instrument, or one without tables, because the score with its global table exceeded a limit of the compiler`, evidence: { notes: refitted } });
@@ -2396,9 +2405,15 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const clampedRestarts = clampRestarts(document, callsPerBeat, speed);
   if (clampedRestarts) unsupported.push({ kind: "hard_restart", detail: `${clampedRestarts} instruments have a hard restart that was shortened to fit their shortest note`, evidence: { instruments: clampedRestarts } });
   const usage = new Map<string, number>();
+  const instrumentNotes = new Map<string, [number, number]>();
+  for (const seg of allSegs) {
+    const name = instNames[seg.instrument]!;
+    const [low, high] = instrumentNotes.get(name) ?? [seg.midi, seg.midi];
+    instrumentNotes.set(name, [Math.min(low, seg.midi), Math.max(high, seg.midi)]);
+  }
   for (const seg of allSegs) if (!seg.phantom) usage.set(instNames[seg.instrument]!, (usage.get(instNames[seg.instrument]!) ?? 0) + 1);
   dropMissingTables(document);
-  const refitted = fitCompilerBudgets(document, usage);
+  const refitted = fitCompilerBudgets(document, usage, instrumentNotes);
   if (refitted) dropMissingTables(document);
   if (refitted > 0) {
     unsupported.push({ kind: "instrument_budget", detail: `${refitted} further notes use the nearest other instrument, or one without tables, because the score exceeded the compiler's limit for instrument variants, table steps or memory`, evidence: { notes: refitted } });
@@ -2417,7 +2432,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
       blockBars: chosen?.blockBars ?? "flat", bytes: text.length,
       alternatives: alternatives.map(({ blockBars, bytes }) => ({ blockBars, bytes })),
     },
-    unsupported, instrumentUse: usage, extensions: [...extensions.values()],
+    unsupported, instrumentUse: usage, instrumentNotes, extensions: [...extensions.values()],
     tuningEvidence: { distinctRegisters: tuning.distinct, matched: tuning.matched, histogramModeCents: tuning.mode },
     languageVersion: callRate ? "1.8" : "1.7", softStartOff,
   };
