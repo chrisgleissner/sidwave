@@ -14,7 +14,7 @@ import { SidwaveValidationError, parseSidwave } from "../sidwave.js";
 import { compileSidwaveBytes } from "../sidwaveOps.js";
 import { psidClock, type SidEngine } from "../engine/libsidplayfp.js";
 import { fdiff, REGISTER_CLASSES, type FDiffResult, type RegisterClass } from "./fdiff.js";
-import { buildIr, type FrameIr, type IrClock } from "./ir.js";
+import { buildIr, type FrameIr, type IrOptions, type IrClock } from "./ir.js";
 import { CALL_RATE_TOLERANCE, leadingCalls, recoverScore, withGlobalTable, type LanguageExtension, type RecoveredScore, type RecoverOptions, type UnsupportedFeature } from "./recover.js";
 
 /** What a user needs to know about a recovered score that does not fit one call period at 1 MHz. */
@@ -211,7 +211,7 @@ export function stateOnlyIr(ir: FrameIr): FrameIr {
   return { ...ir, calls: ir.calls.map((c) => ({ ...c, sids: c.sids.map((sid) => ({ ...sid, control: [[], [], []] as [number[], number[], number[]] })) })) };
 }
 
-export function irOfTrace(trace: { records: Float64Array; clock: IrClock; horizonCycles: number; originCycle: number }): FrameIr {
+export function irOfTrace(trace: { records: Float64Array; clock: IrClock; horizonCycles: number; originCycle: number }, options: Pick<IrOptions, "splitRepeats"> = {}): FrameIr {
   const used = new Set<number>();
   for (let i = 0; i < trace.records.length; i += 4) used.add(trace.records[i]!);
   const order = [...used].sort((a, b) => a - b);
@@ -220,7 +220,7 @@ export function irOfTrace(trace: { records: Float64Array; clock: IrClock; horizo
     records = Float64Array.from(trace.records);
     for (let i = 0; i < records.length; i += 4) records[i] = order.indexOf(records[i]!);
   }
-  return buildIr(records, { clock: trace.clock, horizonCycles: trace.horizonCycles, originCycle: trace.originCycle });
+  return buildIr(records, { clock: trace.clock, horizonCycles: trace.horizonCycles, originCycle: trace.originCycle, ...options });
 }
 
 /**
@@ -270,7 +270,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   const t1 = performance.now();
   // A sample stream is recovered on its own; the notes come from the voices without it.
   const stream = options.audible ? findSampleStream(trace, trace.clock === "NTSC" ? 1_022_727 : 985_248) : undefined;
-  const original = irOfTrace(stream ? withoutStream(trace, stream) : trace);
+  const original = irOfTrace(stream ? withoutStream(trace, stream) : trace, { splitRepeats: options.audible === true });
   const t2 = performance.now();
   const addresses = [0xd400, file.secondSidAddress, file.thirdSidAddress];
   const sids: NonNullable<RecoverOptions["sids"]> = [];

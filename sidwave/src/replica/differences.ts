@@ -172,6 +172,15 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
 
       type Judge = (t: number, u: number) => Judgement;
       const both = (t: number, u: number) => sounds(x, v, t) && sounds(y, v, u);
+      /**
+       * Whether the level of `chip` at `t` lies between those of `other` from 5 ms before to 5 ms after `t`. The peak of a
+       * fast attack can lie between two steps of the grid.
+       */
+      const onCurve = (chip: ChipRow, other: ChipRow, t: number): boolean => {
+        const own = level(chip, v, t), near: number[] = [];
+        for (let u = Math.max(0, t - stepsIn(0.005)); u <= Math.min(steps - 1, t + stepsIn(0.005)); u += 1) near.push(level(other, v, u), sounds(other, v, u) ? other.voices[v]!.peak[u]! * (other.volume[u]! / 15) : 0);
+        return own >= Math.min(...near) && own <= Math.max(...near);
+      };
       const judges: Array<[DifferenceClass, string, Judge, (chip: ChipRow, t: number, clock: Timeline["clock"]) => string, number]> = [
         ["pitch", "cents", (t, u) => {
           if (!both(t, u)) return SAME;
@@ -200,6 +209,8 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
           const m = level(x, v, t), n = level(y, v, u);
           const loud = Math.max(m, n);
           if (loud <= SILENT) return SAME;
+          // A fast attack or release passes through all levels within a step or two, and the grid meets it at another level in each tune.
+          if (t === u && onCurve(x, y, t) && onCurve(y, x, t)) return SAME;
           const change = db(n) - db(m);
           // Changes of a quiet tail are heard later than those of a loud note.
           return { times: Math.abs(change) / (loud > 60 ? THRESHOLDS.levelDb : loud > 20 ? 2 * THRESHOLDS.levelDb : 5 * THRESHOLDS.levelDb), amount: Math.round(change * 10) / 10 };

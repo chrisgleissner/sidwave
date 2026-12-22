@@ -472,6 +472,29 @@ export function commonCallSpacing(spacings: number[], frameCycles: number): numb
   return undefined;
 }
 
+/** Most player calls per frame, and how far a spacing may lie from a whole number of calls, in the search of a frame's calls. */
+const FRAME_PARTS_MAX = 8;
+const FRAME_PARTS_TOLERANCE = 0.2;
+
+/**
+ * The play period of a tune that calls its player once per frame for some time and several times per frame, at uneven
+ * distances, for the rest. The most common spacing is then a frame, and the mean spacing is a rate that no part of the
+ * tune has. The result is the largest whole part of a frame that explains all but one spacing in a hundred. Undefined
+ * when the common spacing is not a frame or when hardly any spacing is shorter.
+ */
+export function framePartSpacing(spacings: number[], frameCycles: number): number | undefined {
+  const median = [...spacings].sort((a, b) => a - b)[spacings.length >> 1] ?? 0;
+  if (Math.abs(median - frameCycles) > CALL_RATE_TOLERANCE * frameCycles) return undefined;
+  const short = spacings.filter((s) => s < 0.75 * frameCycles).length;
+  if (short < COMMON_SPACING_MIN_COUNT || short < 0.005 * spacings.length) return undefined;
+  for (let parts = 2; parts <= FRAME_PARTS_MAX; parts++) {
+    const period = frameCycles / parts;
+    const misses = spacings.filter((s) => Math.round(s / period) < 1 || Math.abs(s / period - Math.round(s / period)) > FRAME_PARTS_TOLERANCE).length;
+    if (misses <= 0.01 * spacings.length) return period;
+  }
+  return undefined;
+}
+
 /**
  * Estimates the play period from the calls from `from` on. The IR has one call per group of writes, so a player call that
  * writes nothing is missing from it. Counting a spacing of at least GAP_COUNT_MIN_PERIODS median periods as that many
@@ -479,12 +502,14 @@ export function commonCallSpacing(spacings: number[], frameCycles: number): numb
  * CALL_RATE_TOLERANCE: a player that calls at uneven offsets inside a frame (three short spacings and a long one) has a
  * long spacing that is not a gap, and its mean period is the span divided by the number of spacings.
  */
-function measuredPeriod(ir: FrameIr, from: number): number {
+function measuredPeriod(ir: FrameIr, from: number, exactRate = false): number {
   const calls = ir.calls;
   const fallback = ir.periodCycles || ir.frameCycles;
   if (calls.length - from < 2) return fallback;
   const spacings: number[] = [];
   for (let k = from + 1; k < calls.length; k++) spacings.push(calls[k]!.startCycle - calls[k - 1]!.startCycle);
+  const part = exactRate ? framePartSpacing(spacings, ir.frameCycles) : undefined;
+  if (part !== undefined) return part;
   const sorted = [...spacings].sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)]!;
   const span = calls[calls.length - 1]!.startCycle - calls[from]!.startCycle;
@@ -539,7 +564,7 @@ const sameGates = (a: FrameIr["calls"][number], b: FrameIr["calls"][number]): bo
 export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number, exactRate = false): CallGrid {
   const calls = ir.calls;
   const n = Math.max(0, calls.length - from);
-  const period = playPeriodCycles ?? measuredPeriod(ir, from);
+  const period = playPeriodCycles ?? measuredPeriod(ir, from, exactRate);
   const rate = ir.frameCycles / period;
   const nearest = Math.max(1, Math.round(rate));
   const offGrid = n >= 2 && Math.abs(rate - nearest) > CALL_RATE_TOLERANCE * nearest;

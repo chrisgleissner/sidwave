@@ -251,6 +251,19 @@ test("a fast pitch sweep that starts up to 3 ms later is the same, and one that 
   assert.ok(pitch(sweep(0.02, 0)).length > 0, "a sweep 20 ms later is a difference");
 });
 
+test("short notes that start half a millisecond later have the same envelope, and louder ones have not", () => {
+  // Notes of 20 ms every 40 ms with the fastest attack, which takes 2.3 ms.
+  const notes = (late, sustain) => {
+    const writes = [[24, 15, 0], [1, 0x20, 0], [5, 0, 0], [6, sustain << 4, 0]];
+    for (let k = 0; k < 60; k++) writes.push([4, 0x21, 0.0201 + 0.0403 * k + late], [4, 0x20, 0.0401 + 0.0403 * k + late]);
+    return buildTimeline({ records: Float64Array.from(writes.flatMap(([reg, value, seconds]) => [0, reg, value, seconds * 985_248])),
+      count: writes.length, clock: "PAL", originCycle: 0 }, 2.5);
+  };
+  const differences = (replica) => compareTimelines(notes(0, 5), replica, ["8580"]);
+  for (const late of [0.0002, 0.0005, 0.0009]) assert.deepEqual(differences(notes(late, 5)), [], `${late} s later`);
+  assert.ok(differences(notes(0, 8)).some((d) => d.class === "level"));
+});
+
 /** Runs the script of a listening test page with a minimal page around it; `answer` gets the drawn X (0 = A, 1 = B). */
 function takeListeningTest(html, answer) {
   const nodes = new Map();

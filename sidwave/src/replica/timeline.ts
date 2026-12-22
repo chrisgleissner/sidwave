@@ -32,6 +32,8 @@ export interface VoiceRow {
   sr: Uint8Array;
   /** Envelope level 0..255 at the end of the step. */
   env: Float32Array;
+  /** Highest envelope level within the step. */
+  peak: Float32Array;
   /** 1 where the voice plays a sample stream through its oscillator; its registers then say nothing about a note. */
   stream: Uint8Array;
 }
@@ -97,13 +99,13 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
   }
   const marks = new Map([...perRegister].map(([key, times]) => [key, streamWrites(times)]));
   const voice = (): VoiceRow => ({ freq: new Uint16Array(steps), pulse: new Uint16Array(steps), ctrl: new Uint8Array(steps), ad: new Uint8Array(steps),
-    sr: new Uint8Array(steps), env: new Float32Array(steps), stream: new Uint8Array(steps) });
+    sr: new Uint8Array(steps), env: new Float32Array(steps), peak: new Float32Array(steps), stream: new Uint8Array(steps) });
   const chips = ids.map((): ChipRow => ({ voices: [voice(), voice(), voice()], cutoff: new Uint16Array(steps), resonance: new Uint8Array(steps),
     route: new Uint8Array(steps), mode: new Uint8Array(steps), volume: new Uint8Array(steps), stream: new Uint8Array(steps) }));
   const onsets: Onset[][] = ids.flatMap(() => [[], [], []] as Onset[][]);
 
   const regs = ids.map(() => new Uint8Array(32));
-  const env = ids.map(() => [0, 1, 2].map(() => ({ level: 0, attack: false, at: originCycle, stream: -1 })));
+  const env = ids.map(() => [0, 1, 2].map(() => ({ level: 0, peak: 0, attack: false, at: originCycle, stream: -1 })));
   const volumeStream = ids.map(() => -1);
 
   /** Advances one envelope to `cycle` with the registers that were valid since its last update. */
@@ -118,8 +120,8 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
     while (left > 0) {
       if (gate && e.attack) {
         const need = (255 - e.level) * RATE[ad >> 4]!;
-        if (need > left) { e.level += left / RATE[ad >> 4]!; return; }
-        left -= need; e.level = 255; e.attack = false;
+        if (need > left) { e.level += left / RATE[ad >> 4]!; e.peak = Math.max(e.peak, e.level); return; }
+        left -= need; e.level = 255; e.peak = 255; e.attack = false;
         continue;
       }
       const floor = gate ? sustain : 0;
@@ -176,7 +178,10 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
         const seen = span.get(`${c}:${v}`);
         const quiet = streams && seen !== undefined && seen[1] - seen[0] <= QUIET_STREAM;
         // An oscillator that stands still puts out a constant level, which nobody hears.
-        row.env[step] = quiet || (!streams && row.freq[step] === 0) ? 0 : env[c]![v]!.level;
+        const silent = quiet || (!streams && row.freq[step] === 0), e = env[c]![v]!;
+        row.env[step] = silent ? 0 : e.level;
+        row.peak[step] = silent ? 0 : e.peak;
+        e.peak = e.level;
         row.stream[step] = Number(streams && !quiet);
       }
       chip.cutoff[step] = (r[21]! & 7) | (r[22]! << 3);

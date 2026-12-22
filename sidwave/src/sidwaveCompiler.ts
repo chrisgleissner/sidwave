@@ -5007,37 +5007,93 @@ c_ret:
   if (ua) L.push(ua.bank);
   L.push(`prg_end:`);
   const code = finish(L.join("\n"));
-  // Only `call_rate` gives a rate that is not a whole number of calls per frame.
-  const timed = arr.fps > CATCH_UP_CALL_RATE && Math.abs(arr.fps - sidwaveFrameRate(arr.system) * arr.speed) > 1e-6 ? withCatchUp(code) : code;
+  // Scores before 1.8 keep their bytes.
+  const timed = arr.fps > CATCH_UP_CALL_RATE && arr.compactColumns ? withCatchUp(code) : code;
   return arr.steadyWrites ? steadyWrites(timed, arr.chips!.map((chip) => chip.address)) : timed;
 }
 
 /** Above this many calls per second a single slow call can last longer than the time between two calls. */
 const CATCH_UP_CALL_RATE = 90;
 
+/** Most player calls in a row. */
+const CATCH_UP_CALLS = 12;
+
 /**
- * The host acknowledges the timer after the play call, so a timer interrupt that arrives while a call takes too long is
- * lost and the song falls behind. The player clears the flag when it starts, looks at it when it ends, and then plays the
- * missed call at once. It does so at most twice, so that a song that is too slow on average does not block the machine.
+ * The host acknowledges the timer after the play call, so the timer interrupts that arrive while a call takes too long
+ * become one or are lost, and the song falls behind. Timer B of the same CIA counts the underflows of the player's timer.
+ * The player plays one call for each of them, also for those that arrive while it catches up, so the song keeps its tempo
+ * as long as its calls are fast enough on average. CATCH_UP_CALLS limits the calls in a row, so that a song that is too
+ * slow does not block the machine.
  */
 function withCatchUp(code: string): string {
   const callers = /^( {2}j(?:sr|mp)) play$/gm;
-  if (code.split("\nplay:\n").length !== 2 || !callers.test(code)) throw new Error("the player no longer has one play routine with callers");
+  if (code.split("\nplay:\n").length !== 2 || code.split("\ninit_core:\n").length !== 2 || !callers.test(code)) throw new Error("the player no longer has one play routine with callers");
   // `player.start` rewrites the first instruction of `play`, so the routine keeps its name and its callers move.
-  return code.replace(callers, "$1 play_due").replace("\nplay:\n", `
+  return code.replace(callers, "$1 play_due").replace("\ninit_core:\n", `
+init_core:
+  pha
+  lda #0
+  sta $DC0F
+  pla
+`).replace("\nplay:\n", `
 play_due:
-  lda $DC0D
+  lda $DC0F
+  and #$61
+  cmp #$41
+  beq due_counted
+  lda #$FF
+  sta $DC06
+  sta $DC07
+  sta due_last
+  lda #$51
+  sta $DC0F
+  lda #1
+  bne due_play
+due_counted:
+  jsr due_ticks
+  bne due_play
+  ; The interrupt of a call that was already made up. Without one, another program calls the player at its own pace.
+  lda due_more
+  bne due_none
+  lda #1
+due_play:
+  sta due_left
+  lda #0
+  sta due_more
+  lda #${CATCH_UP_CALLS}
+  sta due_limit
+due_again:
   jsr play
+  dec due_limit
+  beq due_drop
+  dec due_left
+  bne due_again
   lda $DC0D
-  lsr a
-  bcc play_done
-  jsr play
-  lda $DC0D
-  lsr a
-  bcc play_done
-  jmp play
-play_done:
+  jsr due_ticks
+  beq due_done
+  sta due_left
+  sta due_more
+  bne due_again
+due_none:
+  lda #0
+  sta due_more
+due_done:
   rts
+; Underflows since the last look, in A.
+due_drop:
+due_ticks:
+  ldy $DC06
+  tya
+  eor #$FF
+  sec
+  adc due_last
+  sty due_last
+  cmp #0
+  rts
+due_last: .res 1
+due_left: .res 1
+due_more: .res 1
+due_limit: .res 1
 play:
 `);
 }

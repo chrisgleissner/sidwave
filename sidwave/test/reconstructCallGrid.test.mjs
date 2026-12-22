@@ -3,7 +3,7 @@
 // call grid. The inputs are hand-built register traces; no HVSC tune is used.
 import test from "#test/runner";
 import assert from "#test/assert";
-import { blockEntries, callGrid, onCallGrid, recoverScore } from "../src/reconstruct/recover.ts";
+import { blockEntries, callGrid, framePartSpacing, onCallGrid, recoverScore } from "../src/reconstruct/recover.ts";
 import { vbiPlayPeriod } from "../src/reconstruct/reconstruct.ts";
 import { buildIr } from "../src/reconstruct/ir.ts";
 import { parseSidwave } from "../src/sidwave.ts";
@@ -48,6 +48,34 @@ function onsets(recovered, v = 0) {
   }
   return out;
 }
+
+/** Player calls once per frame for `once` frames, then twice per frame, at the start and a third into it, for `twice` frames. */
+const onceThenTwice = (once, twice) => Array.from({ length: once + twice }, (_, frame) => frame < once ? [frame * FRAME] : [frame * FRAME, frame * FRAME + 6600]).flat();
+
+test("a tune that changes from one to two player calls per frame gets a rate that holds both", () => {
+  const starts = onceThenTwice(200, 80);
+  const spacings = starts.slice(1).map((cycle, i) => cycle - starts[i]);
+  assert.equal(framePartSpacing(spacings, FRAME), FRAME / 3);
+  // One call per frame throughout, and a rate that has nothing to do with the frame, are left to the other rules.
+  assert.equal(framePartSpacing(Array(200).fill(FRAME), FRAME), undefined);
+  assert.equal(framePartSpacing(Array(200).fill(9000), FRAME), undefined);
+  // Spacings that no part of a frame explains.
+  assert.equal(framePartSpacing([...Array(150).fill(FRAME), ...Array.from({ length: 50 }, (_, i) => 3000 + 211 * i)], FRAME), undefined);
+});
+
+test("the second player call of a frame is not joined to the first", () => {
+  const starts = onceThenTwice(200, 80);
+  const writes = starts.flatMap((cycle, k) => [k & 255, 0x10, 0, 8, 0x41, 9, 0xa0].flatMap((value, reg) => [0, reg, value, cycle + 10 * reg]));
+  const build = (options) => buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: starts.at(-1) + FRAME, ...options });
+  assert.equal(build({ splitRepeats: true }).calls.length, starts.length);
+  assert.equal(build({}).calls.length, 280);
+  const grid = callGrid(build({ splitRepeats: true }), 0, undefined, true);
+  assert.equal(grid.speed, 3);
+  assert.deepEqual([...grid.rows.slice(200, 205)], [600, 601, 603, 604, 606]);
+  // A call that pauses and then writes other registers stays one call.
+  const paused = Array.from({ length: 21 }, (_, k) => [[0, 1], [1, 16], [4, 0x41], [7, 1], [8, 16], [11, 0x41]].flatMap(([reg, value], i) => [0, reg, value + (reg ? 0 : k), k * FRAME + (i < 3 || k % 3 ? 0 : 4000) + 10 * i])).flat();
+  assert.equal(buildIr(Float64Array.from(paused), { clock: "PAL", originCycle: 0, horizonCycles: 21 * FRAME, splitRepeats: true }).calls.length, 21);
+});
 
 const note = (len) => ({ kind: "note", seg: { midi: 60 }, len });
 const rest = (len) => ({ kind: "rest", len });

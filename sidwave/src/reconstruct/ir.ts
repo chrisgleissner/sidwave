@@ -123,6 +123,8 @@ export interface IrOptions {
   streamMinWrites?: number;
   /** Tolerance of the call spacing in cycles. Default 1 percent of the period, at least 1. */
   jitterToleranceCycles?: number;
+  /** Splits a call whose writes come in several bursts that set the same registers again. Default false. */
+  splitRepeats?: boolean;
 }
 
 export const DEFAULT_STREAM_GAP_CYCLES = 1_000;
@@ -235,6 +237,38 @@ export function splitMergedCalls(groups: TraceWrite[][]): TraceWrite[][] {
   return out;
 }
 
+/** Fewest registers that a burst sets again when it is a player call of its own. */
+const REPEATED_REGISTERS = 6;
+
+/**
+ * Splits groups that hold several player calls of one frame. The call grouping joins writes that are less than half a
+ * median period apart, because a slow call can pause. A tune that calls its player once per frame in most places and
+ * twice, at uneven distances, in others would lose every second call there. A burst after a pause of more than `gap`
+ * cycles is a call of its own when most of its registers were set in the call before it.
+ */
+export function splitRepeatedCalls(groups: TraceWrite[][], gap: number): TraceWrite[][] {
+  return groups.flatMap((group) => {
+    const parts: TraceWrite[][] = [];
+    let part: TraceWrite[] = [];
+    for (let from = 0; from < group.length;) {
+      let to = from + 1;
+      while (to < group.length && group[to]!.cycle - group[to - 1]!.cycle <= gap) to++;
+      const burst = group.slice(from, to);
+      const before = new Set(part.map((w) => w.sid * 32 + w.reg));
+      const own = new Set(burst.map((w) => w.sid * 32 + w.reg));
+      const again = [...own].filter((key) => before.has(key)).length;
+      if (again >= REPEATED_REGISTERS && again > own.size / 2) {
+        parts.push(part);
+        part = [];
+      }
+      part.push(...burst);
+      from = to;
+    }
+    parts.push(part);
+    return parts;
+  });
+}
+
 /** Builds the frame-state IR of a packed trace (four Float64 values per write: sid, register, value, cycle). */
 export function buildIr(trace: Float64Array, options: IrOptions = {}): FrameIr {
   const clock = options.clock ?? "PAL";
@@ -285,7 +319,8 @@ export function buildIr(trace: Float64Array, options: IrOptions = {}): FrameIr {
 
   const { dense, streams } = findStreams(inside, streamGap, streamMin, seconds);
   const periodic = inside.filter((_, i) => !dense[i]);
-  const groups = splitMergedCalls(callGroups(periodic, gap));
+  const merged = splitMergedCalls(callGroups(periodic, gap));
+  const groups = options.splitRepeats ? splitRepeatedCalls(merged, gap) : merged;
 
   const zero = (): Uint8Array => new Uint8Array(SID_REGISTER_COUNT);
   let current: Uint8Array[] = Array.from({ length: sidCount }, zero);
