@@ -58,3 +58,26 @@ test("a vibrato keeps moving with steady_writes", () => {
 test("player code that is not known stays as it is", () => {
   assert.equal(skipStillVoices("voice:\n  rts\n", [0, 7, 14]), "voice:\n  rts\n");
 });
+
+test("pulse tables of every kind give the same registers with steady_writes", () => {
+  // A small generator with a fixed seed, so that a failure can be repeated.
+  let seed = 7;
+  const random = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+  for (let round = 0; round < 24; round += 1) {
+    const wrap = round % 3 === 2, part = round % 3 === 1 ? 0.25 : 0;
+    const steps = [{ set: random(4096), frames: 1 + random(4) }, ...Array.from({ length: 1 + random(5) }, () => random(4)
+      ? { add: random(400) - 200 + part, frames: 1 + random(9) } : { set: random(4096), frames: 1 + random(6) })];
+    const pulsetable = { steps, ...(wrap ? { wrap: true } : {}), ...(random(3) ? { loop: random(steps.length) } : {}) };
+    const lead = { waveform: "pulse", adsr: [0, 4, 12, 4], pulsetable, wavetable: [{ wave: "pulse", calls: 1 + random(12) }, { wave: "pulse", ...(random(2) ? { add: 20 } : { note: "+12" }), calls: 1 + random(20) }, { wave: "pulse", calls: 60 }] };
+    const [direct, steady] = [false, true].map((on) => play(score(on, { lead })));
+    assert.deepEqual(steady.calls.slice(3), direct.calls.slice(2, -1), JSON.stringify(lead));
+  }
+});
+
+test("a voice of which only the pulse width moves skips the calculation of its pitch", () => {
+  const sweep = (steps) => ({ lead: { waveform: "pulse", adsr: [0, 4, 12, 4], wavetable: [{ wave: "pulse", calls: 200 }], pulsetable: { steps, loop: 1 } } });
+  const still = play(score(true, sweep([{ set: 900, frames: 200 }, { set: 900, frames: 200 }])));
+  const moving = play(score(true, sweep([{ set: 900, frames: 1 }, { add: 20, frames: 60 }, { add: -20, frames: 60 }])));
+  // The sweep costs its addition and two registers, not the calculation of the whole voice (about 330 cycles).
+  assert.ok(moving.mean - still.mean < 150, `${moving.mean} and ${still.mean} cycles`);
+});

@@ -18,34 +18,34 @@ const OUTPUT = `  ldy voff,x\n${["f_lo", "f_hi", "v_pwlo,x", "v_pwhi,x", "", "v_
 const DIRECT = `  ldy v_copy,x\n${["f_lo", "f_hi", "v_pwlo,x", "v_pwhi,x", "v_ctrl,x", "v_ad,x", "v_sr,x"].map((from, register) => `  lda ${from}\n  sta sid_copy+${register},y\n`).join("")}`;
 
 /**
- * Keeps what a step of the pulse table adds, so that the calls after its first one do not look the step up again. Code
- * without steps that wrap is returned unchanged.
+ * Keeps what a step of the pulse table adds, or that it only sets the pulse width, so that the calls after its first one do
+ * not look the step up again. Code that is not known is returned unchanged.
  */
 function keepPulseSteps(asm: string, voices: number): string {
-  const fraction = asm.includes("  adc pt_frac,y\n");
+  const fraction = asm.includes("  adc pt_frac,y\n"), wraps = asm.includes("  beq pt_nowrap\n");
   const patches: Array<[string, string]> = [
     ["\npt_next:\n  sta v_ptpos,x\n", "\npt_next:\n  sta v_ptpos,x\n  pha\n  lda #0\n  sta v_ptkept,x\n  pla\n"],
     ["\npt_current:\n", `
 pt_current:
   lda v_ptkept,x
   beq pt_lookup
+  cmp #$40
+  bne pt_kept
+  rts
+pt_kept:
   clc
 ${fraction ? "  lda v_ptfrac,x\n  adc v_ptaddfrac,x\n  sta v_ptfrac,x\n" : ""}  lda v_pwlo,x
   adc v_ptaddlo,x
   sta t_lo
-  lda v_ptkept,x
-  bmi pt_kept_wrap
-  lda v_pwhi,x
+${wraps ? "  lda v_ptkept,x\n  bmi pt_kept_wrap\n" : ""}  lda v_pwhi,x
   adc v_ptaddhi,x
   jmp pt_range
-pt_kept_wrap:
-  lda v_pwhi,x
-  adc v_ptaddhi,x
-  jmp pt_turn
-pt_lookup:
+${wraps ? "pt_kept_wrap:\n  lda v_pwhi,x\n  adc v_ptaddhi,x\n  jmp pt_turn\n" : ""}pt_lookup:
 `],
-    ["  beq pt_nowrap\n  pla\n  and #$0F\n", "  beq pt_nowrap\n  lda #$80\n  jsr pt_keep\n  pla\npt_turn:\n  and #$0F\n"],
-    ["\npt_nowrap:\n  pla\n", "\npt_nowrap:\n  lda #1\n  jsr pt_keep\n  pla\npt_range:\n"],
+    // A step that sets the pulse width gives the same value in each of its calls.
+    ["  sta v_pwhi,x\n  rts\npt_write:\n", "  sta v_pwhi,x\n  lda v_ptleft,x\n  cmp #2\n  bcc pt_set_done\n  lda #$40\n  sta v_ptkept,x\npt_set_done:\n  rts\npt_write:\n"],
+    ...(wraps ? [["  beq pt_nowrap\n  pla\n  and #$0F\n", "  beq pt_nowrap\n  lda #$80\n  jsr pt_keep\n  pla\npt_turn:\n  and #$0F\n"],
+    ["\npt_nowrap:\n  pla\n", "\npt_nowrap:\n  lda #1\n  jsr pt_keep\n  pla\npt_range:\n"]] as Array<[string, string]> : [["  adc pt_hi,y\n  bmi pt_min\n", "  adc pt_hi,y\n  pha\n  lda #1\n  jsr pt_keep\n  pla\npt_range:\n  bmi pt_min\n"]] as Array<[string, string]>),
     ["\npt_start:\n", `
 pt_keep:
   sta vs_moves+1
@@ -95,6 +95,27 @@ export function skipStillVoices(asm: string, offsets: readonly number[]): string
     [LOOKUP, `${LOOKUP}  lda v_busy,x\n  bmi vs_lookup\n${page}  ldy v_step,x\n  jmp vs_known\nvs_lookup:\n`],
     [NUMBER, "  lda wt_number,y\n  sta v_step,x\n  tay\nvs_known:\n"]);
   if (single(OUTPUT)) patches.push([OUTPUT, DIRECT]);
+  // While only the pulse width moves, its table and its two registers are all the work.
+  if (pulse && asm.includes(`  jsr pt_tick\n${OUTPUT}`)) {
+    patches.push(
+      ["  beq vs_still\n  jmp v_regs\nvs_still:\n", `  beq vs_still
+  cmp #2
+  beq vs_pulse
+  jmp v_regs
+vs_pulse:
+  jsr pt_tick
+  ldy v_copy,x
+  lda v_pwlo,x
+  sta sid_copy+2,y
+  lda v_pwhi,x
+  sta sid_copy+3,y
+  lda v_ptleft,x
+  bne vs_still
+  sta v_busy,x
+vs_still:
+`],
+      ["  lda vs_moves\n  ora v_ptleft,x\n  sta v_busy,x\n", "  lda vs_moves\n  bne vs_busy\n  lda v_ptleft,x\n  beq vs_busy\n  lda #2\nvs_busy:\n  sta v_busy,x\n"]);
+  }
   let code = asm;
   for (const [from, to] of patches) code = code.replace(from, () => to);
   // A step that adds to the frequency moves the voice in every call.
