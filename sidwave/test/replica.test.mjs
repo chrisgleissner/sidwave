@@ -578,3 +578,20 @@ test("an attack that begins late because of the order of the writes is named wit
   assert.match(group.examples[0].replica, /^attack begins 3[0-3](\.\d+)? ms after the gate$/);
   assert.equal((await judgeReplica(program(true), program(true), { seconds: 4, engine, audioEngine: engine })).report.score, 100);
 });
+
+test("two slow attacks that pass the silent levels a moment apart sound the same", () => {
+  // The envelope of the second tune is one level higher from the start on, as after a short attack before.
+  const trace = (early) => {
+    const writes = [[0, 24, 15, 0], [0, 1, 0x20, 0], [0, 6, 0xf0, 0], [0, 5, 0x00, 100], ...(early ? [[0, 4, 0x21, 40_000], [0, 5, 0xf0, 40_010]] : [[0, 5, 0xf0, 40_000], [0, 4, 0x21, 40_010]])];
+    return { records: Float64Array.from(writes.flat()), count: writes.length, clock: "PAL", originCycle: 0 };
+  };
+  const levels = (differences) => differences.filter((d) => d.class === "level");
+  const [a, b] = [buildTimeline(trace(false), 1), buildTimeline(trace(true), 1)];
+  const at = a.chips[0].voices[0].env.findIndex((level, i) => level <= 5 && b.chips[0].voices[0].env[i] > 5);
+  assert.ok(at > 0, "one envelope is silent while the other is not");
+  assert.deepEqual(levels(compareTimelines(a, b, ["8580"])), []);
+  // A note that is missing is still a difference of the level or a missing note.
+  const none = trace(false);
+  none.count -= 1;
+  assert.ok(compareTimelines(a, buildTimeline(none, 1), ["8580"]).length > 0);
+});

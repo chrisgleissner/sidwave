@@ -254,7 +254,8 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
           if (loud <= SILENT) return SAME;
           // A fast attack or release passes through all levels within a step or two, and the grid meets it at another level in each tune.
           if (t === u && onCurve(x, y, t) && onCurve(y, x, t)) return SAME;
-          const change = db(n) - db(m);
+          // All silent levels are the same, so a level just above them is not far from one just below them.
+          const change = db(Math.max(n, SILENT)) - db(Math.max(m, SILENT));
           // Changes of a quiet tail are heard later than those of a loud note.
           return { times: Math.abs(change) / (loud > 60 ? THRESHOLDS.levelDb : loud > 20 ? 2 * THRESHOLDS.levelDb : 5 * THRESHOLDS.levelDb), amount: Math.round(change * 10) / 10 };
         }, (chip, t) => { const row = chip.voices[v]!; return `level ${Math.round(level(chip, v, t))} with ADSR ${row.ad[t]!.toString(16).padStart(2, "0")}${row.sr[t]!.toString(16).padStart(2, "0")}`.toUpperCase().replace("LEVEL", "level").replace("WITH", "with"); }, 1],

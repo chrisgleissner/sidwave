@@ -272,6 +272,8 @@ const mostlyRepeats = (trace: TraceResult): boolean => withoutRepeats(trace).cou
 /** Writes per register of a call, on average, above which a group of writes is several calls, and the shorter gaps that can split it. */
 const JOINED_CALLS = 2.5;
 const SHORT_GAPS = [1_000, 600];
+/** Used only when the last of them still leaves calls joined. */
+const SHORTEST_GAP = 400;
 
 function writesPerRegister({ calls }: Pick<FrameIr, "calls">): number {
   let writes = 0, registers = 0;
@@ -294,18 +296,21 @@ function swallowedCalls({ calls }: FrameIr): number {
 
 /** The player calls of a tune, also where the pause between two of them is shorter than usual. */
 export function playerCalls(trace: Parameters<typeof irOfTrace>[0]): FrameIr {
-  let calls = irOfTrace(trace, { splitRepeats: true });
+  let calls = irOfTrace(trace, { splitRepeats: true }), used = Infinity;
   // A player that is called eight times per frame can pause for less than the usual gap between two calls. The calls are then
   // joined, and most registers are written several times in each.
   for (const gap of SHORT_GAPS) {
     if (writesPerRegister(calls) <= JOINED_CALLS) break;
     const split = irOfTrace(trace, { splitRepeats: true, burstGapCycles: gap });
-    if (writesPerRegister(split) < JOINED_CALLS) calls = split;
+    if (writesPerRegister(split) < JOINED_CALLS) { calls = split; used = gap; }
   }
   // The pause can also be too short only where the player has much to do.
   const swallowed = swallowedCalls(calls);
   if (swallowed <= FEW_SWALLOWED) return calls;
-  const split = irOfTrace(trace, { splitRepeats: true, burstGapCycles: SHORT_GAPS[0]! });
+  // A longer gap than the one in use would join the calls again.
+  const shorter = [...SHORT_GAPS, SHORTEST_GAP].find((gap) => gap < used);
+  if (shorter === undefined) return calls;
+  const split = irOfTrace(trace, { splitRepeats: true, burstGapCycles: shorter });
   return swallowedCalls(split) < swallowed / 4 ? split : calls;
 }
 
