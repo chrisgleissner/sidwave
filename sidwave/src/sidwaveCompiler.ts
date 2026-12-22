@@ -2396,12 +2396,12 @@ function arrangeChip(
     for (const list of notes) list.sort((a, b) => a.start - b.start);
   }
   // Ties may extend a note across a pattern or section boundary, so these checks use the note's tied length.
-  const slurred = new Set(lengthChecks.size ? notes.flatMap((list) => list.filter((note, i) => list[i + 1]?.legato && list[i + 1]!.start === note.end)) : []);
   for (const [note, { path, minFrames, glide, gateOff, shorten }] of lengthChecks) {
     const length = note.end - note.start;
-    // A note that a slur continues is not followed by a hard restart.
-    if (length < (slurred.has(note) && doc.version === "1.8" ? 1 : minFrames)) {
-      const least = slurred.has(note) && doc.version === "1.8" ? 1 : minFrames;
+    // The hard restart lies before the note, so it needs room in the note before it; buildVoiceEvents checks that. Up to
+    // 1.7 the note itself had to be longer than its restart as well.
+    const least = doc.version === "1.8" ? 1 : minFrames;
+    if (length < least) {
       throw new SidwaveValidationError(path, `the note needs at least ${least} frames including its hard restart; ${midiToNoteName(note.midi)} in ${note.path} lasts ${length} player call${length === 1 ? "" : "s"}. Lengthen it, slur it to the next note, or give its instrument hard_restart: { frames: 0 }`);
     }
     if (glide && note.portamento! >= length) {
@@ -2703,8 +2703,8 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     const gateOff = continues ? n.end : Math.max(n.start + 1, Math.min(n.end - (n.gateOff ?? 0), hr));
     n.releaseFrame = gateOff;
     if (!continues && (nextNote || (gateFrame === undefined && !!loopNote))) {
-      if (restart?.frames && next - n.start <= restart.frames) {
-        throw new SidwaveValidationError("$.timeline", `note on call ${next % total} needs ${restart.frames} hard restart calls after the preceding note`);
+      if ((restart?.frames || (records && !restart)) && next - n.start <= restartFrames) {
+        throw new SidwaveValidationError("$.timeline", `note on call ${next % total} needs ${restartFrames} hard restart calls after the preceding note`);
       }
       if (gateOff < hr) events.push({ frame: wrap(gateOff), order: ORDER.gate, bytes: [OP.GATEOFF] });
       const bytes = !restart ? [OP.HARDRESTART] : !restart.frames

@@ -2281,10 +2281,10 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     if (last) last.length = Math.max(last.length, last.restart.calls + speed);
   }
 
-  // The language needs a note to last at least its hard restart plus one call group; a restart longer than that is
-  // shortened for this note so that the score compiles. The shortening is reported as an unsupported hard restart.
+  // 1.7 needs a note to last at least its hard restart plus one call group; a restart longer than that is shortened for
+  // this note so that the score compiles. The shortening is reported as an unsupported hard restart.
   let shortenedRestarts = 0;
-  for (const segs of segsByTrack) {
+  for (const segs of callRate ? [] : segsByTrack) {
     for (const [i, seg] of segs.entries()) {
       // The parts that continue a note belong to its length.
       let length = seg.length;
@@ -2472,7 +2472,9 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   let lastRow = rows;
   for (const segs of segsByTrack) for (const x of segs) lastRow = Math.max(lastRow, x.start + x.length);
   // A tune that ends inside the horizon writes nothing more. The rest of the horizon is silence, so that the score does not start again in it.
-  if (options.audible) lastRow = Math.max(lastRow, Math.floor((ir.horizonCycles - ir.calls[rowStart]!.startCycle) / grid.playPeriodCycles));
+  // A tune that only sets up the SID, or plays samples alone, has no call from `rowStart` on.
+  const firstCycle = (ir.calls[rowStart] ?? ir.calls[ir.calls.length - 1])?.startCycle ?? 0;
+  if (options.audible) lastRow = Math.max(lastRow, Math.floor((ir.horizonCycles - firstCycle) / grid.playPeriodCycles));
   const bars = Math.max(1, Math.ceil(lastRow / (BEATS_PER_BAR * callsPerBeat)));
   const paddedRows = bars * BEATS_PER_BAR * callsPerBeat;
   const entriesByVoice = segsByTrack.map((segs) => voiceEntries(segs, paddedRows, speed));
@@ -2558,7 +2560,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const silent: Layout = { blockBars: "flat", voices: [{ patterns: { P1: { length: 1 / callsPerBeat, groove: ["-"] } }, sequence: "P1", maxBeats: 0 }] };
   if (!used.length) { voiceIds.push(1); entriesByVoice.push([]); defaults.push(0); }
   const document = chosen?.document ?? build(silent);
-  const clampedRestarts = clampRestarts(document, callsPerBeat, speed);
+  const clampedRestarts = callRate ? 0 : clampRestarts(document, callsPerBeat, speed);
   if (clampedRestarts) unsupported.push({ kind: "hard_restart", detail: `${clampedRestarts} instruments have a hard restart that was shortened to fit their shortest note`, evidence: { instruments: clampedRestarts } });
   const usage = new Map<string, number>();
   const instrumentNotes = new Map<string, [number, number]>();

@@ -234,6 +234,23 @@ test("a new attack at frequency 0 is not a missing note when both tunes sound th
   assert.equal(missing(tune(false, 0)), 1);
 });
 
+test("a fast pitch sweep that starts up to 3 ms later is the same, and one that is four semitones lower is not", () => {
+  // A player that is called 300 times per second lowers the pitch by a semitone in every call and starts again after 20 calls.
+  const sweep = (late, lower) => {
+    const writes = [[24, 15, 0], [5, 0, 0], [6, 0xf0, 0], [4, 0x11, 0.01]];
+    for (let k = 0; k < 600; k++) {
+      const freq = Math.round(0x8000 * 2 ** (-(k % 20 + lower) / 12)), at = 0.02 + k / 300 + late;
+      writes.push([0, freq & 255, at], [1, freq >> 8, at + 0.00001]);
+    }
+    return buildTimeline({ records: Float64Array.from(writes.flatMap(([reg, value, seconds]) => [0, reg, value, seconds * 985_248])),
+      count: writes.length, clock: "PAL", originCycle: 0 }, 2);
+  };
+  const pitch = (replica) => compareTimelines(sweep(0, 0), replica, ["8580"]).filter((d) => d.class === "pitch" || d.class === "wrong_note");
+  for (const late of [0.0005, 0.001, 0.0015, 0.002, 0.0025, 0.003]) assert.deepEqual(pitch(sweep(late, 0)), [], `${late} s later`);
+  assert.ok(pitch(sweep(0, 4)).length > 0, "a sweep four semitones lower is a difference");
+  assert.ok(pitch(sweep(0.02, 0)).length > 0, "a sweep 20 ms later is a difference");
+});
+
 /** Runs the script of a listening test page with a minimal page around it; `answer` gets the drawn X (0 = A, 1 = B). */
 function takeListeningTest(html, answer) {
   const nodes = new Map();

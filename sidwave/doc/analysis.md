@@ -101,7 +101,7 @@ Status: verified within declared bounds: instruments of seeded scores (a sample 
 
 `compare` lists every difference of two tunes. `replica` answers another question: would a listener notice that the score, played as a SID program, is not the original? It needs no reference data and gives one number, so a person or an agent can work towards it.
 
-1. Both files run on the same cycle-exact engine. The register writes are put on a 5 ms grid, and the start of the two tunes is aligned.
+1. Both files run on the same cycle-exact engine. The register writes are put on a 2.5 ms grid, and the start of the two tunes is aligned.
 2. Each quantity is compared with a threshold at or below the smallest difference that trained listeners notice: 12 ms for an onset, 5 cents for a pitch, 1.5 dB for a level, 100 cents for the filter cutoff, 8 % for the width of a pulse. A quantity that cannot be heard at that moment (the pulse width of a triangle, the cutoff of an unfiltered voice, a voice at level zero) is not compared.
 3. Unless `--registers-only` is given, both files are also rendered and compared in the loudness that the ear perceives per frequency band. This finds differences that no register shows, such as oscillator phases. The sound is compared from the first note on: the click of the volume register while a player sets up the chip does not count.
 

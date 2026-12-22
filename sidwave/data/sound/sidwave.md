@@ -75,7 +75,9 @@ These rules are checked by the compiler. Each names the error it reports.
    A#7, also after transposition: `note B7 (after transposition +0) is outside the playable range C0..A#7 on PAL`.
    NTSC plays up to B7.
 5. A note lasts at least its hard-restart frames plus one frame (3 frames with the default hard restart), counting
-   the ties that hold it: `the note needs at least 3 frames including its hard restart`.
+   the ties that hold it: `the note needs at least 3 frames including its hard restart`. In 1.8 only the note before
+   it has to be that long, because the restart takes place at the end of that note:
+   `note on call 6 needs 4 hard restart calls after the preceding note`.
 6. A SID has three voices; numeric voice IDs 1-3 are SID 1, 4-6 SID 2 and so on:
    `the SID has 3 voices; 4 were given`.
 7. A layer names a pattern of its own voice: `pattern "X" is not defined (known: a)`.
@@ -312,7 +314,8 @@ envelope starts from zero.
 | `test` | boolean | false | Holds the oscillator TEST bit during the restart, so the next attack starts in phase. |
 | `wave` | `none` | none | The restart frames hold no waveform bits. |
 
-`frames: 0` cannot set `adsr`, `test` or `wave`. A note lasts at least `frames` + 1 frames. A restart shorter than 32768
+`frames: 0` cannot set `adsr`, `test` or `wave`. A note lasts at least `frames` + 1 frames; in 1.8 this
+is needed of the note before the restart only. A restart shorter than 32768
 CPU cycles (about 33 ms) is accepted and reported as `HR-SHORT`.
 
 ### Wavetable

@@ -4,7 +4,7 @@
 // Classified differences between two timelines, in units of what a trained listener can just hear.
 
 import { cutoffHz } from "../sidwaveFilterModel.js";
-import { STEP_SECONDS, freqHz, type ChipRow, type Onset, type Timeline } from "./timeline.js";
+import { STEP_SECONDS, freqHz, stepsIn, type ChipRow, type Onset, type Timeline } from "./timeline.js";
 
 export type DifferenceClass =
   | "missing_note" | "extra_note" | "wrong_note" | "timing" | "pitch" | "waveform" | "pulse_width" | "level"
@@ -27,12 +27,12 @@ export const THRESHOLDS = {
   resonanceSteps: 1,
 } as const;
 
-/** Both tunes may write the same change up to this many grid steps apart. */
-const REACH = 2;
-/** A difference shorter than this many steps is a transition, not a sound. */
-const LEAST_STEPS = 3;
-/** Differences of one class closer than this are one event. */
-const JOIN_STEPS = 8;
+/** Both tunes may write the same change up to 10 ms apart. */
+const REACH = stepsIn(0.01);
+/** A difference shorter than 15 ms is a transition, not a sound. */
+const LEAST_STEPS = stepsIn(0.015);
+/** Differences of one class closer than 40 ms are one event. */
+const JOIN_STEPS = stepsIn(0.04);
 const MATCH_SECONDS = 0.08;
 /** Envelope levels at or below this are silent next to the other voices. */
 const SILENT = 5;
@@ -130,7 +130,7 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
       const lone = (list: Onset[], i: number, own: ChipRow, other: ChipRow, kind: "missing_note" | "extra_note") => {
         const from = list[i]!.step;
         let to = from, heard = 0;
-        for (; to < nextStart(list, i) && to - from < 400; to += 1) { if (level(own, v, to) > 2 * SILENT) heard += 1; else if (heard > 0 && to - from > 4) break; }
+        for (; to < nextStart(list, i) && to - from < stepsIn(2); to += 1) { if (level(own, v, to) > 2 * SILENT) heard += 1; else if (heard > 0 && to - from > stepsIn(0.02)) break; }
         if (heard < LEAST_STEPS) return;
         let alike = 0;
         for (let t = from; t < to; t += 1) {
@@ -140,7 +140,7 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
         // the steps in which it is heard count.
         if (alike > heard / 2) return;
         cover(from, to, 1);
-        const name = pitchName(freqHz(own.voices[v]!.freq[Math.min(steps - 1, from + 4)]!, a.clock));
+        const name = pitchName(freqHz(own.voices[v]!.freq[Math.min(steps - 1, from + stepsIn(0.02))]!, a.clock));
         add({ class: kind, start: from * STEP_SECONDS, end: to * STEP_SECONDS, amount: 1, unit: "note", times: 20,
           original: kind === "missing_note" ? name : "no note", replica: kind === "missing_note" ? "no note" : name });
       };
@@ -149,22 +149,22 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
       for (const [i, j] of pairs) {
         const from = ao[i]!.step, to = nextStart(ao, i);
         const shift = bo[j]!.time - ao[i]!.time;
-        if (Math.abs(shift) > THRESHOLDS.timingSeconds && level(x, v, Math.min(steps - 1, from + 3)) > SILENT) {
-          cover(Math.min(from, bo[j]!.step) - 1, Math.max(from, bo[j]!.step) + 3, 1);
+        if (Math.abs(shift) > THRESHOLDS.timingSeconds && level(x, v, Math.min(steps - 1, from + stepsIn(0.015))) > SILENT) {
+          cover(Math.min(from, bo[j]!.step) - stepsIn(0.005), Math.max(from, bo[j]!.step) + stepsIn(0.015), 1);
           add({ class: "timing", start: ao[i]!.time, end: ao[i]!.time + Math.abs(shift), amount: Math.round(shift * 10_000) / 10, unit: "ms", times: Math.abs(shift) / THRESHOLDS.timingSeconds,
             original: `${ao[i]!.time.toFixed(3)} s`, replica: `${bo[j]!.time.toFixed(3)} s` });
         }
         // The pitch over the note decides whether it is another note or the same one out of tune.
         const cents: number[] = [];
-        for (let t = from + 2; t < Math.min(to, from + 60, steps); t += 1) {
+        for (let t = from + stepsIn(0.01); t < Math.min(to, from + stepsIn(0.3), steps); t += 1) {
           if (sounds(x, v, t) && sounds(y, v, t) && !((p.ctrl[t]! | q.ctrl[t]!) & 0x80) && p.freq[t] && q.freq[t]) cents.push(1200 * Math.log2(q.freq[t]! / p.freq[t]!));
         }
-        if (cents.length < 4) continue;
+        if (cents.length < stepsIn(0.02)) continue;
         const middle = [...cents].sort((m, n) => m - n)[cents.length >> 1]!;
         const steady = cents.filter((n) => Math.abs(n - middle) < 30).length;
         if (Math.abs(middle) >= 60 && steady > 0.8 * cents.length) {
           cover(from, to, 2);
-          const at = Math.min(steps - 1, from + 6);
+          const at = Math.min(steps - 1, from + stepsIn(0.03));
           add({ class: "wrong_note", start: from * STEP_SECONDS, end: to * STEP_SECONDS, amount: Math.round(middle / 10) / 10, unit: "semitones", times: Math.abs(middle) / THRESHOLDS.pitchCents,
             original: pitchName(freqHz(p.freq[at]!, a.clock)), replica: pitchName(freqHz(q.freq[at]!, b.clock)) });
         }

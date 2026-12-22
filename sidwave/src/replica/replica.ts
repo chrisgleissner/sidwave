@@ -10,7 +10,7 @@ import type { SidClock } from "../engine/types.js";
 import { WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import type { ScoreModel } from "../analyze/music.js";
 import { parseSidFile } from "../sidFile.js";
-import { CLOCK, buildTimeline, STEP_SECONDS, type Onset, type Timeline } from "./timeline.js";
+import { CLOCK, buildTimeline, STEP_SECONDS, stepsIn, type Onset, type Timeline } from "./timeline.js";
 import { compareTimelines, waveName, type Difference, type DifferenceClass } from "./differences.js";
 import { HEARING_HOP, HEARING_RATE, loudness, perceivedDifference } from "./hearing.js";
 
@@ -276,7 +276,7 @@ function groupDifferences(differences: Difference[], a: Timeline, perceived: Flo
       const voice = a.chips[Math.floor((d.voice - 1) / 3)]?.voices[(d.voice - 1) % 3];
       const onsets = a.onsets[d.voice - 1] ?? [];
       const onset = onsets.filter((o) => o.time <= d.start + 0.01).pop();
-      const step = Math.min(a.steps - 1, (onset?.step ?? Math.floor(d.start / STEP_SECONDS)) + 2);
+      const step = Math.min(a.steps - 1, (onset?.step ?? Math.floor(d.start / STEP_SECONDS)) + stepsIn(0.01));
       if (voice) instrument = `ADSR ${hex(voice.ad[step]!)}${hex(voice.sr[step]!)} ${waveName(voice.ctrl[step]! & 0xf6)}`;
     }
     const key = [d.class, d.voice ?? "", instrument ?? "", d.class === "wrong_note" ? Math.round(d.amount) : ""].join("|");

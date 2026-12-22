@@ -8,8 +8,13 @@
 import type { TraceResult } from "../engine/types.js";
 
 export const CLOCK: Record<"PAL" | "NTSC", number> = { PAL: 985_248, NTSC: 1_022_727 };
-/** Grid step in seconds: a quarter of a PAL frame. */
-export const STEP_SECONDS = 0.005;
+/**
+ * Grid step in seconds. A player that is called 300 times per second changes the pitch every 3.3 ms, so a coarser grid
+ * skips values and sees different ones in two equal tunes.
+ */
+export const STEP_SECONDS = 0.0025;
+/** The number of grid steps that last this long. */
+export const stepsIn = (seconds: number): number => Math.round(seconds / STEP_SECONDS);
 /** Writes to one register closer than this belong to a sample stream, not to a player call. */
 const STREAM_GAP = 700;
 const STREAM_WRITES = 48;
