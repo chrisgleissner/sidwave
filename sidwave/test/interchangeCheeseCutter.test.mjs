@@ -123,8 +123,9 @@ test("container errors say what is wrong", () => {
   assert.throws(() => parseCheeseCutter(ctFile(Buffer.alloc(1000))), /at least/);
   const old = smallSong(); old[65536] = 5;
   assert.throws(() => parseCheeseCutter(ctFile(old)), /older/);
-  const stereo = smallSong(); stereo[65536] = 130;
-  assert.throws(() => parseCheeseCutter(ctFile(stereo)), /stereo/);
+  // Revisions above 128 are stereo songs (interchangeStereo.test.mjs); 128 itself is neither.
+  const between = smallSong(); between[65536] = 128;
+  assert.throws(() => parseCheeseCutter(ctFile(between)), /revision 128/);
   const bomb = Buffer.concat([Buffer.from("CC2"), deflateSync(Buffer.alloc(50_000_000), { level: 9 })]);
   assert.ok(bomb.length < 100_000);
   assert.throws(() => parseCheeseCutter(bomb), /inflates to more than/);
