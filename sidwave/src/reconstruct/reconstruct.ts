@@ -8,7 +8,7 @@
 import { WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import YAML from "yaml";
 import { formatSidwave } from "../format/sidwaveFormat.js";
-import { MAX_SAMPLE_BYTES, findSampleStream, recoverSamples, withoutStream, type RecoveredSamples } from "./oscillatorSamples.js";
+import { MAX_SAMPLE_BYTES, findSampleStream, recoverSamples, withoutStream, type RecoveredSamples, type SampleStream } from "./oscillatorSamples.js";
 import { parseSidFile, type SidFile } from "../sidFile.js";
 import { SidwaveValidationError, parseSidwave } from "../sidwave.js";
 import { compileSidwaveBytes } from "../sidwaveOps.js";
@@ -334,6 +334,30 @@ function withSamples(recovered: RecoveredScore, samples: RecoveredSamples): Reco
   return { ...recovered, document, text: formatSidwave(YAML.stringify(document)), unsupported };
 }
 
+/** Changes within `SOUND_SAMPLES` samples that make a stream a sound; a single one is a volume that the tune sets. */
+const SOUND_CHANGES = 8;
+const SOUND_SAMPLES = 64;
+
+/**
+ * The calls with one more at the start of the first sound of a stream, and its number, when the sound starts long before the
+ * first call of the player. The score starts with its first call, so what sounds before it would be lost.
+ */
+function withSampleStart(ir: FrameIr, { values, cycles }: SampleStream, originCycle: number): { ir: FrameIr; firstCall?: number } {
+  const first = ir.calls[leadingCalls(ir)], changes: number[] = [];
+  let sound = -1;
+  for (let i = 1; i < values.length && sound < 0; i += 1) {
+    if (values[i] === values[i - 1]) continue;
+    changes.push(i);
+    if (changes.length >= SOUND_CHANGES && i - changes[changes.length - SOUND_CHANGES]! < SOUND_SAMPLES) sound = changes[changes.length - SOUND_CHANGES]!;
+  }
+  if (!first || sound < 0) return { ir };
+  const startCycle = Math.round(cycles[sound]! + originCycle), at = ir.calls.findIndex((call) => call.startCycle > startCycle), held = ir.calls[at - 1];
+  if (!held || first.startCycle - startCycle < 1.5 * ir.frameCycles) return { ir };
+  const sids = held.sids.map((sid) => ({ regs: sid.regs, written: 0, control: [[], [], []] as [number[], number[], number[]] }));
+  const calls = [...ir.calls.slice(0, at), { index: at, startCycle, endCycle: startCycle, writes: 0, sids }, ...ir.calls.slice(at)];
+  return { ir: { ...ir, calls: calls.map((call, index) => ({ ...call, index })) }, firstCall: at };
+}
+
 export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructOptions): Promise<ReconstructResult> {
   const file: SidFile = parseSidFile(sidBytes);
   const song = options.song ?? file.startSong;
@@ -351,6 +375,8 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   // A program that copies its registers to the SID all the time leaves no pause between two player calls. Without the
   // copies that change nothing, the calls show.
   if (options.audible && !stream && music.count > 1000 * traced && (original.calls.length < 10 * traced || ((writesPerRegister(original) > JOINED_CALLS || original.unsupported.writes > music.count / 2) && mostlyRepeats(music)))) original = irOfTrace(withoutRepeats(music), { splitRepeats: true });
+  const sampleStart = stream ? withSampleStart(original, stream, trace.originCycle) : undefined;
+  if (sampleStart) original = sampleStart.ir;
   const t2 = performance.now();
   const addresses = [0xd400, file.secondSidAddress, file.thirdSidAddress];
   const sids: NonNullable<RecoverOptions["sids"]> = [];
@@ -365,7 +391,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   const ownRate = slow && original.calls.length > 0.8 * frames
     && Math.abs(callGrid(original, 0, undefined, true).playPeriodCycles / original.frameCycles - 1) <= CALL_RATE_TOLERANCE;
   const playPeriodCycles = vbiPlayPeriod(file, song, original) ?? (slow && !ownRate ? original.frameCycles : undefined);
-  let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}) });
+  let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}), ...(sampleStart?.firstCall === undefined ? {} : { firstCall: sampleStart.firstCall }) });
   // A player that is called more often than 1 MHz allows for this one: two to four of its calls become one.
   const tick = recovered.callGrid.playPeriodCycles;
   if (options.audible && original.clockHz / tick > JOINED_RATE && !recovered.document.call_spacing && (original.clockHz / tick > MOST_CALLS || needsTurbo(recovered.text))) {

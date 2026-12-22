@@ -89,11 +89,13 @@ export function digiCyclesPerCall(samples: SidwaveSamples, fps: number, clock: n
 
 /** Bytes that the samples take in memory. */
 export const digiDataBytes = (samples: SidwaveSamples): number =>
-  [...samples.defs.values()].reduce((sum, { data, sampleCount }) => sum + (samples.oscillator?.packed ? packedBytes(sampleCount) : data.length), 0);
+  [...samples.defs.values()].reduce((sum, { data, sampleCount, of }) => sum + (of ? 0 : samples.oscillator?.packed ? packedBytes(sampleCount) : data.length), 0);
 
 export function digiDataAsm(samples: SidwaveSamples): string {
   const mask = samples.fast ? fastVolumeMask(samples) : 0;
-  return [...samples.defs.values()].map(({ data: values }, i) => {
+  const names = [...samples.defs.keys()];
+  return [...samples.defs.values()].map(({ data: values, of }, i) => {
+    if (of) return `digi_data${i} = digi_data${names.indexOf(of.name)}+${of.skip / 2}`;
     const data = samples.fast ? fastVolumeData(values, mask)
       : samples.oscillator?.packed ? packSamples(samples.defs, oscillatorTop(samples.oscillator.period)).samples[i]!.bytes : [...values];
     const rows: string[] = [];

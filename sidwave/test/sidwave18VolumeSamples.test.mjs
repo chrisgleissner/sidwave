@@ -295,3 +295,13 @@ test("a recovered sample that goes on with another one starts where the score en
   const start = Array.from(tail.slice(0, 40));
   assert.ok(levelsOf(block, block.triggers[1].sample).join().slice(0, 200).includes(start.join().slice(0, 60)), "the tail starts within the first samples");
 });
+
+test("two tunes with samples and a few silent notes are compared at the place where their samples fall together", { timeout: 120_000 }, async () => {
+  const engine = sharedEngine();
+  // The notes have no level. In the second tune they come half a beat later against the samples.
+  const tune = (rest) => bytesOf({ sidwave: "1.8", title: "Few notes", tempo: 150, player: { soft_start: false },
+    instruments: { a: { waveform: "pulse", adsr: [0, 0, 0, 0] } }, voices: [{ id: 1, instrument: "a", patterns: { a: { length: 0.5, groove: `- ${rest}C4 C4 C4 - -${rest ? "" : " -"} -` } } }],
+    samples: { method: "volume_fast", rate: 5000, defs: { hit: { b64: packed(NIBBLES) } }, triggers: [{ sample: "hit", at_beat: [0, 0.5, 1.25, 2] }] }, timeline: [{ bars: 1, layers: { v1: "a" } }] });
+  const { report } = await judgeReplica({ bytes: tune("") }, { bytes: tune("- ") }, { seconds: 1.5, engine, audioEngine: engine, registersOnly: true });
+  assert.ok(Math.abs(report.lag) < 0.01 && report.score === 100, `${report.lag} s, ${report.score} ${JSON.stringify(report.groups[0])}`);
+});

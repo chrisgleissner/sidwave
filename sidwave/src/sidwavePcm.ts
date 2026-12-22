@@ -61,6 +61,8 @@ export interface RenderedSample {
   sampleCount: number;
   stats: SampleStats;
   loop: boolean;
+  /** The sample is the rest of another one from this number of samples on, and shares its memory. */
+  of?: { name: string; skip: number };
 }
 export const SAMPLE_SOURCE_KEYS = ["synth", "file", "file_rate", "b64", "base64", "hex", "levels", "kit", "loop", "dither", "gain_db", "trim", "slice", "start_ms", "end_ms", "reverse"] as const;
 

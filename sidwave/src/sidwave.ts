@@ -1037,12 +1037,23 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
   };
   if (root.defs !== undefined) {
     if (!isPlainObject(root.defs)) throw new SidwaveValidationError(path + ".defs", "expected a mapping");
-    const entries = Object.entries(root.defs);
+    const entries = Object.entries(root.defs), shared: Array<[string, unknown, string]> = [];
     if (entries.length > 255) throw new SidwaveValidationError(path + ".defs", "expected at most 255 definitions");
     for (const [name, value] of entries) {
       const sourcePath = path + ".defs." + name;
       if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(name)) throw new SidwaveValidationError(sourcePath, "invalid sample name");
-      add(name, value, sourcePath);
+      if (isPlainObject(value) && value.of !== undefined && currentVersion === "1.8") shared.push([name, value, sourcePath]);
+      else add(name, value, sourcePath);
+    }
+    for (const [name, value, sourcePath] of shared) {
+      const { of, skip } = requireObject(value, sourcePath, ["of", "skip"]), source = typeof of === "string" ? defs.get(of) : undefined;
+      if (!fast) throw new SidwaveValidationError(`${sourcePath}.of`, "of needs samples.method: volume_fast; use slice, or start_ms and end_ms, with the other methods");
+      if (!source || source.of) throw new SidwaveValidationError(`${sourcePath}.of`, "expected the name of a sample definition that has its own source");
+      if (source.loop) throw new SidwaveValidationError(`${sourcePath}.of`, "a looping sample cannot be shared");
+      const from = requireNumber(skip, `${sourcePath}.skip`, { min: 2, max: Math.max(2, source.sampleCount - 2), integer: true });
+      if (from % 2) throw new SidwaveValidationError(`${sourcePath}.skip`, "expected an even number of samples, because a byte holds two");
+      const data = source.data.subarray(from / 2), sampleCount = source.sampleCount - from;
+      defs.set(name, { data, sampleCount, loop: false, of: { name: of as string, skip: from }, stats: { ...source.stats, bytes: 0, duration: sampleCount / rate } });
     }
   }
 

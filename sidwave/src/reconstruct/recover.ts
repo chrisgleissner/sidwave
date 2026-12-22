@@ -292,6 +292,8 @@ export interface RecoverOptions {
    * the song. Without it the period is measured from the call spacing (callGrid).
    */
   playPeriodCycles?: number;
+  /** The call that the score starts with. Default: the first one behind the start-up of the player (leadingCalls). */
+  firstCall?: number;
 }
 
 // ---- helpers -------------------------------------------------------------------------------------------------------
@@ -2389,7 +2391,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   if (source.calls.length < 2) throw new Error("the trace holds fewer than two player calls");
   // `ir` is the trace until the first row is known, then the trace on the grid of the score's player calls (callGrid).
   let ir = source;
-  const firstCall = leadingCalls(ir);
+  const firstCall = options.firstCall ?? leadingCalls(ir);
   let rowStart = firstCall;
   if (ir.unsupported.writes > 0) {
     unsupported.push({
@@ -2419,7 +2421,8 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   let tracks = extract(firstCall);
   // Start-up writes: the player calls before the first note of any voice are written out as `player.start` (SIDWave 1.5), and the rows begin after them.
   // `player.start` writes the first SID only, so a score for several SIDs starts its rows at the first call.
-  const startUp = sidsRecovered > 1 ? { steps: [], calls: 0 } : startUpSteps(ir, firstCall, tracks);
+  // No sample plays during these steps, so a score that starts with a recording has none either.
+  const startUp = sidsRecovered > 1 || options.firstCall !== undefined ? { steps: [], calls: 0 } : startUpSteps(ir, firstCall, tracks);
   const startSteps = startUp.steps;
   if (startSteps.length) {
     rowStart = firstCall + startUp.calls;

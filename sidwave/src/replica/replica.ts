@@ -192,7 +192,10 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const request = (input: ReplicaInput) => ({ sid: input.bytes, clock, seconds: seconds + margin, ...(input.song === undefined ? {} : { song: input.song }), ...(options.signal ? { signal: options.signal } : {}) });
   const [ta, tb] = [await options.engine.trace({ ...request(original), sampleRate: 8000, maxRecords: WHOLE_TUNE_RECORDS }), await options.engine.trace({ ...request(replica), sampleRate: 8000, maxRecords: WHOLE_TUNE_RECORDS })];
   const [early, late] = [buildTimeline(ta, Math.min(seconds, 40)), buildTimeline(tb, Math.min(seconds, 40))];
-  const lag = findStart(early.onsets, late.onsets) ?? firstSample(late) - firstSample(early);
+  // A few notes next to samples can be gates that only prepare the voices for them, so the samples decide.
+  const notes = Math.min(...[early, late].map(({ onsets }) => onsets.reduce((sum, voice) => sum + voice.length, 0)));
+  const [sampleA, sampleB] = [firstSample(early), firstSample(late)];
+  const lag = (notes < LEAST_NOTES && sampleA && sampleB ? undefined : findStart(early.onsets, late.onsets)) ?? sampleB - sampleA;
   // The comparison ends where the requested time of the first tune ends, or where the recording of the second one does.
   seconds = lag < 0 ? seconds + lag : Math.min(seconds, seconds + margin - lag);
   const shift = (trace: TraceResult, by: number) => ({ records: trace.records, count: trace.count, clock: trace.clock, originCycle: trace.originCycle + by * CLOCK[clock] });

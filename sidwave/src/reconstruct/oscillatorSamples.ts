@@ -5,6 +5,7 @@
 // sample) or through the volume register (4 bits), thousands of times per second. The stream is cut into blocks of one player call. Blocks that always follow
 // each other are joined, so a recording that the tune plays several times is stored once.
 
+import { shareSamples } from "./sharedSamples.js";
 import type { TraceResult } from "../engine/types.js";
 import { FAST_VOLUME_MAX_RATE, FAST_VOLUME_MIN_RATE } from "../sidwave18/fastVolumeDigi.js";
 import { oscillatorPeriod, oscillatorRest, oscillatorTop, runCycles } from "../sidwave18/oscillatorDigi.js";
@@ -427,6 +428,11 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   // When the memory is short, the whole stream plays at a lower rate, down to the lowest one that still sounds like it.
   const full = Math.min(volume ? FAST_VOLUME_MAX_RATE : 8000, Math.round(clockHz / period));
   const need = (): number => [...pieces.values()].reduce((sum, { at, levels }) => sum + (at.length ? stored(levels.length) : 0), 0);
+  if (volume && need() > room) {
+    const shared = sharedBlock(stream, clockHz, (sample) => callOf(cycles[sample]!), room, Math.min(full, maxRate));
+    // Its many short parts are worth it only for a clear gain.
+    if (shared && shared.needed < 0.9 * need()) return shared.samples;
+  }
   // Before the rate goes down, samples of a voice are stored as steps of 4 bits.
   packed = !volume && need() > room;
   const needed = need();
@@ -470,6 +476,30 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
       triggers,
     },
   };
+}
+
+/** Two samples in each byte, the first one in the high half. */
+const nibbleText = (data: Uint8Array): string => Buffer.from(Uint8Array.from({ length: Math.ceil(data.length / 2) }, (_, i) => data[2 * i]! << 4 | (data[2 * i + 1] ?? data[2 * i]!))).toString("base64");
+
+/** The samples of a volume stream as recordings that several definitions share, and the memory they need at the full rate. */
+function sharedBlock(stream: SampleStream, clockHz: number, callOf: (sample: number) => number, room: number, highest: number): { needed: number; samples: RecoveredSamples } | undefined {
+  const rest = stream.rest ?? stream.values[0] ?? 15, shared = shareSamples(stream.values, rest, callOf), own = clockHz / stream.period;
+  if (!shared) return undefined;
+  const bytesAt = (rate: number): number => shared.recordings.reduce((sum, data) => sum + Math.ceil(data.length * rate / own / 2) + 2, 4);
+  const rate = Math.round(Math.min(highest, own, own * room / bytesAt(own) * 0.995));
+  if (rate < FAST_VOLUME_MIN_RATE) return undefined;
+  const factor = rate / own, defs: Record<string, Record<string, unknown>> = {}, triggers: Array<{ sample: string; at: number[] }> = [];
+  shared.recordings.forEach((data, i) => { defs[`s${i + 1}`] = { b64: nibbleText(Math.abs(factor - 1) < 0.001 ? data : resample(data, factor)) }; });
+  for (const { recording, skip, at } of shared.starts) {
+    const base = `s${recording + 1}`, from = 2 * Math.round(skip * factor / 2);
+    const name = recording < 0 ? "off" : from ? `${base}-${from}` : base;
+    if (recording < 0) defs.off = { b64: nibbleText(Uint8Array.of(rest, rest)) };
+    else if (from) defs[name] = { of: base, skip: from };
+    const known = triggers.find(({ sample }) => sample === name);
+    if (known) known.at = [...known.at, ...at].sort((a, b) => a - b);
+    else triggers.push({ sample: name, at });
+  }
+  return { needed: bytesAt(own), samples: { bytes: bytesAt(rate), dropped: 0, block: { method: "volume_fast", rate, defs, triggers } } };
 }
 
 /** The levels at `factor` times their rate. A lower rate takes the mean of the samples that fall together. */

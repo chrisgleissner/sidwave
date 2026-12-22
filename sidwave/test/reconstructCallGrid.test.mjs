@@ -1,6 +1,7 @@
 // Rows at absolute call positions: the pattern block grid, write-less player calls, late calls, uneven multispeed spacing,
 // call rates that are not a whole multiple of the frame rate, the VBI play period of a PSID and the start-up steps on the
 // call grid. The inputs are hand-built register traces; no HVSC tune is used.
+import YAML from "yaml";
 import test from "#test/runner";
 import assert from "#test/assert";
 import { blockEntries, callGrid, framePartSpacing, onCallGrid, recoverScore, unevenSpacing } from "../src/reconstruct/recover.ts";
@@ -343,4 +344,20 @@ test("a player that runs once per frame and does not write in some calls keeps t
   assert.ok(Math.abs(grid.rowCycles - FRAME) < 1, `${grid.rowCycles} cycles`);
   // At seven calls in five frames the same pattern is a player that is called at uneven distances.
   assert.equal(free(FRAME * 5 / 7).spacing?.length, 5);
+});
+
+test("samples that start long before the first call of the player are recovered from their first sound", { timeout: 120_000 }, async () => {
+  const writes = [];
+  // The start-up writes every register. The player writes its first note 0.6 seconds later, and the samples start in between.
+  for (let reg = 0; reg < 25; reg += 1) writes.push([0, reg, 0, 5000 + 10 * reg]);
+  let state = 5;
+  const levels = Array.from({ length: 12_000 }, () => { state = (state * 1103515245 + 12345) & 0x7fffffff; return 1 + (state >> 16) % 14; });
+  for (let i = 0; i < 12_000; i += 1) writes.push([0, 24, levels[i], 100_000 + i * 200]);
+  for (let k = 0; k < 90; k += 1) [k & 255, 16, 0, 8, k % 8 < 6 ? 0x41 : 0x40, 9, 0].forEach((value, reg) => writes.push([0, reg, value, 700_000 + k * FRAME + 10 * reg]));
+  writes.sort((a, b) => a[3] - b[3]);
+  const engine = { trace: async () => ({ records: Float64Array.from(writes.flat()), count: writes.length, clock: "PAL", horizonCycles: 2_500_000, originCycle: 0 }) };
+  const { score } = await reconstructSid(new Uint8Array(anySid()), { engine, seconds: 2.5, audible: true });
+  const { defs, triggers } = YAML.parse(score).samples, first = triggers.find(({ at }) => at.includes(0)).sample;
+  const text = Buffer.from(defs[first].b64, "base64").toString("hex"), start = levels.slice(2, 62).map((level) => level.toString(16)).join("");
+  assert.ok(text.slice(0, 80).length === 80 && text.slice(0, 200).includes(start), text.slice(0, 80));
 });

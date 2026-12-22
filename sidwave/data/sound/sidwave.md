@@ -1319,6 +1319,29 @@ voices:
 timeline: [{ bars: 1, layers: { v1: a, v2: a } }]
 ```
 
+A definition `{ of: name, skip: n }` plays the sample `name` without its first `n` samples and takes no memory for data of
+its own. `n` is even. One long recording can so start at many places; the next trigger ends it. The other methods have
+`slice` for this, which stores each part.
+
+```yaml
+sidwave: 1.8
+title: One break, three starts
+tempo: 126
+samples:
+  method: volume_fast
+  rate: 6000
+  defs:
+    break: { synth: { osc: noise, ms: 900, env: { a: 0, d: 300, s: 0.4, r: 200 } } }
+    late: { of: break, skip: 1200 }
+    tail: { of: break, skip: 3600 }
+  triggers:
+    - { sample: break, at_beat: [0, 2] }
+    - { sample: late, at_beat: [1] }
+    - { sample: tail, at_beat: [3, 3.5] }
+voices: []
+timeline: [{ bars: 1 }]
+```
+
 ### Samples through an oscillator
 
 `samples.method: oscillator` plays 8-bit samples through the oscillator of one SID voice instead of 4-bit samples through

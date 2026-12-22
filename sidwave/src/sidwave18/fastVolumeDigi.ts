@@ -50,7 +50,7 @@ export function validateFastVolume(samples: Pick<SidwaveSamples, "rate"> & { tri
 /** The constant for both nibbles that turns the fewest bytes of the samples into the end mark. */
 export function fastVolumeMask(samples: Pick<SidwaveSamples, "defs">): number {
   const pairs = new Array<number>(16).fill(0);
-  for (const { data } of samples.defs.values()) for (const value of data) if (value % 17 === 0) pairs[value / 17]! += 1;
+  for (const { data, of } of samples.defs.values()) if (!of) for (const value of data) if (value % 17 === 0) pairs[value / 17]! += 1;
   return pairs.indexOf(Math.min(...pairs));
 }
 
