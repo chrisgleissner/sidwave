@@ -160,6 +160,8 @@ interface RestartInfo {
   test: boolean;
   /** The restart calls hold no waveform bits (SIDWave 1.5 `hard_restart.wave: none`). */
   silent?: boolean;
+  /** Waveform bits of the restart calls when they differ from those of the note before (SIDWave 1.8). */
+  wave?: number;
   /** The gate goes off and on again in the call of the attack (SIDWave 1.8 `hard_restart.regate`). */
   regate?: boolean;
   /** Cycles that the gate stays off in that call, with `ad` and `sr` (SIDWave 1.8). */
@@ -944,13 +946,13 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
         let test = false;
         for (let k = r; k < start; k++) if (track.ctl[k]! & 8) test = true;
         const silent = track.ctl.subarray(r, start).every((c) => (c & 0xf0) === 0) && (track.ctl[prev.start]! & 0xf0) !== 0;
-        if (start - r <= HARD_RESTART_MAX_FRAMES * restartUnit) restart = { ...restart, calls: start - r, ad: rAd, sr: rSr, test, ...(silent ? { silent } : {}) };
+        if (start - r <= HARD_RESTART_MAX_FRAMES * restartUnit) restart = { ...restart, calls: start - r, ad: rAd, sr: rSr, test, ...(silent ? { silent } : audible ? givenWave(track, r, start) : {}) };
       } else if (audible && start - 1 >= tailStart && mute(start - 1)) {
         // A restart can silence the oscillator and leave the envelope as it is. One whose envelope changes on the way does not.
         while (r - 1 >= tailStart && mute(r - 1) && track.ad[r - 1] === rAd && track.sr[r - 1] === rSr) r--;
         const sounded = !mute(Math.max(prev.start, r - 1));
         const bare = track.ctl.subarray(r, start).every((c) => (c & 0xf0) === 0);
-        if (sounded && start - r <= HARD_RESTART_MAX_FRAMES * restartUnit) restart = { ...restart, calls: start - r, ad: rAd, sr: rSr, test: (track.ctl[start - 1]! & 8) !== 0, ...(bare ? { silent: true } : {}) };
+        if (sounded && start - r <= HARD_RESTART_MAX_FRAMES * restartUnit) restart = { ...restart, calls: start - r, ad: rAd, sr: rSr, test: (track.ctl[start - 1]! & 8) !== 0, ...(bare ? { silent: true } : givenWave(track, r, start)) };
       }
     }
     const seg: NoteSegment = {
@@ -1315,6 +1317,17 @@ function waveName(wave: number): string | undefined {
   return WAVE_NAMES[wave & 0xf0];
 }
 
+/**
+ * The waveform of the restart calls `from` to `to` when it differs from the call before. It matters with the TEST bit too:
+ * noise with another waveform changes the noise register then, and the next noise sounds different.
+ */
+function givenWave(track: Track, from: number, to: number): { wave?: number } {
+  const wave = track.ctl[from]! & 0xf0;
+  if (!wave || from < 1 || (track.ctl[from - 1]! & 0xf0) === wave) return {};
+  for (let k = from; k < to; k++) if ((track.ctl[k]! & 0xf0) !== wave) return {};
+  return { wave };
+}
+
 /** The name of a wavetable step's waveform; `none` (SIDWave 1.5) when no waveform bit is set. */
 function stepWaveName(wave: number, audible = false): string | undefined {
   // Noise combined with other waveforms needs SIDWave 1.8, the version an audible recovery writes.
@@ -1358,7 +1371,7 @@ function carryPulseWidths(segsByTrack: NoteSegment[][], tracks: Track[]): void {
     const first = seg.program[0];
     if (!first) return;
     const { restart: r } = seg;
-    const base = [seg.ad, seg.sr, r.calls, r.ad, r.sr, r.test, r.silent, r.regate, r.off, r.level, seg.continues];
+    const base = [seg.ad, seg.sr, r.calls, r.ad, r.sr, r.test, r.silent, r.wave, r.regate, r.off, r.level, seg.continues];
     const calls = seg.program.map(({ pw, reg, ...call }) => [Object.values(call), reg, relative(pw, first.pw)]);
     const key = JSON.stringify([base, calls]);
     programs.add(`${first.pw}:${key}`);
@@ -1709,7 +1722,7 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
     const hr: Record<string, unknown> = { frames: wholeFrames };
     if (wholeFrames > 0 && (restart.ad || restart.sr)) hr.adsr = [restart.ad >> 4, restart.ad & 15, restart.sr >> 4, restart.sr & 15];
     if (wholeFrames > 0 && restart.test) hr.test = true;
-    if (wholeFrames > 0 && restart.silent) hr.wave = "none";
+    if (wholeFrames > 0 && (restart.silent || restart.wave)) hr.wave = stepWaveName(restart.wave ?? 0, true);
     if (!wholeFrames && restart.regate) hr.regate = restart.off ?? true;
     if (!wholeFrames && restart.off) hr.adsr = [restart.ad >> 4, restart.ad & 15, restart.sr >> 4, restart.sr & 15];
     if (restart.level) hr.start_level = restart.level;
@@ -2565,7 +2578,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
       for (let j = i + 1; segs[j]?.continues; j++) length += segs[j]!.length;
       const room = Math.floor((length - speed) / speed) * speed;
       if (seg.restart.calls > 0 && !seg.phantom && !seg.continues && room < seg.restart.calls) {
-        seg.restart = room > 0 ? { ...seg.restart, calls: room } : { ...seg.restart, calls: 0, ad: 0, sr: 0, test: false, silent: false };
+        seg.restart = room > 0 ? { ...seg.restart, calls: room } : { ...seg.restart, calls: 0, ad: 0, sr: 0, test: false, silent: false, wave: undefined };
         shortenedRestarts++;
       }
     }
@@ -2579,7 +2592,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const groups = new Map<string, NoteSegment[]>();
   for (const seg of allSegs) {
     const r = seg.restart;
-    const key = `${seg.ad}:${seg.sr}:${r.calls}:${r.ad}:${r.sr}:${r.test}:${r.silent ?? false}:${r.regate ?? false}:${r.off ?? 0}:${r.level ?? 0}:${seg.program[0]?.wave}:${seg.continues ?? false}:${seg.carry ?? ""}`;
+    const key = `${seg.ad}:${seg.sr}:${r.calls}:${r.ad}:${r.sr}:${r.test}:${r.silent ?? false}:${r.wave ?? 0}:${r.regate ?? false}:${r.off ?? 0}:${r.level ?? 0}:${seg.program[0]?.wave}:${seg.continues ?? false}:${seg.carry ?? ""}`;
     const list = groups.get(key);
     if (list) list.push(seg);
     else groups.set(key, [seg]);

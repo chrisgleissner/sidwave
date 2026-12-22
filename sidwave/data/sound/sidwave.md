@@ -312,7 +312,7 @@ envelope starts from zero.
 | `frames` | 0..255 | 2 | Frames before the attack. `0` keeps the note's ADSR and only releases the gate (a soft re-gate). |
 | `adsr` | four values 0..15 | `[0, 0, 0, 0]` | ADSR during the restart. |
 | `test` | boolean | false | Holds the oscillator TEST bit during the restart, so the next attack starts in phase. |
-| `wave` | `none` | none | The restart frames hold no waveform bits. |
+| `wave` | `none`, or a waveform of a wavetable step | the waveform of the note before | `none`: the restart frames hold no waveform bits. Since 1.8 also a waveform, such as `noise+saw`. With `test: true` this changes the noise register, so the noise after the attack sounds different. |
 | `regate` | boolean, or cycles 1..2500 | false | Since 1.8, with `frames: 0`: the gate goes off and on again within the call of the attack. The note before sounds until then, and a new attack can start in every call. A number keeps the gate off for that many cycles. With `steady_writes`, the gaps of voices of one SID that start in the same call pass at the same time. |
 | `start_level` | 1..200 | none | Since 1.8: the envelope jumps to this level of 255 before the attack begins, so a slow attack is heard at once. |
 
@@ -327,10 +327,12 @@ tempo: 150
 instruments:
   stab: { waveform: saw, adsr: [0, 6, 4, 2], hard_restart: { frames: 0, regate: 1500, adsr: [0, 0, 0, 0] } }
   swell: { waveform: tri, adsr: [11, 9, 10, 8], hard_restart: { start_level: 60 } }
+  hat: { waveform: noise, adsr: [0, 4, 0, 2], hard_restart: { frames: 1, test: true, wave: noise+saw } }
 voices:
   - { id: 1, instrument: stab, patterns: { a: { length: 0.25, groove: "C3 C3 C4 C3 G3 C3 A#3 C4" } } }
   - { id: 2, instrument: swell, patterns: { a: { length: 2, groove: "G4" } } }
-timeline: [{ bars: 2, layers: { v1: a, v2: a } }]
+  - { id: 3, instrument: hat, patterns: { a: { length: 0.5, groove: "C6 C6 G5 C6" } } }
+timeline: [{ bars: 2, layers: { v1: a, v2: a, v3: a } }]
 ```
 
 ### Wavetable

@@ -1389,7 +1389,7 @@ export interface Instrument {
   waveloop?: number;
   pulsetable?: SidwaveRegisterTable;
   filtertable?: SidwaveRegisterTable;
-  restart?: { frames: number; ad: number; sr: number; test: boolean; silent?: boolean; regate?: boolean; adsr?: boolean; off?: number; level?: number };
+  restart?: { frames: number; ad: number; sr: number; test: boolean; silent?: boolean; wave?: number; regate?: boolean; adsr?: boolean; off?: number; level?: number };
 }
 
 export interface ArrangedNote {
@@ -2696,7 +2696,7 @@ function buildInstrument(voice: SidwaveVoice, fx: Record<string, any>, arp: numb
       ad: ((fx.hard_restart?.adsr?.[0] ?? 0) << 4) | (fx.hard_restart?.adsr?.[1] ?? 0),
       sr: ((fx.hard_restart?.adsr?.[2] ?? 0) << 4) | (fx.hard_restart?.adsr?.[3] ?? 0),
       test: fx.hard_restart?.test ?? false,
-      ...(fx.hard_restart?.wave === "none" ? { silent: true } : {}),
+      ...(fx.hard_restart?.wave === "none" ? { silent: true } : fx.hard_restart?.wave ? { wave: restartWave(String(fx.hard_restart.wave)) } : {}),
       ...(fx.hard_restart?.regate ? { regate: true, adsr: fx.hard_restart.adsr !== undefined, off: fx.hard_restart.regate === true ? 0 : regateTurns(fx.hard_restart.regate) } : {}),
       ...(fx.hard_restart?.start_level ? { level: fx.hard_restart.start_level } : {}),
     } : undefined,
@@ -2791,7 +2791,7 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       }
       if (gateOff < hr) events.push({ frame: wrap(gateOff), order: ORDER.gate, bytes: [OP.GATEOFF] });
       const bytes = !restart ? [OP.HARDRESTART] : !restart.frames
-        ? [OP.GATEOFF] : [OP.RESTART, restart.ad, restart.sr, (restart.test ? 8 : 0) | (restart.silent ? RESTART_SILENT : 0)];
+        ? [OP.GATEOFF] : [OP.RESTART, restart.ad, restart.sr, (restart.test ? 8 : 0) | (restart.silent ? RESTART_SILENT : restart.wave ? RESTART_WAVE | restart.wave : 0)];
       if (!restart?.regate) events.push({ frame: wrap(hr), order: ORDER.gate, bytes });
     } else if (!continues) {
       events.push({ frame: gateOff, order: ORDER.gate, bytes: [OP.GATEOFF] });
@@ -4042,8 +4042,23 @@ va_vf_done:
 
 /** Bit of the control operand of OP.RESTART: drop the waveform bits during the restart. */
 const RESTART_SILENT = 0x80;
+/** Bit of the same operand: its high four bits are the waveform during the restart. */
+const RESTART_WAVE = 0x01;
 
-function customRestartCode(wave: boolean, pulse: boolean, filter: boolean, silent: boolean): string {
+/** The parts of a waveform name and their bits in the control register, in the order of the name. */
+const WAVE_PARTS = [["noise", 0x80], ["tri", 0x10], ["saw", 0x20], ["pulse", 0x40]] as const;
+
+/** The waveform bits of the control register for a name such as `noise+saw`. */
+function restartWave(name: string): number {
+  return name.split("+").reduce((bits, part) => bits | (WAVE_PARTS.find(([known]) => known === part)?.[1] ?? 0), 0);
+}
+
+/** The name for waveform bits, as `hard_restart.wave` takes it. */
+export function restartWaveName(bits: number): string {
+  return WAVE_PARTS.filter(([, bit]) => bits & bit).map(([name]) => name).join("+");
+}
+
+function customRestartCode(wave: boolean, pulse: boolean, filter: boolean, silent: boolean, given: boolean): string {
   return `
 c_restart:
 ${pulse ? "  jsr pt_stop" : ""}
@@ -4055,7 +4070,14 @@ ${wave ? "  lda #0\n  sta v_wtleft,x" : ""}
   sta v_sr,x
   jsr fetch
   sta t_lo
-${silent ? `  lda t_lo
+${given ? `  lsr a
+  bcc cr_plain
+  lda t_lo
+  and #$F8
+  sta v_ctrl,x
+${wave ? "  lda #0\n  sta v_rowbits,x\n  lda #$F8\n  sta v_rowhold,x\n" : ""}  jmp v_read
+cr_plain:
+` : ""}${silent ? `  lda t_lo
   bpl cr_keep
   and #$7F
   sta t_lo
@@ -4577,8 +4599,10 @@ vr_wt_integer:
     playerCode = playerCode.replace("  dec v_wtleft,x\n", "  lda v_wtleft,x\n  beq va_return\n  dec v_wtleft,x\n");
   }
   if (hasRestart) {
+    const restarts = arr.voices.flatMap(({ events }) => events.filter(({ bytes }) => bytes[0] === OP.RESTART).map(({ bytes }) => bytes[3]! as number));
+    const givenWave = restarts.some((bits) => bits & RESTART_WAVE);
     playerCode += customRestartCode(Boolean(hasWavetable), Boolean(hasPulseTable), Boolean(hasFilterTable),
-      arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.RESTART && (bytes[3]! as number) & RESTART_SILENT)));
+      restarts.some((bits) => !(bits & RESTART_WAVE) && bits & RESTART_SILENT), givenWave);
     if (hasWavetable) {
       // A gate-off keeps the TEST bit of the row that is due; the control register can still hold the bit of the row before.
       if (arr.compactColumns) {
@@ -4593,6 +4617,13 @@ vr_wt_integer:
   and #8
   ora t_lo
   jmp vr_wt_ctrl`);
+      // The default restart keeps the waveform; what a restart of another instrument dropped or gave does not stay.
+      if (arr.compactColumns && restarts.some((bits) => bits & (RESTART_WAVE | RESTART_SILENT))) playerCode = playerCode.replace("c_hr:\n", "c_hr:\n  lda #$FE\n  sta v_rowbits,x\n");
+      // The waveform that a restart gives stays in the control register while no row is active.
+      if (givenWave) {
+        playerCode = playerCode.replace("  and #8\n  ora t_lo\n  jmp vr_wt_ctrl", "  and v_rowhold,x\n  ora t_lo\n  jmp vr_wt_ctrl") + `v_rowhold: .byte ${Array<number>(channels).fill(8).join(",")}\n`;
+        for (const label of ["c_gateoff", "c_restart", "c_hr"]) playerCode = playerCode.replace(`${label}:\n`, `${label}:\n  lda #8\n  sta v_rowhold,x\n`);
+      }
     }
   }
   if (hasLegato) {

@@ -19,6 +19,8 @@ SIDWave 1.8 adds the constructs that current SID players use and shorter ways to
 - The player for several SIDs with `player.steady_writes` checks each voice with its own code and sends envelopes, filters and volumes only when they change. It takes about 20 % less time per call, so scores with 400 calls per second for two SIDs fit at 1 MHz more often.
 - A player call that ends just before the next timer interrupt no longer loses that interrupt. The next call came one distance late.
 - Audible recovery keeps the full call rate of fast tunes where it can: only the voices that change in most calls change every second call. It also writes the registers directly when `steady_writes` would make more calls late.
+- `hard_restart.wave` accepts every waveform of a wavetable step in 1.8, for example `noise+saw` with `test: true`, which changes the sound of the noise after the attack. Audible recovery writes it when the restart calls of a tune have a waveform of their own.
+- A default hard restart keeps the waveform of its note again when the restart before it had `wave: none`.
 - Recovery of a program that copies all its registers to the SID without a pause no longer stops with an error: the copies are not taken for samples.
 - `samples.bits: 4` halves the size of oscillator samples: a sample is stored as the steps between its 8-bit values. Audible recoveries use it when the samples of a tune do not fit otherwise.
 - `samples.method: volume_fast` plays 4-bit samples through the volume register at 4 to 10 kHz in about half the CPU time of `volume`, next to three voices of notes.

@@ -470,6 +470,7 @@ function exportGoatTrackerWith(doc: ParsedSidwave, options: EventExportOptions, 
       out.gatetimer = calls;
       out.firstwave = hr.test ? 0x09 : 0x01;
       if (hr.wave === "none") lose(LossCode.HARD_RESTART_APPROXIMATED, "approx", "GoatTracker keeps the waveform during a hard restart; a restart that clears it (wave: none) keeps it.");
+      else if (hr.wave) lose(LossCode.HARD_RESTART_APPROXIMATED, "approx", `GoatTracker keeps the waveform during a hard restart; a restart with a waveform of its own (wave: ${hr.wave}) keeps it too.`);
       const adsr = (hr.adsr[0] << 12) | (hr.adsr[1] << 8) | (hr.adsr[2] << 4) | hr.adsr[3];
       restartAdsr.set(String(adsr), (restartAdsr.get(String(adsr)) ?? 0) + 1);
     }

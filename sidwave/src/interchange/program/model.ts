@@ -154,8 +154,8 @@ export interface ProgramHardRestart {
   calls: number;
   adsr: Adsr;
   test: boolean;
-  /** `none`: the restart also clears the waveform bits (SIDWave `hard_restart.wave: none`). */
-  wave?: "none";
+  /** Waveform during the restart (SIDWave `hard_restart.wave`); `none` clears the waveform bits. */
+  wave?: string;
 }
 
 /**

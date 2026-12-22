@@ -419,7 +419,7 @@
         "frames": { "type": "integer", "minimum": 0, "maximum": 255 },
         "adsr": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 15 }, "minItems": 4, "maxItems": 4 },
         "test": { "type": "boolean", "default": false },
-        "wave": { "const": "none", "description": "The restart calls hold no waveform bits." },
+        "wave": { "enum": ["none", "tri", "saw", "pulse", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse", "noise+tri", "noise+saw", "noise+pulse", "noise+tri+saw", "noise+tri+pulse", "noise+saw+pulse", "noise+tri+saw+pulse"], "description": "Waveform of the restart calls; none holds no waveform bits. Since 1.8 any waveform of a wavetable step. Without it the waveform of the note before stays." },
         "regate": { "oneOf": [{ "type": "boolean" }, { "type": "integer", "minimum": 1, "maximum": 2500 }], "default": false, "description": "Since 1.8, with frames: 0: the gate goes off and on again in the player call of the attack; a number is the time in cycles that it stays off, with adsr." },
         "start_level": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Since 1.8: level of 255 to which the envelope jumps before the attack begins." }
       },
