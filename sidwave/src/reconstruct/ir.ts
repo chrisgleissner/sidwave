@@ -329,6 +329,47 @@ function shapedAttack(writes: TraceWrite[], voice: number, before: Uint8Array): 
   return gate && (attack.off || attack.level) ? attack : undefined;
 }
 
+/**
+ * The IR of a tune that is called at even distances of `period` cycles, with `size` calls joined to one: its registers
+ * are those of the last call. The calls are joined so that as many attacks as possible lie in the first call of a group,
+ * which keeps their time.
+ */
+export function joinCalls(ir: FrameIr, size: number, period: number): FrameIr {
+  const base = ir.calls[0]?.startCycle ?? 0;
+  const slots = ir.calls.map((call) => Math.round((call.startCycle - base) / period));
+  const starts = new Array<number>(size).fill(0);
+  ir.calls.forEach((call, i) => {
+    const before = ir.calls[i - 1];
+    call.sids.forEach((sid, s) => [0, 1, 2].forEach((voice) => {
+      const control = controlRegister(voice);
+      if (sid.regs[control]! & 1 && !(before && before.sids[s]!.regs[control]! & 1)) starts[slots[i]! % size]!++;
+    }));
+  });
+  const phase = starts.indexOf(Math.max(...starts));
+  const calls: IrCall[] = [];
+  let group = -1;
+  ir.calls.forEach((call, i) => {
+    const own = Math.floor((slots[i]! - phase + size) / size), last = calls[calls.length - 1];
+    if (own !== group || !last) {
+      group = own;
+      const startCycle = base + Math.max(0, (own - 1) * size + phase) * period;
+      calls.push({ ...call, index: calls.length, startCycle, endCycle: startCycle + call.endCycle - call.startCycle });
+      return;
+    }
+    calls[calls.length - 1] = {
+      ...last, writes: last.writes + call.writes,
+      sids: call.sids.map((sid, s) => {
+        const before = last.sids[s]!, attacks = { ...before.attacks, ...sid.attacks };
+        return {
+          regs: sid.regs, written: before.written | sid.written, ...(Object.keys(attacks).length ? { attacks } : {}),
+          control: sid.control.map((list, voice) => [...before.control[voice]!, ...list]) as IrSidState["control"],
+        };
+      }),
+    };
+  });
+  return { ...ir, calls, periodCycles: ir.periodCycles * size, callsPerFrame: Math.max(1, Math.round(ir.frameCycles / (period * size))), callsPerFrameExact: ir.frameCycles / (period * size) };
+}
+
 /** Builds the frame-state IR of a packed trace (four Float64 values per write: sid, register, value, cycle). */
 export function buildIr(trace: Float64Array, options: IrOptions = {}): FrameIr {
   const clock = options.clock ?? "PAL";

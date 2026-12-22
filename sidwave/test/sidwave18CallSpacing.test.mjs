@@ -6,7 +6,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
-import { buildIr, splitRepeatedCalls } from "../src/reconstruct/ir.js";
+import { buildIr, joinCalls, splitRepeatedCalls } from "../src/reconstruct/ir.js";
 import { irOfTrace, reconstructSid } from "../src/reconstruct/reconstruct.js";
 import { judgeReplica } from "../src/replica/replica.js";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
@@ -86,6 +86,20 @@ test("eight calls per frame are found although the pause between them is short",
   const writes = Array.from({ length: 800 }, (_, k) => call(Math.round(k * FRAME / 8), k)).flat();
   const { calls } = irOfTrace(traced(writes, 101), { splitRepeats: true, burstGapCycles: 1000 });
   assert.ok(Math.abs(calls.length - 800) <= 1, `${calls.length} calls`);
+});
+
+test("joined calls keep the time of the attacks and the last value of each register", () => {
+  // Eight calls per frame; the gate goes on in calls 9, 25 and 41, so the first call of a pair has an odd number.
+  const step = FRAME / 8;
+  const writes = Array.from({ length: 64 }, (_, k) => [0, 0, k, k * step, 0, 4, k % 16 >= 9 ? 0x41 : 0x40, k * step + 10]).flat();
+  const ir = buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: 8 * FRAME, burstGapCycles: 1000 });
+  assert.equal(ir.calls.length, 64);
+  const joined = joinCalls(ir, 2, step);
+  assert.equal(joined.calls.length, 33);
+  const attack = joined.calls.find(({ sids }) => sids[0].regs[4] & 1);
+  assert.equal(attack.startCycle, 9 * step);
+  assert.equal(attack.sids[0].regs[0], 10);
+  assert.deepEqual(attack.sids[0].control[0], [0x41, 0x41]);
 });
 
 test("a burst of several hundred thousand writes does not exhaust the stack", () => {

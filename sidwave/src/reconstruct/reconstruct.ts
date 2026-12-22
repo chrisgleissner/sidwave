@@ -15,7 +15,7 @@ import { compileSidwaveBytes } from "../sidwaveOps.js";
 import { checkSidwaveCompiles } from "../sidwaveCompiler.js";
 import { psidClock, type SidEngine, type TraceResult } from "../engine/libsidplayfp.js";
 import { fdiff, REGISTER_CLASSES, type FDiffResult, type RegisterClass } from "./fdiff.js";
-import { buildIr, type FrameIr, type IrOptions, type IrClock } from "./ir.js";
+import { buildIr, joinCalls, type FrameIr, type IrOptions, type IrClock } from "./ir.js";
 import { CALL_RATE_TOLERANCE, leadingCalls, recoverScore, turned, withGlobalTable, type LanguageExtension, type RecoveredScore, type RecoverOptions, type UnsupportedFeature } from "./recover.js";
 
 /** What a user needs to know about a recovered score that does not fit one call period at 1 MHz. */
@@ -249,6 +249,9 @@ function bytesPastLimit(text: string): number {
   return 0;
 }
 
+/** Fewest player calls per frame of a tune whose calls are joined when its score needs more than 1 MHz. */
+const JOINED_SPEED = 4.5;
+
 /** Sample rates that are tried when the player and the samples need more than 1 MHz. */
 const FITTING_RATES = [9_000, 8_000, 7_000, 6_000, 5_000];
 
@@ -334,6 +337,18 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   // A player whose samples keep the CPU busy is called once per frame; its few register writes do not show the period.
   const playPeriodCycles = vbiPlayPeriod(file, song, original) ?? (stream && original.calls.length < 1.5 * traced * original.clockHz / original.frameCycles ? original.frameCycles : undefined);
   let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}) });
+  // A player that is called more often than 1 MHz allows for this one: two to four of its calls become one.
+  const tick = recovered.callGrid.playPeriodCycles;
+  if (options.audible && original.frameCycles / tick > JOINED_SPEED && !recovered.document.call_spacing && needsTurbo(recovered.text)) {
+    for (const size of [2, 3, 4]) {
+      const joined = joinCalls(original, size, tick);
+      const slower = recoverScore(joined, { title: options.title, audible: true, sids });
+      if (needsTurbo(slower.text)) continue;
+      original = joined;
+      recovered = slower;
+      break;
+    }
+  }
   // One filter serves all voices of a tune, so an audible recovery writes it as one table instead of once per instrument.
   if (options.audible) recovered = withGlobalTable(original, recovered) ?? recovered;
   if (stream) {
