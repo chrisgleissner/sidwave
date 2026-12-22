@@ -31,16 +31,18 @@ const WRITES = 22;
 /** The timer is read when `period - READ_OFFSET - padding - lateness` cycles are left; the padding makes the low four bits of that 15. */
 const READ_OFFSET = 14;
 /** Longest NMI, from the interrupt to the end of RTI, without padding. */
-const NMI_CYCLES = 94;
+const NMI_CYCLES = 98;
 /** The NMI without the page step of the sample address: what it takes on almost every sample. */
-const COMMON_NMI_CYCLES = 82;
+const COMMON_NMI_CYCLES = 86;
 /** Zero page address of the NMI routine. The KERNAL and BASIC are switched off while the player owns the machine. */
-const ZERO_PAGE = 0x40;
+export const ZERO_PAGE = 0x40;
 const MARGIN = 8;
 /** Cycles that the restart of a looping sample adds before the oscillator is released. */
 const LOOP_DELAY = 19;
 /** Cycles from the timer read in `osc_free` to the last of the four address writes. */
 const FREE_CYCLES = 48;
+/** The timer value to wait for: at high rates less than FREE_CYCLES, because the NMI leaves no more. */
+const freeCycles = (o: OscillatorDigi): number => Math.max(1, Math.min(FREE_CYCLES, o.period - oscillatorNmiCycles(o) - MARGIN));
 export const OSCILLATOR_MAX_RATE = 8_000;
 
 export const oscillatorNmiCycles = (o: OscillatorDigi): number => NMI_CYCLES + padding(o.period);
@@ -93,8 +95,10 @@ export function oscillatorCyclesPerCall(o: OscillatorDigi, fps: number, clock: n
   return (Math.ceil(clock / o.period / fps) + 1) * (COMMON_NMI_CYCLES + padding(o.period)) + 60;
 }
 
+/** Bytes that a late NMI skips, one for each cycle. */
+const SLIDE = 9;
 /** With the longest padding. */
-const NMI_SIZE = 56 + 3 + 7;
+const NMI_SIZE = 60 + 3 + 7;
 const hex2 = (value: number): string => value.toString(16).toUpperCase().padStart(2, "0");
 
 /**
@@ -110,12 +114,15 @@ function nmiRoutine(o: OscillatorDigi, base: number): { bytes: number[]; labels:
   const wait = Array<number>(Math.floor(pad / 2)).fill(0xea);
   // The timer value that an NMI without delay reads. Its low bits are 15, so the EOR leaves the cycles of delay.
   const onTime = o.period - READ_OFFSET - pad;
-  const late = head + wait.length + 7, latch = late + 11, fetch = latch + 10, store = fetch + 5, done = store + 14, restore = done + 3, finish = restore + 3;
+  const late = head + wait.length + 11, latch = late + 2 + SLIDE, fetch = latch + 10, store = fetch + 5, done = store + 14, restore = done + 3, finish = restore + 3;
   const saved = ZERO_PAGE + restore + 1;
   const bytes = [
-    ...(pad % 2 ? [0x8d, saved, 0] : [0x85, saved]), ...wait, 0xad, 0x04, 0xdd, 0x49, onTime, 0x85, ZERO_PAGE + late + 1,
-    // Skips one cycle for each cycle of delay. That is up to 8: a taken branch lets one more instruction run before an interrupt.
-    0x10, 0, 0xc9, 0xc9, 0xc9, 0xc9, 0xc9, 0xc9, 0xc9, 0xc5, 0xea,
+    ...(pad % 2 ? [0x8d, saved, 0] : [0x85, saved]), ...wait, 0xad, 0x04, 0xdd, 0x49, onTime,
+    // A delay longer than the bytes behind the branch goes on without a correction.
+    0xc9, SLIDE + 1, 0xb0, 4 + SLIDE, 0x85, ZERO_PAGE + late + 1,
+    // Skips one cycle for each cycle of delay. That is mostly up to 8: a taken branch lets one more instruction run before an
+    // interrupt. It is more when the interrupt of the player starts just before the NMI, or when a sample starts.
+    0x90, 0, 0xc9, 0xc9, 0xc9, 0xc9, 0xc9, 0xc9, 0xc9, 0xc5, 0xea,
     0xa9, 0x11, 0x8d, ...control, 0xa9, 0x09, 0x8d, ...control, // latch the level, reset the oscillator
     0xad, 0, 0, 0xf0, finish - (fetch + 5), 0x8d, ...frequency, 0xa9, 0x01, 0x8d, ...control, // next sample
     0xe6, ZERO_PAGE + fetch + 1, 0xd0, 2, 0xe6, ZERO_PAGE + fetch + 2,
@@ -125,15 +132,16 @@ function nmiRoutine(o: OscillatorDigi, base: number): { bytes: number[]; labels:
   return { bytes, labels: { osc_fetch: fetch, osc_store: store, osc_done: done, osc_finish: finish } };
 }
 
-/** Adds the NMI and the start and stop commands to the player. */
-export function addOscillatorDigi(code: string, samples: SidwaveSamples, sids: Array<{ address: number }>, o: OscillatorDigi): string {
-  const base = sids[o.chip]!.address + o.channel * 7;
-  const at = (reg: number) => "$" + (base + reg).toString(16).toUpperCase();
+/**
+ * The player with the KERNAL and BASIC switched off while the song plays. The interrupts enter `osc_irq` and a routine of
+ * `size` bytes in the zero page directly; `osc_saved` keeps what was there. Setting `osc_stopped` ends that state.
+ */
+export function ownMachine(code: string, size: number): string {
   // The ROMs stay off while the player owns the machine: the samples may lie under BASIC, and both interrupts reach their
   // routines without the KERNAL. When the song ends, the ROMs and the zero page come back for BASIC.
   const installed = "  sta $0315\n  cli\n  rts\n";
   if (!code.includes(installed)) throw new Error("SIDWAVE player code changed: the end of the installer was not found");
-  code = code.split("#$36").join("#$35").replace(installed, `  sta $0315
+  return code.split("#$36").join("#$35").replace(installed, `  sta $0315
   lda #$35
   sta $01
   cli
@@ -143,7 +151,7 @@ osc_playing:
   sei
   lda #$37
   sta $01
-  ldx #${NMI_SIZE - 1}
+  ldx #${size - 1}
 osc_restore:
   lda osc_saved,x
   sta $${hex2(ZERO_PAGE)},x
@@ -152,7 +160,7 @@ osc_restore:
   cli
   rts
 osc_stopped: .byte 0
-osc_saved: .res ${NMI_SIZE}
+osc_saved: .res ${size}
 osc_irq:
   pha
   txa
@@ -168,6 +176,13 @@ osc_irq:
   pla
   rti
 `);
+}
+
+/** Adds the NMI and the start and stop commands to the player. */
+export function addOscillatorDigi(code: string, samples: SidwaveSamples, sids: Array<{ address: number }>, o: OscillatorDigi): string {
+  const base = sids[o.chip]!.address + o.channel * 7;
+  const at = (reg: number) => "$" + (base + reg).toString(16).toUpperCase();
+  code = ownMachine(code, NMI_SIZE);
   const nmi = nmiRoutine(o, base);
   const equates = Object.entries(nmi.labels).map(([name, offset]) => `${name} = $${hex2(ZERO_PAGE + offset)}`).join("\n");
   const names = [...samples.defs.keys()];
@@ -291,15 +306,18 @@ c_sample:
 ; over at the next NMI, so a recording cut into pieces plays without a gap.
 osc_free:
   lda $DD04
-  cmp #${FREE_CYCLES}
+  cmp #${freeCycles(o)}
   bcc osc_free
+; The video chip can still take 40 cycles, so the NMI is held back until digi_enable: it must not run with half an address.
+  lda #1
+  sta $DD0D
   rts
 digi_enable:
+  lda #$81
+  sta $DD0D
   lda $DD0E
   lsr
   bcs osc_running
-  lda #$81
-  sta $DD0D
   lda #$11
   sta $DD0E
 osc_running:

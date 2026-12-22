@@ -134,7 +134,7 @@ To improve one score instead of the tool, leave out `--reconstruct`, edit the sc
 
 `sidwave reconstruct --audible` differs from the default recovery. The default aims at the same register writes in the same player call, which only few players allow. The audible recovery writes a SIDWave 1.8 score with the call rate of the original, one filter table for the tune, notes that continue with new tables and envelopes, and the samples that a voice plays. Its instruments copy what the player did, so they are longer than instruments that a person would write.
 
-Limits: 45 KB of samples fit in memory. A tune that mixes or pitches its samples while it plays produces new sample data all the time, and only its first seconds fit. The recovery reads one song of the file. A tune with two or three SIDs is recovered, but only the filter of one SID gets a table.
+Limits: 45 KB of samples fit in memory. A tune that mixes or pitches its samples while it plays produces new sample data all the time, which needs more memory. The recovery then lowers the sample rate, down to 4000 Hz, and leaves out what still does not fit. The recovery reads one song of the file. A tune with two or three SIDs is recovered, but only the filter of one SID gets a table.
 
 Tunes of other authors keep their copyright. Keep recovered scores of them private, as you would keep a disassembly.
 

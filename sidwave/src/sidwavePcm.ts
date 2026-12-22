@@ -472,9 +472,9 @@ function cutSample<T extends Uint8Array | Float64Array>(values: T, rate: number,
 }
 
 /** Shared by the score compiler and the host-only WAV preview. */
-export function renderSample(raw: unknown, rate: number, options: SidwaveReadOptions = {}): RenderedSample {
+export function renderSample(raw: unknown, rate: number, options: SidwaveReadOptions = {}, maxRate = 8000): RenderedSample {
   const spec = fields(raw, "sample", SAMPLE_SOURCE_KEYS);
-  if (!Number.isInteger(rate) || rate < 16 || rate > 8000) throw new Error("rate must be an integer in 16..8000");
+  if (!Number.isInteger(rate) || rate < 16 || rate > maxRate) throw new Error(`rate must be an integer in 16..${maxRate}`);
   if (spec.levels !== undefined) throw new Error("levels belongs to samples.method: oscillator");
   const keys = ["synth", "file", "kit", "hex", "b64", "base64"] as const;
   const present = keys.filter((key) => spec[key] !== undefined);

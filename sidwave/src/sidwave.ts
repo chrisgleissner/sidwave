@@ -4,6 +4,7 @@
 // SIDWave Parser and Types
 
 import { oscillatorPeriod, validateOscillatorRate, type OscillatorDigi } from "./sidwave18/oscillatorDigi.js";
+import { FAST_VOLUME_MAX_RATE, validateFastVolume } from "./sidwave18/fastVolumeDigi.js";
 import { expandScore, find18Construct } from "./sidwave18/expand.js";
 import { PACKED_GLOBAL_TABLE_MAX_STEPS } from "./sidwave18/packedGlobalTable.js";
 import { Buffer } from 'node:buffer';
@@ -161,6 +162,8 @@ export interface SidwaveSampleSchedule {
   triggers: SampleTrigger[];
   /** `method: oscillator`: samples play through a SID voice instead of the volume register. */
   oscillator?: OscillatorDigi;
+  /** `method: volume_fast`: the volume register with the KERNAL switched off. */
+  fast?: true;
 }
 
 /** Resolved player commands. A command without a name ends a loop. */
@@ -169,6 +172,8 @@ export interface SidwaveSamples {
   defs: Map<string, RenderedSample>;
   commands: Array<{ chip: number; at: number[]; name?: string; pitch: number; stopChips?: number[] }>;
   oscillator?: OscillatorDigi;
+  /** `method: volume_fast`: the volume register with the KERNAL switched off. */
+  fast?: true;
 }
 
 export interface SidwavePatternDrums extends SidwavePatternCommon {
@@ -971,8 +976,9 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
   if (raw === undefined) return;
   const path = "$.samples";
   const root = requireObject(raw, path, ["rate", "defs", "voices", "triggers", "method", "on_voice"]);
-  let rate = requireNumber(root.rate, path + ".rate", { min: 16, max: 8000, integer: true });
-  if (root.method !== undefined && root.method !== "volume" && root.method !== "oscillator") throw new SidwaveValidationError(path + ".method", "expected volume or oscillator");
+  const fast = root.method === "volume_fast";
+  let rate = requireNumber(root.rate, path + ".rate", { min: 16, max: fast ? FAST_VOLUME_MAX_RATE : 8000, integer: true });
+  if (root.method !== undefined && root.method !== "volume" && root.method !== "oscillator" && !fast) throw new SidwaveValidationError(path + ".method", "expected volume, volume_fast or oscillator");
   let oscillator: OscillatorDigi | undefined;
   if (root.method === "oscillator") {
     const id = requireNumber(root.on_voice ?? 3, path + ".on_voice", { min: 1, max: sids.length * 3, integer: true });
@@ -991,7 +997,7 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
   const add = (name: string, value: unknown, sourcePath: string) => {
     try {
       sources.set(name, value);
-      const sample = oscillator ? renderOscillatorSample(value, rate, oscillator.period, 0, readOptions) : renderSample(value, rate, readOptions);
+      const sample = oscillator ? renderOscillatorSample(value, rate, oscillator.period, 0, readOptions) : renderSample(value, rate, readOptions, fast ? FAST_VOLUME_MAX_RATE : undefined);
       totalBytes += sample.data.length;
       if (totalBytes > 0xc800) {
         throw new Error(`Sample data needs ${totalBytes} bytes and cannot fit below $D000. Use a lower rate or shorter samples`);
@@ -1113,7 +1119,8 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
     });
   }
   if (!triggers.length && !digiLayers) throw new SidwaveValidationError(path, "expected at least one sample trigger");
-  return { rate, defs, triggers, ...(oscillator ? { oscillator } : {}) };
+  if (fast) validateFastVolume({ rate, triggers });
+  return { rate, defs, triggers, ...(oscillator ? { oscillator } : {}), ...(fast ? { fast } : {}) };
 }
 
 function normalizeInstruments(raw: unknown, path: string): Record<string, Record<string, any>> {

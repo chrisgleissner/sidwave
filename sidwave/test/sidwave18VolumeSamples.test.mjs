@@ -3,6 +3,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import YAML from "yaml";
+import { findSampleStream, recoverSamples } from "../src/reconstruct/oscillatorSamples.js";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { reconstructSid } from "../src/reconstruct/reconstruct.js";
@@ -67,10 +68,10 @@ async function recovered(original) {
 const HIT = { synth: { osc: "sine", freq: 300, ms: 180 } };
 
 test("an audible reconstruction gets samples of the volume register back next to the notes", { timeout: 120_000 }, async () => {
-  const tune = score("1.8", [{ id: "main", address: "$D400", model: "8580", volume: 15 }], { defs: { hit: HIT }, triggers: [{ sample: "hit", at_beat: [1, 4, 6] }] });
+  const tune = score("1.8", [{ id: "main", address: "$D400", model: "8580", volume: 15 }], { rate: 5000, defs: { hit: HIT }, triggers: [{ sample: "hit", at_beat: [1, 4, 6] }] });
   const { samples, report } = await recovered(tune);
-  assert.equal(samples.method, undefined);
-  assert.ok(Math.abs(samples.rate - 4000) < 60, `${samples.rate} Hz`);
+  assert.equal(samples.method, "volume_fast");
+  assert.ok(Math.abs(samples.rate - 5000) < 60, `${samples.rate} Hz`);
   // The sound that plays three times is stored once.
   assert.ok(samples.triggers.some(({ at }) => at.length >= 3), JSON.stringify(samples.triggers));
   assert.ok(report.score >= 97, `${report.score} ${JSON.stringify(report.groups.slice(0, 3))}`);
@@ -80,4 +81,114 @@ test("an audible reconstruction of a tune of samples alone keeps their start", {
   const { report } = await recovered({ sidwave: "1.8", title: "Samples alone", tempo: 120, voices: [],
     samples: { rate: 5000, defs: { hit: HIT }, triggers: [{ sample: "hit", at_beat: [2, 3, 5, 6] }] }, timeline: [{ bars: 2 }] });
   assert.ok(report.score >= 95, `${report.score} ${JSON.stringify(report.groups.slice(0, 3))}`);
+});
+
+// ---- method: volume_fast ----
+
+/** Nibbles 1..15 in an order without a pattern that a wrong nibble order would keep. */
+const NIBBLES = Array.from({ length: 700 }, (_, i) => 1 + (i * i + 3 * i) % 15);
+const packed = (nibbles) => Buffer.from(Array.from({ length: nibbles.length / 2 }, (_, i) => nibbles[2 * i] << 4 | nibbles[2 * i + 1])).toString("base64");
+const fast = (samples, extra = {}) => ({ ...score("1.8", [{ id: "main", address: "$D400", model: "8580", volume: 15 }], { method: "volume_fast", rate: 7500, ...samples }), ...extra });
+
+test("volume_fast plays every nibble in order and gives the volume back", async () => {
+  const writes = (await volumeWrites(fast({ defs: { a: { b64: packed(NIBBLES) } }, triggers: [{ sample: "a", bar: 1, beat: 2 }] }), 1.2)).filter(({ seconds }) => seconds > 0.38 && seconds < 0.6);
+  const from = writes.findIndex(({ value }, i) => value !== 15 && NIBBLES.slice(0, 20).every((nibble, k) => writes[i + k]?.value === nibble)) ;
+  assert.ok(from >= 0, `the sample starts: ${writes.slice(0, 12).map(({ value }) => value)}`);
+  assert.deepEqual(writes.slice(from, from + 700).map(({ value }) => value), NIBBLES);
+  assert.ok(writes.slice(from + 700).every(({ value }) => value === 15));
+  const seconds = writes[from + 699].seconds - writes[from].seconds;
+  assert.ok(Math.abs(seconds - 699 * 131 / 985_248) < 0.0001, `${seconds} s for 699 samples`);
+});
+
+test("volume_fast repeats a loop until its end, and a sample can follow another one at once", async () => {
+  const loop = packed([3, 9, 12, 6]);
+  const looped = await volumeWrites(fast({ defs: { l: { b64: loop, loop: true } }, triggers: [{ sample: "l", bar: 1, beat: 1, length_beats: 2 }] }), 1.6);
+  const values = looped.filter(({ seconds }) => seconds > 0.2 && seconds < 0.7).map(({ value }) => value);
+  const start = values.indexOf(3);
+  assert.ok(values.length > 3000);
+  assert.ok(values.slice(start).every((value, i) => value === [3, 9, 12, 6][i % 4]));
+  assert.ok(looped.filter(({ seconds }) => seconds > 1).every(({ value }) => value === 15));
+  // Two sounds of 40 player calls each, the second one directly behind the first.
+  const long = (value) => packed(Array.from({ length: 6200 }, (_, i) => i % 2 ? value : value + 1));
+  const chained = await volumeWrites(fast({ defs: { x: { b64: long(2) }, y: { b64: long(8) } }, triggers: [{ sample: "x", at: [10] }, { sample: "y", at: [50] }] }), 1.9);
+  const sounding = chained.filter(({ seconds }) => seconds > 0.4 && seconds < 1.6);
+  const change = sounding.findIndex(({ value }) => value >= 8);
+  assert.ok(change > 1000);
+  assert.ok(sounding.slice(0, change).every(({ value }) => value === 2 || value === 3));
+  assert.ok(sounding.slice(change).every(({ value }) => value === 8 || value === 9));
+  assert.ok(sounding[change].seconds - sounding[change - 1].seconds < 0.0002);
+});
+
+test("volume_fast leaves time for three moving voices at 7500 Hz", async () => {
+  const lead = { waveform: "pulse", adsr: [0, 4, 9, 3], wavetable: [0, 4, 7, 12].map((n) => ({ wave: "pulse", note: `+${n}`, frames: 1 })), loop: 0, pulsetable: { steps: [{ set: 900, frames: 1 }, { add: 30, frames: 60 }], loop: 1 } };
+  const tune = (method) => ({ ...fast({ method, defs: { l: { b64: packed(NIBBLES), loop: true } }, triggers: [{ sample: "l", bar: 1, beat: 1, length_beats: 8 }] }), instruments: { a: lead },
+    voices: [1, 2, 3].map((id) => ({ id, instrument: "a", patterns: { a: { length: 0.5, groove: "C3 E3 G3 C4 E4 C4 G3 E3" } } })), timeline: [{ bars: 2, layers: { v1: "a", v2: "a", v3: "a" } }] });
+  // The usual method does not fit at 1 MHz.
+  assert.throws(() => bytesOf(tune("volume")), /cycles per (call|NMI)/);
+  const { records, count } = await sharedEngine().trace({ sid: bytesOf(tune("volume_fast")), seconds: 3, sampleRate: 8000, maxRecords: 2_000_000 });
+  const gates = [];
+  for (let i = 0, gate = 0; i < count; i++) if (records[4 * i + 1] === 4) { const on = records[4 * i + 2] & 1; if (on && !gate) gates.push(records[4 * i + 3] / 985_248); gate = on; }
+  // A note lasts half a beat of 0.4 s; the player calls keep their time.
+  gates.slice(1).forEach((at, i) => assert.ok(Math.abs(at - gates[i] - 0.2) < 0.021, `${at - gates[i]} s between notes`));
+  assert.ok(Math.abs(gates.at(-1) - gates[0] - 0.2 * (gates.length - 1)) < 0.021);
+  assert.ok(gates.length >= 13);
+});
+
+test("volume_fast refuses what it cannot play", () => {
+  const one = { defs: { a: { b64: packed(NIBBLES) } } };
+  assert.throws(() => bytesOf(fast({ ...one, rate: 3000, triggers: [{ sample: "a", at: [1] }] })), /needs a rate of 4000 to 10000 Hz/);
+  assert.throws(() => bytesOf(fast({ ...one, triggers: [{ sample: "a", at: [1], pitch: 3 }] })), /takes no pitch/);
+  const sids = [{ id: "l", address: "$D400", model: "8580" }, { id: "r", address: "$D420", model: "8580" }];
+  assert.throws(() => bytesOf({ ...fast({ ...one, triggers: [{ sample: "a", sid: "l", at: [1] }, { sample: "a", sid: "r", at: [90] }] }), sids }), /plays samples on one SID/);
+  assert.throws(() => bytesOf(fast({ ...one, method: "volume", rate: 9000, triggers: [{ sample: "a", at: [1] }] })), /rate/);
+});
+
+test("volume_fast starts samples at its highest rate while another one plays and right after one has ended", async () => {
+  // One call has 200 samples at 10 kHz. The second sample cuts the first one off; the others follow an end at every distance.
+  const samples = { rate: 10_000, defs: { x: { b64: packed(Array.from({ length: 6000 }, (_, i) => 2 + i % 2)) }, y: { b64: packed(Array.from({ length: 198 }, (_, i) => 8 + i % 2)) } },
+    triggers: [{ sample: "x", at: [10] }, { sample: "y", at: Array.from({ length: 40 }, (_, i) => 20 + i) }] };
+  const values = (await volumeWrites(fast(samples), 1.6)).filter(({ seconds }) => seconds > 0.2);
+  assert.ok(values.filter(({ value }) => value === 2 || value === 3).length > 1800);
+  // Each of the 40 starts plays its sample; one that is due at the start of the next may be cut off.
+  const heard = values.filter(({ value }) => value === 8 || value === 9).length;
+  assert.ok(heard > 40 * 196, `${heard} of ${40 * 198}`);
+  assert.ok(values.filter(({ seconds }) => seconds > 1.4).every(({ value }) => value === 15));
+});
+
+/** The trace of a tune that writes `value(i)` to the volume register at the cycles `at`. */
+const volumeTrace = (at, value) => ({ records: Float64Array.from(at.flatMap((cycle, i) => [0, 24, value(i) | 0x10, cycle])), count: at.length, originCycle: 0, horizonCycles: at.at(-1) + 1000 });
+const HZ = 985_248;
+const nibblesOf = (block, name) => [...Buffer.from(block.defs[name].b64, "base64")].flatMap((byte) => [byte >> 4, byte & 15]);
+
+test("a tune that changes its sample rate is recovered at its highest rate, with the length and pitch of each part", () => {
+  // One second at 125 cycles and one at 250, both with a wave of 16 samples.
+  const at = []; let cycle = 5000;
+  for (const [distance, n] of [[125, 7882], [250, 3941]]) for (let i = 0; i < n; i += 1) at.push(cycle += distance);
+  const stream = findSampleStream(volumeTrace(at, (i) => i % 16 < 8 ? 3 : 12), HZ);
+  assert.ok(Math.abs(stream.period - 125) < 0.5, `${stream.period}`);
+  assert.ok(Math.abs(stream.values.length - 2 * 7882) < 20, `${stream.values.length} samples for two seconds`);
+  const changes = (from, to) => { let n = 0; for (let i = from + 1; i < to; i += 1) if (stream.values[i] !== stream.values[i - 1]) n += 1; return n; };
+  assert.ok(Math.abs(changes(1000, 5000) - 500) <= 2);
+  assert.ok(Math.abs(changes(9000, 13_000) - 250) <= 2);
+  stream.cycles.forEach((c, i) => { if (i) assert.ok(c - stream.cycles[i - 1] < 260); });
+});
+
+test("samples that do not fit play at a lower rate before parts are left out", () => {
+  // Eight seconds without a repetition need 32 KB at 8 kHz.
+  let seed = 7;
+  const at = Array.from({ length: 64_000 }, (_, i) => 1000 + i * 123);
+  const values = at.map((_, i) => { if (i % 40 === 0) seed = (seed * 1103515245 + 12345) % 2147483648; return 1 + (seed >> 8) % 14; });
+  const stream = findSampleStream(volumeTrace(at, (i) => values[i]), HZ);
+  const call = HZ / 50, recover = (room) => recoverSamples(stream, HZ, call, (cycle) => (cycle - at[0]) / call, room);
+  const [whole, half, little] = [recover(40_000), recover(20_000), recover(8_000)];
+  assert.equal(whole.block.rate, 8010);
+  assert.equal(whole.dropped, 0);
+  assert.equal(half.dropped, 0);
+  assert.ok(half.block.rate > 4500 && half.block.rate < 5200, `${half.block.rate}`);
+  assert.ok(half.bytes <= 20_000);
+  assert.equal(little.block.rate, 4000);
+  assert.ok(little.dropped > 3 && little.bytes <= 8_000);
+  // The lower rate keeps the length of each piece.
+  const seconds = ({ block }) => Object.keys(block.defs).reduce((sum, name) => sum + nibblesOf(block, name).length / block.rate, 0);
+  assert.ok(Math.abs(seconds(whole) - seconds(half)) < 0.05, `${seconds(whole)} s and ${seconds(half)} s`);
 });

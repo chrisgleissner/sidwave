@@ -6,6 +6,7 @@
 // each other are joined, so a recording that the tune plays several times is stored once.
 
 import type { TraceResult } from "../engine/types.js";
+import { FAST_VOLUME_MAX_RATE, FAST_VOLUME_MIN_RATE } from "../sidwave18/fastVolumeDigi.js";
 import { oscillatorPeriod } from "../sidwave18/oscillatorDigi.js";
 
 /** Shortest and longest sample period, share of the writes that must have it, and least writes per second of a stream. */
@@ -17,12 +18,12 @@ const MIN_WRITES_PER_SECOND = 1500;
 const QUIET_SPAN = 2;
 /** A longer pause between two writes to the volume register is not part of the sample period. */
 const MAX_VOLUME_GAP = 1000;
-/** Highest rate of the player for samples in the volume register. */
-const MAX_VOLUME_RATE = 8000;
 /** Samples after the end of a piece that are kept, so that the next piece can start late without a gap. */
 const TAIL = 24;
 /** Most player calls in one piece: when the memory is short, a long recording is left out in part instead of as a whole. */
 const MAX_PIECE_BLOCKS = 50;
+/** Lowest rate to which a stream is reduced when the memory is short. */
+const LEAST_RATE = 4000;
 /** Largest sample memory of a score. */
 export const MAX_SAMPLE_BYTES = 0xb800;
 
@@ -30,6 +31,8 @@ export interface SampleStream {
   sid: number;
   /** The voice whose oscillator plays the samples; undefined when the volume register does. */
   voice?: number;
+  /** The volume that the tune holds in the pauses between its samples, for a stream in the volume register. */
+  rest?: number;
   /** Cycles between two samples. */
   period: number;
   values: Uint8Array;
@@ -66,9 +69,8 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
       let cycles = 0, near = 0;
       for (const [gap, n] of gaps) if (gap <= MAX_VOLUME_GAP) { cycles += gap * n; near += n; }
       if (near < PERIOD_SHARE * list.length || cycles / near > MAX_PERIOD) continue;
-      const period = cycles / near;
-      const grid = onSampleGrid(records, list, period, trace.originCycle);
-      return { sid: Math.floor(key / 32), period, cycles: grid.cycles, values: grid.values.map((value) => value & 15) };
+      const { period, ...grid } = onOneRate(records, list, cycles / near, clockHz / FAST_VOLUME_MAX_RATE, trace.originCycle);
+      return { sid: Math.floor(key / 32), period, cycles: grid.cycles, values: grid.values.map((value) => value & 15), rest: restingVolume(records, list) };
     }
     const common = [...gaps].sort((a, b) => b[1] - a[1])[0]!;
     if (common[0] < MIN_PERIOD || common[0] > MAX_PERIOD) continue;
@@ -78,6 +80,18 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
     return { sid: Math.floor(key / 32), voice: Math.floor((key % 32) / 7), period: common[0], ...onSampleGrid(records, list, common[0], trace.originCycle) };
   }
   return undefined;
+}
+
+/** The volume that is held longest in the pauses of a stream; full volume for a stream without pauses. */
+function restingVolume(records: Float64Array, list: number[]): number {
+  const held = new Array<number>(16).fill(0);
+  for (let k = 1; k < list.length; k += 1) {
+    const cycles = records[4 * list[k]! + 3]! - records[4 * list[k - 1]! + 3]!;
+    // The stream before the first sample is the start of the program, not a pause.
+    if (cycles > 4 * MAX_VOLUME_GAP && k > MIN_WRITES_PER_SECOND / 10) held[records[4 * list[k - 1]! + 2]! & 15]! += cycles;
+  }
+  const longest = Math.max(...held);
+  return longest ? held.indexOf(longest) : 15;
 }
 
 /**
@@ -100,8 +114,72 @@ function onSampleGrid(records: Float64Array, list: number[], period: number, ori
   return { values: Uint8Array.from(values), cycles: Float64Array.from(cycles) };
 }
 
-/** The trace without the writes of a sample stream. Of a stream in the volume register the filter modes stay, with full volume. */
-export function withoutStream(trace: TraceResult, { sid, voice }: Pick<SampleStream, "sid" | "voice">): TraceResult {
+/** Writes over which the distance of the samples is measured, and the change of it that starts a new section. */
+const RATE_SPAN = 16;
+const RATE_CHANGE = 0.025;
+
+/** The sections of a stream with a constant distance between the samples, as the index of their first write. */
+function rateSections(at: Float64Array): number[] {
+  const starts = [0];
+  const mean = (from: number, to: number): number => (at[to]! - at[from]!) / (to - from);
+  for (let k = 1; k < at.length; k += 1) {
+    const start = starts[starts.length - 1]!;
+    if (at[k]! - at[k - 1]! > MAX_VOLUME_GAP) { starts.push(k); continue; }
+    if (k - start < RATE_SPAN || k + 2 * RATE_SPAN >= at.length || at[k + 2 * RATE_SPAN]! - at[k]! > 2 * RATE_SPAN * MAX_PERIOD) continue;
+    const old = mean(start, k), next = mean(k + RATE_SPAN, k + 2 * RATE_SPAN);
+    if (Math.abs(mean(k, k + RATE_SPAN) / old - 1) < RATE_CHANGE || Math.abs(next / old - 1) < RATE_CHANGE) continue;
+    // The change lies where the distances before it fit the old value best and those behind it the new one.
+    let best = k, least = Infinity;
+    for (let j = k; j <= k + RATE_SPAN; j += 1) {
+      let error = 0;
+      for (let i = k; i < k + 2 * RATE_SPAN; i += 1) error += Math.abs(at[i + 1]! - at[i]! - (i < j ? old : next));
+      if (error < least) { least = error; best = j; }
+    }
+    starts.push(best);
+    k = best;
+  }
+  return starts;
+}
+
+/**
+ * The samples of the volume register at one distance. A tune can change the rate of its interrupt to change the pitch of
+ * a sound, but the player has one rate, so the sections with another rate are written at the highest one that the tune
+ * uses for a twentieth of its time or more.
+ */
+function onOneRate(records: Float64Array, list: number[], mean: number, least: number, origin: number): { period: number; values: Uint8Array; cycles: Float64Array } {
+  const at = Float64Array.from(list, (i) => records[4 * i + 3]! - origin);
+  const starts = rateSections(at);
+  const sections = starts.map((from, i) => {
+    const to = starts[i + 1] ?? at.length, joins = to < at.length && at[to]! - at[to - 1]! <= MAX_VOLUME_GAP;
+    const cycles = to - from > 1 ? (joins ? at[to]! - at[from]! : (at[to - 1]! - at[from]!) * (to - from) / (to - from - 1)) : mean;
+    return { from, to, cycles, distance: cycles / (to - from) };
+  });
+  const total = sections.reduce((sum, { cycles }) => sum + cycles, 0);
+  let period = mean, share = 0;
+  for (const { cycles, distance } of [...sections].sort((a, b) => a.distance - b.distance)) {
+    share += cycles;
+    if (share < total / 20) continue;
+    if (distance < mean * (1 - RATE_CHANGE)) period = distance;
+    break;
+  }
+  period = Math.max(period, least);
+  if (sections.every(({ distance, cycles }) => Math.abs(distance / period - 1) < RATE_CHANGE || cycles < RATE_SPAN * period)) return { period, ...onSampleGrid(records, list, period, origin) };
+  const values: number[] = [], cycles: number[] = [];
+  for (const { from, to, cycles: length, distance } of sections) {
+    const last = cycles[cycles.length - 1];
+    if (last !== undefined) for (let k = 1, missed = Math.round((at[from]! - last) / period) - 1; k <= missed; k += 1) { values.push(values[values.length - 1]!); cycles.push(last + k * period); }
+    const same = Math.abs(distance / period - 1) < 0.01, n = same ? to - from : Math.max(1, Math.round(length / period));
+    for (let k = 0; k < n; k += 1) {
+      const i = same ? from + k : Math.min(to - 1, from + Math.floor((k + 0.5) * period / distance));
+      values.push(records[4 * list[i]! + 2]!);
+      cycles.push(same ? at[i]! : at[from]! + k * period);
+    }
+  }
+  return { period, values: Uint8Array.from(values), cycles: Float64Array.from(cycles) };
+}
+
+/** The trace without the writes of a sample stream. Of a stream in the volume register the filter modes stay, with the volume of the pauses. */
+export function withoutStream(trace: TraceResult, { sid, voice, rest = 15 }: Pick<SampleStream, "sid" | "voice" | "rest">): TraceResult {
   let mode = -1;
   const kept: number[] = [];
   let firstSid = Infinity;
@@ -114,7 +192,7 @@ export function withoutStream(trace: TraceResult, { sid, voice }: Pick<SampleStr
     if (own && voice === undefined && reg === 24) {
       if (value >> 4 === mode) continue;
       mode = value >> 4;
-      value |= 15;
+      value = value & 0xf0 | rest;
     }
     kept.push(trace.records[4 * i]!, reg, value, trace.records[4 * i + 3]!);
   }
@@ -156,7 +234,7 @@ function soundGrid(values: Uint8Array, size: number, span: number): number[] {
   return starts;
 }
 
-/** Writes a stream as sample definitions with their player calls. `callOf` gives the player call at a cycle of the trace. */
+/** Writes a stream as sample definitions with their player calls. `callOf` gives the player call at a cycle of the trace, with the part of the call that has passed. */
 export function recoverSamples(stream: SampleStream, clockHz: number, callCycles: number, callOf: (cycle: number) => number, room = MAX_SAMPLE_BYTES): RecoveredSamples | undefined {
   const { values, cycles, period, voice } = stream;
   const volume = voice === undefined;
@@ -182,7 +260,9 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
     for (let i = 0; i < block.length; i += 1) { const v = block.charCodeAt(i); if (v < low) low = v; if (v > high) high = v; }
     return high - low <= span;
   };
-  const sounding = blocks.map((text) => !quiet(text));
+  // In the volume register a held value other than the one of the pauses counts as sound, because the change between the
+  // two is a click.
+  const sounding = blocks.map((text) => !quiet(text) || (volume && text.charCodeAt(0) !== stream.rest));
   /** Whether block `i` and the one behind it follow each other without a pause. */
   const runsOn = (i: number): boolean => i + 1 < blocks.length && sounding[i]! && sounding[i + 1]! && starts[i + 1] === starts[i]! + size;
   // Two blocks are joined when the first is always followed by the second and the second always follows the first.
@@ -195,7 +275,7 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   });
   const joined = (i: number): boolean => i > 0 && runsOn(i - 1) && blocks[i] !== blocks[i - 1]
     && after.get(blocks[i - 1]!)!.size === 1 && before.get(blocks[i]!)!.size === 1;
-  const pieces = new Map<string, { name: string; at: number[]; levels: Uint8Array; blocks: number }>();
+  const pieces = new Map<string, { name: string; at: number[]; levels: Uint8Array; blocks: number; ends?: boolean; lead?: Uint8Array }>();
   for (let i = 0, end = 0; i < blocks.length; i = Math.max(end, i + 1)) {
     if (!sounding[i]) continue;
     end = i + 1;
@@ -204,7 +284,8 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
     const key = text.slice(from, from + (end - i) * size);
     let piece = pieces.get(blocks[i]!);
     if (!piece) {
-      const next = runsOn(end - 1) ? TAIL : 0;
+      // Behind the last block of a sound comes what is left of the sound before the next one starts its own grid.
+      const next = runsOn(end - 1) ? TAIL : volume ? Math.max(0, Math.min(size, (starts[end] ?? values.length) - starts[end - 1]! - size)) : 0;
       piece = { name: `s${pieces.size + 1}`, at: [], levels: values.slice(from, from + key.length + next), blocks: end - i };
       pieces.set(blocks[i]!, piece);
     } else if (end - i > piece.blocks) {
@@ -212,10 +293,37 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
       piece.levels = values.slice(from, from + key.length);
       piece.blocks = end - i;
     }
-    const at = callOf(cycles[from]!);
+    const early = -callOf(cycles[from]!);
+    if (early > 0) {
+      // The part of a sound that the score can still play when the sound starts before the first call.
+      const levels = values.slice(from + Math.round(early * callCycles / period), from + key.length);
+      if (levels.length > period / callCycles && !pieces.has("early")) pieces.set("early", { name: `s${pieces.size + 1}`, at: [0], levels, blocks: end - i });
+      continue;
+    }
+    const follows = after.get(blocks[end - 1]!)!;
+    piece.ends = volume && follows.size === 1 && follows.has("");
+    // A piece that starts within a call starts with the call, behind the samples that lie in between, unless other sounds
+    // than the first time can come before it.
+    piece.lead ??= before.get(blocks[i]!)!.size > 1 ? new Uint8Array(0)
+      : values.slice(Math.max(0, from - Math.floor((callOf(cycles[from]!) + 1e-6) % 1 * callCycles / period)), from);
+    const at = Math.round(callOf(cycles[from]!) - piece.lead.length * period / callCycles);
     if (at >= 0 && piece.at[piece.at.length - 1] !== at) piece.at.push(at);
   }
-  // When the memory is short, the pieces that sound longest per byte stay.
+  for (const piece of pieces.values()) {
+    if (piece.ends) {
+      // The last block is filled up with the value that the stream stops on.
+      let length = piece.levels.length;
+      while (length > 1 && piece.levels[length - 2] === piece.levels[length - 1]) length -= 1;
+      piece.levels = piece.levels.slice(0, length);
+    }
+    if (piece.lead?.length) piece.levels = Uint8Array.from([...piece.lead, ...piece.levels]);
+  }
+  // When the memory is short, the whole stream plays at a lower rate, down to the lowest one that still sounds like it.
+  const full = Math.min(volume ? FAST_VOLUME_MAX_RATE : 8000, Math.round(clockHz / period));
+  const needed = [...pieces.values()].reduce((sum, { at, levels }) => sum + (at.length ? stored(levels.length) : 0), 0);
+  const rate = needed > room ? Math.min(full, Math.max(LEAST_RATE, Math.floor(full * room / needed * 0.995))) : full;
+  if (rate < full) for (const piece of pieces.values()) piece.levels = resample(piece.levels, rate / full);
+  // What still does not fit is left out: the pieces that sound longest per byte stay.
   let bytes = 0, dropped = 0;
   const kept = [...pieces.values()].filter((piece) => piece.at.length).sort((a, b) => b.at.length - a.at.length || a.at[0]! - b.at[0]!).filter((piece) => {
     if (bytes + stored(piece.levels.length) > room) { dropped += piece.at.length * piece.blocks * size * period / clockHz; return false; }
@@ -223,15 +331,14 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
     return true;
   }).sort((a, b) => a.at[0]! - b.at[0]!);
   if (!kept.length) return undefined;
-  const rate = Math.min(MAX_VOLUME_RATE, Math.round(clockHz / period));
   const triggers = kept.map(({ name, at }) => ({ sample: name, at }));
   if (volume) {
-    const factor = period * rate / clockHz;
+    const factor = period * full / clockHz;
     const nibbles = (levels: Uint8Array): string => {
       const data = Math.abs(factor - 1) < 0.001 ? levels : resample(levels, factor);
       return Buffer.from(Uint8Array.from({ length: Math.ceil(data.length / 2) }, (_, i) => data[2 * i]! << 4 | (data[2 * i + 1] ?? data[2 * i]!))).toString("base64");
     };
-    return { bytes, dropped, block: { rate, defs: Object.fromEntries(kept.map(({ name, levels }) => [name, { b64: nibbles(levels) }])), triggers } };
+    return { bytes, dropped, block: { ...(rate >= FAST_VOLUME_MIN_RATE ? { method: "volume_fast" } : {}), rate, defs: Object.fromEntries(kept.map(({ name, levels }) => [name, { b64: nibbles(levels) }])), triggers } };
   }
   // The score's period is the nearest one its player can use.
   const played = oscillatorPeriod(clockHz, rate);
@@ -239,13 +346,20 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
     bytes, dropped,
     block: {
       method: "oscillator", on_voice: stream.sid * 3 + voice + 1, rate,
-      defs: Object.fromEntries(kept.map(({ name, levels }) => [name, { levels: Buffer.from(played === period ? levels : resample(levels, period / played)).toString("base64") }])),
+      defs: Object.fromEntries(kept.map(({ name, levels }) => [name, { levels: Buffer.from(rate === full && played === period ? levels : resample(levels, period * full / rate / played)).toString("base64") }])),
       triggers,
     },
   };
 }
 
+/** The levels at `factor` times their rate. A lower rate takes the mean of the samples that fall together. */
 function resample(levels: Uint8Array, factor: number): Uint8Array {
+  if (factor < 0.95) return Uint8Array.from({ length: Math.max(1, Math.floor(levels.length * factor)) }, (_, i) => {
+    let sum = 0;
+    const from = i / factor, to = Math.min(levels.length, (i + 1) / factor);
+    for (let k = Math.floor(from); k < to; k += 1) sum += levels[k]! * (Math.min(k + 1, to) - Math.max(k, from));
+    return Math.round(sum / (to - from));
+  });
   return Uint8Array.from({ length: Math.max(1, Math.round(levels.length * factor)) }, (_, i) => {
     const at = i / factor, k = Math.min(levels.length - 1, Math.floor(at)), f = at - k;
     return Math.round(levels[k]! * (1 - f) + levels[Math.min(levels.length - 1, k + 1)]! * f);

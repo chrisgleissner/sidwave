@@ -291,7 +291,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     const silent = recovered;
     let room = MAX_SAMPLE_BYTES;
     for (let tries = 0; tries < 4 && room > 0; tries += 1) {
-      const samples = recoverSamples(stream, original.clockHz, callCycles, (cycle) => Math.round((cycle - first) / callCycles), room);
+      const samples = recoverSamples(stream, original.clockHz, callCycles, (cycle) => (cycle - first) / callCycles, room);
       if (!samples) break;
       recovered = withSamples(silent, samples);
       const excess = bytesPastLimit(recovered.text);

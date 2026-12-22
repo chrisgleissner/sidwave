@@ -793,7 +793,7 @@ A score of samples alone has `voices: []`.
 
 | Field | Type, range | Meaning |
 | --- | --- | --- |
-| `rate` | 16..8000 Hz, integer | Base sample rate. |
+| `rate` | 16..8000 Hz, integer | Base sample rate; up to 10000 Hz with `method: volume_fast` (since 1.8). |
 | `defs` | map name → definition, at most 255 | Samples. |
 | `voices`, `triggers` | lists of schedule entries, at most 255 each | Schedules on the song timeline (not with `songs`). |
 
@@ -1277,6 +1277,32 @@ voices:
 timeline: [{ bars: 1, layers: { d1: a } }]
 ```
 
+### Faster samples through the volume register
+
+`samples.method: volume_fast` plays the same 4-bit samples as `volume` in about half the CPU time, so that three voices of
+notes run next to samples of 7 to 10 kHz. It plays samples on one SID, at one rate of 4000 to 10000 Hz, without `pitch`.
+The KERNAL is switched off while the song plays; the display stays on.
+
+```yaml
+sidwave: 1.8
+title: Drums at 8 kHz
+tempo: 126
+samples:
+  method: volume_fast
+  rate: 8000
+  defs:
+    kick: { kit: kick }
+    snare: { kit: snare }
+  triggers:
+    - { sample: kick, at_beat: [0, 2] }
+    - { sample: snare, at_beat: [1, 3] }
+instruments: { arp: { waveform: pulse, adsr: [0, 6, 9, 2], wavetable: [{ note: "+0" }, { note: "+7" }, { note: "+12" }], loop: 0 } }
+voices:
+  - { id: 1, instrument: arp, patterns: { a: { length: 0.5, groove: "E3 E3 G3 E3 D3 D3 B2 D3" } } }
+  - { id: 2, instrument: arp, patterns: { a: { length: 0.5, groove: "E2 E2 E3 E2 G2 G2 D2 D3" } } }
+timeline: [{ bars: 1, layers: { v1: a, v2: a } }]
+```
+
 ### Samples through an oscillator
 
 `samples.method: oscillator` plays 8-bit samples through the oscillator of one SID voice instead of 4-bit samples through
@@ -1284,7 +1310,7 @@ the volume register. The other voices and the filter are not affected.
 
 | Field | Type, range | Default | Meaning |
 | --- | --- | --- | --- |
-| `method` | `volume`, `oscillator` | `volume` | How samples reach the output. |
+| `method` | `volume`, `volume_fast`, `oscillator` | `volume` | How samples reach the output. |
 | `on_voice` | 2..30 | 3 | With `oscillator`: the voice that plays the samples, the second or third of its SID. It cannot be in `voices`. |
 | `levels` (in a definition) | base64 text | none | With `oscillator`: the exact 8-bit values, one byte each. Combines with `loop` only and takes no `pitch`. |
 

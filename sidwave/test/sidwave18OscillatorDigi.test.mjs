@@ -117,3 +117,26 @@ test("a SID file of several songs with samples is refused, because its start rou
   const { prg } = compileSidwaveToPrg(doc);
   assert.throws(() => compileSidwaveToSid(doc, prg), /a SID file with samples holds one song/);
 });
+
+test("a long sample plays to its end next to the notes at every rate, also when another one cuts it off", { timeout: 120_000 }, async () => {
+  // An NMI that comes more than nine cycles late, for example behind the interrupt of the player, must not run into the
+  // middle of an instruction: the program would stop. That took up to two seconds of samples to happen.
+  const levels = (n) => Buffer.from(Uint8Array.from({ length: n }, (_, i) => 60 + i % 90)).toString("base64");
+  for (const rate of [4400, 5000, 5692, 8000]) {
+    const doc = score({ rate, defs: { long: { levels: levels(20_000) }, short: { levels: levels(900) } }, triggers: [{ sample: "long", at: [10] }, { sample: "short", at: [120, 125, 131, 138] }] },
+      undefined, { timeline: ["s", "s", "s"] });
+    const { records, count, originCycle } = await createLibsidplayfpEngine({ emulation: "sidlite" }).trace({ sid: sid(doc), seconds: 4.5, sampleRate: 8000, maxRecords: 2_000_000 });
+    const at = [], notes = [];
+    for (let i = 0; i < count; i += 1) {
+      if (records[4 * i + 1] === 15) at.push((records[4 * i + 3] - originCycle) / 985_248);
+      if (records[4 * i + 1] === 4) notes.push((records[4 * i + 3] - originCycle) / 985_248);
+    }
+    const period = oscillatorPeriod(985_248, rate) / 985_248;
+    const long = at.filter((t) => t > 0.35 && t < 2.35).length;
+    assert.ok(Math.abs(long - 2 / period) < 0.01 * long, `${long} samples in 2 s at ${rate} Hz`);
+    // The last short sample ends the first one, and the notes go on.
+    const end = 0.02 * 138 + 900 * period;
+    assert.ok(at.filter((t) => t > end + 0.1).length < 5, `${at.at(-1)} s`);
+    assert.ok(notes.at(-1) > 4.2);
+  }
+});

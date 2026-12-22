@@ -119,11 +119,11 @@ export interface ReplicaOptions {
 
 export interface ReplicaResult { report: ReplicaReport; original: Int16Array; replica: Int16Array }
 
-/** The lag at which most attacks of the two tunes fall together, exact to the median of their distances. */
-export function findStart(a: Onset[][], b: Onset[][]): number {
+/** The lag at which most attacks of the two tunes fall together, exact to the median of their distances; undefined without attacks that can belong together. */
+export function findStart(a: Onset[][], b: Onset[][]): number | undefined {
   const votes: number[] = [];
   a.forEach((voice, v) => voice.slice(0, 16).forEach((x) => (b[v] ?? []).slice(0, 16).forEach((y) => { if (Math.abs(y.time - x.time) < 3) votes.push(y.time - x.time); })));
-  if (!votes.length) return 0;
+  if (!votes.length) return undefined;
   const residuals = (lag: number) => a.flatMap((voice, v) => {
     const other = b[v] ?? [];
     const out: number[] = [];
@@ -143,20 +143,30 @@ export function findStart(a: Onset[][], b: Onset[][]): number {
   return best + (rest.length ? rest[rest.length >> 1]! : 0);
 }
 
+/** The time of the first sample in the volume register, for tunes whose notes do not give a lag; 0 without one. */
+function firstSample({ chips, steps }: Timeline): number {
+  // One or two steps are the volume writes of the program's start, not a sound.
+  for (let t = 0; t + 3 < steps; t += 1) if (chips.some((chip) => chip.stream.subarray(t, t + 4).every(Boolean))) return t * STEP_SECONDS;
+  return 0;
+}
+
 function modelsOf(bytes: Uint8Array, chips: number): Array<"6581" | "8580"> {
   const file = parseSidFile(bytes);
   return Array.from({ length: chips }, (_, i) => (file.sidModels[i] === "6581" ? "6581" : "8580"));
 }
 
 export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput, options: ReplicaOptions): Promise<ReplicaResult> {
-  const { seconds } = options;
+  let { seconds } = options;
   const clock: SidClock = parseSidFile(original.bytes).clock === "NTSC" ? "NTSC" : "PAL";
   const model = modelsOf(original.bytes, 1)[0]!;
   // The replica is traced a little longer, because it may start later.
   const margin = 1.5;
   const request = (input: ReplicaInput) => ({ sid: input.bytes, clock, seconds: seconds + margin, ...(input.song === undefined ? {} : { song: input.song }), ...(options.signal ? { signal: options.signal } : {}) });
   const [ta, tb] = [await options.engine.trace({ ...request(original), sampleRate: 8000, maxRecords: WHOLE_TUNE_RECORDS }), await options.engine.trace({ ...request(replica), sampleRate: 8000, maxRecords: WHOLE_TUNE_RECORDS })];
-  const lag = findStart(buildTimeline(ta, Math.min(seconds, 40)).onsets, buildTimeline(tb, Math.min(seconds, 40)).onsets);
+  const [early, late] = [buildTimeline(ta, Math.min(seconds, 40)), buildTimeline(tb, Math.min(seconds, 40))];
+  const lag = findStart(early.onsets, late.onsets) ?? firstSample(late) - firstSample(early);
+  // The comparison ends where the requested time of the first tune ends, or where the recording of the second one does.
+  seconds = lag < 0 ? seconds + lag : Math.min(seconds, seconds + margin - lag);
   const shift = (trace: TraceResult, by: number) => ({ records: trace.records, count: trace.count, clock: trace.clock, originCycle: trace.originCycle + by * CLOCK[clock] });
   // Only the later one is moved, so that nothing is cut off at the start.
   const a = buildTimeline(shift(ta, Math.max(0, -lag)), seconds);

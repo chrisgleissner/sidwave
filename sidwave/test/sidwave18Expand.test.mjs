@@ -7,6 +7,8 @@ import assert from "#test/assert";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveToPrg, layOutTables } from "../src/sidwaveCompiler.js";
 import { expandScore } from "../src/sidwave18/expand.js";
+import { compileSidwaveBytes } from "../src/sidwaveOps.js";
+import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
 
 const score = (instruments, groove, more = {}) => ({
   sidwave: "1.8", title: "t", tempo: 150, sids: [{ id: "sid1", address: "$D400", model: "8580" }], instruments,
@@ -18,9 +20,18 @@ const same = (a, b, message) => assert.deepEqual([...compile(a)], [...compile(b)
 const groove = "C4 - E4 -";
 const pulse = { waveform: "pulse", adsr: [0, 6, 8, 3], pulse_width: 0.5 };
 
-test("a 1.7 score compiles to the same bytes with the version changed to 1.8", () => {
+test("a 1.7 score writes the same to the SID with the version changed to 1.8, from a smaller file", async () => {
   const doc = score({ a: { ...pulse, wavetable: [{ note: "+0" }, { note: "+7" }], loop: 0 } }, "C4 ~ (E4 G4)");
-  same(doc, { ...doc, sidwave: "1.7" });
+  const play = async (sidwave) => {
+    const bytes = new Uint8Array(compileSidwaveBytes(parseSidwave(YAML.stringify({ ...doc, sidwave })), { format: "sid", loop: true }).bytes);
+    const { records, count } = await sharedEngine().trace({ sid: bytes, seconds: 4, sampleRate: 8000, maxRecords: 200_000 });
+    // Register, value and player call; the cycle within a call differs, because 1.8 leaves out data that the song does not use.
+    return { bytes, writes: Array.from({ length: count }, (_, i) => [records[4 * i + 1], records[4 * i + 2], Math.round(records[4 * i + 3] / 19_656)].join(":")) };
+  };
+  const [old, current] = [await play("1.7"), await play("1.8")];
+  assert.ok(old.writes.length > 1000);
+  assert.deepEqual(current.writes, old.writes);
+  assert.ok(current.bytes.length < old.bytes.length);
 });
 
 test("a 1.7 score that uses a 1.8 construct is told to change the version, with the path", () => {

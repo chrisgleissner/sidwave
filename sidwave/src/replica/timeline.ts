@@ -13,6 +13,9 @@ export const CLOCK: Record<"PAL" | "NTSC", number> = { PAL: 985_248, NTSC: 1_022
  * skips values and sees different ones in two equal tunes.
  */
 export const STEP_SECONDS = 0.0025;
+/** A stream in the volume register that repeats one value for this long is silent. */
+const HELD_SECONDS = 0.0125;
+const MOVING = -1, UNSEEN = -2;
 /** The number of grid steps that last this long. */
 export const stepsIn = (seconds: number): number => Math.round(seconds / STEP_SECONDS);
 /** Writes to one register closer than this belong to a sample stream, not to a player call. */
@@ -107,6 +110,10 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
   const regs = ids.map(() => new Uint8Array(32));
   const env = ids.map(() => [0, 1, 2].map(() => ({ level: 0, peak: 0, attack: false, at: originCycle, stream: -1 })));
   const volumeStream = ids.map(() => -1);
+  /** Lowest and highest sample of each voice in each step; the lowest is 255 without samples. */
+  const moves = ids.map(() => [0, 1, 2].map(() => ({ low: new Uint8Array(steps).fill(255), high: new Uint8Array(steps) })));
+  /** The value of the volume samples in each step: MOVING for more than one, UNSEEN without samples. */
+  const held = ids.map(() => new Int8Array(steps).fill(UNSEEN));
 
   /** Advances one envelope to `cycle` with the registers that were valid since its last update. */
   const advance = (c: number, v: number, cycle: number) => {
@@ -145,7 +152,7 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
       if (reg > 24) continue;
       const stream = marks.get(`${c}:${reg}`)![slot[i]!]!;
       if (reg === 24) {
-        if (stream) { volumeStream[c] = cycle; inStream.add(`${c}`); regs[c]![24] = (value & 0xf0) | (regs[c]![24]! & 15); } else regs[c]![24] = value;
+        if (stream) { volumeStream[c] = cycle; inStream.add(`${c}`); const seen = held[c]!; if (seen[step]! >= 0 || seen[step] === UNSEEN) seen[step] = seen[step] === UNSEEN || seen[step] === (value & 15) ? value & 15 : MOVING; regs[c]![24] = (value & 0xf0) | (regs[c]![24]! & 15); } else regs[c]![24] = value;
         continue;
       }
       if (reg > 20) { regs[c]![reg] = value; continue; }
@@ -176,21 +183,43 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
         row.sr[step] = r[o + 6]!;
         const streams = inStream.has(`${c}:${v}`);
         const seen = span.get(`${c}:${v}`);
-        const quiet = streams && seen !== undefined && seen[1] - seen[0] <= QUIET_STREAM;
+        if (seen) { moves[c]![v]!.low[step] = seen[0]; moves[c]![v]!.high[step] = seen[1]; }
         // An oscillator that stands still puts out a constant level, which nobody hears.
-        const silent = quiet || (!streams && row.freq[step] === 0), e = env[c]![v]!;
+        const silent = !streams && row.freq[step] === 0, e = env[c]![v]!;
         row.env[step] = silent ? 0 : e.level;
         row.peak[step] = silent ? 0 : e.peak;
         e.peak = e.level;
-        row.stream[step] = Number(streams && !quiet);
+        row.stream[step] = Number(streams);
       }
       chip.cutoff[step] = (r[21]! & 7) | (r[22]! << 3);
       chip.resonance[step] = r[23]! >> 4;
       chip.route[step] = r[23]! & 7;
       chip.mode[step] = r[24]! >> 4;
-      chip.volume[step] = r[24]! & 15;
+      // Samples move the volume all the time. What they do to the voices is part of the sound of the samples.
+      chip.volume[step] = inStream.has(`${c}`) ? 15 : r[24]! & 15;
       chip.stream[step] = Number(inStream.has(`${c}`));
     });
   }
+  // Samples of a voice are silent where they move little around a step, so that a quiet wave does not count as pauses.
+  moves.forEach((voices, c) => voices.forEach(({ low, high }, v) => {
+    const row = chips[c]!.voices[v]!, around = stepsIn(HELD_SECONDS / 2);
+    const stream = row.stream.slice();
+    for (let t = 0; t < steps; t += 1) {
+      if (!stream[t]) continue;
+      let least = 255, most = 0;
+      for (let u = Math.max(0, t - around); u <= Math.min(steps - 1, t + around); u += 1) if (stream[u]) { least = Math.min(least, low[u]!); most = Math.max(most, high[u]!); }
+      if (most - least <= QUIET_STREAM) { row.stream[t] = 0; row.env[t] = 0; row.peak[t] = 0; }
+    }
+  }));
+  // A stream that repeats one value for longer than a period of its lowest tone is silent and holds that volume.
+  held.forEach((seen, c) => {
+    const chip = chips[c]!;
+    for (let from = 0; from < steps;) {
+      let to = from + 1;
+      while (to < steps && seen[to] === seen[from]) to += 1;
+      if (seen[from]! >= 0 && to - from >= stepsIn(HELD_SECONDS)) { chip.stream.fill(0, from, to); chip.volume.fill(seen[from]!, from, to); }
+      from = to;
+    }
+  });
   return { clock, steps, chips, onsets };
 }

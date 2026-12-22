@@ -629,7 +629,7 @@ function measuredCalls(arrangement: Arrangement, loop: boolean): { calls: number
  * every alignment was run. It stops at the first call above `limit`. Undefined for what is not measured: several songs, effects, samples, and songs longer than MEASURED_MAX_CALLS.
  */
 function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, turboOnly }: PreparedPlayer, limit: number): number | undefined {
-  if (arrangement.songs || arrangement.effects || (arrangement.samples && !arrangement.samples.oscillator) || arrangement.perVoiceLoops) return undefined;
+  if (arrangement.songs || arrangement.effects || (arrangement.samples && !arrangement.samples.oscillator && !arrangement.samples.fast) || arrangement.perVoiceLoops) return undefined;
   const { calls, aligned } = measuredCalls(arrangement, loop);
   if (calls > MEASURED_MAX_CALLS) return undefined;
   const extra = aligned ? 0 : (arrangement.globalTables ?? []).reduce((sum, { table }) => sum + GLOBAL_TABLE_VARIATION_CYCLES + (table.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0), 0);
@@ -1770,7 +1770,7 @@ function arrangeSamples(doc: ParsedSidwave, timing: Arrangement, voices: Arrange
     // This prevents its frame-zero start from retuning another SID's old loop.
     emit(Math.min(...triggers.map(({ chip }) => chip)), totalFrames, 0, undefined, wrapping);
   }
-  return { rate, defs, commands, ...(schedule.oscillator ? { oscillator: { ...schedule.oscillator } } : {}) };
+  return { rate, defs, commands, ...(schedule.oscillator ? { oscillator: { ...schedule.oscillator } } : {}), ...(schedule.fast ? { fast: true } : {}) };
 }
 
 function arrangeDoubles(
