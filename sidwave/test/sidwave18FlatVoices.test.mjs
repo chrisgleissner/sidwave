@@ -132,3 +132,16 @@ test("a score writes directly when more of its calls are in time then", () => {
   assert.equal(chosen.document.player.steady_writes, undefined);
   assert.ok(share(chosen) < share(fast), `${share(chosen)} and ${share(fast)}`);
 });
+
+test("steps on several dictionary pages are found again in the calls after their first one", () => {
+  // 480 different steps of the bass on both SIDs, each of them three calls long. Two of three steps move the frequency. The
+  // notes of the third voice have a hard restart, start with the TEST bit and end after their table. Every table repeats
+  // its steps, so that they are stored in a dictionary.
+  const bass = (from) => ({ waveform: "pulse", adsr: [0, 8, 6, 3], pulsetable: { steps: [{ set: 700, calls: 1 }, { add: 9, calls: 200 }] },
+    wavetable: Array.from({ length: 240 }, (_, i) => ({ wave: i % 2 ? "saw" : "pulse", ...(i % 3 ? { add: from + i * 7 % 80 - 200 } : { reg: 2000 + 37 * (from + i * 7 % 80) }), calls: 3 })) });
+  const names = Array.from({ length: 6 }, (_, i) => `b${i}`), base = score({});
+  const extra = { instruments: { ...base.instruments, ...Object.fromEntries(names.map((name, i) => [name, bass(80 * i)])), short: { waveform: "saw", adsr: [0, 8, 6, 3], hard_restart: { frames: 1, adsr: [0, 15, 0, 0] }, wavetable: [{ wave: "pulse", test: true, calls: 2 }, { wave: "saw", calls: 3 }] } },
+    voices: base.voices.map((voice, i) => i % 3 === 2 ? { ...voice, instrument: "short", patterns: { a: { length: 1, groove: "C3 - C3 -" } } } : i % 3 === 1 ? { ...voice, patterns: { a: { length: 1, groove: names.slice(i > 3 ? 3 : 0).slice(0, 3).map((name) => `C2@${name}`).concat("-").join(" ") } } } : voice) };
+  const direct = play(score({}, { extra })), steady = play(score({ steady_writes: true }, { extra }));
+  assert.deepEqual(steady.calls.slice(4), direct.calls.slice(3, -1));
+});

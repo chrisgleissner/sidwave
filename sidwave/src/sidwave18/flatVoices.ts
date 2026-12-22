@@ -12,6 +12,7 @@
 const LOOP = /\n {2}lda sid_io\n {2}pha\n {2}lda sid_io\+1\n {2}pha\n {2}ldx #0\nplay_chip:\n {2}stx chip_index\n {2}jsr chip_base\n {2}lda chip_g_vol,x\n {2}sta g_vol\n\s*lda chip_first_slot,x\n {2}sta chip_first\n {2}clc\n {2}adc #2\n {2}sta chip_last\n {2}ldx chip_first\nplay_channel:\n {2}lda voice_live,x\n {2}beq play_channel_next\n {2}jsr voice\nplay_channel_next:\n {2}cpx chip_last\n {2}beq play_chip_mix\n {2}inx\n {2}bne play_channel\nplay_chip_mix:\n {2}ldx chip_index\n\s*lda g_vol\n( {2}ldy #\$18\n {2}sta \(sid_io\),y\n)?play_chip_next:\n {2}lda g_vol\n {2}sta chip_g_vol,x\n {2}inx\n {2}cpx #\d\n {2}beq play_chips_done\n {2}jmp play_chip\nplay_chips_done:\n((?: {2}jsr gt\d*_tick\n)*) {2}pla\n {2}sta sid_io\+1\n {2}pla\n {2}sta sid_io\n/;
 const BUSY = "\n  cmp #2\n  beq vs_pulse\n";
 const STEP = "  dec v_wtleft,x\n  bne va_return\n";
+const KNOWN = /\nv_regs:\n {2}lda #0\n {2}sta vs_moves\n {2}lda v_note,x\nvr_note:\n {2}sta tmp\n {2}ldy v_inst,x\n {2}lda i_wtlen,y\n {2}bne vr_wt_on\n {2}jmp vr_plain_note\nvr_wt_on:\n {2}lda v_busy,x\n {2}bmi vs_lookup\n((?: {2}lda [^\n]+\n {2}sta g_wdpg\n)?) {2}ldy v_step,x\n {2}jmp vs_known\n/;
 const TABLE = "\nva_done:\n  lda i_wtlen,y\n  beq va_return\n";
 const VOLUME = "\nc_vol:\n  jsr fetch\n  sta g_vol\n";
 
@@ -21,7 +22,8 @@ const REGISTERS = 25;
 /** The page of a step that `php` and `plp` keep apart from its place in the page. A table does not cross a page, so there is no carry. */
 const PAGED = / {2}lda i_(wt|pt)pg,y\n {2}sta g_\1pg\n {2}lda i_\1st,y\n {2}clc\n {2}adc v_\1pos,x\n {2}tay\n {2}php\n {2}clc\n {2}lda g_\1pg\n {2}adc #>(\w+)\n {2}sta (\w+)\+2\n {2}plp\n/g;
 const PULSE_STEP = /\npt_next:\n {2}sta v_ptpos,x\n {2}pha\n {2}lda #0\n {2}sta v_ptkept,x\n {2}pla\n {2}clc\n {2}pha\n {2}lda i_ptpg,y\n {2}sta g_ptpg\n {2}pla\n {2}adc i_ptst,y\n {2}tay\n {2}php\n {2}clc\n {2}lda g_ptpg\n {2}adc #>(\w+)\n {2}sta (\w+)\+2\n {2}plp\n/;
-const CONTROL = "  lda wd_ctrl,y\n  pha\n  lda v_wtleft,x\n  bne vr_wt_active\n  pla\n  and v_rowbits,x\n";
+/** With several pages of steps a label before the first instruction receives the page, so this is the form with one page. */
+const CONTROL = "\nvs_known:\n  lda wd_ctrl,y\n  pha\n  lda v_wtleft,x\n  bne vr_wt_active\n  pla\n  and v_rowbits,x\n";
 const ACTIVE = "  jmp vr_wt_ctrl\nvr_wt_active:\n  pla\nvr_wt_ctrl:\n";
 const ENVELOPE = "  lda v_ad,x\n  sta sid_copy+5,y\n  lda v_sr,x\n  sta sid_copy+6,y\n";
 
@@ -39,7 +41,7 @@ function shortenSteps(asm: string): string {
     .replace(PULSE_STEP, (_, numbers: string, load: string) =>
       `\npt_next:\n  sta v_ptpos,x\n  lda #0\n  sta v_ptkept,x\n  lda i_ptpg,y\n  clc\n  adc #>${numbers}\n  sta ${load}+2\n  lda i_ptst,y\n  clc\n  adc v_ptpos,x\n  tay\n`);
   if ([CONTROL, ACTIVE].every((text) => code.split(text).length === 2)) code = code
-    .replace(CONTROL, () => "  lda v_wtleft,x\n  bne vr_wt_active\n  lda wd_ctrl,y\n  and v_rowbits,x\n")
+    .replace(CONTROL, () => "\nvs_known:\n  lda v_wtleft,x\n  bne vr_wt_active\n  lda wd_ctrl,y\n  and v_rowbits,x\n")
     .replace(ACTIVE, () => "  jmp vr_wt_ctrl\nvr_wt_active:\n  lda wd_ctrl,y\nvr_wt_ctrl:\n");
   // `v_env` is set in the call of an event.
   if (code.split(ENVELOPE).length === 2) code = code.replace(ENVELOPE, () => `  lda v_env,x\n  beq fl_same_envelope\n${ENVELOPE}fl_same_envelope:\n`);
@@ -86,6 +88,8 @@ fl_next${voice}:
 ${volume === undefined ? "" : Array.from({ length: voices / 3 }, (_, chip) => `  lda chip_g_vol+${chip}\n  sta sid_copy+${chip * REGISTERS + 24}\n`).join("")}  lda #1
 ${Array.from({ length: voices }, (_, voice) => `  sta v_env+${voice}\n`).join("")}${still ? "  sta v_volume\n" : ""}fl_started:
 `;
+  // The way to a step whose number is known. With several pages of steps the instrument selects one of them.
+  const known = KNOWN.exec(asm);
   const list = (value: (voice: number) => number): string => Array.from({ length: voices }, (_, voice) => value(voice)).join(",");
   return shortenSteps(names.reduce((code, name) => still ? tableTick(name)(code)! : code, asm).replace(LOOP, () => `\n${start}${Array.from({ length: voices }, (_, voice) => own(voice)).join("")}${tables}`)
     .replace("\nini_state:\n", () => "\nini_state:\n  lda #1\n  sta v_start\n")
@@ -93,16 +97,16 @@ ${Array.from({ length: voices }, (_, voice) => `  sta v_env+${voice}\n`).join(""
     .replace(BUSY, () => `
 fl_busy:
   cmp #3
-  beq fl_done
+  beq fl_done${known ? `
   tay
   bmi fl_calculate${BUSY}  ldy #0
   sty vs_moves
   lda v_note,x
   sta tmp
-  ldy v_step,x
+${known[1] ? `  ldy v_inst,x\n${known[1]}` : ""}  ldy v_step,x
   jmp vs_known
 fl_calculate:
-`)
+` : BUSY}`)
     .replace(TABLE, () => `
 va_done:
   lda i_wtlen,y
