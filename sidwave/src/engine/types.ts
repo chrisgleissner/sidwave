@@ -142,3 +142,6 @@ export class TraceOverflowError extends SidEngineError {
     super(message, "trace_overflow");
   }
 }
+
+/** Record limit for the analysis of whole tunes: a player that plays samples writes more than 20,000 registers per second. */
+export const WHOLE_TUNE_RECORDS = 16_777_216;

@@ -90,6 +90,17 @@ test("the comparison of the sound agrees with the registers", async () => {
   assert.ok(report.audible.seconds > 0.3, JSON.stringify(report.audible));
 });
 
+test("an audible reconstruction keeps the ring modulation of a note that never changes its waveform", async () => {
+  const doc = base();
+  doc.instruments = { ...doc.instruments, lead: { waveform: "tri", ring: true, adsr: [0, 4, 10, 2], wavetable: [{ wave: "tri", ring: true, calls: 1 }] } };
+  const engine = sharedEngine();
+  const { score } = await reconstructSid(input(doc).bytes, { engine, seconds: 3, audible: true });
+  const instruments = Object.values(YAML.parse(score).instruments);
+  const played = instruments.filter((inst) => inst.ring);
+  assert.ok(played.length > 0);
+  for (const inst of played) assert.ok(inst.wavetable.some((step) => step.ring !== false), JSON.stringify(inst));
+});
+
 test("a click of the volume register before the first note is no difference of the music", async () => {
   // Both files wait eight calls before the music; only the second one changes the volume in them.
   const wait = (volume) => ({ soft_start: false, start: Array.from({ length: 8 }, (_, i) => [{ reg: "$D418", value: i >= 3 && i < 6 ? volume : 15 }]) });

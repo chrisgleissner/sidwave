@@ -664,8 +664,8 @@ function estimateTuning(tracks: Track[], clockHz: number, audible = false): { ce
 }
 
 /**
- * Replaces register values that nobody can hear: the frequency while the test bit holds the oscillator, and the pulse
- * width while no pulse sounds. A player leaves the values of the note before in them, and equal notes would then become
+ * Replaces register values that nobody can hear: the frequency while the test bit holds the oscillator or no waveform is
+ * selected, and the pulse width while no pulse sounds. A player leaves the values of the note before in them, and equal notes would then become
  * different instruments. With the gate on, a call takes the value of the next one of its note that sounds, otherwise the
  * last value that sounded.
  */
@@ -682,7 +682,7 @@ export function settleInaudible(track: Pick<Track, "ctl" | "freq" | "pw">): void
       if (value !== undefined) values[k] = last = value;
     }
   };
-  settle(track.freq, (control) => !(control & 0x08));
+  settle(track.freq, (control) => !(control & 0x08) && (control & 0xf0) !== 0);
   settle(track.pw, (control) => (control & 0x48) === 0x40, 0x800);
 }
 
@@ -1396,7 +1396,8 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
   if (first.exact) {
     // A table repeats its last step. One that ends while the pitch or the width still moves gets a step that holds.
     const wave = inst.wavetable as Array<Record<string, unknown>> | undefined;
-    if (!wave) inst.wavetable = [{ wave: stepWaveName(first.wave, true) ?? "none", calls: 1, ...(first.gate ? {} : { gate: false }) }];
+    if (!wave) inst.wavetable = [{ wave: stepWaveName(first.wave, true) ?? "none", ...(first.wave & 0x08 ? { test: true } : {}), ...(first.wave & 0x04 ? { ring: true } : {}),
+      ...(first.wave & 0x02 ? { sync: true } : {}), ...(first.gate ? {} : { gate: false }), calls: 1 }];
     else if (inst.loop === undefined && wave[wave.length - 1]!.add) holdEnd(wave, (step) => { const { add: _add, ...rest } = step; return { ...rest, note: "hold", calls: 1 }; });
     const width = inst.pulsetable as { steps: Array<Record<string, unknown>>; loop?: number } | undefined;
     if (width && width.loop === undefined && width.steps[width.steps.length - 1]!.add) holdEnd(width.steps, () => ({ add: 0, calls: 1 }));
@@ -1688,7 +1689,8 @@ function dropMissingTables(document: Record<string, unknown>): void {
         if (!set) return entry;
         const kept = Object.fromEntries(Object.entries(set).filter(([kind, value]) => !/table$/.test(kind) || !value?.use || instruments?.[value.use]?.[kind] !== undefined));
         const { set: _set, ...rest } = entry as Record<string, unknown>;
-        return Object.keys(kept).length ? { ...rest, set: kept } : rest;
+        if (Object.keys(kept).length) return { ...rest, set: kept };
+        return rest.note === "~" && Object.keys(rest).length === 1 ? "~" : rest;
       });
     }
   }
@@ -2248,7 +2250,8 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
       const bucketKey = callKey(seg.program[0]);
       let bucket = reps.get(bucketKey);
       if (!bucket) reps.set(bucketKey, (bucket = []));
-      let rep = bucket.find((r) => isPrefix(seg.program, r.program));
+      const reaches = (program: ProgramCall[]): boolean => program.every((c) => c.add !== undefined || c.reg !== undefined || (seg.midi + c.offset >= LOWEST_MIDI && seg.midi + c.offset <= HIGHEST_MERGED_MIDI));
+      let rep = bucket.find((r) => isPrefix(seg.program, r.program) && (r.program.length === seg.program.length || !options.audible || reaches(r.program)));
       if (!rep) {
         rep = { program: seg.program, defIndex: defs.length };
         defs.push({ name: "", program: seg.program, ad: seg.ad, sr: seg.sr, restart: seg.restart, ...(seg.carry === undefined ? {} : { carry: seg.carry }), yaml: {} });

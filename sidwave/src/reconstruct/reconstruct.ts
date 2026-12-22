@@ -5,6 +5,7 @@
 // reconstructSid: trace a SID tune, recover a SIDWave score, compile it, trace it again and compare the two
 // traces call by call (F-diff).
 
+import { WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import YAML from "yaml";
 import { formatSidwave } from "../format/sidwaveFormat.js";
 import { MAX_SAMPLE_BYTES, findSampleStream, recoverSamples, withoutVoice, type RecoveredSamples } from "./oscillatorSamples.js";
@@ -262,7 +263,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   const clock: IrClock = psidClock(sidBytes) ?? "PAL";
   const t0 = performance.now();
   const cpu0 = process.cpuUsage();
-  const trace = await options.engine.trace({ sid: sidBytes, song, seconds, clock });
+  const trace = await options.engine.trace({ sid: sidBytes, song, seconds, clock, maxRecords: WHOLE_TUNE_RECORDS });
   const t1 = performance.now();
   // A sample stream through a voice is recovered on its own; the notes come from the other voices.
   const stream = options.audible ? findSampleStream(trace, trace.clock === "NTSC" ? 1_022_727 : 985_248) : undefined;
@@ -318,7 +319,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     const staged = (options.verify ?? "staged") === "staged" && seconds > PROBE_SECONDS;
     const compare = async (bytes: Uint8Array, horizonSeconds: number, trim: boolean) => {
       const tr0 = performance.now();
-      const trace = await options.engine.trace({ sid: bytes, seconds: trim ? horizonSeconds + 1 : horizonSeconds, clock });
+      const trace = await options.engine.trace({ sid: bytes, seconds: trim ? horizonSeconds + 1 : horizonSeconds, clock, maxRecords: WHOLE_TUNE_RECORDS });
       const recompiled = irOfTrace(trace);
       const first = leadingCalls(recompiled);
       const exp = trim ? trimIr(original, recovered.firstCall, horizonSeconds) : original;

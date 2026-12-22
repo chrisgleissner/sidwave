@@ -67,3 +67,11 @@ test("values that nobody can hear do not depend on the note before", () => {
   assert.deepEqual([...track.freq], [1000, 1000, 60000, 60000, 5000, 5100, 60000, 60000, 5000, 5000, 7000, 7000, 7000]);
   assert.deepEqual([...track.pw], [300, 310, 900, 900, 900, 910, 900, 900, 900, 900, 900, 900, 900]);
 });
+
+test("a tie that loses all its tables to the budget becomes a plain tie, and the score is still counted as too large", () => {
+  const doc = overfull();
+  delete doc.instruments.i5.pulsetable;
+  doc.voices[0].patterns.a.groove.push({ note: "~", set: { pulsetable: { use: "i5" } } });
+  const usage = new Map(Object.keys(doc.instruments).map((name) => [name, 1]));
+  assert.ok(fitCompilerBudgets(doc, usage) > 0);
+});

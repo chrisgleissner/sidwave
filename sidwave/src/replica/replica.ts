@@ -7,6 +7,7 @@
 
 import type { SidEngine, TraceResult } from "../engine/types.js";
 import type { SidClock } from "../engine/types.js";
+import { WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import type { ScoreModel } from "../analyze/music.js";
 import { parseSidFile } from "../sidFile.js";
 import { CLOCK, buildTimeline, STEP_SECONDS, type Onset, type Timeline } from "./timeline.js";
@@ -154,7 +155,7 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   // The replica is traced a little longer, because it may start later.
   const margin = 1.5;
   const request = (input: ReplicaInput) => ({ sid: input.bytes, clock, seconds: seconds + margin, ...(input.song === undefined ? {} : { song: input.song }), ...(options.signal ? { signal: options.signal } : {}) });
-  const [ta, tb] = [await options.engine.trace({ ...request(original), sampleRate: 8000 }), await options.engine.trace({ ...request(replica), sampleRate: 8000 })];
+  const [ta, tb] = [await options.engine.trace({ ...request(original), sampleRate: 8000, maxRecords: WHOLE_TUNE_RECORDS }), await options.engine.trace({ ...request(replica), sampleRate: 8000, maxRecords: WHOLE_TUNE_RECORDS })];
   const lag = findStart(buildTimeline(ta, Math.min(seconds, 40)).onsets, buildTimeline(tb, Math.min(seconds, 40)).onsets);
   const shift = (trace: TraceResult, by: number) => ({ records: trace.records, count: trace.count, clock: trace.clock, originCycle: trace.originCycle + by * CLOCK[clock] });
   // Only the later one is moved, so that nothing is cut off at the start.
