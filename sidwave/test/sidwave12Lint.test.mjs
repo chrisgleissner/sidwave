@@ -171,9 +171,10 @@ test("DIGI-SHARED: samples and pitched voices on one SID are flagged", () => {
   assert.ok(!has(make("sid2"), "DIGI-SHARED"));
 });
 
-test("noise combined with another waveform in a wavetable is an error", () => {
+test("noise combined with another waveform in a wavetable is an error in 1.7", () => {
   const make = (wave) => doc({ instruments: `  n: { waveform: noise, wavetable: [{ wave: ${wave} }] }\n`, voices: v1("C3 - - -", { inst: "n" }) });
-  assert.throws(() => parseSidwave(make("noise+pulse")), /noise combined with another waveform/);
+  assert.throws(() => parseSidwave(make("noise+pulse")), /noise combined with a waveform in a wavetable step need sidwave: 1\.8/);
+  assert.throws(() => parseSidwave(make("pulse+noise")), /noise combined with another waveform/);
   assert.doesNotThrow(() => parseSidwave(make("noise")));
 });
 
