@@ -15,14 +15,15 @@ import { createLibsidplayfpEngine } from "./engine/libsidplayfp.js";
 import { abxPage } from "./replica/abx.js";
 import { HEARING_RATE } from "./replica/hearing.js";
 import { formatReplica, judgeReplica, type ReplicaInput, type ReplicaReport } from "./replica/replica.js";
+import { DEFAULT_HORIZON_SECONDS } from "./reconstruct/reconstruct.js";
 import { parseSidwave } from "./sidwave.js";
 import { compileSidwaveBytes, confinedReadOptions } from "./sidwaveOps.js";
 import { defaultHorizon, loadTune, readInput } from "./sidwaveTools.js";
 
-export interface ReplicaFlags { abx?: string; corpus?: string; ledger?: string; jobs?: number; registersOnly?: boolean }
+export interface ReplicaFlags { abx?: string; corpus?: string; ledger?: string; jobs?: number; registersOnly?: boolean; reconstruct?: boolean }
 
 export const REPLICA_USAGE = `  sidwave replica  <original.sid> <score> [--song <n>] [--seconds <s>] [--registers-only | --abx <test.html>] [--json]
-  sidwave replica  --corpus <tunes.json> [--ledger <results.jsonl>] [--jobs <n>] [--json]
+  sidwave replica  --corpus <tunes.json> [--reconstruct] [--ledger <results.jsonl>] [--jobs <n>] [--registers-only] [--json]
 `;
 export const REPLICA_HELP = `  replica    Judge whether the score, played as a SID program, can be told apart from the original tune. The verdict is
              identical, transparent (every difference is below the hearing thresholds) or audible; the score is 100 when
@@ -30,7 +31,10 @@ export const REPLICA_HELP = `  replica    Judge whether the score, played as a S
              filter, samples), grouped by cause, ordered by how audible they are, and placed at section, bar and beat.
              --abx writes a blind listening test of the worst moments (it contains excerpts of both tunes). --corpus
              judges the tunes of a JSON list [{ "id", "sid", "score", "song"?, "seconds"? }], in --jobs processes, and
-             appends one line per tune to --ledger with the change since its last run. Exit 0 when nothing is audible.
+             appends one line per tune to --ledger with the change since its last run. --reconstruct first writes each
+             "score" again with \`reconstruct --audible\`, which measures how much of the tunes the language and the
+             recovery can express. --registers-only skips the sound and is about three times faster. Exit 0 when nothing
+             is audible.
 `;
 
 interface Options { positional: string[]; json: boolean; force: boolean; allowDirs: string[]; run: { song?: number; seconds?: number }; analyze: ReplicaFlags }
@@ -45,7 +49,7 @@ function read(io: CliIo, options: Options, file: string, song?: number): Replica
 export async function replicaCommand(io: CliIo, options: Options): Promise<number> {
   const { abx, corpus, ledger, jobs } = options.analyze;
   if (corpus !== undefined) return corpusCommand(io, options, corpus, ledger, jobs);
-  if (ledger !== undefined || jobs !== undefined) throw new UsageError("--ledger and --jobs belong to --corpus");
+  if (ledger !== undefined || jobs !== undefined || options.analyze.reconstruct) throw new UsageError("--ledger, --jobs and --reconstruct belong to --corpus");
   if (options.analyze.registersOnly && abx !== undefined) throw new UsageError("--abx needs the sound; leave out --registers-only");
   if (options.positional.length !== 2) throw new UsageError("replica needs the original SID file and the score");
   const [originalFile, scoreFile] = options.positional as [string, string];
@@ -68,6 +72,9 @@ export async function replicaCommand(io: CliIo, options: Options): Promise<numbe
   return ok ? EXIT_OK : EXIT_FAILED;
 }
 
+/** Seconds that a recovery reads past the judged part. */
+const RECOVERY_MARGIN_SECONDS = 1.5;
+
 interface CorpusEntry { id: string; sid: string; score: string; song?: number; seconds?: number }
 /** One ledger line: what a refinement loop needs to see whether a change helped. */
 interface LedgerLine {
@@ -86,28 +93,38 @@ async function corpusCommand(io: CliIo, options: Options, file: string, ledger: 
   const results: LedgerLine[] = [];
   const queue = [...entries];
   const cli = resolve(dirname(fileURLToPath(import.meta.url)), basename(fileURLToPath(import.meta.url)).endsWith(".ts") ? "bin.ts" : "bin.js");
-  const judge = (entry: CorpusEntry): Promise<LedgerLine> => new Promise((done) => {
-    const score = resolve(base, entry.score);
-    const line: LedgerLine = { id: entry.id, time: new Date().toISOString(), scoreSha256: existsSync(score) ? sha256(readFileSync(score)) : "", verdict: "error", score: 0 };
-    // Each tune runs in its own process: the engine is synchronous.
-    const child = spawn(process.execPath, [...process.execArgv, cli, "replica", resolve(base, entry.sid), score, "--json", ...(entry.song === undefined ? [] : ["--song", String(entry.song)]), ...(entry.seconds === undefined ? [] : ["--seconds", String(entry.seconds)])],
+  // Each tune runs in its own process: the engine is synchronous.
+  const run = (args: string[], entry: CorpusEntry, seconds = entry.seconds): Promise<{ out: string; err: string }> => new Promise((done) => {
+    const child = spawn(process.execPath, [...process.execArgv, cli, ...args, "--json", ...(entry.song === undefined ? [] : ["--song", String(entry.song)]), ...(seconds === undefined ? [] : ["--seconds", String(seconds)])],
       { stdio: ["ignore", "pipe", "pipe"], ...(io.signal ? { signal: io.signal } : {}) });
     let out = "", err = "";
     child.stdout.on("data", (d) => { out += d; });
     child.stderr.on("data", (d) => { err += d; });
-    child.on("error", (error) => done({ ...line, error: error.message }));
-    child.on("close", () => {
-      let report: ReplicaReport | undefined;
-      try { const parsed = JSON.parse(out); report = parsed.result?.report; if (!report) line.error = parsed.error?.message ?? "no report"; } catch { line.error = (err || out).trim().slice(0, 300); }
-      if (report) {
-        Object.assign(line, { verdict: report.verdict, score: report.score, audibleSeconds: report.audible.seconds, mean: report.audible.mean,
-          top: report.groups.slice(0, 5).map(({ class: kind, voice, instrument, impact, hint }) => ({ class: kind, ...(voice === undefined ? {} : { voice }), ...(instrument === undefined ? {} : { instrument }), impact, hint })) });
-      }
-      const before = last.get(entry.id);
-      if (before) line.change = Math.round((line.score - before.score) * 10) / 10;
-      done(line);
-    });
+    child.on("error", (error) => done({ out: "", err: error.message }));
+    child.on("close", () => done({ out, err }));
   });
+  const judge = async (entry: CorpusEntry): Promise<LedgerLine> => {
+    const score = resolve(base, entry.score);
+    const sid = resolve(base, entry.sid);
+    let failed: string | undefined;
+    if (options.analyze.reconstruct) {
+      // The recovery reads past the judged part, because the tune and the score need not start at the same time.
+      const { out, err } = await run(["reconstruct", sid, "--audible", "-o", score, "--force"], entry, (entry.seconds ?? DEFAULT_HORIZON_SECONDS) + RECOVERY_MARGIN_SECONDS);
+      try { failed = JSON.parse(out).error?.message; } catch { failed = (err || out).trim().slice(0, 300) || "the recovery gave no result"; }
+    }
+    const line: LedgerLine = { id: entry.id, time: new Date().toISOString(), scoreSha256: existsSync(score) ? sha256(readFileSync(score)) : "", verdict: "error", score: 0 };
+    if (failed) return { ...line, error: failed };
+    const { out, err } = await run(["replica", sid, score, ...(options.analyze.registersOnly ? ["--registers-only"] : [])], entry, entry.seconds ?? (options.analyze.reconstruct ? DEFAULT_HORIZON_SECONDS : undefined));
+    let report: ReplicaReport | undefined;
+    try { const parsed = JSON.parse(out); report = parsed.result?.report; if (!report) line.error = parsed.error?.message ?? "no report"; } catch { line.error = (err || out).trim().slice(0, 300); }
+    if (report) {
+      Object.assign(line, { verdict: report.verdict, score: report.score, audibleSeconds: report.audible.seconds, mean: report.audible.mean,
+        top: report.groups.slice(0, 5).map(({ class: kind, voice, instrument, impact, hint }) => ({ class: kind, ...(voice === undefined ? {} : { voice }), ...(instrument === undefined ? {} : { instrument }), impact, hint })) });
+    }
+    const before = last.get(entry.id);
+    if (before) line.change = Math.round((line.score - before.score) * 10) / 10;
+    return line;
+  };
   await Promise.all(Array.from({ length: Math.min(jobs, entries.length) }, async () => {
     for (let entry = queue.shift(); entry; entry = queue.shift()) {
       const line = await judge(entry);

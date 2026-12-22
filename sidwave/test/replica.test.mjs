@@ -9,6 +9,10 @@ import { modelOfScore } from "../src/analyze/music.js";
 import { reconstructSid } from "../src/reconstruct/reconstruct.js";
 import { guessingProbability } from "../src/replica/abx.js";
 import { judgeReplica } from "../src/replica/replica.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { runCli } from "../src/cli.js";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
 
 const base = () => ({
@@ -108,4 +112,26 @@ test("the listening test page's probability of guessing follows the binomial dis
   assert.equal(guessingProbability(0, 16), 1);
   assert.ok(Math.abs(guessingProbability(12, 16) - 0.0384) < 0.0001);
   assert.ok(Math.abs(guessingProbability(16, 16) - 2 ** -16) < 1e-9);
+});
+
+test("--corpus --reconstruct writes the scores, judges them and records the change since the last run", { timeout: 180_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-corpus-"));
+  try {
+    fs.writeFileSync(path.join(dir, "one.sid"), input(base()).bytes);
+    fs.writeFileSync(path.join(dir, "tunes.json"), JSON.stringify([{ id: "one", sid: "one.sid", score: "one.yaml", seconds: 3 }]));
+    const run = async () => {
+      let out = "";
+      const code = await runCli(["replica", "--corpus", "tunes.json", "--reconstruct", "--registers-only", "--ledger", "ledger.jsonl", "--json"], { cwd: dir, out: (text) => { out += text; }, err: () => {} });
+      return { code, result: JSON.parse(out).result };
+    };
+    const first = await run();
+    assert.equal(first.code, 0, JSON.stringify(first.result));
+    assert.equal(first.result.summary.meanScore, 100);
+    assert.match(fs.readFileSync(path.join(dir, "one.yaml"), "utf8"), /^sidwave: "1\.8"/);
+    const second = await run();
+    assert.equal(second.result.results[0].change, 0);
+    assert.equal(fs.readFileSync(path.join(dir, "ledger.jsonl"), "utf8").trim().split("\n").length, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

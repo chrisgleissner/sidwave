@@ -97,6 +97,47 @@ Provenance: `provenance.source` names the origin: for a SID tune the MD5 and SHA
 
 Status: verified within declared bounds: instruments of seeded scores (a sample of three in the default test run, all of them with `SIDWAVE_FULL_REUSE=1`) (pulse tables, arpeggio wavetables, hard restart, vibrato, filter tables) and instruments of reconstructions are reusable with an equal F-diff; the check is shown to fail for a changed instrument.
 
+## `sidwave replica <original.sid> <score>`: can the two be told apart?
+
+`compare` lists every difference of two tunes. `replica` answers another question: would a listener notice that the score, played as a SID program, is not the original? It needs no reference data and gives one number, so a person or an agent can work towards it.
+
+1. Both files run on the same cycle-exact engine. The register writes are put on a 5 ms grid, and the start of the two tunes is aligned.
+2. Each quantity is compared with a threshold at or below the smallest difference that trained listeners notice: 12 ms for an onset, 5 cents for a pitch, 1.5 dB for a level, 100 cents for the filter cutoff, 8 % for the width of a pulse. A quantity that cannot be heard at that moment (the pulse width of a triangle, the cutoff of an unfiltered voice, a voice at level zero) is not compared.
+3. Unless `--registers-only` is given, both files are also rendered and compared in the loudness that the ear perceives per frequency band. This finds differences that no register shows, such as oscillator phases.
+
+The verdict is `identical`, `transparent` (there are differences, all below the thresholds) or `audible`. The score is 100 when nothing is audible. Otherwise it falls with the share of time and the size of the audible differences.
+
+The differences have a class: `wrong_note`, `missing_note`, `extra_note`, `timing`, `pitch`, `waveform`, `pulse_width`, `level`, `cutoff`, `resonance`, `filter_mode`, `filter_route`, `sample` or `sound`. Differences with the same class, voice and instrument form a group. The groups are ordered by how much they contribute, and each has examples with the time, the section, bar and beat of the score, both values, and a hint that names the field to change.
+
+A measurement does not replace listeners. `--abx test.html` writes a blind listening test of the worst moments: a page that plays A, B and X, counts the answers and gives the probability of the result by guessing. The page contains excerpts of both tunes, so it can be shared only when both may be. To claim with 95 % confidence that at least 99.9 % of listeners hear no difference, about 3,000 listeners have to take part without one of them telling the two apart.
+
+### A refinement loop
+
+A list of tunes measures how far the language and the recovery reach:
+
+```json
+[{ "id": "first", "sid": "tunes/first.sid", "score": "scores/first.yaml", "seconds": 30 }]
+```
+
+```sh
+sidwave replica --corpus tunes.json --reconstruct --registers-only --ledger results.jsonl
+```
+
+This writes each score again from its tune (`sidwave reconstruct --audible`), judges it, and appends one line per tune to the ledger with the score, the change since the last run and the largest differences. The end of the output sums up the audible differences by class. One round of the loop is:
+
+1. Run the command. Take the class with the largest share.
+2. Look at one tune: `sidwave replica tune.sid score.yaml`. The examples give the moment and both values.
+3. Decide where the cause is. When the score can be corrected by hand, the recovery is at fault. When no field expresses what the tune does, the language or its player is.
+4. Change it, add a test with a score of your own that shows the case, and run the command again. No tune may lose points.
+
+To improve one score instead of the tool, leave out `--reconstruct`, edit the score, and repeat the same command.
+
+`sidwave reconstruct --audible` differs from the default recovery. The default aims at the same register writes in the same player call, which only few players allow. The audible recovery writes a SIDWave 1.8 score with the call rate of the original, one filter table for the tune, notes that continue with new tables and envelopes, and the samples that a voice plays. Its instruments copy what the player did, so they are longer than instruments that a person would write.
+
+Limits: 45 KB of samples fit in memory. A tune that mixes or pitches its samples while it plays produces new sample data all the time, and only its first seconds fit. The recovery reads one song of the file. A tune with two or three SIDs is recovered, but only the filter of one SID gets a table.
+
+Tunes of other authors keep their copyright. Keep recovered scores of them private, as you would keep a disassembly.
+
 ## Editability
 
 Prompt section 6 requires that a reconstructed score can be edited. The test `analyzeEdit.test.mjs` applies one edit at a time to seeded scores and to the scores reconstructed from seeded tunes and from three independently written player fixtures. Each edit checks that the intended change happened and that the register output of everything unrelated is unchanged (F-diff restricted to the unrelated voices, and a comparison of the calls before and after the edited part).

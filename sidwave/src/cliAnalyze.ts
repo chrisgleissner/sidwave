@@ -40,6 +40,7 @@ export interface AnalyzeFlags extends ReplicaFlags {
 }
 
 const FLAGS: Record<string, { key: keyof AnalyzeFlags; value: boolean; commands: string[] }> = {
+  "--reconstruct": { key: "reconstruct", value: false, commands: ["replica"] },
   "--registers-only": { key: "registersOnly", value: false, commands: ["replica"] },
   "--abx": { key: "abx", value: true, commands: ["replica"] },
   "--corpus": { key: "corpus", value: true, commands: ["replica"] },
