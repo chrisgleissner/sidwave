@@ -177,6 +177,8 @@ interface NoteSegment {
   /** True when the pitch could not be expressed as equal-temperament semitones. */
   pitchApprox: boolean;
   instrument: number;
+  /** As in the instrument definition: `program` then holds widths relative to its first one. */
+  carry?: number;
   /** The modulation of a voice before its first gate: a note with the gate off from the first row. */
   lead?: boolean;
   /** A note after the horizon that is inferred from a hard restart already visible inside the horizon. */
@@ -215,6 +217,8 @@ interface InstrumentDef {
   ad: number;
   sr: number;
   restart: RestartInfo;
+  /** The change of the pulse width from the last call of the note before, for a program whose widths are relative. */
+  carry?: number;
   yaml: Record<string, unknown>;
 }
 
@@ -668,13 +672,13 @@ function estimateTuning(tracks: Track[], clockHz: number, audible = false): { ce
 export function settleInaudible(track: Pick<Track, "ctl" | "freq" | "pw">): void {
   const { ctl } = track;
   const settle = (values: Uint16Array, sounds: (control: number) => boolean, unused?: number): void => {
-    let last = unused;
+    let last: number | undefined;
     for (let k = 0; k < ctl.length; k++) {
       if (sounds(ctl[k]!)) { last = values[k]!; continue; }
       let next = k;
       if (ctl[k]! & 1) while (next < ctl.length && ctl[next]! & 1 && !sounds(ctl[next]!)) next++;
       const found = next < ctl.length && ctl[next]! & 1 && sounds(ctl[next]!);
-      const value = found ? values[next]! : ctl[k]! & 1 ? unused : last;
+      const value = found ? values[next]! : last ?? unused;
       if (value !== undefined) values[k] = last = value;
     }
   };
@@ -1116,6 +1120,46 @@ function isPrefix(shorter: ProgramCall[], longer: ProgramCall[]): boolean {
   return true;
 }
 
+/** From this number of different note programs on, pulse widths that run on across notes are written relative to the note before. */
+const CARRY_FROM_PROGRAMS = 200;
+
+/**
+ * A player that lets the pulse width run on across notes gives every note another first width, and equal notes would
+ * become different instruments. Where notes differ only in it, their widths are made relative (`carry`): the instrument
+ * then adds to the width that the note before left. A score with few instruments keeps absolute widths, because an
+ * approximated note cannot move the widths of the notes after it then.
+ */
+function carryPulseWidths(segsByTrack: NoteSegment[][], tracks: Track[]): void {
+  const relative = (value: number, by: number): number => (((value - by) % 4096) + 4096) % 4096;
+  const programs = new Set<string>();
+  const alike = new Map<string, { segments: Array<{ seg: NoteSegment; carry: number }>; widths: Set<number> }>();
+  segsByTrack.forEach((segs, t) => segs.forEach((seg, i) => {
+    const first = seg.program[0];
+    if (!first) return;
+    const { restart: r } = seg;
+    const base = [seg.ad, seg.sr, r.calls, r.ad, r.sr, r.test, r.silent, seg.continues];
+    const calls = seg.program.map(({ pw, reg, ...call }) => [Object.values(call), reg, relative(pw, first.pw)]);
+    const key = JSON.stringify([base, calls]);
+    programs.add(`${first.pw}:${key}`);
+    const { pw } = tracks[t]!;
+    if (i === 0 || seg.start === 0 || first.pw !== pw[seg.start]) return;
+    const carry = relative(first.pw, pw[seg.start - 1]! - 2048) - 2048;
+    const group = alike.get(`${carry}:${key}`) ?? { segments: [], widths: new Set() };
+    group.segments.push({ seg, carry });
+    group.widths.add(first.pw);
+    alike.set(`${carry}:${key}`, group);
+  }));
+  if (programs.size < CARRY_FROM_PROGRAMS) return;
+  for (const { segments, widths } of alike.values()) {
+    if (widths.size < 2) continue;
+    for (const { seg, carry } of segments) {
+      const by = seg.program[0]!.pw - 2048;
+      seg.program = seg.program.map((call) => ({ ...call, pw: relative(call.pw, by) }));
+      seg.carry = carry;
+    }
+  }
+}
+
 /** Run-length encodes the per-call wave, gate and offset into wavetable steps. */
 function wavetableSteps(program: ProgramCall[], regSteps: boolean): Array<Record<string, unknown>> | undefined {
   const steps: Array<Record<string, unknown>> = [];
@@ -1164,13 +1208,13 @@ function wavetableSteps(program: ProgramCall[], regSteps: boolean): Array<Record
  * A width of 0 or 4095, or a difference that wraps modulo 4096, cannot be written with clamping adds; the table then
  * uses SIDWave 1.5 `wrap: true` (adds modulo 4096, width 0 allowed) and every step after the first is an `add`.
  */
-function pulseSteps(program: ProgramCall[]): { steps: Array<Record<string, unknown>>; wrap: boolean } | undefined {
+function pulseSteps(program: ProgramCall[], relative = false): { steps: Array<Record<string, unknown>>; wrap: boolean } | undefined {
   const pw = program.map((c) => c.pw);
   if (pw.every((v) => v === pw[0])) return undefined;
   const signed = (d: number): number => ((d + 2048 + 4096 * 2) % 4096) - 2048;
   let wrap = pw.some((v, i) => (i > 0 && (v === 0 || v === 4095)) || (i > 0 && signed(v - pw[i - 1]!) !== v - pw[i - 1]!));
   const first = pw[0]!;
-  if (first < 1 || first > 4094) wrap = true;
+  if (relative || first < 1 || first > 4094) wrap = true;
   const steps: Array<Record<string, unknown>> = [];
   if (first <= 4094) steps.push({ set: first, calls: 1 });
   else steps.push({ add: signed(first - 2048), calls: 1 });
@@ -1297,7 +1341,7 @@ function cutTable(table: { steps: unknown[]; loop?: number }): void {
 const PULSE_WIDTH_ONE = 0.00025;
 
 function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, restart: RestartInfo, speed: number,
-  gap: { unsupported: Array<{ kind: string; detail: string }>; filterRecovered?: boolean }, vibrato?: VibratoFit, regSteps = false): Record<string, unknown> {
+  gap: { unsupported: Array<{ kind: string; detail: string }>; filterRecovered?: boolean }, vibrato?: VibratoFit, regSteps = false, carry?: number): Record<string, unknown> {
   const first = program[0]!;
   const inst: Record<string, unknown> = {};
   const name = waveName(first.wave);
@@ -1307,7 +1351,7 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
   if (first.wave & 0x04) inst.ring = true;
   if (first.wave & 0x02) inst.sync = true;
   inst.adsr = [ad >> 4, ad & 15, sr >> 4, sr & 15];
-  const pulseResult = pulseSteps(program);
+  const pulseResult = pulseSteps(program, carry !== undefined);
   const pulse = pulseResult?.steps;
   if (pulse) {
     const folded = foldLoop(pulse);
@@ -1357,6 +1401,13 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
     const width = inst.pulsetable as { steps: Array<Record<string, unknown>>; loop?: number } | undefined;
     if (width && width.loop === undefined && width.steps[width.steps.length - 1]!.add) holdEnd(width.steps, () => ({ add: 0, calls: 1 }));
     if (!width) { inst.pulsetable = { steps: [{ set: Math.min(4094, first.pw), calls: 1 }] }; delete inst.pulse_width; }
+  }
+  if (carry !== undefined) {
+    const width = inst.pulsetable as { steps: Array<Record<string, unknown>>; wrap?: boolean; continue?: boolean };
+    width.steps = [{ add: carry, calls: 1 }, ...width.steps.slice(1)];
+    if (width.steps.length === 1 && carry) width.steps.push({ add: 0, calls: 1 });
+    width.wrap = true;
+    width.continue = true;
   }
   if (vibrato) inst.vibrato = { depth: vibrato.depth, rate: vibrato.rate, ...(vibrato.delayCalls ? { delay: vibrato.delayCalls / speed } : {}) };
   const frames = restart.calls / speed;
@@ -1678,7 +1729,7 @@ function heardCalls(instrument: Record<string, any>): HeardCall[] {
  */
 function instrumentDistance(a: Record<string, any>, b: Record<string, any>, callsA: HeardCall[], callsB: HeardCall[]): number {
   const rest = ({ wavetable: _w, pulsetable: _p, adsr: _a, ...others }: Record<string, any>): string => JSON.stringify(others);
-  if (rest(a) !== rest(b) || !a.wavetable !== !b.wavetable || !a.pulsetable !== !b.pulsetable) return Infinity;
+  if (rest(a) !== rest(b) || !a.pulsetable?.continue !== !b.pulsetable?.continue || !a.wavetable !== !b.wavetable || !a.pulsetable !== !b.pulsetable) return Infinity;
   let sum = 0;
   for (let i = 0; i < 4; i++) sum += 8 * Math.abs((a.adsr?.[i] ?? 0) - (b.adsr?.[i] ?? 0));
   for (let k = 0; k < Math.max(callsA.length, callsB.length); k++) {
@@ -1692,6 +1743,8 @@ function instrumentDistance(a: Record<string, any>, b: Record<string, any>, call
     else sum += Math.min(8, Math.abs(x.pitch - y.pitch) / 50);
     if (x.wave.includes("pulse")) sum += Math.min(4, Math.abs(x.pulse - y.pulse) / 200);
   }
+  // A width that runs on also moves the notes after this one.
+  if (a.pulsetable?.continue) sum += Math.min(20, Math.abs(callsA[callsA.length - 1]!.pulse - callsB[callsB.length - 1]!.pulse) / 40);
   return sum;
 }
 
@@ -2175,10 +2228,11 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   // Instruments: cluster notes by attributes, then by program prefix.
   const defs: InstrumentDef[] = [];
   const allSegs = segsByTrack.flat();
+  if (options.audible) carryPulseWidths(segsByTrack, used);
   const groups = new Map<string, NoteSegment[]>();
   for (const seg of allSegs) {
     const r = seg.restart;
-    const key = `${seg.ad}:${seg.sr}:${r.calls}:${r.ad}:${r.sr}:${r.test}:${r.silent ?? false}:${seg.program[0]?.wave}:${seg.continues ?? false}`;
+    const key = `${seg.ad}:${seg.sr}:${r.calls}:${r.ad}:${r.sr}:${r.test}:${r.silent ?? false}:${seg.program[0]?.wave}:${seg.continues ?? false}:${seg.carry ?? ""}`;
     const list = groups.get(key);
     if (list) list.push(seg);
     else groups.set(key, [seg]);
@@ -2197,7 +2251,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
       let rep = bucket.find((r) => isPrefix(seg.program, r.program));
       if (!rep) {
         rep = { program: seg.program, defIndex: defs.length };
-        defs.push({ name: "", program: seg.program, ad: seg.ad, sr: seg.sr, restart: seg.restart, yaml: {} });
+        defs.push({ name: "", program: seg.program, ad: seg.ad, sr: seg.sr, restart: seg.restart, ...(seg.carry === undefined ? {} : { carry: seg.carry }), yaml: {} });
         bucket.push(rep);
       }
       seg.instrument = rep.defIndex;
@@ -2223,7 +2277,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   // instruments and the simplification level (3 levels); objective: most notes fully kept; deterministic, no work budget needed (linear in the instruments).
   const budgetGap = { unsupported: [] as Array<{ kind: string; detail: string }>, filterRecovered: false };
   // An instrument with notes whose pitch no equal-temperament note explains gets exact `reg` pitch steps; a vibrato fit that succeeds later replaces them.
-  const fullYaml = renamed.map((def, i) => buildInstrumentYaml(def.program, def.ad, def.sr, def.restart, speed, budgetGap, undefined, usesRegSteps(def, membersOf[i]!)));
+  const fullYaml = renamed.map((def, i) => buildInstrumentYaml(def.program, def.ad, def.sr, def.restart, speed, budgetGap, undefined, usesRegSteps(def, membersOf[i]!), def.carry));
   const sizes = fullYaml.map((y) => ({
     wave: Array.isArray(y.wavetable) ? (y.wavetable as unknown[]).length : 0,
     pulse: y.pulsetable ? ((y.pulsetable as { steps: unknown[] }).steps.length) : 0,
@@ -2297,7 +2351,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     const vibrato = fitVibrato(members, tune, ir.clockHz, speed, frameRate * speed);
     if (vibrato) {
       const def = renamed[i]!;
-      finalYaml[fi] = buildInstrumentYaml(def.program, def.ad, def.sr, def.restart, speed, budgetGap, vibrato, false);
+      finalYaml[fi] = buildInstrumentYaml(def.program, def.ad, def.sr, def.restart, speed, budgetGap, vibrato, false, def.carry);
       finalDefs[fi]!.yaml = finalYaml[fi]!;
     } else {
       const track = used[segsByTrack.findIndex((list) => list.includes(modulated))]!;

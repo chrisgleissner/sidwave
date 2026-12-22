@@ -127,7 +127,7 @@ export function ctPulseEntries(program: InstrumentProgram, table: FlatTable<Puls
   table.steps.forEach((step, i) => {
     starts[i] = entries.length;
     let remaining = Math.max(1, step.calls);
-    let init = step.set !== undefined ? pulseInit(step.set) : i === 0 ? pulseInit(program.pulseWidth) : 0xff;
+    let init = step.set !== undefined ? pulseInit(step.set) : i === 0 && !table.continue ? pulseInit(program.pulseWidth) : 0xff;
     let add = 0, sign = 0;
     if (step.set === undefined) {
       const per = perCall(step);

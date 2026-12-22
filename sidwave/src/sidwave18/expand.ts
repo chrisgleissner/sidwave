@@ -49,6 +49,7 @@ const isExtendedToken = (token: string): boolean => /&/.test(token) || /^\/?[A-G
 export function find18Construct(score: Fields): { path: string; what: string } | undefined {
   const steps = (table: unknown): unknown[] => Array.isArray(table) ? table : isMap(table) && Array.isArray(table.steps) ? table.steps : [];
   const table = (kind: string, value: unknown, path: string) => {
+    if (kind === "pulsetable" && isMap(value) && value.continue !== undefined) return { path: path.replace(/\.steps$/, "") + ".continue", what: "continue in a pulsetable" };
     const at = steps(value).findIndex((step) => isMap(step) && (kind === "wavetable" ? step.note === "chord" || step.cents !== undefined || step.add !== undefined || /^noise\+/.test(String(step.wave)) : step.to !== undefined || step.every !== undefined));
     return at < 0 ? undefined : { path: `${path}[${at}]`, what: kind === "wavetable" ? "note: chord, cents, add and noise combined with a waveform in a wavetable step" : `to and every in a ${kind} step` };
   };
@@ -133,7 +134,7 @@ export function expandScore(input: Fields): Fields {
       const table = inst[kind];
       if (table === undefined || isRef(table)) continue;
       const own = Array.isArray(table) ? { steps: table, ...(inst.loop === undefined || inst.loop >= table.length ? {} : { loop: inst.loop }) } : table;
-      const next = expandRamps(kind, own, `${path}.${kind}${Array.isArray(table) ? "" : ".steps"}`, model, inst.pulse_width);
+      const next = expandRamps(kind, own, `${path}.${kind}${Array.isArray(table) ? "" : ".steps"}`, model, own.continue === true ? undefined : inst.pulse_width);
       if (!next) continue;
       if (name !== undefined) moved.set(`${kind}:${name}`, next.index);
       result = { ...result, [kind]: next.table };

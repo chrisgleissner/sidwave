@@ -27,6 +27,8 @@ export interface FlatTable<S> {
   /** Jump steps that were not at the end of the table; they are left out. */
   droppedJumps: number;
   reset: boolean;
+  /** A pulse table that starts from the current width of the voice. */
+  continue?: boolean;
 }
 
 /** The steps of a table program. A jump step at the end becomes the loop target; other jump steps are counted and left out. */
@@ -43,7 +45,7 @@ export function flatTable<S extends object>(table: TableProgram<S> | undefined):
   });
   if (steps.length === 0) return undefined;
   const mapped = loop === undefined ? undefined : Math.min(remap[loop] ?? steps.length - 1, steps.length - 1);
-  return { steps, ...(mapped === undefined ? {} : { loop: mapped }), droppedJumps: dropped, reset: table.reset };
+  return { steps, ...(mapped === undefined ? {} : { loop: mapped }), droppedJumps: dropped, reset: table.reset, ...(table.continue ? { continue: true } : {}) };
 }
 
 /** A pulse step per call of an add step that has a cadence: the add per call is `add / cadence`. */

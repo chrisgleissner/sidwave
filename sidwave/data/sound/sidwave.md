@@ -958,6 +958,29 @@ voices:
 timeline: [{ bars: 4, layers: { v1: a } }]
 ```
 
+### Pulse width that runs on across notes
+
+`continue: true` in a `pulsetable` keeps the pulse width of the voice when a note starts, instead of setting the
+`pulse_width` of the instrument. The table itself starts again, so its `add` steps go on from the width that the note
+before left, also when that note used another instrument. A first step with `set` still sets the width. `reset: false`
+differs from this: it keeps the position in the table too, but only while the instrument stays the same.
+
+A voice starts at width 0, so begin a part with a note whose instrument sets the width, and use `wrap: true` for a
+movement in one direction. A ramp (`to`) needs a `set` step before it in such a table.
+
+```yaml
+sidwave: 1.8
+title: One long sweep
+tempo: 132
+instruments:
+  start: { waveform: pulse, adsr: [0, 6, 6, 1], pulse_width: 0.1, pulsetable: [{ set: 0.1 }, { add: 24, frames: 250 }] }
+  pluck: { waveform: pulse, adsr: [0, 6, 6, 1], pulsetable: { continue: true, wrap: true, steps: [{ add: 24, frames: 250 }] } }
+  stab: { waveform: pulse, adsr: [0, 4, 0, 1], pulsetable: { continue: true, wrap: true, steps: [{ add: 24, frames: 250 }] } }
+voices:
+  - { id: 1, instrument: pluck, patterns: { a: { length: 1, groove: "A2@start A2 C3@stab A2 E3 A2@stab G2 A2" } } }
+timeline: [{ bars: 4, layers: { v1: a } }]
+```
+
 ### Noise combined with a waveform
 
 A wavetable step can select noise together with other waveforms: `noise+tri`, `noise+saw`, `noise+pulse`,

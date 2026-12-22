@@ -2553,7 +2553,7 @@ function scaleRegisterTable(table: SidwaveRegisterTable | undefined, speed: numb
       steps.push({ ...step, value, frames: Math.min(left, chunk), ...(cadence > 1 ? { cadence } : {}) });
     }
   }
-  return { steps, loop, reset: table.reset, ...(table.wrap ? { wrap: true } : {}) };
+  return { steps, loop, reset: table.reset, ...(table.wrap ? { wrap: true } : {}), ...(table.continue ? { continue: true } : {}) };
 }
 
 function buildInstrument(voice: SidwaveVoice, fx: Record<string, any>, arp: number[], arpSpeed: number, filter: number, fps: number,
@@ -4224,6 +4224,7 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const filterCadence = insts.some((i) => i.filtertable?.steps.some((step) => step.cadence));
   const pulseReset = insts.some((i) => i.pulsetable?.reset === false);
   const pulseWrap = insts.some((i) => i.pulsetable?.wrap);
+  const pulseContinue = insts.some((i) => i.pulsetable?.continue);
   const filterReset = insts.some((i) => i.filtertable?.reset === false);
   const pulseVars = hasPulseTable ? ["ptpos", "ptleft", ...(pulseCadence ? ["ptclock"] : []), ...(pulseReset ? ["ptinst"] : [])] : [];
   const filterSteps = filterStepExtensions(insts.map((i) => i.filtertable));
@@ -4316,6 +4317,11 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
     addReleaseHook("ft_stop");
     playerCode = playerCode.replace("globals:\n", "globals:\n  lda g_ftactive\n  beq gl_regular\n  jmp ft_globals\ngl_regular:\n");
     playerCode += FILTER_TABLE_CODE + registerTableCode("ft", "cut", 0, 2047, filterCadence);
+  }
+  if (pulseContinue) {
+    const setsWidth = "  lda i_pwlo,y\n  sta v_pwlo,x\n  lda i_pwhi,y\n  sta v_pwhi,x\n";
+    if (playerCode.split(setsWidth).length !== 2) throw new Error("the note start of the player no longer sets the pulse width in one place");
+    playerCode = playerCode.replace(setsWidth, `  lda i_ptkeep,y\n  bne vn_keep_width\n${setsWidth}vn_keep_width:\n`);
   }
   if (pulseReset) {
     playerCode = playerCode.replace("pt_start:\n", `pt_start:
@@ -4771,6 +4777,7 @@ c_ret:
     if (prefix === "pt" ? pulseCadence : filterCadence) tabCol(`${prefix}_cadence`, steps.map((step) => step.cadence ?? 1));
     if (prefix === "pt" && pulseWrap) tabCol("pt_wrap", wraps);
     if (prefix === "pt" ? pulseReset : filterReset) col(`i_${prefix}reset`, tables.map((table) => Number(table?.reset !== false)));
+    if (prefix === "pt" && pulseContinue) col("i_ptkeep", tables.map((table) => Number(table?.continue === true)));
     if (prefix === "ft") {
       tabCol("ft_res", steps.map((step) => step.resonance === undefined ? 255 : step.resonance << 4));
       tabCol("ft_type", steps.map((step) => step.type ?? 255));

@@ -420,6 +420,7 @@ function registerTable<S extends PulseStep | FilterStep>(table: TableProgram<S>,
       if (kind !== "pulse") w.lose("value", `${kind}.wrap`, "only pulse tables wrap; wrap is left out");
       else out.wrap = true;
     }
+    if (table.continue && kind === "pulse") out.continue = true;
     return out;
   };
   const shared = sharedTable(table, kind, kind === "pulse" ? "pulsetable" : "filtertable", w, write, mapping);

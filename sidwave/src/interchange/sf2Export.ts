@@ -117,7 +117,7 @@ export function sf2PulseRows(program: InstrumentProgram, table: FlatTable<PulseS
     const add = Math.max(-2048, Math.min(2047, Math.round(per)));
     if (add !== per) approximated++;
     // The first step of a table that adds starts from the instrument's pulse width.
-    if (i === 0) { const width = Math.max(0, Math.min(4095, program.pulseWidth)); rows.push([0x80 | (width >> 8), width & 0xff, 1]); remaining -= 1; }
+    if (i === 0 && !table.continue) { const width = Math.max(0, Math.min(4095, program.pulseWidth)); rows.push([0x80 | (width >> 8), width & 0xff, 1]); remaining -= 1; }
     while (remaining > 0) { const n = Math.min(255, remaining); rows.push([(add >> 8) & 0x0f, add & 0xff, n]); remaining -= n; }
   });
   rows.push([0x7f, 0, table.loop === undefined ? base + rows.length : base + starts[table.loop]!]);

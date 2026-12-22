@@ -855,7 +855,8 @@
             "steps": { "type": "array", "minItems": 1, "maxItems": 255, "items": { "$ref": "#/$defs/pulsetableStep" } },
             "loop": { "type": "integer", "minimum": 0, "maximum": 254 },
             "reset": { "type": "boolean", "default": true, "description": "False keeps the table running across attacks." },
-            "wrap": { "type": "boolean", "default": false, "description": "Add steps wrap modulo 4096 instead of clamping to 1..4094." }
+            "wrap": { "type": "boolean", "default": false, "description": "Add steps wrap modulo 4096 instead of clamping to 1..4094." },
+            "continue": { "type": "boolean", "default": false, "description": "Since 1.8: a note start keeps the current pulse width, so an add step goes on from the note before." }
           },
           "additionalProperties": false
         }

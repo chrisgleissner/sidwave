@@ -145,7 +145,7 @@ export function exportFurnace(doc: ParsedSidwave, options: EventExportOptions = 
       if (pulse) {
         count.jumps += pulse.droppedJumps;
         const sim = simulate(pulse.steps.map((step) => ({ calls: step.calls, ...(step.set === undefined ? { add: perCall(step) } : { set: step.set }) })), inst.pulseWidth, inst.pulse?.wrap ? 4095 : 4094, inst.pulse?.wrap === true);
-        if ((pulse.steps as PulseStep[]).some((step) => (step.cadence ?? 1) > 1)) count.rounded++;
+        if (pulse.continue || (pulse.steps as PulseStep[]).some((step) => (step.cadence ?? 1) > 1)) count.rounded++;
         duty = sim.values[0] ?? duty;
         flags1 |= 0x80;
         macros.push(macroOf(MACRO.duty, sim.values, pulse.loop === undefined ? undefined : sim.startOf[pulse.loop], ticksPerCall, 2));

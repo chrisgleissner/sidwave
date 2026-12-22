@@ -23,6 +23,7 @@ interface Source {
   loop?: number;
   reset?: boolean;
   wrap?: boolean;
+  continue?: boolean;
 }
 
 /** A linearised table: steps without jumps and one loop target, as the 1.5 compiler expects. */
@@ -31,6 +32,7 @@ export interface LinearTable {
   loop?: number;
   reset?: boolean;
   wrap?: boolean;
+  continue?: boolean;
 }
 
 const isJump = (step: Step): step is { jump: { use?: string; step: number } } => step.jump !== undefined;
@@ -44,7 +46,7 @@ function ownTable(doc: ParsedSidwave, kind: SidwaveTableKind, name: string): Sou
   if (field === undefined || isRef(field)) return undefined;
   if (kind === "wavetable") return { id: `instrument:${name}`, steps: field as Step[], ...(inst!.loop === undefined ? {} : { loop: Number(inst!.loop) }) };
   const table = field as SidwaveRegisterTable;
-  return { id: `instrument:${name}`, steps: table.steps, loop: table.loop, reset: table.reset, wrap: table.wrap };
+  return { id: `instrument:${name}`, steps: table.steps, loop: table.loop, reset: table.reset, wrap: table.wrap, continue: table.continue };
 }
 
 /**
@@ -58,7 +60,7 @@ function resolveName(doc: ParsedSidwave, kind: SidwaveTableKind, name: string, p
     const table = doc.tables?.[kind]?.[current];
     if (table && Object.prototype.hasOwnProperty.call(doc.tables![kind], current)) {
       const register = table as SidwaveRegisterTable;
-      return { id: `table:${current}`, steps: table.steps as Step[], loop: table.loop, reset: register.reset, wrap: register.wrap };
+      return { id: `table:${current}`, steps: table.steps as Step[], loop: table.loop, reset: register.reset, wrap: register.wrap, continue: register.continue };
     }
     const own = ownTable(doc, kind, current);
     if (own) return own;
@@ -121,7 +123,7 @@ function linearize(doc: ParsedSidwave, kind: SidwaveTableKind, start: Source, st
   if (steps.length > MAX_TABLE_STEPS) {
     throw new SidwaveValidationError(path, `after linearisation the ${kind} tables need ${steps.length} steps; the player holds ${MAX_TABLE_STEPS}`);
   }
-  return { steps, ...(loop === undefined ? {} : { loop }), ...(start.reset === undefined ? {} : { reset: start.reset }), ...(start.wrap ? { wrap: true } : {}) };
+  return { steps, ...(loop === undefined ? {} : { loop }), ...(start.reset === undefined ? {} : { reset: start.reset }), ...(start.wrap ? { wrap: true } : {}), ...(start.continue ? { continue: true } : {}) };
 }
 
 /**
@@ -165,7 +167,7 @@ export function linearizeTables(doc: ParsedSidwave): ParsedSidwave {
         if (table.loop === undefined) delete result.loop;
         else result.loop = table.loop;
       } else {
-        result[kind] = { steps: table.steps, loop: table.loop, ...(table.reset === undefined ? {} : { reset: table.reset }), ...(table.wrap ? { wrap: true } : {}) };
+        result[kind] = { steps: table.steps, loop: table.loop, ...(table.reset === undefined ? {} : { reset: table.reset }), ...(table.wrap ? { wrap: true } : {}), ...(table.continue ? { continue: true } : {}) };
       }
     }
     instruments[name] = result;

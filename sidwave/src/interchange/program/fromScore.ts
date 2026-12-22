@@ -352,6 +352,7 @@ function registerTable(
     ...(loopGroup >= 0 ? { loop: loopGroup } : {}),
     reset: table.reset !== false,
     ...(table.wrap ? { wrap: true } : {}),
+    ...(table.continue ? { continue: true } : {}),
   };
 }
 

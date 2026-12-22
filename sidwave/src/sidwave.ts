@@ -1432,13 +1432,16 @@ export interface SidwaveRegisterTable {
   reset?: boolean;
   /** Pulse tables: an `add` wraps modulo 4096 instead of clamping to 1..4094. */
   wrap?: boolean;
+  /** Pulse tables: a note start leaves the pulse width as it is, so that the first `add` goes on from the note before. */
+  continue?: boolean;
 }
 
 function normalizeRegisterTable(
   raw: unknown, instrumentLoop: unknown, path: string, setKey: "set" | "cutoff",
 ): SidwaveRegisterTable16 {
   const mapped = isPlainObject(raw);
-  if (mapped) checkKeys(raw, new Set(["steps", "loop", ...["reset"], ...(setKey === "set" ? ["wrap"] : [])]), path);
+  if (mapped) checkKeys(raw, new Set(["steps", "loop", ...["reset"], ...(setKey === "set" ? ["wrap", "continue"] : [])]), path);
+  if (mapped && raw.continue !== undefined && typeof raw.continue !== "boolean") throw new SidwaveValidationError(path + ".continue", "expected boolean");
   if (mapped && raw.wrap !== undefined) {
     if (typeof raw.wrap !== "boolean") throw new SidwaveValidationError(path + ".wrap", "expected boolean");
   }
@@ -1494,7 +1497,7 @@ function normalizeRegisterTable(
       ...(step.voice3_off === undefined ? {} : { voice3Off: step.voice3_off }) };
   });
   checkLocalJumps(steps, stepPath);
-  return { steps, loop, ...(mapped && raw.reset !== undefined ? { reset: raw.reset as boolean } : {}), ...(mapped && raw.wrap === true ? { wrap: true } : {}) };
+  return { steps, loop, ...(mapped && raw.reset !== undefined ? { reset: raw.reset as boolean } : {}), ...(mapped && raw.wrap === true ? { wrap: true } : {}), ...(mapped && raw.continue === true ? { continue: true } : {}) };
 }
 
 /**

@@ -213,9 +213,10 @@ function pulseRows(p: InstrumentProgram, lose: LossSink): Row[] | undefined {
       } else {
         // The first modulation step starts from the instrument's pulse width, set by a row before it. A loop or jump
         // to this step names the row after that set row, so the width is not reset on every pass.
-        if (index === 0) rows.push(set(p.pulseWidth));
+        const setsWidth = index === 0 && !table.continue;
+        if (setsWidth) rows.push(set(p.pulseWidth));
         starts.push(rows.length);
-        add(rows, s.calls - (index === 0 ? 1 : 0), speedOf((s.add ?? 0) / (s.cadence ?? 1)));
+        add(rows, s.calls - (setsWidth ? 1 : 0), speedOf((s.add ?? 0) / (s.cadence ?? 1)));
       }
     }
     return finish(rows, starts, table, jumps);

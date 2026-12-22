@@ -65,5 +65,5 @@ test("values that nobody can hear do not depend on the note before", () => {
   };
   settleInaudible(track);
   assert.deepEqual([...track.freq], [1000, 1000, 60000, 60000, 5000, 5100, 60000, 60000, 5000, 5000, 7000, 7000, 7000]);
-  assert.deepEqual([...track.pw], [300, 310, 900, 900, 900, 910, 900, 900, 900, 900, 2048, 2048, 2048]);
+  assert.deepEqual([...track.pw], [300, 310, 900, 900, 900, 910, 900, 900, 900, 900, 900, 900, 900]);
 });

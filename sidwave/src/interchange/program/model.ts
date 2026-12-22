@@ -31,6 +31,8 @@ export interface TableProgram<S> {
   reset: boolean;
   /** Pulse tables only: an `add` wraps modulo 4096 instead of clamping to 1..4094 (SIDWave `wrap`). */
   wrap?: boolean;
+  /** Pulse tables only: a note start keeps the pulse width of the voice (SIDWave `continue`, since 1.8). */
+  continue?: boolean;
   /** Name of a shared SIDWave table this program comes from (`{ use: name }`). */
   sharedName?: string;
   /** Zero-based step that playback starts at (SIDWave `{ use, step }`); default 0. */
