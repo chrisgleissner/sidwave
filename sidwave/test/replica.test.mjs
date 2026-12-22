@@ -475,3 +475,26 @@ test("the comparison of fast jumps ends for every position of the first call", (
     assert.deepEqual(compareFlutter(trace, trace, buildTimeline(trace, 100), buildTimeline(trace, 100)), []);
   }
 });
+
+test("a moment in which the original differs from itself at another start delay is not a difference of the replica", async () => {
+  const { bytes } = input(base());
+  // The sound is made up: a tone, in which some renderings have a loud burst of another tone at 1.5 s.
+  const render = (burst) => ({ samples: Int16Array.from({ length: 44_100 * 6 }, (_, i) => 6000 * Math.sin(i / 20) + (burst && Math.abs(i / 44_100 - 1.5) < 0.05 ? 20_000 * Math.sin(i / 3) : 0)) });
+  const judge = async (originalBursts) => {
+    const delays = [];
+    let renders = 0;
+    const audioEngine = { render: async ({ powerOnDelay }) => {
+      if (powerOnDelay !== undefined) { delays.push(powerOnDelay); return render(originalBursts); }
+      renders += 1;
+      return render(renders === 2);
+    } };
+    const { report } = await judgeReplica({ bytes }, { bytes }, { seconds: 3, engine: sharedEngine(), audioEngine });
+    return { report, delays };
+  };
+  const steady = await judge(false), random = await judge(true);
+  assert.deepEqual([...new Set(steady.report.differences.map((d) => d.class))], ["sound"]);
+  assert.equal(steady.delays.length, 3);
+  assert.deepEqual(random.report.differences, []);
+  // The first of the other delays already explains the moment.
+  assert.equal(random.delays.length, 1);
+});

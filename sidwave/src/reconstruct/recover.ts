@@ -236,6 +236,8 @@ interface InstrumentDef {
 }
 
 export interface RecoveredScore {
+  /** `idle_writes` of a score without `steady_writes`. */
+  idleWrites?: false | "control";
   /** Notes per instrument name. */
   instrumentUse: Map<string, number>;
   /** The lowest and the highest MIDI note per instrument name. */
@@ -2771,15 +2773,20 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const usesNoWave = Object.values(instruments).some((y) => ((y as { wavetable?: Array<Record<string, unknown>> }).wavetable ?? []).some((step) => step.wave === "none")
     || (y as { hard_restart?: { wave?: string } }).hard_restart?.wave === "none");
   const registerName = (reg: number): string => `$D4${reg.toString(16).toUpperCase().padStart(2, "0")}`;
-  // With steady writes each call is heard one distance later, at the start of the next one.
-  const steady = callRate !== undefined && !idleOff && !idleControl;
+  // With steady writes each call is heard one distance later, at the start of the next one. They also write the registers of
+  // the voices that have not played. That is not heard, unless the frequency of such a voice modulates the next one.
+  const idle = idleOff ? false : idleControl ? "control" as const : undefined;
+  const modulates = idle !== undefined && lateVoices.some((t) => {
+    const regs = ir.calls[rowStart]?.sids[t.sid]?.regs;
+    return regs !== undefined && (regs[t.voice * 7]! | regs[t.voice * 7 + 1]!) !== 0;
+  });
+  const steady = callRate !== undefined && !modulates;
   const playerOptions = {
     ...(initWrites.length ? { init: initWrites.map((w) => ({ reg: registerName(w.reg), value: w.value })) } : {}),
     ...(softStartOff ? { soft_start: false } : {}),
     // The envelope of a short note depends on the exact time between its writes.
     ...(steady ? { steady_writes: true } : {}),
-    ...(idleOff ? { idle_writes: false } : {}),
-    ...(idleControl ? { idle_writes: "control" } : {}),
+    ...(idle !== undefined && !steady ? { idle_writes: idle } : {}),
     ...(startSteps.length ? { start: startSteps.map((step) => step.map((w) => ({ reg: registerName(w.reg), value: w.value }))) } : {}),
   };
   const build = (layout: Layout): Record<string, unknown> => ({
@@ -2859,7 +2866,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     },
     unsupported, instrumentUse: usage, instrumentNotes, extensions: [...extensions.values()],
     tuningEvidence: { distinctRegisters: tuning.distinct, matched: tuning.matched, histogramModeCents: tuning.mode },
-    languageVersion: callRate ? "1.8" : "1.7", softStartOff,
+    languageVersion: callRate ? "1.8" : "1.7", softStartOff, ...(idle === undefined ? {} : { idleWrites: idle }),
   };
 }
 

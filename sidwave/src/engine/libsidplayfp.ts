@@ -17,6 +17,7 @@ import {
   SidEngineUnavailableError,
   SidLimitError,
   SidLoadError,
+  DEFAULT_POWER_ON_DELAY,
   TraceOverflowError,
 } from "./types.js";
 export * from "./types.js";
@@ -215,7 +216,7 @@ export function createLibsidplayfpEngine({
         ...(req.model ? { sidModel: req.model === "6581" ? "MOS6581" : "MOS8580", forceSidModel: true } : {}),
         c64Model: clock,
         forceC64Model: true,
-        powerOnDelay: 8191,
+        powerOnDelay: req.powerOnDelay ?? DEFAULT_POWER_ON_DELAY,
       });
       // Trace is enabled before loadSidBuffer so init writes are captured when the binding records them.
       if (tracing) ctx.setSidWriteTraceEnabled(true);

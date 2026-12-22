@@ -324,7 +324,8 @@ function withoutRepeats(trace: TraceResult): TraceResult {
 /** The recovered score with its `samples` block. */
 function withSamples(recovered: RecoveredScore, samples: RecoveredSamples): RecoveredScore {
   // The interrupt of the samples writes the same registers, so the player cannot send them from a copy.
-  const { steady_writes: steady, ...player } = (recovered.document.player ?? {}) as Record<string, unknown>;
+  const { steady_writes: steady, ...others } = (recovered.document.player ?? {}) as Record<string, unknown>;
+  const player = { ...others, ...(steady && recovered.idleWrites !== undefined ? { idle_writes: recovered.idleWrites } : {}) };
   const { player: __, ...rest } = recovered.document;
   const spacing = rest.call_spacing as number[] | undefined;
   const document = { ...rest, ...(steady && spacing ? { call_spacing: turned(spacing, 1) } : {}), ...(Object.keys(player).length ? { player } : {}), samples: samples.block };

@@ -3,6 +3,8 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import YAML from "yaml";
+import { buildIr } from "../src/reconstruct/ir.js";
+import { recoverScore } from "../src/reconstruct/recover.js";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 import { buildWaveDictionary, WAVE_DICTIONARY_PAGE } from "../src/sidwave18/waveDictionary.js";
@@ -136,4 +138,25 @@ test("instruments that differ only in the hard restart count once and keep their
   const restarts = new Set((await trace(score(300), 8)).filter(([, reg]) => reg === 6).map(([, , value]) => value));
   assert.deepEqual([...restarts].sort((a, b) => a - b), [0, 0x0f, 0x93]);
   assert.throws(() => compileSidwaveToPrg(parseSidwave(YAML.stringify(score(482)))), /more than 481 distinct/);
+});
+
+test("an audible recovery writes steadily although a voice starts late, unless that voice modulates another", () => {
+  const FRAME = 19656, late = (frequency) => {
+    // The init routine sets the frequency of voice 2, which may be 0.
+    const writes = [0, 8, frequency, 10, 0, 24, 15, 20];
+    for (let k = 3; k < 200; k += 1) {
+      const on = k % 20 < 12, playing = k >= 60;
+      [0, 0x10, 0, 8, on ? 0x21 : 0x20, 0, 0xf5].forEach((value, reg) => writes.push(0, reg, value, k * FRAME + 10 * reg));
+      // Until its first note only the control register of voice 2 is written.
+      if (playing) [0, 0x20, 0, 8, on ? 0x21 : 0x20, 0, 0xf5].forEach((value, reg) => writes.push(0, 7 + reg, value, k * FRAME + 300 + 10 * reg));
+      else writes.push(0, 11, 0, k * FRAME + 340);
+    }
+    return recoverScore(buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: 200 * FRAME }), { audible: true, playPeriodCycles: FRAME });
+  };
+  const silent = late(0), modulating = late(0x30);
+  assert.equal(silent.document.player.steady_writes, true);
+  assert.equal(silent.document.player.idle_writes, undefined);
+  assert.equal(silent.idleWrites, "control");
+  assert.equal(modulating.document.player.steady_writes, undefined);
+  assert.equal(modulating.document.player.idle_writes, "control");
 });

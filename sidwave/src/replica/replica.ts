@@ -7,7 +7,7 @@
 
 import type { SidEngine, TraceResult } from "../engine/types.js";
 import type { SidClock } from "../engine/types.js";
-import { WHOLE_TUNE_RECORDS } from "../engine/types.js";
+import { DEFAULT_POWER_ON_DELAY, WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import type { ScoreModel } from "../analyze/music.js";
 import { parseSidFile } from "../sidFile.js";
 import { CLOCK, buildTimeline, STEP_SECONDS, stepsIn, type Onset, type Timeline } from "./timeline.js";
@@ -28,6 +28,13 @@ export const AUDIBLE_HOPS = 2;
  * run freely, so voices that share a pitch add up differently on every playback (scripts/calibrate-replica.mjs).
  */
 export const AUDIBLE_PHASE_DIFFERENCE = 0.45;
+/**
+ * Other start delays with which the original is played again when a moment is above that limit. Where the original differs
+ * from itself as much as from the replica, the phase of the oscillators explains the difference. A drum starts at another
+ * place in the noise and the pulse each time, so the largest difference within `CONTROL_HOPS` counts.
+ */
+const CONTROL_DELAYS = [7000, 5211, 2503];
+const CONTROL_HOPS = 8;
 
 /** identical: the registers agree. transparent: every difference is below the hearing thresholds. audible: some are above. */
 export type ReplicaVerdict = "identical" | "transparent" | "audible";
@@ -219,6 +226,18 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   for (const d of differences) explained.fill(1, Math.max(0, Math.floor(d.start / hop) - 2), Math.min(perceived.length, Math.ceil(d.end / hop) + 3));
   let phaseHops = 0;
   for (let i = 0; i < perceived.length; i += 1) if (loud[i] && !explained[i] && perceived[i]! <= AUDIBLE_PHASE_DIFFERENCE) { loud[i] = 0; phaseHops += 1; }
+  const unexplained = () => perceived.some((_, i) => loud[i] && !explained[i]);
+  for (const powerOnDelay of CONTROL_DELAYS) {
+    if (!unexplained()) break;
+    const { samples } = await options.audioEngine.render({ ...request(original), sampleRate: HEARING_RATE, model, powerOnDelay });
+    const earlier = Math.round(((DEFAULT_POWER_ON_DELAY - powerOnDelay) / CLOCK[clock]) * HEARING_RATE);
+    // The shorter delay moves the whole tune forward; what is left of the shift is less than one sample.
+    const control = perceivedDifference(loudness(pcmA, startA + earlier, length - earlier), loudness(samples, startA, length - earlier));
+    for (let i = 0; i < perceived.length; i += 1) {
+      if (!loud[i] || explained[i]) continue;
+      if (perceived[i]! <= Math.max(...control.subarray(Math.max(0, i - CONTROL_HOPS), i + CONTROL_HOPS + 1))) { loud[i] = 0; phaseHops += 1; }
+    }
+  }
   // What is heard but not seen in the registers is a difference of its own.
   for (let from = 0; from < perceived.length; from += 1) {
     if (!loud[from] || explained[from]) continue;
