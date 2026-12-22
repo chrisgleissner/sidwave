@@ -2443,6 +2443,8 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   let callsPerBeat = CALLS_PER_BEAT_PER_SPEED * grid.speed;
   const callsPerSecond = callRate ?? frameRate * speed;
   if ((60 * callsPerSecond) / callsPerBeat > TEMPO_LIMIT) callsPerBeat = CALLS_PER_BEAT_PER_SPEED_FAST * grid.speed;
+  // A row is at least 1/128 beat long, and it has to be able to last one call.
+  while (callRate && callsPerBeat > 128) callsPerBeat /= 2;
   const tempo = (60 * callsPerSecond) / callsPerBeat;
   let cutNotes = 0;
   if (ir.sidCount > sidsRecovered) {

@@ -12,6 +12,7 @@ import type { ScoreModel } from "../analyze/music.js";
 import { parseSidFile } from "../sidFile.js";
 import { CLOCK, buildTimeline, STEP_SECONDS, stepsIn, type Onset, type Timeline } from "./timeline.js";
 import { compareTimelines, waveName, type Difference, type DifferenceClass } from "./differences.js";
+import { compareFlutter } from "./flutter.js";
 import { HEARING_HOP, HEARING_RATE, loudness, perceivedDifference } from "./hearing.js";
 
 export const REPLICA_SCHEMA = "sidwave-replica/1";
@@ -96,6 +97,7 @@ const HINTS: Record<DifferenceClass, string> = {
   filter_mode: "type of the filtertable steps",
   filter_route: "route of the filter owner, or filter: true on the voices that go through it",
   sample: "samples: method volume for $D418 samples, method oscillator for samples on a voice",
+  flutter: "the speed of an arpeggio, a trill or a table whose steps last one call: calls of the steps, call_rate",
   sound: "no register value differs here: an earlier pitch or timing difference moved the oscillators against each other (fix that first), or the order of writes in a call, hard_restart, test steps or sample data differ",
 };
 
@@ -190,7 +192,8 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   // Only the later one is moved, so that nothing is cut off at the start.
   const a = buildTimeline(shift(ta, Math.max(0, -lag)), seconds);
   const b = buildTimeline(shift(tb, Math.max(0, lag)), seconds);
-  const differences = compareTimelines(a, b, modelsOf(original.bytes, a.chips.length));
+  const differences = [...compareTimelines(a, b, modelsOf(original.bytes, a.chips.length)),
+    ...compareFlutter(shift(ta, Math.max(0, -lag)), shift(tb, Math.max(0, lag)), a, b)];
 
   const audio = (input: ReplicaInput) => options.audioEngine.render({ ...request(input), sampleRate: HEARING_RATE, model });
   const none = new Float32Array(0) as unknown as Awaited<ReturnType<typeof audio>>["samples"];

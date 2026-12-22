@@ -13,6 +13,7 @@ import { guessingProbability } from "../src/replica/abx.js";
 import { findStart, judgeReplica } from "../src/replica/replica.js";
 import { compareTimelines } from "../src/replica/differences.js";
 import { buildTimeline } from "../src/replica/timeline.js";
+import { compareFlutter } from "../src/replica/flutter.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -435,4 +436,32 @@ test("a pitch that a player writes for half a millisecond in each call is not he
   };
   assert.deepEqual(compareTimelines(tune(500), tune(0), ["8580"]), []);
   assert.ok(compareTimelines(tune(2500), tune(0), ["8580"]).some(({ class: kind }) => kind === "pitch"));
+});
+
+test("jumps at half the speed, or that last twice as long, are heard although every value comes within 5 ms", () => {
+  // A player that is called 400 times per second; `value` gives the frequency of a call.
+  const trace = (value, every = 1) => {
+    const writes = [[24, 15, 0], [5, 0, 0], [6, 0xf0, 0], [4, 0x21, 0.001]];
+    for (let k = 0; k < 800; k += every) { const freq = value(k / every); writes.push([0, freq & 255, 0.002 + k / 400], [1, freq >> 8, 0.00202 + k / 400]); }
+    return { records: Float64Array.from(writes.flatMap(([reg, x, at]) => [0, reg, x, at * 985_248])), count: writes.length, clock: "PAL", originCycle: 0 };
+  };
+  const flutter = (x, y) => compareFlutter(x, y, buildTimeline(x, 2), buildTimeline(y, 2));
+  const trill = trace((k) => k % 2 ? 1113 : 556), slow = trace((k) => k % 2 ? 1113 : 556, 2);
+  assert.deepEqual(flutter(trill, trill), []);
+  assert.equal(flutter(trill, slow)[0].class, "flutter");
+  assert.match(flutter(trill, slow)[0].original, /jumps (39\d|40\d) times/);
+  // One call in eight is two octaves higher, or two of them.
+  const hits = trace((k) => k % 8 ? 1873 : 7492), long = trace((k) => k % 8 > 1 ? 1873 : 7492);
+  assert.ok(Math.abs(flutter(hits, long)[0].amount - 3) < 0.1);
+  // The same trill one call later is the same, and so is a slow arpeggio at another speed: its notes are judged one by one.
+  assert.deepEqual(flutter(trill, trace((k) => k % 2 ? 556 : 1113)), []);
+  assert.deepEqual(flutter(trace((k) => (k >> 4) % 2 ? 1113 : 556), trace((k) => (k >> 5) % 2 ? 1113 : 556)), []);
+});
+
+test("the comparison of fast jumps ends for every position of the first call", () => {
+  // At these origins the end of some half-second window, computed back from the cycle, still falls into the window before.
+  for (const originCycle of [12345.678, 339745.37]) {
+    const trace = { records: Float64Array.from([0, 4, 0x41, originCycle + 10, 0, 1, 16, originCycle + 20]), count: 2, clock: "PAL", originCycle };
+    assert.deepEqual(compareFlutter(trace, trace, buildTimeline(trace, 100), buildTimeline(trace, 100)), []);
+  }
 });

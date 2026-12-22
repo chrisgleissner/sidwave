@@ -330,22 +330,24 @@ function shapedAttack(writes: TraceWrite[], voice: number, before: Uint8Array): 
 }
 
 /**
- * The registers `after`, where each voice that had noise before and has another waveform now keeps the noise and its
- * frequency. When noise and the other waveform take turns in every call, up to the call `behind`, every second (`odd`)
+ * The registers `after`, where each voice that had noise in the call `before`, but not in the `first` one, keeps the noise
+ * and its frequency: longer noise is also in another group. When noise and the other waveform take turns in every call, up to the call `behind`, every second (`odd`)
  * pair has the other one.
  */
-function withNoise(before: Uint8Array, after: Uint8Array, behind: Uint8Array, odd: boolean): Uint8Array {
+function withNoise(first: Uint8Array, before: Uint8Array, after: Uint8Array, behind: Uint8Array, odd: boolean): Uint8Array {
   const regs = Uint8Array.from(after);
   for (const voice of [0, 1, 2] as const) {
     const control = controlRegister(voice), from = before[control]!, to = after[control]!;
     if ((from & 0xf0) !== 0x80 || (to & 0xf0) === 0x80 || !(to & 0xf0) || (from ^ to) & 1) continue;
-    if (odd && (behind[control]! & 0xf0) === 0x80) continue;
+    if ((first[control]! & 0xf0) === 0x80 || odd && (behind[control]! & 0xf0) === 0x80) continue;
     regs[control] = from;
     regs[control - 4] = before[control - 4]!;
     regs[control - 3] = before[control - 3]!;
   }
   return regs;
 }
+
+const NO_REGISTERS = new Uint8Array(32);
 
 /** Registers of a frequency or a pulse width, the bits that count, and the largest step of a sweep in one call, as a share of the value and in units. */
 const SWEEPS = [0, 7, 14].flatMap((voice) => [[voice, 0xffff, 0.06, 0], [voice + 2, 0xfff, 0, 600]] as const);
@@ -406,7 +408,7 @@ export function joinCalls(ir: FrameIr, size: number, period: number): FrameIr {
       sids: call.sids.map((sid, s) => {
         const before = last.sids[s]!, attacks = { ...before.attacks, ...sid.attacks };
         return {
-          regs: withSweeps(withNoise(before.regs, sid.regs, (ir.calls[i + 1] ?? call).sids[s]!.regs, calls.length % 2 === 1), (ir.calls[i - 2] ?? ir.calls[i - 1]!).sids[s]!.regs, ir.calls[i - 1]!.sids[s]!.regs, (ir.calls[i + 1] ?? call).sids[s]!.regs, calls.length % 2 === 1), written: before.written | sid.written, ...(Object.keys(attacks).length ? { attacks } : {}),
+          regs: withSweeps(withNoise(i > 1 ? ir.calls[i - 2]!.sids[s]!.regs : NO_REGISTERS, before.regs, sid.regs, (ir.calls[i + 1] ?? call).sids[s]!.regs, calls.length % 2 === 1), (ir.calls[i - 2] ?? ir.calls[i - 1]!).sids[s]!.regs, ir.calls[i - 1]!.sids[s]!.regs, (ir.calls[i + 1] ?? call).sids[s]!.regs, calls.length % 2 === 1), written: before.written | sid.written, ...(Object.keys(attacks).length ? { attacks } : {}),
           control: sid.control.map((list, voice) => [...before.control[voice]!, ...list]) as IrSidState["control"],
         };
       }),

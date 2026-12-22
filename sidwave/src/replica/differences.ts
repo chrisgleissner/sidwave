@@ -11,7 +11,7 @@ const LEAST_CUTOFF = 150;
 
 export type DifferenceClass =
   | "missing_note" | "extra_note" | "wrong_note" | "timing" | "pitch" | "waveform" | "pulse_width" | "level"
-  | "cutoff" | "resonance" | "filter_mode" | "filter_route" | "sample" | "sound";
+  | "cutoff" | "resonance" | "filter_mode" | "filter_route" | "sample" | "flutter" | "sound";
 
 /**
  * Smallest difference of each quantity that counts, chosen at or below the just noticeable difference that listening

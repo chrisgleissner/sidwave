@@ -79,3 +79,17 @@ test("an audible recovery keeps the length of a hard restart in front of a short
     assert.equal(rows[start - 1 - RESTART][6], 0xf5);
   }
 });
+
+test("an audible recovery of nine calls per frame can write a rest of one call", () => {
+  const PER_FRAME = 9, period = Math.round(FRAME / PER_FRAME), calls = 40 * PER_FRAME, writes = [];
+  for (let k = 0; k < calls; k++) {
+    // Notes of 21 calls with one call of silence between them.
+    const step = k % 21, row = [k & 255, 0x10 + (Math.floor(k / 21) % 3), 0, 8, step === 20 ? 0x20 : 0x21, 0, 0xf5];
+    row.forEach((value, reg) => writes.push(0, reg, value, k * period + 10 * reg));
+  }
+  const ir = buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: calls * period, burstGapCycles: 700 });
+  const { document } = recoverScore(ir, { audible: true, playPeriodCycles: period });
+  // 9 calls per frame are 144 calls per beat of 16 frames, and no row may be shorter than 1/128 beat.
+  assert.doesNotThrow(() => parseSidwave(YAML.stringify(document)));
+  assert.ok((60 * document.call_rate) / document.tempo <= 128);
+});

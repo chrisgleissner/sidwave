@@ -184,4 +184,8 @@ test("noise and a pulse that take turns in every call both stay when calls are j
   const calls = joinCalls(ir, 2, step).calls.map(({ sids }) => `${sids[0].regs[4]} ${sids[0].regs[1]}`).slice(2, 30);
   assert.deepEqual([...new Set(calls)].sort(), [`${0x81} ${0x90}`, `${0x41} ${0x20}`].sort());
   assert.ok(calls.every((value, i) => i === 0 || value !== calls[i - 1]), calls.join(", "));
+  // Two calls of noise and two of the pulse, so that each pair has one of both.
+  const pairs = Array.from({ length: 64 }, (_, k) => [0, 4, (k + 1) % 4 < 2 ? 0x81 : 0x41, k * step + 10, 0, 1, k, k * step + 20]).flat();
+  const controls = joinCalls(buildIr(Float64Array.from(pairs), { clock: "PAL", originCycle: 0, horizonCycles: 8 * FRAME, burstGapCycles: 1000 }), 2, step).calls.map(({ sids }) => sids[0].regs[4]).slice(2, 30);
+  assert.ok(controls.every((value, i) => i === 0 || value !== controls[i - 1]), controls.join(","));
 });
