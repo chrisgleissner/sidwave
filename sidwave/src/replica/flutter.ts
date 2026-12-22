@@ -20,12 +20,12 @@ const LEAST_CYCLES = 300;
 /** Envelope level below which a voice does not count. */
 const QUIET = 12;
 
-interface Quantity { name: string; unit: string; /** Smallest jump. */ jump: number; /** Largest difference of the mean value. */ mean: number; value(freq: number, pulse: number, control: number): number | undefined }
+interface Quantity { name: string; unit: string; /** Smallest jump. */ jump: number; /** Largest difference of the mean value; for a pulse width 4 % of the period. */ mean: number; value(freq: number, pulse: number, control: number): number | undefined }
 /** A voice without a waveform, or whose oscillator the TEST bit stops, has no pitch and no pulse width. */
 const sounds = (control: number): boolean => (control & 0xf0) !== 0 && !(control & 8);
 const QUANTITIES: Quantity[] = [
   { name: "pitch", unit: "semitones", jump: 1, mean: 0.75, value: (freq, _, control) => freq && sounds(control) ? 12 * Math.log2(freq) : undefined },
-  { name: "pulse width", unit: "register units", jump: 100, mean: 100, value: (_, pulse, control) => sounds(control) && control & 0x40 ? pulse : undefined },
+  { name: "pulse width", unit: "register units", jump: 100, mean: 160, value: (_, pulse, control) => sounds(control) && control & 0x40 ? pulse : undefined },
   { name: "share of noise", unit: "of the time", jump: 1, mean: 0.08, value: (_, __, control) => sounds(control) ? Number((control & 0x80) !== 0) : undefined },
 ];
 
