@@ -212,3 +212,15 @@ test("the start-up steps use the call grid: a write-less player call before the 
   assert.equal(recovered.rows, 31);
 });
 
+test("a player that silences its voices and then stops writing: the silencing belongs to the last note, not to a coming one", () => {
+  const writes = [];
+  for (let k = 0; k < 60; k++) {
+    // Gate on, a long release from call 40 on, and everything off in the last two calls.
+    const regs = k < 40 ? [0, 16, 0, 8, 0x21, 0x09, 0xaf] : k < 58 ? [0, 16, 0, 8, 0x20, 0x09, 0xaf] : [0, 16, 0, 8, 0x00, 0x00, 0x00];
+    regs.forEach((value, reg) => writes.push(0, reg, value, k * FRAME + 10 * reg));
+    writes.push(0, 24, 15, k * FRAME + 80);
+  }
+  const ir = buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: 60 * FRAME + 5 * 985_248 });
+  const score = JSON.stringify(recoverScore(ir, { audible: true, playPeriodCycles: FRAME }).document);
+  assert.match(score, /"set":\{"adsr":\[0,0,0,0\]/);
+});

@@ -738,7 +738,7 @@ function extractTracks(ir: FrameIr, first: number): Track[] {
 }
 
 function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: number, maxMidi: number, notes: { unsupported: Array<{ call: number; kind: string; detail: string }> },
-  lead: boolean, audible = false, restartUnit = speed): NoteSegment[] {
+  lead: boolean, audible = false, restartUnit = speed, ended = false): NoteSegment[] {
   const n = track.ctl.length;
   const starts: number[] = [];
   for (let k = 0; k < n; k++) if (track.ctl[k]! & 1 && (k === 0 || !(track.ctl[k - 1]! & 1))) starts.push(k);
@@ -772,8 +772,9 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
   }
   // A hard restart that is already running at the end of the trace belongs to a note after the horizon. The note is
   // inferred (it is not observed) so that the restart inside the horizon is reproduced; it starts after the horizon.
+  // A tune that has ended silences its voices instead, and no note follows.
   const lastSeg = segs[segs.length - 1];
-  if (lastSeg && lastSeg.gateOff < n) {
+  if (lastSeg && !ended && lastSeg.gateOff < n) {
     const ad = track.ad[n - 1]!;
     const sr = track.sr[n - 1]!;
     if (!(ad === lastSeg.ad && sr === lastSeg.sr)) {
@@ -2183,7 +2184,8 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     });
   }
   const gaps = { unsupported: [] as Array<{ call: number; kind: string; detail: string }> };
-  let segsByTrack = used.map((t) => segmentTrack(t, tune, ir.clockHz, speed, maxSidwaveMidi(system), gaps, leading.has(t), options.audible, grid.speed));
+  const ended = !!options.audible && ir.horizonCycles - ir.calls[ir.calls.length - 1]!.startCycle > ir.clockHz / 2;
+  let segsByTrack = used.map((t) => segmentTrack(t, tune, ir.clockHz, speed, maxSidwaveMidi(system), gaps, leading.has(t), options.audible, grid.speed, ended));
   if (options.audible) segsByTrack = segsByTrack.map((segs, i) => continueNotes(segs, used[i]!, callsPerBeat / 4, MAX_NOTE_BEATS * callsPerBeat));
   // A note longer than MAX_NOTE_BEATS is cut, so that every pattern stays within the 64-beat limit of the language.
   for (const segs of segsByTrack) {
