@@ -87,7 +87,7 @@ const MAX_STEP_OFFSET = 36;
 const MAX_STEP_ADD = 0x1000;
 export const MAX_INSTRUMENT_SHAPES = 255;
 /** The player holds eight pages of 255 steps; one page is kept free for the steps that do not fill the others exactly. */
-export const MAX_TABLE_STEPS_TOTAL = 7 * 255;
+export const MAX_TABLE_STEPS_TOTAL = 15 * 255;
 /** A gate-off span with changed ADSR before a note is a hard restart only up to this many frames; a longer span is an ordinary rest. */
 export const HARD_RESTART_MAX_FRAMES = 8;
 /** The 1.4 player ramps the volume over its first 15 frames; a tune whose volume is 15 for this many frames has no ramp. */
@@ -741,7 +741,9 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
   // these calls, they become part of the note before, with their envelope, and the next note has no restart.
   const movesOn = new Set<NoteSegment>();
   if (audible) for (const next of segs.slice(1)) {
-    if (next.phantom) continue;
+    // The last call before a note cannot set an envelope of its own, so a change there stays a restart.
+    const before = next.start - 1;
+    if (next.phantom || before < 1 || track.ad[before] !== track.ad[before - 1] || track.sr[before] !== track.sr[before - 1]) continue;
     for (let k = next.start - Math.max(1, next.restart.calls); k < next.start; k++) {
       if (k > 0 && (track.freq[k] !== track.freq[k - 1] || (track.ctl[k]! & 0x40 && track.pw[k] !== track.pw[k - 1]))) movesOn.add(next);
     }
@@ -1583,6 +1585,23 @@ export function clampRestarts(document: Record<string, unknown>, callsPerBeat: n
   return changed;
 }
 
+/** Removes `set: { table: { use } }` of instruments that lost this table to the budget: the note then plays on as it is. */
+function dropMissingTables(document: Record<string, unknown>): void {
+  const instruments = document.instruments as Record<string, Record<string, unknown>> | undefined;
+  for (const voice of (document.voices ?? []) as Array<{ patterns?: Record<string, { groove?: unknown }> }>) {
+    for (const pattern of Object.values(voice.patterns ?? {})) {
+      if (!Array.isArray(pattern.groove)) continue;
+      pattern.groove = pattern.groove.map((entry: unknown) => {
+        const set = typeof entry === "object" && entry !== null ? (entry as { set?: Record<string, { use?: string }> }).set : undefined;
+        if (!set) return entry;
+        const kept = Object.fromEntries(Object.entries(set).filter(([kind, value]) => !/table$/.test(kind) || !value?.use || instruments?.[value.use]?.[kind] !== undefined));
+        const { set: _set, ...rest } = entry as Record<string, unknown>;
+        return Object.keys(kept).length ? { ...rest, set: kept } : rest;
+      });
+    }
+  }
+}
+
 /** True when compiling the document fails only because the instrument pool or a table holds too much. */
 function exceedsBudget(document: Record<string, unknown>): boolean {
   try {
@@ -2239,7 +2258,9 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   if (clampedRestarts) unsupported.push({ kind: "hard_restart", detail: `${clampedRestarts} instruments have a hard restart that was shortened to fit their shortest note`, evidence: { instruments: clampedRestarts } });
   const usage = new Map<string, number>();
   for (const seg of allSegs) if (!seg.phantom) usage.set(instNames[seg.instrument]!, (usage.get(instNames[seg.instrument]!) ?? 0) + 1);
+  dropMissingTables(document);
   const refitted = fitCompilerBudgets(document, usage);
+  if (refitted) dropMissingTables(document);
   if (refitted > 0) {
     unsupported.push({ kind: "instrument_budget", detail: `${refitted} further notes use instruments whose tables or vibrato were dropped because the compiler's instrument-variant or table-step limit was exceeded`, evidence: { notes: refitted } });
   }

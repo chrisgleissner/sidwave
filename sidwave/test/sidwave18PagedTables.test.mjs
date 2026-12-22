@@ -50,5 +50,5 @@ test("tables stay inside one page, equal ones are stored once, and the total is 
   const { pages, page, starts } = layOutPages([...tables, tables[3].slice(10, 50)]);
   assert.equal(pages.reduce((sum, rows) => sum + rows.length, 0), 900);
   [...tables, tables[3].slice(10, 50)].forEach((table, t) => assert.deepEqual(pages[page[t]].slice(starts[t], starts[t] + table.length), table));
-  assert.equal(MAX_TABLE_STEPS_TOTAL, 2040);
+  assert.equal(MAX_TABLE_STEPS_TOTAL, 4080);
 });

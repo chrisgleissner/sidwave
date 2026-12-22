@@ -4,6 +4,21 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+SIDWave 1.8 adds the constructs that current SID players use and shorter ways to write them. A 1.7 score compiles to the same PRG as before; a 1.8 score starts with `sidwave: 1.8`.
+
+### Added
+
+- Language 1.8, for writing: instrument `extends`; ramps `{ to, frames, curve }` and `every` in pulse and filter tables; `note: chord`, `cents` and `add` in wavetables; chord notes (`C4:m7`); drum attacks in front of a note (`k&C2`, `hit`); fields for one note (`with`); tuplets, feel, ornaments, free metres and fermatas. `data/sound/sidwave.md` has an example for each.
+- Language 1.8, for the player: instrument tables of up to 4,080 steps in total (255 in 1.7) and up to 255 instruments; `call_rate`, a player call rate in Hz that is not a multiple of the frame rate; `tuning` in scores with `tracks`.
+- `samples.method: oscillator` plays 8-bit samples at up to 8 kHz through the oscillator of one voice, next to the notes of the other voices and through the filter if wanted. Samples can be played in slices, in part, reversed, and one directly after another. `levels` gives the sample values as they are.
+- `sidwave replica <original.sid> <score>` judges whether a score, played as a SID program, can be told apart from a tune: identical, transparent or audible, a score of 0 to 100, and the differences by class, voice, instrument and place. `--abx` writes a blind listening test. `--corpus` with `--reconstruct` and `--ledger` measures a list of tunes and the change since the last run. `doc/analysis.md` describes the measure and a refinement loop.
+- `sidwave reconstruct --audible` recovers a 1.8 score that aims at the sound of a tune instead of the same player calls, including samples that a voice plays.
+
+### Changed
+
+- A score with `samples` can be written as a SID file. The file is an RSID, because samples need the interrupts of a real C64. Before, `compile -o tune.sid` refused such a score, and the local engine played it without its samples.
+- An unknown language version is refused with the advice to use 1.8.
+
 ## 0.13.0 - 2026-12-12
 
 This release reads only SIDWave 1.7. The language versions 1.0 to 1.6 are retired; `npm i sidwave@0.12.1` installs the last release that reads them. No 1.7 behaviour changes.

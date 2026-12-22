@@ -7,7 +7,7 @@
 // code and its bytes.
 
 export const TABLE_PAGE_STEPS = 255;
-export const MAX_TABLE_PAGES = 8;
+export const MAX_TABLE_PAGES = 16;
 export const MAX_TABLE_STEPS_TOTAL = TABLE_PAGE_STEPS * MAX_TABLE_PAGES;
 /** Cycles per call and voice that the page selection of one table kind adds. */
 export const PAGED_TABLE_CYCLES = 90;

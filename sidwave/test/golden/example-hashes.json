@@ -20,7 +20,8 @@
   "psid": "2ff6695f3b52cdd5ea3e215d47de69995a94f9c85b9481eb363d2fd6f58e504e"
  },
  "data/sound/examples/digi_groove.yaml": {
-  "prg": "7b40ad8d474b1ccb9842a7d93ebe62cb53767419db01a559eeca744584d9b1a8"
+  "prg": "7b40ad8d474b1ccb9842a7d93ebe62cb53767419db01a559eeca744584d9b1a8",
+  "psid": "848fa16a2317930e96671e70d4b57b9ff9a4bc1a698d6816796f0189e0087775"
  },
  "data/sound/examples/drum_and_bass.yaml": {
   "prg": "f331825ae3f3befbff4b8fb5e7c28dd51a5569b0241e1cd41191cf79bd93c3da",
