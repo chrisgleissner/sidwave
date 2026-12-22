@@ -18,6 +18,11 @@ const MIN_WRITES_PER_SECOND = 1500;
 const QUIET_SPAN = 2;
 /** A longer pause between two writes to the volume register is not part of the sample period. */
 const MAX_VOLUME_GAP = 1000;
+/** Share of the writes to the volume register that change it in a tune that plays samples there. */
+const LEAST_MOVES = 0.02;
+/** Writes in quick succession, and their share of all volume writes, above which the volume register plays samples. */
+const LEAST_VOLUME_WRITES = 1_000;
+const VOLUME_SHARE = 0.6;
 /** Samples after the end of a piece that are kept, so that the next piece can start late without a gap. */
 const TAIL = 24;
 /** Most player calls in one piece: when the memory is short, a long recording is left out in part instead of as a whole. */
@@ -58,7 +63,7 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
   const seconds = (trace.horizonCycles - trace.originCycle) / clockHz;
   // Samples of a voice come first: such a tune can also write its volume often.
   for (const [key, list] of [...lists].sort(([a], [b]) => Number(a % 32 === 24) - Number(b % 32 === 24))) {
-    if (list.length < MIN_WRITES_PER_SECOND * Math.min(seconds, 2)) continue;
+    if (list.length < (key % 32 === 24 ? LEAST_VOLUME_WRITES : MIN_WRITES_PER_SECOND * Math.min(seconds, 2))) continue;
     const gaps = new Map<number, number>();
     for (let k = 1; k < list.length; k += 1) {
       const gap = records[4 * list[k]! + 3]! - records[4 * list[k - 1]! + 3]!;
@@ -68,7 +73,12 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
       // A player that mixes its samples in software writes at uneven distances, so the period is the mean distance.
       let cycles = 0, near = 0;
       for (const [gap, n] of gaps) if (gap <= MAX_VOLUME_GAP) { cycles += gap * n; near += n; }
-      if (near < PERIOD_SHARE * list.length || cycles / near > MAX_PERIOD) continue;
+      // Between short samples the player's own volume writes make up a part of the list.
+      if (near < LEAST_VOLUME_WRITES || near < VOLUME_SHARE * list.length || cycles / near > MAX_PERIOD) continue;
+      // An interrupt that runs without a sample repeats one value.
+      let moves = 0;
+      for (let k = 1; k < list.length; k += 1) if ((records[4 * list[k]! + 2]! ^ records[4 * list[k - 1]! + 2]!) & 15) moves += 1;
+      if (moves < LEAST_MOVES * list.length) continue;
       const { period, ...grid } = onOneRate(records, list, cycles / near, clockHz / FAST_VOLUME_MAX_RATE, trace.originCycle);
       return { sid: Math.floor(key / 32), period, cycles: grid.cycles, values: grid.values.map((value) => value & 15), rest: restingVolume(records, list) };
     }
@@ -82,13 +92,20 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
   return undefined;
 }
 
-/** The volume that is held longest in the pauses of a stream; full volume for a stream without pauses. */
+/**
+ * The volume that is held longest in the pauses of a stream; full volume for a stream without pauses. In a pause the tune
+ * writes nothing, or its interrupt goes on and repeats one value.
+ */
 function restingVolume(records: Float64Array, list: number[]): number {
   const held = new Array<number>(16).fill(0);
-  for (let k = 1; k < list.length; k += 1) {
-    const cycles = records[4 * list[k]! + 3]! - records[4 * list[k - 1]! + 3]!;
-    // The stream before the first sample is the start of the program, not a pause.
-    if (cycles > 4 * MAX_VOLUME_GAP && k > MIN_WRITES_PER_SECOND / 10) held[records[4 * list[k - 1]! + 2]! & 15]! += cycles;
+  const at = (k: number): number => records[4 * list[k]! + 3]!, volume = (k: number): number => records[4 * list[k]! + 2]! & 15;
+  for (let k = 1, first = 0; k <= list.length; k += 1) {
+    if (k < list.length && volume(k) === volume(first)) continue;
+    // The value is held until the write that changes it.
+    const cycles = at(Math.min(k, list.length - 1)) - at(first);
+    // The few writes before the first sample are the start of the program, not a pause.
+    if (cycles > 4 * MAX_VOLUME_GAP && k > MIN_WRITES_PER_SECOND / 10) held[volume(first)]! += cycles;
+    first = k;
   }
   const longest = Math.max(...held);
   return longest ? held.indexOf(longest) : 15;
@@ -235,7 +252,7 @@ function soundGrid(values: Uint8Array, size: number, span: number): number[] {
 }
 
 /** Writes a stream as sample definitions with their player calls. `callOf` gives the player call at a cycle of the trace, with the part of the call that has passed. */
-export function recoverSamples(stream: SampleStream, clockHz: number, callCycles: number, callOf: (cycle: number) => number, room = MAX_SAMPLE_BYTES): RecoveredSamples | undefined {
+export function recoverSamples(stream: SampleStream, clockHz: number, callCycles: number, callOf: (cycle: number) => number, room = MAX_SAMPLE_BYTES, maxRate = Infinity): RecoveredSamples | undefined {
   const { values, cycles, period, voice } = stream;
   const volume = voice === undefined;
   /** Bytes of a number of samples in memory. */
@@ -321,7 +338,7 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   // When the memory is short, the whole stream plays at a lower rate, down to the lowest one that still sounds like it.
   const full = Math.min(volume ? FAST_VOLUME_MAX_RATE : 8000, Math.round(clockHz / period));
   const needed = [...pieces.values()].reduce((sum, { at, levels }) => sum + (at.length ? stored(levels.length) : 0), 0);
-  const rate = needed > room ? Math.min(full, Math.max(LEAST_RATE, Math.floor(full * room / needed * 0.995))) : full;
+  const rate = Math.max(LEAST_RATE, Math.min(full, maxRate, needed > room ? Math.floor(full * room / needed * 0.995) : full));
   if (rate < full) for (const piece of pieces.values()) piece.levels = resample(piece.levels, rate / full);
   // What still does not fit is left out: the pieces that sound longest per byte stay.
   let bytes = 0, dropped = 0;
@@ -331,7 +348,10 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
     return true;
   }).sort((a, b) => a.at[0]! - b.at[0]!);
   if (!kept.length) return undefined;
-  const triggers = kept.map(({ name, at }) => ({ sample: name, at }));
+  // One call starts one sample. Of two pieces that begin in the same call the longer one stays.
+  const taken = new Set<number>();
+  for (const piece of [...kept].sort((a, b) => b.levels.length - a.levels.length)) piece.at = piece.at.filter((at) => !taken.has(at) && taken.add(at));
+  const triggers = kept.filter(({ at }) => at.length).map(({ name, at }) => ({ sample: name, at }));
   if (volume) {
     const factor = period * full / clockHz;
     const nibbles = (levels: Uint8Array): string => {

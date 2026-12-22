@@ -192,3 +192,29 @@ test("samples that do not fit play at a lower rate before parts are left out", (
   const seconds = ({ block }) => Object.keys(block.defs).reduce((sum, name) => sum + nibblesOf(block, name).length / block.rate, 0);
   assert.ok(Math.abs(seconds(whole) - seconds(half)) < 0.05, `${seconds(whole)} s and ${seconds(half)} s`);
 });
+
+test("a pause in which the tune repeats one volume rests at that volume", () => {
+  // Half a second of 9 between two samples that end on 9; the interrupt keeps writing.
+  const at = Array.from({ length: 12_000 }, (_, i) => 1000 + i * 125);
+  const stream = findSampleStream(volumeTrace(at, (i) => i % 6000 < 2000 ? (i % 16 < 8 ? 3 : 12) : 9), HZ);
+  assert.equal(stream.rest, 9);
+});
+
+test("short samples between the volume writes of the player are found", () => {
+  // One write per frame, and every tenth frame a sample of 150 values.
+  const at = [], values = [];
+  for (let frame = 0; frame < 250; frame += 1) {
+    at.push(1000 + frame * 19_656); values.push(8);
+    if (frame % 10 === 0) for (let i = 0; i < 150; i += 1) { at.push(1000 + frame * 19_656 + 200 * (i + 1)); values.push(i % 8 < 4 ? 2 : 13); }
+  }
+  assert.equal(findSampleStream(volumeTrace(at, (i) => values[i]), HZ)?.sid, 0);
+});
+
+test("silence in a fast sample stays silence", async () => {
+  // Pairs of 0, which would end the sample, and every other pair except 7 7.
+  const data = Buffer.from([...Array(40).fill(0), ...Array.from({ length: 16 }, (_, i) => i === 7 ? 0x78 : i * 17), ...Array(40).fill(0)]);
+  const text = { ...score("1.8", undefined, { method: "volume_fast", rate: 6000, defs: { s: { b64: data.toString("base64") } }, triggers: [{ sample: "s", bar: 1, beat: 2 }] }) };
+  const writes = await volumeWrites(YAML.stringify(text), 1);
+  const from = writes.findIndex(({ value }, i) => (value & 15) === 0 && writes[i + 60] && writes.slice(i, i + 60).every((write) => (write.value & 15) === 0));
+  assert.ok(from >= 0, "the first part of the sample is held at 0");
+});

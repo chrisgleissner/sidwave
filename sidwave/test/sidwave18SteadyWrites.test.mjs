@@ -55,7 +55,9 @@ test("steady_writes sends the values of every call one call later, each register
   assert.deepEqual(b.slice(1, n + 1), a.slice(0, n));
   /** The largest difference between the distances of two writes of the control register of voice 3. */
   const spread = (writes) => {
-    const times = writes.filter(([, reg]) => reg === 18).map(([, , , cycle]) => cycle).slice(4, n);
+    // While the gate is off the register is written twice in a call.
+    const all = writes.filter(([, reg]) => reg === 18).map(([, , , cycle]) => cycle);
+    const times = all.filter((cycle, i) => !(all[i + 1] - cycle < 100)).slice(4, n);
     const steps = times.slice(1).map((time, i) => time - times[i]);
     return Math.max(...steps) - Math.min(...steps);
   };

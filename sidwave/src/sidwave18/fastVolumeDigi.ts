@@ -6,7 +6,9 @@
 //
 // The KERNAL and BASIC are switched off while the song plays, so the NMI enters its routine directly. The routine lies in
 // the zero page and changes its own operands. It has two halves, one for each nibble of a byte, and each half points the
-// NMI vector to the other one. A byte of 0 ends a sample, so the data uses 1 in place of two nibbles of 0.
+// NMI vector to the other one. A byte of 0 ends a sample. Two nibbles of 0 are common in a sample, so all data is
+// stored with both nibbles exclusive-ored with a constant that keeps 0 free, and the filter mode bits, which the routine
+// combines with each nibble anyway, carry the same constant.
 
 import { SidwaveValidationError, type SidwaveSamples } from "../sidwave.js";
 import { ownMachine, ZERO_PAGE } from "./oscillatorDigi.js";
@@ -45,8 +47,15 @@ export function validateFastVolume(samples: Pick<SidwaveSamples, "rate"> & { tri
   }
 }
 
-/** The data of a sample with its end mark. */
-export const fastVolumeData = (data: Uint8Array): number[] => [...Array.from(data, (value) => value || 1), 0];
+/** The constant for both nibbles that turns the fewest bytes of the samples into the end mark. */
+export function fastVolumeMask(samples: Pick<SidwaveSamples, "defs">): number {
+  const pairs = new Array<number>(16).fill(0);
+  for (const { data } of samples.defs.values()) for (const value of data) if (value % 17 === 0) pairs[value / 17]! += 1;
+  return pairs.indexOf(Math.min(...pairs));
+}
+
+/** The data of a sample with its end mark. A byte that would become the end mark is one level off in its second nibble. */
+export const fastVolumeData = (data: Uint8Array, mask: number): number[] => [...Array.from(data, (value) => value ^ (mask * 17) || 1), 0];
 
 const hex2 = (value: number): string => value.toString(16).toUpperCase().padStart(2, "0");
 
@@ -59,12 +68,12 @@ function nmiRoutine(volume: number): { size: number; asm: string; labels: Record
   const vector = (target: number) => [0xa9, at(target), 0x8d, 0xfa, 0xff];
   const bytes = (values: number[]) => `  .byte ${values.join(",")}`;
   const asm = [
-    // High nibble: STA restore, LDA sample, BEQ finish, STA byte of the low half, LSR four times, ORA mode, STA volume, the
+    // High nibble: STA restore, LDA sample, BEQ finish, STA byte of the low half, LSR four times, EOR mode, STA volume, the
     // vector, LDA $DD0D, LDA restore, RTI.
-    bytes([0x85, at(highAck + 4), 0xad, 0, 0, 0xf0, finish - 7, 0x85, at(low + 3), 0x4a, 0x4a, 0x4a, 0x4a, 0x0d]), "  .byte <fast_mode,>fast_mode",
+    bytes([0x85, at(highAck + 4), 0xad, 0, 0, 0xf0, finish - 7, 0x85, at(low + 3), 0x4a, 0x4a, 0x4a, 0x4a, 0x4d]), "  .byte <fast_mode,>fast_mode",
     bytes([0x8d, ...word(volume), ...vector(low), 0xad, 0x0d, 0xdd, 0xa9, 0, 0x40]),
-    // Low nibble: STA restore, LDA byte, AND #$0F, ORA mode, STA volume, the vector, the next byte, then as above.
-    bytes([0x85, at(finish - 2), 0xa9, 0, 0x29, 0x0f, 0x0d]), "  .byte <fast_mode,>fast_mode",
+    // Low nibble: STA restore, LDA byte, AND #$0F, EOR mode, STA volume, the vector, the next byte, then as above.
+    bytes([0x85, at(finish - 2), 0xa9, 0, 0x29, 0x0f, 0x4d]), "  .byte <fast_mode,>fast_mode",
     bytes([0x8d, ...word(volume), ...vector(high), 0xe6, at(fetch + 1), 0xd0, 2, 0xe6, at(fetch + 2), 0xad, 0x0d, 0xdd, 0xa9, 0, 0x40]),
     // End of the sample.
     bytes([0x4c, 0, 0]),
@@ -77,7 +86,7 @@ export function addFastVolumeDigi(code: string, samples: SidwaveSamples, sids: A
   const chip = samples.commands[0]!.chip;
   const volume = sids[chip]!.address + 24;
   const store = "$" + volume.toString(16).toUpperCase();
-  const nmi = nmiRoutine(volume);
+  const nmi = nmiRoutine(volume), mask = fastVolumeMask(samples);
   const names = [...samples.defs.keys()];
   const starts = samples.commands.map(({ name }, i) => {
     if (name === undefined) return `
@@ -140,6 +149,7 @@ fast_copy:
 digi_reset:
   lda #0
   sta digi_active,y
+  lda #${mask}
   sta digi_mode,y
   ${volumeInit}
   sta digi_mix,y
@@ -203,7 +213,7 @@ digi_volume:
   ldx chip_index
   sta digi_mix,x
   and #$F0
-  sta digi_mode,x
+${mask ? `  ora #${mask}\n` : ""}  sta digi_mode,x
   lda digi_active,x
   bne digi_volume_done
   lda digi_mix,x

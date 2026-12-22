@@ -181,11 +181,23 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
         for (let u = Math.max(0, t - stepsIn(0.005)); u <= Math.min(steps - 1, t + stepsIn(0.005)); u += 1) near.push(level(other, v, u), sounds(other, v, u) ? other.voices[v]!.peak[u]! * (other.volume[u]! / 15) : 0);
         return own >= Math.min(...near) && own <= Math.max(...near);
       };
+      /**
+       * Whether the values of a register pair that moves pass each other within 5 ms, in both directions: a slide that takes
+       * a step every few milliseconds, and is one step ahead or behind, sounds the same.
+       */
+      const passes = (own: Uint16Array, other: Uint16Array, t: number): boolean => {
+        const between = (from: Uint16Array, to: Uint16Array): boolean => {
+          let least = Infinity, most = 0;
+          for (let u = Math.max(0, t - stepsIn(0.005)); u <= Math.min(steps - 1, t + stepsIn(0.005)); u += 1) { least = Math.min(least, to[u]!); most = Math.max(most, to[u]!); }
+          return from[t]! >= least && from[t]! <= most;
+        };
+        return between(own, other) && between(other, own);
+      };
       const judges: Array<[DifferenceClass, string, Judge, (chip: ChipRow, t: number, clock: Timeline["clock"]) => string, number]> = [
         ["pitch", "cents", (t, u) => {
           if (!both(t, u)) return SAME;
           const f = p.freq[t]!, g = q.freq[u]!;
-          if (f === g) return SAME;
+          if (f === g || (t === u && passes(p.freq, q.freq, t))) return SAME;
           if (!f || !g) return { times: 99, amount: 9999 };
           const cents = 1200 * Math.log2(g / f);
           return { times: Math.abs(cents) / ((p.ctrl[t]! & 0x80) ? THRESHOLDS.noiseCents : THRESHOLDS.pitchCents), amount: Math.round(cents) };
@@ -200,6 +212,7 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
         ["pulse_width", "units", (t, u) => {
           if (!both(t, u) || !(p.ctrl[t]! & q.ctrl[u]! & 0x40)) return SAME;
           const m = p.pulse[t]!, n = q.pulse[u]!;
+          if (t === u && passes(p.pulse, q.pulse, t)) return SAME;
           // A pulse and its inverse sound the same.
           const amount = Math.min(Math.abs(m - n), Math.abs(4096 - m - n));
           const limit = Math.max(THRESHOLDS.pulseUnits, THRESHOLDS.pulseShare * Math.min(m, 4096 - m));

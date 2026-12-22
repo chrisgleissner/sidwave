@@ -12,10 +12,11 @@ import { MAX_SAMPLE_BYTES, findSampleStream, recoverSamples, withoutStream, type
 import { parseSidFile, type SidFile } from "../sidFile.js";
 import { SidwaveValidationError, parseSidwave } from "../sidwave.js";
 import { compileSidwaveBytes } from "../sidwaveOps.js";
-import { psidClock, type SidEngine } from "../engine/libsidplayfp.js";
+import { checkSidwaveCompiles } from "../sidwaveCompiler.js";
+import { psidClock, type SidEngine, type TraceResult } from "../engine/libsidplayfp.js";
 import { fdiff, REGISTER_CLASSES, type FDiffResult, type RegisterClass } from "./fdiff.js";
 import { buildIr, type FrameIr, type IrOptions, type IrClock } from "./ir.js";
-import { CALL_RATE_TOLERANCE, leadingCalls, recoverScore, withGlobalTable, type LanguageExtension, type RecoveredScore, type RecoverOptions, type UnsupportedFeature } from "./recover.js";
+import { CALL_RATE_TOLERANCE, leadingCalls, recoverScore, turned, withGlobalTable, type LanguageExtension, type RecoveredScore, type RecoverOptions, type UnsupportedFeature } from "./recover.js";
 
 /** What a user needs to know about a recovered score that does not fit one call period at 1 MHz. */
 export const TURBO_MESSAGE = "does not run at 1 MHz; the saved file needs `cpu: turbo` and Ultimate Turbo Registers";
@@ -211,7 +212,7 @@ export function stateOnlyIr(ir: FrameIr): FrameIr {
   return { ...ir, calls: ir.calls.map((c) => ({ ...c, sids: c.sids.map((sid) => ({ ...sid, control: [[], [], []] as [number[], number[], number[]] })) })) };
 }
 
-export function irOfTrace(trace: { records: Float64Array; clock: IrClock; horizonCycles: number; originCycle: number }, options: Pick<IrOptions, "splitRepeats"> = {}): FrameIr {
+export function irOfTrace(trace: { records: Float64Array; clock: IrClock; horizonCycles: number; originCycle: number }, options: Pick<IrOptions, "splitRepeats" | "burstGapCycles"> = {}): FrameIr {
   const used = new Set<number>();
   for (let i = 0; i < trace.records.length; i += 4) used.add(trace.records[i]!);
   const order = [...used].sort((a, b) => a - b);
@@ -248,12 +249,53 @@ function bytesPastLimit(text: string): number {
   return 0;
 }
 
+/** Sample rates that are tried when the player and the samples need more than 1 MHz. */
+const FITTING_RATES = [9_000, 8_000, 7_000, 6_000, 5_000];
+
+function needsTurbo(text: string): boolean {
+  try {
+    checkSidwaveCompiles(parseSidwave(text), { loop: true });
+  } catch (error) {
+    return error instanceof Error && /use cpu: turbo/.test(error.message);
+  }
+  return false;
+}
+
+/** Whether nine of ten writes repeat the value of their register, as in an interrupt for samples that plays none. */
+const mostlyRepeats = (trace: TraceResult): boolean => withoutRepeats(trace).count < trace.count / 10;
+
+/** Writes per register of a call, on average, above which a group of writes is several calls, and the shorter gap that splits it. */
+const JOINED_CALLS = 2.5;
+const SHORT_GAP = 1_000;
+
+function writesPerRegister({ calls }: FrameIr): number {
+  let writes = 0, registers = 0;
+  for (const call of calls) {
+    writes += call.writes;
+    for (const { written } of call.sids) for (let bits = written; bits; bits &= bits - 1) registers += 1;
+  }
+  return registers ? writes / registers : 0;
+}
+
+/** The trace without the writes that repeat the value of their register. */
+function withoutRepeats(trace: TraceResult): TraceResult {
+  const values = new Map<number, number>(), kept: number[] = [];
+  for (let i = 0; i < trace.count; i += 1) {
+    const [sid, reg, value, cycle] = trace.records.subarray(4 * i, 4 * i + 4) as unknown as [number, number, number, number];
+    if (values.get(sid * 32 + reg) === value) continue;
+    values.set(sid * 32 + reg, value);
+    kept.push(sid, reg, value, cycle);
+  }
+  return { ...trace, records: Float64Array.from(kept), count: kept.length / 4 };
+}
+
 /** The recovered score with its `samples` block. */
 function withSamples(recovered: RecoveredScore, samples: RecoveredSamples): RecoveredScore {
   // The interrupt of the samples writes the same registers, so the player cannot send them from a copy.
-  const { steady_writes: _, ...player } = (recovered.document.player ?? {}) as Record<string, unknown>;
+  const { steady_writes: steady, ...player } = (recovered.document.player ?? {}) as Record<string, unknown>;
   const { player: __, ...rest } = recovered.document;
-  const document = { ...rest, ...(Object.keys(player).length ? { player } : {}), samples: samples.block };
+  const spacing = rest.call_spacing as number[] | undefined;
+  const document = { ...rest, ...(steady && spacing ? { call_spacing: turned(spacing, 1) } : {}), ...(Object.keys(player).length ? { player } : {}), samples: samples.block };
   const unsupported = recovered.unsupported.filter((u) => u.kind !== "non_periodic_writes");
   if (samples.dropped) unsupported.push({ kind: "samples", detail: `${samples.dropped.toFixed(1)} s of samples do not fit in memory and were left out`, evidence: { bytes: samples.bytes } });
   return { ...recovered, document, text: formatSidwave(YAML.stringify(document)), unsupported };
@@ -270,7 +312,18 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   const t1 = performance.now();
   // A sample stream is recovered on its own; the notes come from the voices without it.
   const stream = options.audible ? findSampleStream(trace, trace.clock === "NTSC" ? 1_022_727 : 985_248) : undefined;
-  const original = irOfTrace(stream ? withoutStream(trace, stream) : trace, { splitRepeats: options.audible === true });
+  const music = stream ? withoutStream(trace, stream) : trace;
+  let original = irOfTrace(music, { splitRepeats: options.audible === true });
+  const traced = (trace.horizonCycles - trace.originCycle) / original.clockHz;
+  // A program that copies its registers to the SID all the time leaves no pause between two player calls. Without the
+  // copies that change nothing, the calls show.
+  if (options.audible && !stream && music.count > 1000 * traced && (original.calls.length < 10 * traced || ((writesPerRegister(original) > JOINED_CALLS || original.unsupported.writes > music.count / 2) && mostlyRepeats(music)))) original = irOfTrace(withoutRepeats(music), { splitRepeats: true });
+  // A player that is called eight times per frame can pause for less than the usual gap between two calls. The calls are then
+  // joined, and most registers are written several times in each.
+  if (options.audible && writesPerRegister(original) > JOINED_CALLS) {
+    const split = irOfTrace(music, { splitRepeats: true, burstGapCycles: SHORT_GAP });
+    if (writesPerRegister(split) < JOINED_CALLS) original = split;
+  }
   const t2 = performance.now();
   const addresses = [0xd400, file.secondSidAddress, file.thirdSidAddress];
   const sids: NonNullable<RecoverOptions["sids"]> = [];
@@ -279,7 +332,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     sids.push({ address: addresses[i]!, ...(model === "6581" || model === "8580" ? { model } : {}) });
   }
   // A player whose samples keep the CPU busy is called once per frame; its few register writes do not show the period.
-  const playPeriodCycles = vbiPlayPeriod(file, song, original) ?? (stream ? original.frameCycles : undefined);
+  const playPeriodCycles = vbiPlayPeriod(file, song, original) ?? (stream && original.calls.length < 1.5 * traced * original.clockHz / original.frameCycles ? original.frameCycles : undefined);
   let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}) });
   // One filter serves all voices of a tune, so an audible recovery writes it as one table instead of once per instrument.
   if (options.audible) recovered = withGlobalTable(original, recovered) ?? recovered;
@@ -290,14 +343,25 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     const first = !original.calls[recovered.firstCall] ? 0 : original.calls[recovered.firstCall]!.startCycle - trace.originCycle + (recovered.rowStart - recovered.firstCall) * callCycles;
     const silent = recovered;
     let room = MAX_SAMPLE_BYTES;
-    for (let tries = 0; tries < 4 && room > 0; tries += 1) {
-      const samples = recoverSamples(stream, original.clockHz, callCycles, (cycle) => (cycle - first) / callCycles, room);
-      if (!samples) break;
-      recovered = withSamples(silent, samples);
-      const excess = bytesPastLimit(recovered.text);
-      if (!excess) break;
-      room = samples.bytes - excess - 256;
-      recovered = silent;
+    /** The score with the samples at `maxRate` or, when the memory is short, at a lower rate. */
+    const sampled = (maxRate: number): RecoveredScore | undefined => {
+      for (let tries = 0; tries < 4 && room > 0; tries += 1) {
+        const samples = recoverSamples(stream, original.clockHz, callCycles, (cycle) => (cycle - first) / callCycles, room, maxRate);
+        if (!samples) return undefined;
+        const score = withSamples(silent, samples);
+        const excess = bytesPastLimit(score.text);
+        if (!excess) return score;
+        room = samples.bytes - excess - 256;
+      }
+      return undefined;
+    };
+    recovered = sampled(Infinity) ?? silent;
+    // Fast samples of a tune that keeps the CPU busy play at the highest rate that leaves the player enough time.
+    if (/method: "?volume_fast/.test(recovered.text) && needsTurbo(recovered.text)) {
+      for (const rate of FITTING_RATES) {
+        const slower = sampled(rate);
+        if (slower && !needsTurbo(slower.text)) { recovered = slower; break; }
+      }
     }
   }
   const t3 = performance.now();

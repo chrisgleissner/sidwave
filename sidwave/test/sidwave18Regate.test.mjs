@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// SIDWave 1.8: attacks that are shaped within one player call (`hard_restart.regate` and `hard_restart.start_level`), in
+// the player and in scores that are recovered from a tune.
+import YAML from "yaml";
+import test from "#test/runner";
+import assert from "#test/assert";
+import { parseSidwave } from "../src/sidwave.js";
+import { compileSidwaveBytes } from "../src/sidwaveOps.js";
+import { reconstructSid } from "../src/reconstruct/reconstruct.js";
+import { judgeReplica } from "../src/replica/replica.js";
+import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
+
+const PAL = 985_248;
+const score = (hard_restart, { player = {}, sidwave = "1.8", length = 0.05, sids, call_rate = 50, adsr = [10, 9, 8, 6] } = {}) => YAML.stringify({
+  sidwave, tempo: 150, ...(call_rate ? { call_rate } : {}), player: { soft_start: false, ...player }, ...(sids ? { sids } : {}),
+  instruments: { a: { waveform: "saw", adsr, hard_restart } },
+  voices: [{ id: 1, instrument: "a", patterns: { a: { length, groove: "C4 E4 G4 C5" } } }],
+  timeline: [{ bars: 1, layers: { v1: "a" } }],
+});
+const bytesOf = (text) => new Uint8Array(compileSidwaveBytes(parseSidwave(text), { format: "sid", loop: true }).bytes);
+
+/** Writes to the control register, attack/decay and sustain/release of voice 1 as `[register, value, cycle]`, one list per call. */
+async function calls(text, seconds = 1) {
+  const { records, count } = await sharedEngine().trace({ sid: bytesOf(text), seconds, clock: "PAL" });
+  const list = [];
+  let last = -1e9;
+  for (let i = 0; i < count; i += 1) {
+    const [, register, value, cycle] = records.subarray(4 * i, 4 * i + 4);
+    if (cycle - last > 5000) list.push([]);
+    last = cycle;
+    if (register >= 4 && register <= 6) list.at(-1).push([register, value, cycle]);
+  }
+  return list;
+}
+const attacks = (list) => list.filter((writes) => writes.some(([register, value], i) => register === 4 && !(value & 1) && writes.slice(i).some(([next, on]) => next === 4 && on & 1)));
+
+for (const steady_writes of [false, true]) test(`regate starts a note in every call${steady_writes ? " with steady writes" : ""}`, async () => {
+  // Four notes last a twentieth of a bar of 1.6 seconds, which is one call each.
+  const list = attacks(await calls(score({ frames: 0, regate: true }, { player: { steady_writes } })));
+  assert.ok(list.length > 25, `${list.length} attacks in a second`);
+  for (const writes of list.slice(2)) {
+    const control = writes.filter(([register]) => register === 4).map(([, value]) => value);
+    assert.equal(control[0], 0x20, "the gate goes off first");
+    assert.equal(control.at(-1), 0x21);
+  }
+});
+
+test("the note before sounds up to the call of the attack", async () => {
+  const gates = (list) => list.slice(4, 40).filter((writes) => writes.length && !(writes.at(-1)[1] & 1) && writes.at(-1)[0] === 4).length;
+  const long = { length: 0.125 };
+  assert.equal(gates(await calls(score({ frames: 0, regate: true }, long))), 0, "no call ends with the gate off");
+  assert.ok(gates(await calls(score({ frames: 0 }, long))) >= 3, "without regate the call before each attack does");
+});
+
+for (const steady_writes of [false, true]) test(`the gate stays off for the given time with its own envelope${steady_writes ? " with steady writes" : ""}`, async () => {
+  const [, , writes] = attacks(await calls(score({ frames: 0, regate: 1500, adsr: [1, 2, 3, 0] }, { player: { steady_writes }, length: 0.125 })));
+  const at = (register, value) => writes.find(([r, v]) => r === register && v === value)?.[2];
+  const off = at(4, 0x20), on = writes.find(([r, v, cycle]) => r === 4 && v & 1 && cycle > off)[2];
+  assert.ok(on - off > 1400 && on - off < 1950, `${on - off} cycles`);
+  assert.ok(at(5, 0x12) > off && at(5, 0x12) < off + 100);
+  assert.ok(at(6, 0x30) > off && at(6, 0x30) < off + 100);
+  assert.ok(at(5, 0xa9) > off + 1400 && at(5, 0xa9) < on, "the envelope of the note comes before its gate");
+});
+
+for (const steady_writes of [false, true]) test(`start_level raises the envelope with the fastest attack${steady_writes ? " with steady writes" : ""}`, async () => {
+  const list = await calls(score({ frames: 2, start_level: 40 }, { player: { steady_writes }, length: 0.25 }));
+  const writes = list.filter((call) => call.some(([register, value]) => register === 5 && value === 0) && call.some(([register, value]) => register === 4 && value & 1))[1];
+  const on = writes.find(([register, value]) => register === 4 && value & 1)[2];
+  const slow = writes.find(([register, value, cycle]) => register === 5 && value === 0xa9 && cycle > on)[2];
+  assert.ok(Math.abs((slow - on) / 9 - 40) < 6, `${(slow - on) / 9} levels`);
+});
+
+test("the shape of an attack works on a second SID", async () => {
+  const text = YAML.parse(score({ frames: 0, regate: 600, start_level: 20 }, { sids: [{ id: "a", address: "$D400" }, { id: "b", address: "$D420" }], length: 0.125 }));
+  text.voices.push({ ...text.voices[0], id: 2, sid: "b", channel: 1 });
+  text.timeline[0].layers.v2 = "a";
+  const { records, count } = await sharedEngine().trace({ sid: bytesOf(YAML.stringify(text)), seconds: 1, clock: "PAL" });
+  const seen = new Map();
+  for (let i = 0; i < count; i += 1) if (records[4 * i + 1] === 4) seen.set(records[4 * i], [...(seen.get(records[4 * i]) ?? []), records[4 * i + 2]]);
+  const [first, second] = [...seen.values()].map((values) => values.join(",").match(/33,32,33/g)?.length ?? 0);
+  assert.ok(first >= 3 && second === first, `${first} and ${second} attacks`);
+});
+
+test("wrong values are refused with the field", () => {
+  const parse = (hard_restart, options) => () => parseSidwave(score(hard_restart, options));
+  assert.throws(parse({ frames: 2, regate: true }), /hard_restart\.regate: needs frames: 0/);
+  assert.throws(parse({ frames: 0, regate: 9999 }), /hard_restart\.regate/);
+  assert.throws(parse({ frames: 0, regate: "yes" }), /hard_restart\.regate/);
+  assert.throws(parse({ start_level: 0 }), /hard_restart\.start_level/);
+  assert.throws(parse({ frames: 0, adsr: [0, 0, 0, 0] }), /zero frames disables the restart/);
+  for (const field of [{ frames: 0, regate: true }, { start_level: 9 }]) assert.throws(parse(field, { sidwave: "1.7", call_rate: 0, length: 0.25 }), /regate|start_level/);
+});
+
+test("a tune with shaped attacks is recovered with the same fields and sounds the same", async () => {
+  const engine = sharedEngine();
+  for (const [hard_restart, expected] of [
+    [{ frames: 0, regate: true }, /regate: true/],
+    [{ frames: 0, regate: 1500, adsr: [0, 0, 0, 0] }, /regate: 1[4-9]00\n\s+adsr: \[0, 0, 0, 0\]/],
+    [{ frames: 2, start_level: 40 }, /start_level: (36|40|44)/],
+  ]) {
+    const sid = bytesOf(score(hard_restart, { length: 0.25, player: { steady_writes: true }, adsr: [6, 9, 4, 6] }));
+    const { score: yaml } = await reconstructSid(sid, { engine, seconds: 6, audible: true });
+    assert.match(yaml, expected);
+    const { report } = await judgeReplica({ bytes: sid }, { bytes: bytesOf(yaml) }, { seconds: 5, engine, audioEngine: engine, registersOnly: true });
+    assert.equal(report.score, 100, JSON.stringify(report.groups[0]));
+  }
+});

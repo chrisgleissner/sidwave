@@ -4,6 +4,7 @@
 // SIDWave Parser and Types
 
 import { oscillatorPeriod, validateOscillatorRate, type OscillatorDigi } from "./sidwave18/oscillatorDigi.js";
+import { MAX_REGATE_CYCLES, MAX_START_LEVEL } from "./sidwave18/regate.js";
 import { FAST_VOLUME_MAX_RATE, validateFastVolume } from "./sidwave18/fastVolumeDigi.js";
 import { expandScore, find18Construct } from "./sidwave18/expand.js";
 import { PACKED_GLOBAL_TABLE_MAX_STEPS } from "./sidwave18/packedGlobalTable.js";
@@ -494,6 +495,8 @@ export interface ParsedSidwave {
   instruments: Record<string, Record<string, any>>;
   /** Player calls per second when they are not `speed` calls per video frame (SIDWave 1.8). */
   callRate?: number;
+  /** Distances between the player calls, repeated, in ticks of a timer whose rate makes `callRate` the mean rate. */
+  callSpacing?: number[];
   speed: number;
   cpu?: "turbo";
   sids: SidMapEntry[];
@@ -615,7 +618,24 @@ function rejectReserved(present: boolean, key: string, path: string): void {
   if (present) throw new SidwaveValidationError(path, `${key} is reserved for a later SIDWave version`);
 }
 
-const TOP_LEVEL_KEYS = new Set(["tables", "tracks", "player", "tuning", "global_table", "sidwave", "title", "author", "tempo", "mode", "length_bars", "global_fx", "voices", "timeline", "instruments", "speed", "call_rate", "meter", "sids", "cpu", "samples", "kit", "sections", "loop_to", "accent", "end", "swing", "swing_unit", "songs", "effects", "sampler"]);
+/** Highest rate of the timer behind `call_spacing`. */
+const MAX_TICK_RATE = 1000;
+
+function parseCallSpacing(raw: unknown, callRate: number | undefined): number[] | undefined {
+  if (raw === undefined) return undefined;
+  if (currentVersion !== "1.8") throw new SidwaveValidationError("$.call_spacing", "needs sidwave: 1.8");
+  if (callRate === undefined) throw new SidwaveValidationError("$.call_spacing", "needs call_rate, the mean number of player calls per second");
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length > 32) throw new SidwaveValidationError("$.call_spacing", "expected 2..32 distances");
+  const spacing = raw.map((value: unknown, i) => requireNumber(value, `$.call_spacing[${i}]`, { min: 1, max: 32, integer: true }));
+  const rate = callRate * tickShare(spacing);
+  if (rate > MAX_TICK_RATE) throw new SidwaveValidationError("$.call_spacing", `the distances need ${Math.ceil(rate)} timer interrupts per second, more than ${MAX_TICK_RATE}; use smaller numbers with the same proportions`);
+  return spacing;
+}
+
+/** Timer ticks per player call. */
+export const tickShare = (spacing: number[] | undefined): number => spacing ? spacing.reduce((sum, n) => sum + n, 0) / spacing.length : 1;
+
+const TOP_LEVEL_KEYS = new Set(["tables", "tracks", "call_spacing", "player", "tuning", "global_table", "sidwave", "title", "author", "tempo", "mode", "length_bars", "global_fx", "voices", "timeline", "instruments", "speed", "call_rate", "meter", "sids", "cpu", "samples", "kit", "sections", "loop_to", "accent", "end", "swing", "swing_unit", "songs", "effects", "sampler"]);
 const VOICE_KEYS = new Set(["id", "sid", "channel", "name", "waveform", "pulse_width", "adsr", "patterns", "instrument", "echo", "unison", "detune", "level", "role", "center", "follow"]);
 const INSTRUMENT_KEYS = new Set(["waveform", "wave", "adsr", "pulse_width", "hard_restart", "wavetable", "loop", "pulsetable", "filtertable", "vibrato", "slide", "portamento", "legato", "ring", "sync", "source_note", "detune", "gate_off"]);
 
@@ -844,6 +864,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
   const speed = songs ? songs[0]!.speed : obj.speed === undefined ? 1 : requireNumber(obj.speed, "$.speed", { min: 1, max: SIDWAVE_MAX_SPEED, integer: true });
   const callRate = obj.call_rate === undefined ? undefined : requireNumber(obj.call_rate, "$.call_rate", { min: 16, max: 60 * SIDWAVE_MAX_SPEED });
   if (callRate !== undefined && songs) throw new SidwaveValidationError("$.call_rate", "call_rate cannot be combined with songs");
+  const callSpacing = parseCallSpacing(obj.call_spacing, callRate);
   if (obj.cpu !== undefined && obj.cpu !== "turbo") throw new SidwaveValidationError("$.cpu", "expected turbo");
   const version = declared;
   let sampler: SamplerConfig | undefined;
@@ -881,7 +902,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
     if (currentVersion !== "1.8" && samples && !samples.oscillator && table.registers.includes(0x18)) throw new SidwaveValidationError(path, "a table that sets d418 cannot be combined with samples, which also write that register");
     if (table.registers.includes(0x18) && player?.softStart !== false) throw new SidwaveValidationError(path, "a table that sets d418 needs player.soft_start: false, because the volume ramp also writes that register");
   }
-  return { version, ...(sampler ? { sampler } : {}), ...(player ? { player } : {}), ...(tuning ? { tuning } : {}), ...(globalTable ? { globalTable } : {}), song, voices, timeline, instruments, speed, ...(callRate === undefined ? {} : { callRate }), sids, samples, voiceSlots, cpu: obj.cpu,
+  return { version, ...(callSpacing ? { callSpacing } : {}), ...(sampler ? { sampler } : {}), ...(player ? { player } : {}), ...(tuning ? { tuning } : {}), ...(globalTable ? { globalTable } : {}), song, voices, timeline, instruments, speed, ...(callRate === undefined ? {} : { callRate }), sids, samples, voiceSlots, cpu: obj.cpu,
     accent, swing, swingUnit, loopTo, end, layout, digiVoices, ...(effects?.length ? { effects } : {}), ...(songs ? { songs, definedSections: isPlainObject(obj.sections) ? Object.keys(obj.sections) : [] } : {}), ...(libraries ? { libraries } : {}),
     ...(Object.keys(features).length ? { features16: { ...features } } : {}), ...(tables ? { tables } : {}), ...(tempoGrid ? { tempoGrid } : {}), ...(tracks ? { tracks } : {}) };
 
@@ -930,8 +951,9 @@ function normalizeSids(raw: unknown): SidMapEntry[] {
     if (typeof id !== "string" || !id.trim()) throw new SidwaveValidationError(`${path}.id`, "expected a non-empty string or integer SID identifier");
     if (ids.has(id)) throw new SidwaveValidationError(`${path}.id`, "SID id is duplicated");
     ids.add(id);
-    if (typeof sid.address !== "string" || !/^\$D[4-7][02468ACE]0$/i.test(sid.address)) {
-      throw new SidwaveValidationError(`${path}.address`, "use a SID address in $D400..$D7E0 on $20 steps; $DE00..$DFFF is unavailable");
+    if (typeof sid.address !== "string" || !(currentVersion === "1.8" ? /^\$D[4-7EF][02468ACE]0$/i : /^\$D[4-7][02468ACE]0$/i).test(sid.address)) {
+      throw new SidwaveValidationError(`${path}.address`, currentVersion === "1.8" ? "use a SID address in $D400..$D7E0 or $DE00..$DFE0 on $20 steps"
+        : "use a SID address in $D400..$D7E0 on $20 steps; $DE00..$DFFF is unavailable");
     }
     const address = Number.parseInt(sid.address.slice(1), 16);
     if (addresses.has(address)) throw new SidwaveValidationError(`${path}.address`, "SID address is duplicated");
@@ -1166,18 +1188,21 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
     }
     if (inst.hard_restart !== undefined) {
       const hp = `${ip}.hard_restart`;
-      const restart = requireObject(inst.hard_restart, hp, ["frames", "adsr", "test", ...["wave"]]);
+      const restart = requireObject(inst.hard_restart, hp, ["frames", "adsr", "test", "wave", ...(currentVersion === "1.8" ? ["regate", "start_level"] : [])]);
       if (restart.wave !== undefined && restart.wave !== "none") throw new SidwaveValidationError(`${hp}.wave`, "expected none");
       const frames = requireNumber(restart.frames ?? 2, `${hp}.frames`, { min: 0, max: 255, integer: true });
       if (restart.test !== undefined && typeof restart.test !== "boolean") throw new SidwaveValidationError(`${hp}.test`, "expected a boolean");
-      if (!frames && (restart.test || restart.adsr !== undefined || restart.wave !== undefined)) throw new SidwaveValidationError(hp, "zero frames disables the restart and cannot set ADSR or TEST");
+      if (!frames && (restart.test || (restart.adsr !== undefined && !restart.regate) || restart.wave !== undefined)) throw new SidwaveValidationError(hp, "zero frames disables the restart and cannot set ADSR or TEST");
+      if (restart.regate !== undefined && typeof restart.regate !== "boolean") requireNumber(restart.regate, `${hp}.regate`, { min: 1, max: MAX_REGATE_CYCLES, integer: true });
+      if (restart.start_level !== undefined) requireNumber(restart.start_level, `${hp}.start_level`, { min: 1, max: MAX_START_LEVEL, integer: true });
+      if (restart.regate && frames) throw new SidwaveValidationError(`${hp}.regate`, "needs frames: 0; the gate goes off and on again in the call of the attack");
       let adsr = [0, 0, 0, 0];
       if (restart.adsr !== undefined) {
         if (!Array.isArray(restart.adsr) || restart.adsr.length !== 4) throw new SidwaveValidationError(`${hp}.adsr`, "expected [attack, decay, sustain, release]");
         adsr = restart.adsr.map((value: unknown, i: number) =>
           requireNumber(value, `${hp}.adsr[${i}]`, { min: 0, max: 15, integer: true }));
       }
-      inst.hard_restart = { frames, adsr, test: restart.test === true, ...(restart.wave === "none" ? { wave: "none" } : {}) };
+      inst.hard_restart = { frames, ...(restart.regate && restart.adsr === undefined ? {} : { adsr }), test: restart.test === true, ...(restart.wave === "none" ? { wave: "none" } : {}), ...(restart.regate ? { regate: restart.regate } : {}), ...(restart.start_level ? { start_level: restart.start_level } : {}) };
     }
     if (inst.pulsetable !== undefined && !isTableRef(inst.pulsetable)) inst.pulsetable = normalizeRegisterTable(inst.pulsetable, inst.loop, `${ip}.pulsetable`, "set");
     if (inst.filtertable !== undefined && !isTableRef(inst.filtertable)) inst.filtertable = normalizeRegisterTable(inst.filtertable, inst.loop, `${ip}.filtertable`, "cutoff");

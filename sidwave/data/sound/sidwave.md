@@ -106,7 +106,7 @@ These rules are checked by the compiler. Each names the error it reports.
 | entry | One element of a pattern: a note, chord, rest or tie. It lasts the pattern's `length` beats unless it sets `len`. |
 | voice | A scored part with an ID. A SID voice plays on one channel; digi (`d1`) and sampler (`u1`) voices play samples. |
 | channel | One of the three oscillators of a SID, 1 to 3. |
-| SID | One sound chip of the SID map, at an address from `$D400` to `$D7E0`. |
+| SID | One sound chip of the SID map, at an address from `$D400` to `$D7E0`, or since 1.8 from `$DE00` to `$DFE0`. |
 | layer | The pattern reference of one voice in a section, such as `v2: bass+5`. |
 | section | A timeline entry: a number of bars and a layer for each voice that plays. |
 
@@ -295,7 +295,7 @@ selects a [built-in instrument](#built-in-instruments).
 | `pulse_width` | fraction 0 < x ≤ 1, or 1..4094 | voice width | Pulse width. |
 | `ring`, `sync` | boolean | false | Ring modulation or hard sync from the [source channel](#several-sids). |
 | `source_note` | note, or `+N` / `-N` | none | Drives the source channel to that pitch while the note sounds. |
-| `hard_restart` | `{ frames, adsr, test, wave }` | `{ frames: 2 }` | [Hard restart](#hard-restart). |
+| `hard_restart` | `{ frames, adsr, test, wave, regate, start_level }` | `{ frames: 2 }` | [Hard restart](#hard-restart). |
 | `legato`, `portamento` | as in [note objects](#note-objects) | none | Defaults for the instrument's notes; a note's own value wins. |
 | `vibrato`, `slide` | as in [pattern effects](#pattern-effects) | none | Modulation of every note. |
 | `wavetable` | list of steps, or `{ use, step }` | none | [Wavetable](#wavetable). |
@@ -313,10 +313,25 @@ envelope starts from zero.
 | `adsr` | four values 0..15 | `[0, 0, 0, 0]` | ADSR during the restart. |
 | `test` | boolean | false | Holds the oscillator TEST bit during the restart, so the next attack starts in phase. |
 | `wave` | `none` | none | The restart frames hold no waveform bits. |
+| `regate` | boolean, or cycles 1..2500 | false | Since 1.8, with `frames: 0`: the gate goes off and on again within the call of the attack. The note before sounds until then, and a new attack can start in every call. A number keeps the gate off for that many cycles. |
+| `start_level` | 1..200 | none | Since 1.8: the envelope jumps to this level of 255 before the attack begins, so a slow attack is heard at once. |
 
-`frames: 0` cannot set `adsr`, `test` or `wave`. A note lasts at least `frames` + 1 frames; in 1.8 this
+`frames: 0` cannot set `test` or `wave`, and `adsr` only with `regate`, where it applies while the gate is off: `{ frames: 0, regate: 1500, adsr: [0, 0, 0, 0] }` lets the level fall before the next attack. A note lasts at least `frames` + 1 frames; in 1.8 this
 is needed of the note before the restart only. A restart shorter than 32768
 CPU cycles (about 33 ms) is accepted and reported as `HR-SHORT`.
+
+```yaml
+sidwave: 1.8
+title: Restarts within one call
+tempo: 150
+instruments:
+  stab: { waveform: saw, adsr: [0, 6, 4, 2], hard_restart: { frames: 0, regate: 1500, adsr: [0, 0, 0, 0] } }
+  swell: { waveform: tri, adsr: [11, 9, 10, 8], hard_restart: { start_level: 60 } }
+voices:
+  - { id: 1, instrument: stab, patterns: { a: { length: 0.25, groove: "C3 C3 C4 C3 G3 C3 A#3 C4" } } }
+  - { id: 2, instrument: swell, patterns: { a: { length: 2, groove: "G4" } } }
+timeline: [{ bars: 2, layers: { v1: a, v2: a } }]
+```
 
 ### Wavetable
 
@@ -607,7 +622,7 @@ voices.
 | SID field | Type, range | Default | Meaning |
 | --- | --- | --- | --- |
 | `id` | text | required | Name used by voice `sid`, `center`, layouts and section maps. |
-| `address` | `"$D400"` to `"$D7E0"` in steps of `$20` | required | Base address. |
+| `address` | `"$D400"` to `"$D7E0"`, and since 1.8 `"$DE00"` to `"$DFE0"`, in steps of `$20` | required | Base address. |
 | `model` | `"6581"`, `"8580"` | none | Chip model; needed for cutoffs in Hz; written to the PSID header. |
 | `volume` | 0..15 | 15 | Chip volume. |
 | `pan` | `Center`, `Left 1`..`Left 5`, `Right 1`..`Right 5` | none | Ultimate mixer pan; the parts of one UltiSID must agree. |
@@ -1345,6 +1360,22 @@ timeline: [{ bars: 1, layers: { v1: a } }]
 `call_rate` (16..480) sets the player calls per second when they are not `speed` calls per video frame. One frame of a
 table, glide or delay is then `speed` calls. It cannot be combined with `songs`. Above 90 calls per second, a call that
 lasts longer than the time between two calls does not slow the song down: the player makes up the missed call.
+
+`call_spacing` (2..32 whole numbers from 1 to 32) makes the distances between the calls uneven and repeats them: with
+`call_rate: 100` and `call_spacing: [1, 3]` the player runs a quarter and three quarters of a frame after the last call.
+`call_rate` stays the mean rate.
+
+```yaml
+sidwave: 1.8
+title: Uneven calls
+tempo: 125
+call_rate: 100
+call_spacing: [1, 3]
+instruments: { arp: { waveform: pulse, adsr: [0, 5, 6, 3], wavetable: [{ note: "+0" }, { note: "+4" }, { note: "+7" }], loop: 0 } }
+voices:
+  - { id: 1, instrument: arp, patterns: { a: { length: 1, groove: "C4 F4 G4 C5" } } }
+timeline: [{ bars: 1, layers: { v1: a } }]
+```
 
 ```yaml
 sidwave: 1.8

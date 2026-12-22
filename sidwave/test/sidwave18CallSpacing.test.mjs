@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// SIDWave 1.8: player calls at uneven distances (`call_spacing`), SIDs at $DE00 to $DFE0, and the recovery of tunes whose
+// player calls are uneven, close together or hidden behind repeated writes.
+import YAML from "yaml";
+import test from "#test/runner";
+import assert from "#test/assert";
+import { parseSidwave } from "../src/sidwave.js";
+import { compileSidwaveBytes } from "../src/sidwaveOps.js";
+import { buildIr, splitRepeatedCalls } from "../src/reconstruct/ir.js";
+import { irOfTrace, reconstructSid } from "../src/reconstruct/reconstruct.js";
+import { judgeReplica } from "../src/replica/replica.js";
+import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
+
+const FRAME = 19_656;
+const score = (extra = {}, sidwave = "1.8") => YAML.stringify({
+  sidwave, tempo: 150, player: { soft_start: false }, ...extra,
+  instruments: { a: { waveform: "saw", adsr: [0, 9, 8, 6], wavetable: [{ wave: "saw", note: "+0" }, { wave: "saw", note: "+7" }, { wave: "saw", note: "+12" }], loop: 0 } },
+  voices: [{ id: 1, ...(extra.sids ? { sid: extra.sids[0].id, channel: 1 } : {}), instrument: "a", patterns: { a: { length: 1, groove: "C4 E4 G4 C5" } } }],
+  timeline: [{ bars: 2, layers: { v1: "a" } }],
+});
+const bytesOf = (text) => new Uint8Array(compileSidwaveBytes(parseSidwave(text), { format: "sid", loop: true }).bytes);
+
+/** Cycles of the first write of each player call. */
+async function starts(bytes, seconds = 2) {
+  const { records, count } = await sharedEngine().trace({ sid: bytes, seconds, clock: "PAL" });
+  const list = [];
+  for (let i = 0, last = -1e9; i < count; i += 1) {
+    const cycle = records[4 * i + 3];
+    if (cycle - last > 2500) list.push(cycle);
+    last = cycle;
+  }
+  return list.slice(4);
+}
+
+test("call_spacing repeats a pattern of distances between the player calls", async () => {
+  const times = await starts(bytesOf(score({ call_rate: 100.249, call_spacing: [1, 3] })));
+  const distances = times.slice(1).map((time, i) => time - times[i]);
+  assert.ok(distances.length > 150);
+  const short = distances[0] < FRAME / 2 ? 0 : 1;
+  distances.forEach((distance, i) => {
+    const expected = i % 2 === short ? FRAME / 4 : 3 * FRAME / 4;
+    assert.ok(Math.abs(distance - expected) < 700, `call ${i}: ${distance} instead of ${expected}`);
+  });
+});
+
+test("call_spacing needs a rate and sensible steps", () => {
+  const parse = (extra, version) => () => parseSidwave(score(extra, version));
+  assert.throws(parse({ call_spacing: [1, 2] }), /call_spacing/);
+  assert.throws(parse({ call_rate: 100, call_spacing: [1] }), /call_spacing/);
+  assert.throws(parse({ call_rate: 100, call_spacing: [1, 40] }), /call_spacing/);
+  assert.throws(parse({ call_rate: 400, call_spacing: [1, 9] }), /call_spacing/);
+  assert.throws(parse({ call_rate: 100, call_spacing: [1, 2] }, "1.7"), /need sidwave: 1.8/);
+});
+
+test("a tune with uneven calls is recovered with their spacing and sounds the same", async () => {
+  const engine = sharedEngine(), sid = bytesOf(score({ call_rate: 100.249, call_spacing: [1, 3] }));
+  const { score: text } = await reconstructSid(sid, { engine, seconds: 6, audible: true });
+  assert.ok([[1, 3], [3, 1]].some((spacing) => YAML.parse(text).call_spacing?.join() === spacing.join()), text.match(/call_\w+:.*/g)?.join(" "));
+  const { report } = await judgeReplica({ bytes: sid }, { bytes: bytesOf(text) }, { seconds: 5, engine, audioEngine: engine, registersOnly: true });
+  assert.equal(report.score, 100, JSON.stringify(report.groups[0]));
+});
+
+test("a SID can lie at $DE00 to $DFE0 since 1.8", () => {
+  const sids = (address) => ({ sids: [{ id: "main", address: "$D400" }, { id: "second", address }] });
+  for (const address of ["$DE00", "$DF80", "$DFE0"]) assert.equal(parseSidwave(score(sids(address))).sids[1].address, Number.parseInt(address.slice(1), 16));
+  for (const address of ["$DE10", "$DC00", "$E000"]) assert.throws(() => parseSidwave(score(sids(address))), /SID address/);
+  assert.throws(() => parseSidwave(score(sids("$DE00"), "1.7")), /SID address/);
+});
+
+test("a tune with a second SID at $DF00 is recovered with it", async () => {
+  const text = YAML.parse(score({ sids: [{ id: "main", address: "$D400" }, { id: "second", address: "$DF00" }] }));
+  text.voices.push({ ...text.voices[0], id: 2, sid: "second", channel: 1 });
+  text.timeline[0].layers.v2 = "a";
+  const engine = sharedEngine(), sid = bytesOf(YAML.stringify(text));
+  const recovered = await reconstructSid(sid, { engine, seconds: 5, audible: true });
+  assert.deepEqual(parseSidwave(recovered.score).sids.map(({ address }) => address), [0xd400, 0xdf00]);
+  const { report } = await judgeReplica({ bytes: sid }, { bytes: bytesOf(recovered.score) }, { seconds: 4, engine, audioEngine: engine, registersOnly: true });
+  assert.equal(report.score, 100, JSON.stringify(report.groups[0]));
+});
+
+const traced = (writes, frames) => ({ records: Float64Array.from(writes), count: writes.length / 4, clock: "PAL", originCycle: 0, horizonCycles: frames * FRAME });
+/** All registers of voice 1 and the volume, once per call. */
+const call = (cycle, k) => [k & 255, 0x10 + (k >> 8), 0, 8, 0x41, 9, 0xa0].flatMap((value, reg) => [0, reg, value, cycle + 10 * reg]).concat([0, 24, 15, cycle + 80]);
+
+test("eight calls per frame are found although the pause between them is short", () => {
+  const writes = Array.from({ length: 800 }, (_, k) => call(Math.round(k * FRAME / 8), k)).flat();
+  const { calls } = irOfTrace(traced(writes, 101), { splitRepeats: true, burstGapCycles: 1000 });
+  assert.ok(Math.abs(calls.length - 800) <= 1, `${calls.length} calls`);
+});
+
+test("a burst of several hundred thousand writes does not exhaust the stack", () => {
+  const burst = Array.from({ length: 300_000 }, (_, i) => ({ sid: 0, reg: 24, value: i & 15, cycle: i }));
+  assert.equal(splitRepeatedCalls([burst], 2000)[0].length, 300_000);
+});
+
+test("the shape of an attack within a call is read from the order of its writes", () => {
+  const frame = (k, writes) => writes.flatMap(([reg, value, cycle]) => [0, reg, value, k * FRAME + cycle]);
+  const attacksOf = (writes) => {
+    const { calls } = buildIr(Float64Array.from([...frame(0, [[5, 0xfd, 0], [6, 0x0b, 10], [4, 0x41, 20]]), ...frame(1, [[4, 0x41, 0]]), ...frame(2, writes), ...frame(3, [[4, 0x41, 0]])]), { clock: "PAL", originCycle: 0, horizonCycles: 4 * FRAME });
+    return calls.map(({ sids }) => sids[0].attacks?.[0]);
+  };
+  // The envelope of the gap counts, not the one that is set right before the gate goes on.
+  assert.deepEqual(attacksOf([[4, 0x40, 0], [5, 0, 10], [6, 0, 20], [5, 0xfd, 1500], [6, 0x0b, 1510], [4, 0x41, 1520]])[2], { off: { cycles: 1480, ad: 0, sr: 0 } });
+  assert.deepEqual(attacksOf([[4, 0x40, 0], [5, 0x0f, 10], [4, 0x41, 20], [5, 0xe0, 200]])[2], { level: 20 });
+  assert.equal(attacksOf([[4, 0x40, 0], [5, 0xfd, 10], [4, 0x41, 60]])[2], undefined);
+});

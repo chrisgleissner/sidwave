@@ -8,7 +8,7 @@ import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { modelOfScore } from "../src/analyze/music.js";
 import { reconstructSid } from "../src/reconstruct/reconstruct.js";
 import { guessingProbability } from "../src/replica/abx.js";
-import { judgeReplica } from "../src/replica/replica.js";
+import { findStart, judgeReplica } from "../src/replica/replica.js";
 import { compareTimelines } from "../src/replica/differences.js";
 import { buildTimeline } from "../src/replica/timeline.js";
 import fs from "node:fs";
@@ -316,4 +316,16 @@ test("--abx writes a listening test with the sound of both tunes, which counts t
     await run("--force");
     assert.notEqual(fs.readFileSync(path.join(dir, "test.html"), "utf8"), "kept");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the start of a tune with a long pause is found, and repeated bars do not move it", () => {
+  // Three voices with uneven distances, so that no other lag fits all notes.
+  const notes = [0, 0.3, 0.45, 0.9, 1.05, 1.5, 2.1, 2.22, 2.7, 3.3, 3.42, 4.0, 4.8, 5.1, 5.25, 6];
+  const voices = (from) => [0, 1, 2].map((v) => notes.map((time) => ({ time: from + time * (1 + v / 10) })));
+  assert.ok(Math.abs(findStart(voices(7.8), voices(0.02)) + 7.78) < 0.002);
+  assert.ok(Math.abs(findStart(voices(0.02), voices(0.5)) - 0.48) < 0.002);
+  // Notes that only partly agree at a far distance do not count.
+  const other = [0, 1, 2].map((v) => notes.map((time, i) => ({ time: time * (1 + v / 10) + (i % 2 ? 9 : 0) })));
+  assert.ok(Math.abs(findStart(voices(0), other)) < 0.01);
+  assert.equal(findStart([[], [], []], voices(0)), undefined);
 });

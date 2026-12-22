@@ -70,8 +70,10 @@ test("the second player call of a frame is not joined to the first", () => {
   assert.equal(build({ splitRepeats: true }).calls.length, starts.length);
   assert.equal(build({}).calls.length, 280);
   const grid = callGrid(build({ splitRepeats: true }), 0, undefined, true);
+  // Two calls per frame, one and two thirds of a frame apart; the first part of the tune uses every second one.
   assert.equal(grid.speed, 3);
-  assert.deepEqual([...grid.rows.slice(200, 205)], [600, 601, 603, 604, 606]);
+  assert.deepEqual(grid.spacing, [1, 2]);
+  assert.deepEqual([...grid.rows.slice(198, 205)], [396, 398, 400, 401, 402, 403, 404]);
   // A call that pauses and then writes other registers stays one call.
   const paused = Array.from({ length: 21 }, (_, k) => [[0, 1], [1, 16], [4, 0x41], [7, 1], [8, 16], [11, 0x41]].flatMap(([reg, value], i) => [0, reg, value + (reg ? 0 : k), k * FRAME + (i < 3 || k % 3 ? 0 : 4000) + 10 * i])).flat();
   assert.equal(buildIr(Float64Array.from(paused), { clock: "PAL", originCycle: 0, horizonCycles: 21 * FRAME, splitRepeats: true }).calls.length, 21);

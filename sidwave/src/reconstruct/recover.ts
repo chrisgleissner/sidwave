@@ -19,11 +19,12 @@
 
 import YAML from "yaml";
 import { formatSidwave } from "../format/sidwaveFormat.js";
+import { MAX_REGATE_CYCLES, MAX_START_LEVEL } from "../sidwave18/regate.js";
 import { PACKED_GLOBAL_TABLE_MAX_STEPS } from "../sidwave18/packedGlobalTable.js";
 import { GLOBAL_TABLE_MAX_STEPS, SIDWAVE_MAX_SPEED_15, midiToHz, midiToNoteName, parseSidwave } from "../sidwave.js";
 import { compileSidwaveBytes } from "../sidwaveOps.js";
 import { mantissaShift, maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
-import { controlRegister, type FrameIr } from "./ir.js";
+import { controlRegister, type FrameIr, type IrAttack } from "./ir.js";
 
 // ---- named constants -----------------------------------------------------------------------------------------------
 
@@ -137,6 +138,10 @@ interface Track {
   sid: number;
   voice: number;
   ctl: Uint8Array;
+  /** 1 where the gate goes off and on again within the call. */
+  again: Uint8Array;
+  /** What shapes the attack of a call within the call. */
+  attacks: Map<number, IrAttack>;
   freq: Uint16Array;
   pw: Uint16Array;
   ad: Uint8Array;
@@ -155,11 +160,19 @@ interface RestartInfo {
   test: boolean;
   /** The restart calls hold no waveform bits (SIDWave 1.5 `hard_restart.wave: none`). */
   silent?: boolean;
+  /** The gate goes off and on again in the call of the attack (SIDWave 1.8 `hard_restart.regate`). */
+  regate?: boolean;
+  /** Cycles that the gate stays off in that call, with `ad` and `sr` (SIDWave 1.8). */
+  off?: number;
+  /** Level that the attack starts from (SIDWave 1.8 `hard_restart.start_level`). */
+  level?: number;
 }
 
 interface NoteSegment {
   /** The segment continues the note before it without a new attack: written as a tie with `set` (new tables, new ADSR). */
   continues?: true;
+  /** Envelope changes inside the note that leave its tables running, at calls from its start: written as ties with `set.adsr`. */
+  envelope?: Array<{ at: number; ad: number; sr: number }>;
   /** The ADSR changes where this segment begins. */
   setsAdsr?: true;
   start: number;
@@ -427,6 +440,8 @@ export interface CallGrid {
   filledRows: number;
   /** Calls that share the row of the call before, because the writes of one player call formed two groups. */
   joined?: number;
+  /** The repeated distances between the rows, in parts of the period, when the tune calls its player at uneven distances. */
+  spacing?: number[];
 }
 
 /** A spacing of at least this many median periods counts as that many player calls when the gaps are counted. */
@@ -502,6 +517,36 @@ export function framePartSpacing(spacings: number[], frameCycles: number): numbe
  * CALL_RATE_TOLERANCE: a player that calls at uneven offsets inside a frame (three short spacings and a long one) has a
  * long spacing that is not a gap, and its mean period is the span divided by the number of spacings.
  */
+/** Most calls per frame, and most steps of a frame, of a tune with uneven calls. */
+const UNEVEN_CALLS = 10;
+const UNEVEN_STEPS = 19;
+
+/**
+ * The step of a frame on which all calls lie when a tune calls its player several times per frame at uneven distances that
+ * are the same in each frame. Undefined for even distances, and when no step of at least a nineteenth of a frame fits.
+ */
+function unevenFrameStep(starts: number[], frameCycles: number): number | undefined {
+  const calls = Math.round((starts.length - 1) / ((starts[starts.length - 1]! - starts[0]!) / frameCycles));
+  if (calls < 2 || calls > UNEVEN_CALLS || starts.length < 20 * calls) return undefined;
+  const frames = Math.floor((starts.length - 1) / calls), frame = (starts[frames * calls]! - starts[0]!) / frames;
+  if (Math.abs(frame - frameCycles) > 0.001 * frameCycles) return undefined;
+  const phases: number[] = [];
+  for (let i = 0; i < calls; i++) {
+    const own: number[] = [];
+    for (let k = i; k < starts.length; k += calls) own.push(starts[k]! - starts[0]! - Math.floor(k / calls) * frame);
+    own.sort((a, b) => a - b);
+    const at = (share: number) => own[Math.floor(share * (own.length - 1))]!;
+    if (at(0.95) - at(0.05) > 0.03 * frame) return undefined;
+    phases.push(at(0.5) / frame);
+  }
+  if (phases.every((phase, i) => Math.abs(phase - phases[0]! - i / calls) < 0.15 / calls)) return undefined;
+  for (let steps = calls + 1; steps <= UNEVEN_STEPS; steps++) {
+    const rows = phases.map((phase) => (phase - phases[0]!) * steps);
+    if (rows.every((row, i) => Math.abs(row - Math.round(row)) < 0.2 && (!i || Math.round(row) > Math.round(rows[i - 1]!)))) return frame / steps;
+  }
+  return undefined;
+}
+
 function measuredPeriod(ir: FrameIr, from: number, exactRate = false): number {
   const calls = ir.calls;
   const fallback = ir.periodCycles || ir.frameCycles;
@@ -510,6 +555,8 @@ function measuredPeriod(ir: FrameIr, from: number, exactRate = false): number {
   for (let k = from + 1; k < calls.length; k++) spacings.push(calls[k]!.startCycle - calls[k - 1]!.startCycle);
   const part = exactRate ? framePartSpacing(spacings, ir.frameCycles) : undefined;
   if (part !== undefined) return part;
+  const step = exactRate ? unevenFrameStep(calls.slice(from).map((call) => call.startCycle), ir.frameCycles) : undefined;
+  if (step !== undefined) return step;
   const sorted = [...spacings].sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)]!;
   const span = calls[calls.length - 1]!.startCycle - calls[from]!.startCycle;
@@ -550,6 +597,43 @@ function writtenSpacing(ir: FrameIr, from: number): number {
 const sameGates = (a: FrameIr["calls"][number], b: FrameIr["calls"][number]): boolean =>
   a.sids.every((sid, i) => [4, 11, 18].every((reg) => (sid.regs[reg]! & 1) === (b.sids[i]!.regs[reg]! & 1)) && b.sids[i]!.control.every((list) => list.every((c) => (c & 1) === (list[0]! & 1))));
 
+/** Most rows after which the distances between the calls repeat. */
+const SPACING_ROWS = 24;
+
+/**
+ * The distances between the calls of a tune that calls its player at uneven but regular distances, for example two and
+ * five sevenths of a frame. `rows` then has the same gaps in every repetition. Undefined when the calls fill the rows, or
+ * when more than one call in a hundred lies elsewhere.
+ */
+export function unevenSpacing(rows: Int32Array): number[] | undefined {
+  const count = rows.length ? rows[rows.length - 1]! + 1 : 0;
+  if (rows.length < 4 * COMMON_SPACING_MIN_COUNT || rows.length > 0.85 * count) return undefined;
+  for (let size = 2; size <= SPACING_ROWS; size++) {
+    const hits = new Array<number>(size).fill(0);
+    for (const row of rows) hits[row % size]!++;
+    const used = hits.flatMap((n, i) => n > rows.length / size / 4 ? [i] : []);
+    const outside = hits.reduce((sum, n, i) => used.includes(i) ? sum : sum + n, 0);
+    if (used[0] !== 0 || used.length < 2 || used.length === size || outside > 0.01 * rows.length) continue;
+    return used.map((at, i) => (used[i + 1] ?? size) - at);
+  }
+  return undefined;
+}
+
+/** The repeated distances with another one first: the one at `by`, which can be negative. */
+export const turned = (spacing: number[], by: number): number[] => spacing.map((_, i) => spacing[(((i + by) % spacing.length) + spacing.length) % spacing.length]!);
+
+/** The numbers of the calls at uneven distances. A call elsewhere takes the next free one, or the last one behind its time. */
+function onSpacing(rows: Int32Array, spacing: number[]): Int32Array {
+  const size = spacing.reduce((sum, gap) => sum + gap, 0);
+  const starts = spacing.map((_, i) => spacing.slice(0, i).reduce((sum, gap) => sum + gap, 0));
+  const placed = new Int32Array(rows.length);
+  rows.forEach((row, k) => {
+    const at = Math.floor(row / size) * spacing.length + starts.filter((start) => start <= row % size).length - 1;
+    placed[k] = !k ? 0 : row === rows[k - 1] ? placed[k - 1]! : Math.max(placed[k - 1]! + 1, at);
+  });
+  return placed;
+}
+
 /**
  * Places the IR calls from `from` on the player calls of the score. Every row is anchored to absolute time: a call takes
  * the row after the previous call while that row lies within half a row of its start time, and otherwise the row nearest
@@ -588,6 +672,17 @@ export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number, e
     if (joins) joined++;
     rows[k] = joins ? rows[k - 1]! : Math.abs(next - at) <= 0.5 ? next : Math.max(next, Math.round(at));
     maxOffsetCycles = Math.max(maxOffsetCycles, Math.abs(rows[k]! - at) * rowCycles);
+  }
+  const spacing = exactRate && !retimed ? unevenSpacing(rows) : undefined;
+  if (spacing) {
+    const uneven = onSpacing(rows, spacing);
+    const ticks = spacing.reduce((sum, gap) => sum + gap, 0);
+    const rowCount = uneven[n - 1]! + 1;
+    return {
+      speed, callsPerFrame: rate * spacing.length / ticks, playPeriodCycles: period, periodSource: playPeriodCycles === undefined ? "measured" : "header",
+      rows: uneven, rowCount, retimed, sparse, rowCycles: rowCycles * ticks / spacing.length, maxOffsetCycles: Math.round(maxOffsetCycles),
+      filledRows: rowCount - (n - joined), spacing, ...(joined ? { joined } : {}),
+    };
   }
   const rowCount = n ? rows[n - 1]! + 1 : 0;
   return {
@@ -741,12 +836,16 @@ function extractTracks(ir: FrameIr, first: number): Track[] {
     for (let voice = 0; voice < 3; voice++) {
       const t: Track = {
         sid, voice,
-        ctl: new Uint8Array(n), freq: new Uint16Array(n), pw: new Uint16Array(n), ad: new Uint8Array(n), sr: new Uint8Array(n),
+        ctl: new Uint8Array(n), again: new Uint8Array(n), attacks: new Map(), freq: new Uint16Array(n), pw: new Uint16Array(n), ad: new Uint8Array(n), sr: new Uint8Array(n),
         cutoff: new Uint16Array(n), route: new Uint8Array(n), mode: new Uint8Array(n),
       };
       const o = voice * 7;
       for (let k = 0; k < n; k++) {
-        const r = ir.calls[first + k]!.sids[sid]!.regs;
+        const { regs: r, control, attacks } = ir.calls[first + k]!.sids[sid]!;
+        const attack = attacks?.[voice as 0 | 1 | 2];
+        if (attack) t.attacks.set(k, attack);
+        const off = control[voice]!.findIndex((value) => !(value & 1));
+        if (off >= 0 && r[o + 4]! & 1 && k && t.ctl[k - 1]! & 1) t.again[k] = 1;
         t.ctl[k] = r[o + 4]!;
         t.freq[k] = r[o]! | (r[o + 1]! << 8);
         t.pw[k] = r[o + 2]! | ((r[o + 3]! & 15) << 8);
@@ -766,16 +865,23 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
   lead: boolean, audible = false, restartUnit = speed, ended = false): NoteSegment[] {
   const n = track.ctl.length;
   const starts: number[] = [];
-  for (let k = 0; k < n; k++) if (track.ctl[k]! & 1 && (k === 0 || !(track.ctl[k - 1]! & 1))) starts.push(k);
+  for (let k = 0; k < n; k++) if (track.ctl[k]! & 1 && (k === 0 || !(track.ctl[k - 1]! & 1) || (audible && track.again[k]))) starts.push(k);
   if (lead) starts.unshift(0);
   const segs: NoteSegment[] = [];
   for (let i = 0; i < starts.length; i++) {
     const start = starts[i]!;
     let gateOff = start;
-    while (gateOff < n && track.ctl[gateOff]! & 1) gateOff++;
+    while (gateOff < n && track.ctl[gateOff]! & 1 && gateOff !== starts[i + 1]) gateOff++;
     // Hard restart: the gate-off calls just before the start whose ADSR differs from the previous note's.
     let restart: RestartInfo = { calls: 0, ad: 0, sr: 0, test: false };
-    if (i > 0) {
+    const shaped = audible ? track.attacks.get(start) : undefined;
+    // Steps of four levels, so that notes with nearly the same start share an instrument.
+    if (shaped?.level) restart.level = Math.min(MAX_START_LEVEL, Math.max(4, 4 * Math.round(shaped.level / 4)));
+    if (i > 0 && audible && track.again[start]) {
+      restart.regate = true;
+      if (shaped?.off) Object.assign(restart, { off: Math.min(MAX_REGATE_CYCLES, 100 * Math.round(shaped.off.cycles / 100)), ad: shaped.off.ad, sr: shaped.off.sr });
+    }
+    else if (i > 0) {
       const prev = segs[i - 1]!;
       const tailStart = prev.gateOff;
       let r = start;
@@ -786,7 +892,7 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
         let test = false;
         for (let k = r; k < start; k++) if (track.ctl[k]! & 8) test = true;
         const silent = track.ctl.subarray(r, start).every((c) => (c & 0xf0) === 0) && (track.ctl[prev.start]! & 0xf0) !== 0;
-        if (start - r <= HARD_RESTART_MAX_FRAMES * restartUnit) restart = { calls: start - r, ad: rAd, sr: rSr, test, ...(silent ? { silent } : {}) };
+        if (start - r <= HARD_RESTART_MAX_FRAMES * restartUnit) restart = { ...restart, calls: start - r, ad: rAd, sr: rSr, test, ...(silent ? { silent } : {}) };
       }
     }
     const seg: NoteSegment = {
@@ -822,11 +928,12 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
   if (audible) for (const next of segs.slice(1)) {
     // The last call before a note cannot set an envelope of its own, so a change there stays a restart.
     const before = next.start - 1;
-    if (next.phantom || before < 1 || track.ad[before] !== track.ad[before - 1] || track.sr[before] !== track.sr[before - 1]) continue;
+    if (next.phantom || next.restart.regate || before < 1 || track.ad[before] !== track.ad[before - 1] || track.sr[before] !== track.sr[before - 1]) continue;
     for (let k = next.start - Math.max(1, next.restart.calls); k < next.start; k++) {
       if (k > 0 && (track.freq[k] !== track.freq[k - 1] || (track.ctl[k]! & 0x40 && track.pw[k] !== track.pw[k - 1]))) movesOn.add(next);
     }
-    if (movesOn.has(next)) next.restart = { calls: 0, ad: 0, sr: 0, test: false };
+    // With `regate` the player sends no gate-off of its own in the call before the attack, which would stop the tables.
+    if (movesOn.has(next)) next.restart = { calls: 0, ad: 0, sr: 0, test: false, regate: true, ...(next.restart.level ? { level: next.restart.level } : {}) };
   }
   // The window of a note ends where the next note's restart begins.
   for (let i = 0; i < segs.length; i++) {
@@ -839,7 +946,7 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
       continue;
     }
     const next = segs[i + 1];
-    const windowEnd = next ? next.start - (movesOn.has(next) ? 0 : Math.max(1, next.restart.calls)) : n;
+    const windowEnd = next ? next.start - (movesOn.has(next) || next.restart.regate ? 0 : Math.max(1, next.restart.calls)) : n;
     const end = Math.max(seg.start + 1, windowEnd);
     // Is the part after the gate-off a plain release (no change of waveform or pulse)? The frequency is not checked here: arpeggio
     // steps and a vibrato continue in the release, and the instrument's tables and the vibrato fit reproduce them; the F-diff checks the result.
@@ -916,7 +1023,12 @@ function continueNotes(segs: NoteSegment[], track: Track, grid: number, longest:
       const at = seg.start + k;
       if (track.ad[at] !== track.ad[at - 1] || track.sr[at] !== track.sr[at - 1]) cuts.push({ at: k, adsr: true });
     }
-    if (cuts.length > MAX_ADSR_CHANGES) cuts.length = 0;
+    // With few changes each part gets its own instrument. A note that shapes its volume with many of them keeps its tables.
+    const changes = cuts.length > MAX_ADSR_CHANGES ? cuts.splice(0).map(({ at }) => at) : [];
+    const envelope = (from: number, to: number): Pick<NoteSegment, "envelope"> => {
+      const inside = changes.filter((at) => at > from && at < to).map((at) => ({ at: at - from, ad: track.ad[seg.start + at]!, sr: track.sr[seg.start + at]! }));
+      return inside.length ? { envelope: inside } : {};
+    };
     const parts: Array<{ from: number; to: number; adsr: boolean }> = [];
     const bounds = [{ at: 0, adsr: false }, ...cuts, { at: total, adsr: false }];
     for (let i = 0; i + 1 < bounds.length; i++) {
@@ -936,7 +1048,7 @@ function continueNotes(segs: NoteSegment[], track: Track, grid: number, longest:
         adsr = false;
       }
     }
-    if (parts.length < 2) { out.push(seg); continue; }
+    if (parts.length < 2) { out.push({ ...seg, ...envelope(0, total) }); continue; }
     // The part after the program (a plain release) belongs to the last part.
     for (const [i, part] of parts.entries()) {
       const last = i === parts.length - 1;
@@ -944,8 +1056,9 @@ function continueNotes(segs: NoteSegment[], track: Track, grid: number, longest:
       out.push({
         ...base, start: seg.start + part.from, length: (last ? seg.length : part.to) - part.from, program: seg.program.slice(part.from, part.to),
         ad: track.ad[seg.start + part.from]!, sr: track.sr[seg.start + part.from]!,
-        ...(i ? { continues: true as const, restart: { calls: 0, ad: 0, sr: 0, test: false }, ...(part.adsr ? { setsAdsr: true as const } : {}) } : {}),
+        ...(i ? { continues: true as const, restart: { calls: 0, ad: 0, sr: 0, test: false }, ...(part.adsr || changes.includes(part.from) ? { setsAdsr: true as const } : {}) } : {}),
         ...(last && gateOffFrames ? { gateOffFrames } : {}),
+        ...envelope(part.from, part.to),
       });
     }
   }
@@ -1184,7 +1297,7 @@ function carryPulseWidths(segsByTrack: NoteSegment[][], tracks: Track[]): void {
     const first = seg.program[0];
     if (!first) return;
     const { restart: r } = seg;
-    const base = [seg.ad, seg.sr, r.calls, r.ad, r.sr, r.test, r.silent, seg.continues];
+    const base = [seg.ad, seg.sr, r.calls, r.ad, r.sr, r.test, r.silent, r.regate, r.off, r.level, seg.continues];
     const calls = seg.program.map(({ pw, reg, ...call }) => [Object.values(call), reg, relative(pw, first.pw)]);
     const key = JSON.stringify([base, calls]);
     programs.add(`${first.pw}:${key}`);
@@ -1192,7 +1305,7 @@ function carryPulseWidths(segsByTrack: NoteSegment[][], tracks: Track[]): void {
     if (i === 0 || seg.start === 0 || first.pw !== pw[seg.start]) return;
     // The gate-off before a new attack stops the pulse table: at least one call before the note, or for its whole hard
     // restart. What the tune adds in those calls is made up at the start of the note, or the widths would drift apart.
-    const stopped = seg.continues ? 0 : Math.max(1, r.calls);
+    const stopped = seg.continues || r.regate ? 0 : Math.max(1, r.calls);
     const carry = relative(first.pw, pw[Math.max(0, seg.start - 1 - stopped)]! - 2048) - 2048;
     const group = alike.get(`${carry}:${key}`) ?? { segments: [], widths: new Set() };
     group.segments.push({ seg, carry });
@@ -1473,7 +1586,7 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
   }
   if (vibrato) inst.vibrato = { depth: vibrato.depth, rate: vibrato.rate, ...(vibrato.delayCalls ? { delay: vibrato.delayCalls / speed } : {}) };
   const frames = restart.calls / speed;
-  const isDefault = restart.calls === 2 * speed && restart.ad === 0 && restart.sr === 0 && !restart.test;
+  const isDefault = restart.calls === 2 * speed && restart.ad === 0 && restart.sr === 0 && !restart.test && !restart.level;
   if (!isDefault) {
     if (!Number.isInteger(frames)) gap.unsupported.push({ kind: "hard_restart", detail: `${restart.calls} restart calls are not a multiple of speed ${speed}` });
     // The language counts a restart in whole frames: 1 to 255, and zero disables it (then it cannot set ADSR or the test bit).
@@ -1482,6 +1595,9 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
     if (wholeFrames > 0 && (restart.ad || restart.sr)) hr.adsr = [restart.ad >> 4, restart.ad & 15, restart.sr >> 4, restart.sr & 15];
     if (wholeFrames > 0 && restart.test) hr.test = true;
     if (wholeFrames > 0 && restart.silent) hr.wave = "none";
+    if (!wholeFrames && restart.regate) hr.regate = restart.off ?? true;
+    if (!wholeFrames && restart.off) hr.adsr = [restart.ad >> 4, restart.ad & 15, restart.sr >> 4, restart.sr & 15];
+    if (restart.level) hr.start_level = restart.level;
     inst.hard_restart = hr;
   }
   // A step without `ring` or `sync` takes the setting of the instrument, so a step that turns one off has to say so.
@@ -1498,7 +1614,7 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
 // ---- step 6 and 7: structure and emission --------------------------------------------------------------------------
 
 /** A note entry carries the `gate_off` (frames before its end) it is written with, if any. */
-type Entry = { kind: "set"; seg: NoteSegment; len: number; gateOff?: undefined } | { kind: "note"; seg: NoteSegment; len: number; gateOff?: number } | { kind: "rest"; len: number } | { kind: "tie"; len: number };
+type Entry = { kind: "env"; adsr?: [number, number]; gate?: false; len: number; gateOff?: undefined } | { kind: "set"; seg: NoteSegment; len: number; gateOff?: undefined } | { kind: "note"; seg: NoteSegment; len: number; gateOff?: number } | { kind: "rest"; len: number } | { kind: "tie"; len: number };
 
 /**
  * The entries of a voice. With `split`, a note whose gate goes off before its entry end (`gate_off`) and whose gate-on part
@@ -1517,7 +1633,15 @@ function voiceEntries(segs: NoteSegment[], rows: number, speed: number, split = 
     } else if (seg.continues) {
       entries.push({ kind: "set", seg, len: seg.length });
     } else {
-      entries.push({ kind: "note", seg, len: seg.length, ...(seg.gateOffFrames ? { gateOff: seg.gateOffFrames } : {}) });
+      entries.push({ kind: "note", seg, len: seg.length, ...(seg.gateOffFrames && !seg.envelope ? { gateOff: seg.gateOffFrames } : {}) });
+    }
+    if (seg.envelope || (seg.continues && release)) {
+      // The changes cut the entry of the note into ties, and the gate goes off in one of its own.
+      const entry = entries.pop()!;
+      const steps: Array<{ at: number; adsr?: [number, number]; gate?: false }> = (seg.envelope ?? []).map(({ at, ad, sr }) => ({ at, adsr: [ad, sr] }));
+      if (release) steps.push({ at: seg.length - release, gate: false });
+      entries.push({ ...entry, len: steps[0]!.at } as Entry);
+      steps.forEach(({ at, ...step }, i) => entries.push({ kind: "env", ...step, len: (steps[i + 1]?.at ?? seg.length) - at }));
     }
     pos = seg.start + seg.length;
   }
@@ -1555,6 +1679,7 @@ export function blockEntries<E extends { kind: string; len: number }>(entries: E
 }
 
 function entryKey(e: Entry): string {
+  if (e.kind === "env") return `e${e.adsr ?? ""}:${e.gate ?? ""}:${e.len}`;
   if (e.kind === "set") return `s${e.seg.instrument}:${e.seg.setsAdsr ?? false}:${e.len}`;
   return e.kind === "note" ? `n${e.seg.midi}:${e.seg.instrument}:${e.len}:${e.gateOff ?? 0}` : `${e.kind[0]}${e.len}`;
 }
@@ -1583,6 +1708,12 @@ function grooveTokens(entries: Entry[], unit: number, callsPerBeat: number, inst
         flush();
         items.push({ note: name, ...(inst ? { inst } : {}), len: e.len / callsPerBeat, ...(e.gateOff ? { gate_off: e.gateOff } : {}) });
       }
+      continue;
+    }
+    if (e.kind === "env") {
+      flush();
+      items.push({ note: "~", set: { ...(e.adsr ? { adsr: [e.adsr[0] >> 4, e.adsr[0] & 15, e.adsr[1] >> 4, e.adsr[1] & 15] } : {}), ...(e.gate === false ? { gate: false } : {}) } });
+      for (let i = 1; i < e.len / unit; i++) run.push("~");
       continue;
     }
     if (e.kind === "set") {
@@ -2163,10 +2294,10 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const frameRate = sidwaveFrameRate(system);
 
   // The SIDs the score covers: all of them when their addresses are known and SIDWave can use them, otherwise the first.
-  // A PSID header may place a further SID at $DE00 to $DFE0, which a score cannot declare.
+  // A PSID header may place a further SID at $DE00 to $DFE0, which only a 1.8 score can declare.
   const given = ir.sidCount > 1 ? options.sids?.slice(0, ir.sidCount) : undefined;
   const sidMap = given?.length === ir.sidCount && new Set(given.map((sid) => sid.address)).size === given.length
-    && given.every(({ address }) => address >= 0xd400 && address <= 0xd7e0 && address % 0x20 === 0) ? given : undefined;
+    && given.every(({ address }) => (address >= 0xd400 && address <= 0xd7e0 || options.audible && address >= 0xde00 && address <= 0xdfe0) && address % 0x20 === 0) ? given : undefined;
   const sidsRecovered = sidMap?.length ?? 1;
   // Rows are player calls of the score at absolute positions from the first call after the player's start-up on: write-less
   // calls are filled in, and a call rate that is not a whole multiple of the frame rate is placed on the calls of the next
@@ -2316,7 +2447,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
       for (let j = i + 1; segs[j]?.continues; j++) length += segs[j]!.length;
       const room = Math.floor((length - speed) / speed) * speed;
       if (seg.restart.calls > 0 && !seg.phantom && !seg.continues && room < seg.restart.calls) {
-        seg.restart = room > 0 ? { ...seg.restart, calls: room } : { calls: 0, ad: 0, sr: 0, test: false };
+        seg.restart = room > 0 ? { ...seg.restart, calls: room } : { ...seg.restart, calls: 0, ad: 0, sr: 0, test: false, silent: false };
         shortenedRestarts++;
       }
     }
@@ -2330,7 +2461,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const groups = new Map<string, NoteSegment[]>();
   for (const seg of allSegs) {
     const r = seg.restart;
-    const key = `${seg.ad}:${seg.sr}:${r.calls}:${r.ad}:${r.sr}:${r.test}:${r.silent ?? false}:${seg.program[0]?.wave}:${seg.continues ?? false}:${seg.carry ?? ""}`;
+    const key = `${seg.ad}:${seg.sr}:${r.calls}:${r.ad}:${r.sr}:${r.test}:${r.silent ?? false}:${r.regate ?? false}:${r.off ?? 0}:${r.level ?? 0}:${seg.program[0]?.wave}:${seg.continues ?? false}:${seg.carry ?? ""}`;
     const list = groups.get(key);
     if (list) list.push(seg);
     else groups.set(key, [seg]);
@@ -2532,11 +2663,13 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const usesNoWave = Object.values(instruments).some((y) => ((y as { wavetable?: Array<Record<string, unknown>> }).wavetable ?? []).some((step) => step.wave === "none")
     || (y as { hard_restart?: { wave?: string } }).hard_restart?.wave === "none");
   const registerName = (reg: number): string => `$D4${reg.toString(16).toUpperCase().padStart(2, "0")}`;
+  // With steady writes each call is heard one distance later, at the start of the next one.
+  const steady = callRate !== undefined && !idleOff && !idleControl;
   const playerOptions = {
     ...(initWrites.length ? { init: initWrites.map((w) => ({ reg: registerName(w.reg), value: w.value })) } : {}),
     ...(softStartOff ? { soft_start: false } : {}),
     // The envelope of a short note depends on the exact time between its writes.
-    ...(callRate && !idleOff && !idleControl ? { steady_writes: true } : {}),
+    ...(steady ? { steady_writes: true } : {}),
     ...(idleOff ? { idle_writes: false } : {}),
     ...(idleControl ? { idle_writes: "control" } : {}),
     ...(startSteps.length ? { start: startSteps.map((step) => step.map((w) => ({ reg: registerName(w.reg), value: w.value }))) } : {}),
@@ -2549,6 +2682,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     tempo,
     mode: system,
     ...(callRate ? { call_rate: callRate } : { speed }),
+    ...(grid.spacing ? { call_spacing: turned(grid.spacing, rowStart - firstCall - (steady ? 1 : 0)) } : {}),
     ...(sidMap ? { sids: sidMap.map((sid, i) => {
       // The volume the tune holds shortly after the rows begin: a SID may receive it one or two calls later.
       const volume = (ir.calls[Math.min(ir.calls.length - 1, rowStart + SID_VOLUME_CALLS)]?.sids[i]?.regs[0x18] ?? 15) & 15;

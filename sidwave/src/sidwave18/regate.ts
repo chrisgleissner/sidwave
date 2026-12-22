@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2025-2026 Christian Gleissner
+// See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
+// SIDWave 1.8 `hard_restart.regate` and `hard_restart.start_level`: what the player does with the gate and the envelope
+// within the call of an attack, in front of the usual register writes.
+//
+// `regate` switches the gate off there, so the note before sounds until then and notes can start in every call. The gate can
+// stay off for some time with an envelope of its own, which lowers the level that the attack starts from. `start_level`
+// raises it: the gate goes on with the fastest attack, which rises one level in 9 cycles, until the level is reached.
+
+/** The gate goes off and on. */
+export const REGATE_OPCODE = 0xf3;
+/** The same with attack/decay and sustain/release for the gap, its length and the start level. */
+export const REGATEX_OPCODE = 0xf4;
+export const REGATE_CYCLES = 130;
+/** Cycles of one turn of a waiting loop, which is also a level of the fastest attack. */
+export const REGATE_LOOP_CYCLES = 9;
+export const MAX_REGATE_CYCLES = 2_500;
+export const MAX_START_LEVEL = 200;
+
+/**
+ * Turns of the loop for a gap of `cycles`: the writes around it take about a hundred cycles, and the video chip stops the
+ * CPU for a tenth of the time while it shows text.
+ */
+export const regateTurns = (cycles: number): number => Math.min(255, Math.max(0, Math.round((cycles - 100) / (1.1 * REGATE_LOOP_CYCLES))));
+
+/** Cycles of the command with operands and of its waiting loops. */
+export const regatexCycles = (off: number, level: number): number => 420 + REGATE_LOOP_CYCLES * (off + level);
+
+const hex = (value: number): string => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
+
+/** Waits as many turns as A says; the flags are those of A. */
+const wait = (label: string): string => `  beq ${label}_done
+  sec
+${label}:
+  sbc #1
+  nop
+  nop
+  bne ${label}
+${label}_done:
+`;
+
+/** The routine for the voice in X; `value` loads what the call is about to write to a register, `store` writes one. */
+const routine = (name: string, value: (register: number) => string, store: (register: number) => string): string => `
+${name}:
+${value(4)}  and #$FE
+${store(4)}  lda v_regate,x
+  bpl ${name}_end
+  lda v_rgsr,x
+${store(6)}  lda v_rgad,x
+${store(5)}  lda v_rgoff,x
+${wait(`${name}_off`)}  lda v_rgon,x
+  beq ${name}_end
+${value(6)}${store(6)}  lda #0
+${store(5)}${value(4)}${store(4)}  lda v_rgon,x
+${wait(`${name}_on`)}${value(5)}${store(5)}${name}_end:
+  lda #0
+  sta v_regate,x
+  rts
+`;
+
+/**
+ * Adds the two commands and the routine. Without `chips` the voice code calls it before it writes the registers of the
+ * voice. With them (`steady_writes`) the registers come from a copy that `steadyWrites` sends, so there is one routine per
+ * SID, `rg_run0` and so on, that reads the copy.
+ */
+export function addRegate(code: string, channels: number, chips?: readonly number[]): string {
+  const commands = "c_gateoff:\n", write = "  ldy voff,x\n  lda f_lo\n";
+  if (!code.includes(commands) || !code.includes(write)) throw new Error("SIDWAVE player code changed: the patch points of the gate commands were not found");
+  const own: Record<number, string> = { 4: "  lda v_ctrl,x\n", 5: "  lda v_ad,x\n", 6: "  lda v_sr,x\n" };
+  const array = (name: string, values: number[]): string => `${name}: .byte ${values.join(",")}\n`;
+  const each = (value: (slot: number) => number): number[] => Array.from({ length: channels }, (_, slot) => value(slot));
+  const routines = chips
+    ? chips.map((address, i) => routine(`rg_run${i}`, (register) => `  lda sid_copy+${25 * i + register},y\n`, (register) => `  sta ${hex(address + register)},y ; steady\n`)).join("")
+    : routine("rg_run", (register) => own[register]!, (register) => `  ldy rg_reg${register},x\n  sta (sid_io),y\n`)
+      + [4, 5, 6].map((register) => array(`rg_reg${register}`, each((slot) => (slot % 3) * 7 + register))).join("");
+  const called = chips ? code : code.replace(write, `  lda v_regate,x\n  beq vr_gated\n  jsr rg_run\nvr_gated:\n${write}`);
+  return called.replace(commands, `c_regatex:
+  jsr fetch
+  sta v_rgad,x
+  jsr fetch
+  sta v_rgsr,x
+  jsr fetch
+  sta v_rgoff,x
+  jsr fetch
+  sta v_rgon,x
+  lda #$80
+  bne rg_mark
+c_regate:
+  lda #1
+rg_mark:
+  sta v_regate,x
+  jmp v_read
+${routines}${["v_regate", "v_rgad", "v_rgsr", "v_rgoff", "v_rgon"].map((name) => array(name, each(() => 0))).join("")}${commands}`);
+}
+
+/** The code that `steadyWrites` puts in front of the writes of one voice. */
+export const steadyRegate = (chip: number, voice: number): string => `  lda v_regate+${3 * chip + voice}
+  beq regated_${chip}_${voice}
+  ldx #${3 * chip + voice}
+  ldy #${7 * voice}
+  jsr rg_run${chip}
+regated_${chip}_${voice}:
+`;

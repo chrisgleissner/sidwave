@@ -16,7 +16,7 @@ import type { SampleStats } from "./sidwavePcm.js";
 import { addDigiPlayer, digiCyclesPerCall, digiDataAsm, digiPeakCycles, digiPeriod, validateDigiRate } from "./sidwaveDigi.js";
 import { buildSamplerBank, SAMPLER_OPCODE, samplerCommandCycles, samplerEmbeddedBytes, samplerFrameCommands, samplerFrames, samplerFrameWrites, samplerHits, samplerPlayerAsm, type SamplerBank, type SamplerBankEntry, type SamplerConfig, type SamplerEvents, type SamplerSpan } from "./sidwaveSampler.js";
 import { AssemblyError } from "6502-toolkit/assembler";
-import { sectionBarBeats, type GlobalTable } from "./sidwave.js";
+import { sectionBarBeats, tickShare, type GlobalTable } from "./sidwave.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidwave16/index.js";
 import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidwave16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidwave18/finePitch.js";
@@ -24,6 +24,7 @@ import { compactInstrumentColumns } from "./sidwave18/compactColumns.js";
 import { steadyWrites, steadyWritesCycles } from "./sidwave18/steadyWrites.js";
 import { buildWaveDictionary, MAX_DICTIONARY_TABLE_PAGES, WAVE_DICTIONARY_CYCLES, waveDictionaryCode } from "./sidwave18/waveDictionary.js";
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidwave16/instruments.js";
+import { REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, addRegate, regateTurns, regatexCycles } from "./sidwave18/regate.js";
 import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, setWithoutInstrument, tableIdentities } from "./sidwave18/instrumentRecords.js";
 import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_OPCODE, setCycles, type SetContext, type SetEvent } from "./sidwave16/player.js";
 import { Cpu6502 } from "./sidwaveEmulator.js";
@@ -587,6 +588,8 @@ function checkMemoryFit({ streams, arrangement }: PreparedPlayer, streamStart: n
 const MEASURED_MAX_CALLS = 100_000;
 /** Cycles kept free above the measured worst call, for player state that differs in later passes of a loop. */
 const MEASURED_MARGIN_CYCLES = 50;
+/** Share of the CPU time that the video chip takes on a screen with text. */
+const VIDEO_SHARE = 0.055;
 /** Cycles per call besides the player and the sample NMI with the oscillator method: the IRQ entry; the display is off. */
 const OSCILLATOR_CALL_OVERHEAD = 120;
 /** How much more the slowest `gt_tick` (a loop back and a step that sets four registers) costs than the fastest one. */
@@ -623,12 +626,33 @@ function measuredCalls(arrangement: Arrangement, loop: boolean): { calls: number
   return calls <= MEASURED_MAX_CALLS ? { calls, aligned: true } : { calls: song, aligned: false };
 }
 
+/** Latest start of a call of a player that catches up, in cycles: 12 ms, which is not heard as a wrong time. */
+const LATEST_CALL_CYCLES = 12_000;
+
+/**
+ * Whether a sample can play in a player call, by the number of the call from the start of the song. Every call when a
+ * sample loops. A few calls around each sample count as well, because the player starts a few calls before the song.
+ */
+function sampleCalls({ samples, fps, totalFrames, clock }: Arrangement): (call: number) => boolean {
+  if (!samples) return () => false;
+  const starts = samples.commands.filter(({ name }) => name !== undefined);
+  if (starts.some(({ name, pitch }) => samples.defs.get(name!)!.loop || pitch !== 0)) return () => true;
+  const busy = new Uint8Array(totalFrames + 16);
+  for (const { name, at } of starts) {
+    const length = Math.ceil(fps * (samples.defs.get(name!)!.sampleCount + 1) / samples.rate);
+    for (const frame of at) busy.fill(1, frame, frame + length + 16);
+  }
+  const loopFrame = clock?.loopFrame ?? 0;
+  return (call) => busy[call < totalFrames ? call : loopFrame + (call - totalFrames) % (totalFrames - loopFrame)] === 1;
+}
+
 /**
  * The worst call of the assembled player on the bundled 6502 emulator, over init and the calls of
  * measuredCalls (the player has no input, so these calls are the ones it will make), plus the table variation when not
- * every alignment was run. It stops at the first call above `limit`. Undefined for what is not measured: several songs, effects, samples, and songs longer than MEASURED_MAX_CALLS.
+ * every alignment was run. It stops at the first call above `limit`. With `queue` a call may be longer when the calls behind it
+ * make up for it: `average` cycles are free per call, less `samples` while a sample plays, and no call may start more than `latest` cycles late. Undefined for what is not measured: several songs, effects, samples, and songs longer than MEASURED_MAX_CALLS.
  */
-function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, turboOnly }: PreparedPlayer, limit: number): number | undefined {
+function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, turboOnly }: PreparedPlayer, limit: number, queue?: { average: number; latest: number; samples: number }): number | undefined {
   if (arrangement.songs || arrangement.effects || (arrangement.samples && !arrangement.samples.oscillator && !arrangement.samples.fast) || arrangement.perVoiceLoops) return undefined;
   const { calls, aligned } = measuredCalls(arrangement, loop);
   if (calls > MEASURED_MAX_CALLS) return undefined;
@@ -640,8 +664,15 @@ function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, t
   mem[0xdd04] = 0xff; // the oscillator method waits for room before its next NMI
   const cpu = new Cpu6502(mem);
   cpu.call(SIDWAVE_INIT_ADDRESS);
+  const sampled = sampleCalls(arrangement);
   let worst = 0;
-  for (let i = 0; i < calls && worst + extra <= limit; i++) worst = Math.max(worst, cpu.call(SIDWAVE_PLAY_ADDRESS));
+  for (let i = 0, late = 0; i < calls; i++) {
+    const cycles = cpu.call(SIDWAVE_PLAY_ADDRESS);
+    worst = Math.max(worst, cycles);
+    if (!queue) { if (worst + extra > limit) break; continue; }
+    late = Math.max(0, late + cycles + extra + (sampled(i) ? queue.samples : 0) - queue.average);
+    if (late > queue.latest) return undefined;
+  }
   return worst + extra;
 }
 
@@ -655,6 +686,12 @@ function checkCycleBudget(doc: ParsedSidwave, prepared: PreparedPlayer, planned?
     const limit = availableCycles - MEASURED_MARGIN_CYCLES - digiCycles;
     const measured = measurePlayerCycles(doc, prepared, limit);
     if (measured !== undefined && measured <= limit) return measured;
+    // A player that catches up needs the time on average only. The video chip takes a twentieth of it.
+    if (catchesUp(arrangement)) {
+      const period = CLOCK_HZ[arrangement.system] / arrangement.fps;
+      const queued = measurePlayerCycles(doc, prepared, limit, { average: period * (1 - VIDEO_SHARE) - MEASURED_MARGIN_CYCLES, latest: Math.max(period, LATEST_CALL_CYCLES), samples: digiCycles });
+      if (queued !== undefined) return queued;
+    }
     throw new SidwaveValidationError("$.cpu",
       `the player needs up to ${tightest.cycles} cycles per call at speed ${tightest.speed}${digiCycles ? ` including ${digiCycles} for the CIA2 digi NMI` : ""} (${availableCycles} available at 1 MHz ${arrangement.system}); use cpu: turbo for a CPU speed of at least ${Math.ceil(required)} MHz`);
   }
@@ -1322,7 +1359,7 @@ export interface Instrument {
   waveloop?: number;
   pulsetable?: SidwaveRegisterTable;
   filtertable?: SidwaveRegisterTable;
-  restart?: { frames: number; ad: number; sr: number; test: boolean; silent?: boolean };
+  restart?: { frames: number; ad: number; sr: number; test: boolean; silent?: boolean; regate?: boolean; adsr?: boolean; off?: number; level?: number };
 }
 
 export interface ArrangedNote {
@@ -1394,6 +1431,8 @@ export interface ChipArrangement {
 export interface Arrangement {
   fps: number;
   speed: number;
+  /** `call_spacing`. */
+  callSpacing?: number[];
   framesPerBeat: number;
   totalFrames: number;
   system: SystemMode;
@@ -2440,6 +2479,7 @@ function arrangeChip(
   return {
     fps,
     speed: doc.speed,
+    ...(doc.callSpacing ? { callSpacing: doc.callSpacing } : {}),
     framesPerBeat,
     totalFrames,
     clock,
@@ -2624,6 +2664,8 @@ function buildInstrument(voice: SidwaveVoice, fx: Record<string, any>, arp: numb
       sr: ((fx.hard_restart?.adsr?.[2] ?? 0) << 4) | (fx.hard_restart?.adsr?.[3] ?? 0),
       test: fx.hard_restart?.test ?? false,
       ...(fx.hard_restart?.wave === "none" ? { silent: true } : {}),
+      ...(fx.hard_restart?.regate ? { regate: true, adsr: fx.hard_restart.adsr !== undefined, off: fx.hard_restart.regate === true ? 0 : regateTurns(fx.hard_restart.regate) } : {}),
+      ...(fx.hard_restart?.start_level ? { level: fx.hard_restart.start_level } : {}),
     } : undefined,
   };
 }
@@ -2678,6 +2720,8 @@ export const OP = {
   CALL: 0xec, // stream subroutine address (16-bit); one level, no nesting
   RET: 0xed,
   NOTEX: NOTEX_OPCODE, // index of a pitch behind the 96 semitones
+  REGATE: REGATE_OPCODE, // the attack of this call switches the gate off first (1.8)
+  REGATEX: REGATEX_OPCODE, // the same with an envelope and a time for the gap, and a start level (1.8)
   INSTF: INSTF_OPCODE, // number of an instrument record, for the instruments behind the direct ones (1.8)
   FILTEROFFSET: 0xeb, // section cutoff offset (signed 24-bit, cutoff x 32), resonance + 1 (0 = table value)
 } as const;
@@ -2698,18 +2742,24 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     const next = nextNote?.start ?? (gateFrame === undefined && loopNote ? loopNote.start + total - (loopFrame ?? 0) : total + 256);
     const restart = instruments[(nextNote ?? loopNote ?? n).inst]!.restart;
     const restartFrames = restart?.frames ?? SIDWAVE_HARD_RESTART_FRAMES;
-    const hr = Math.max(n.start + 1, next - Math.max(1, restartFrames));
+    const hr = Math.max(n.start + 1, next - (restart?.regate ? 0 : Math.max(1, restartFrames)));
     const continues = nextNote?.legato && nextNote.start === n.end;
     const gateOff = continues ? n.end : Math.max(n.start + 1, Math.min(n.end - (n.gateOff ?? 0), hr));
     n.releaseFrame = gateOff;
+    const inst = instruments[n.inst]!, attack = n.legato ? undefined : inst.restart;
+    if (attack?.regate || attack?.level) {
+      const { ad, sr } = attack.adsr ? attack : { ad: inst.ad, sr: inst.sr };
+      events.push({ frame: n.start, order: ORDER.gate, bytes: attack.adsr || attack.off || attack.level ? [OP.REGATEX, ad, sr, attack.off ?? 0, attack.level ? Math.max(1, attack.level - 2) : 0] : [OP.REGATE] });
+    }
     if (!continues && (nextNote || (gateFrame === undefined && !!loopNote))) {
       if ((restart?.frames || (records && !restart)) && next - n.start <= restartFrames) {
-        throw new SidwaveValidationError("$.timeline", `note on call ${next % total} needs ${restartFrames} hard restart calls after the preceding note`);
+        throw new SidwaveValidationError("$.timeline", `note on call ${next % total} needs ${restartFrames} hard restart calls after the preceding note`
+          + (n.path ? `: ${midiToNoteName(n.midi)} in ${n.path} lasts ${next - n.start} player call${next - n.start === 1 ? "" : "s"}. Lengthen it, slur it to the next note, or give the next note an instrument with a shorter hard_restart` : ""));
       }
       if (gateOff < hr) events.push({ frame: wrap(gateOff), order: ORDER.gate, bytes: [OP.GATEOFF] });
       const bytes = !restart ? [OP.HARDRESTART] : !restart.frames
         ? [OP.GATEOFF] : [OP.RESTART, restart.ad, restart.sr, (restart.test ? 8 : 0) | (restart.silent ? RESTART_SILENT : 0)];
-      events.push({ frame: wrap(hr), order: ORDER.gate, bytes });
+      if (!restart?.regate) events.push({ frame: wrap(hr), order: ORDER.gate, bytes });
     } else if (!continues) {
       events.push({ frame: gateOff, order: ORDER.gate, bytes: [OP.GATEOFF] });
     }
@@ -3067,6 +3117,10 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
       } else if (op === SET_OPCODE) {
         add(frame, setCycles([op, ...args]));
         if (args[0]! & 1) currentInst = args[1]!;
+      } else if (op === OP.REGATEX) {
+        add(frame, regatexCycles(args[2]!, args[3]!));
+      } else if (op === OP.REGATE) {
+        add(frame, REGATE_CYCLES);
       } else if (op === OP.GATEOFF || op === OP.HARDRESTART) {
         add(frame, 66 + (hasPulse ? 21 : 0) + (hasFilter ? 32 : 0) + (hasWave ? 7 : 0));
       } else {
@@ -4325,12 +4379,13 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps)] : [];
   const hasInstx = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTX));
   const hasInstf = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTF));
+  const hasRegate = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.REGATE || bytes[0] === OP.REGATEX));
   const hasNotex = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.NOTEX));
   const stateBytes = channels * (voiceVars.length + pulseVars.length + filterVars.length) + GLOBAL_VARS.length + Number(hasFilterTable)
     + Number(hasFilterTable && !!arr.chips?.some((chip) => chip.owner !== undefined)) + (arr.chips?.some((chip) => chip.hasOffset) ? 4 : 0);
   const clockIndex = arr.system === "NTSC" ? 1 : 0;
   // The PRG's CIA timer reproduces the song's video frame rate on whichever clock the machine has.
-  const ciaLatch = (clock: number) => Math.round(clock / (arr.fps)) - 1;
+  const ciaLatch = (clock: number) => Math.round(clock / (arr.fps * tickShare(arr.callSpacing))) - 1;
   const f = arr.filter;
   const fBase = Math.max(0, Math.min(2047, f.base)) * 32;
   const fEnd = Math.max(0, Math.min(2047, f.base + f.sweep)) * 32;
@@ -4490,7 +4545,12 @@ vr_wt_integer:
     playerCode += customRestartCode(Boolean(hasWavetable), Boolean(hasPulseTable), Boolean(hasFilterTable),
       arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.RESTART && (bytes[3]! as number) & RESTART_SILENT)));
     if (hasWavetable) {
-      playerCode = playerCode.replace("  and #$FE\n  jmp vr_wt_ctrl", `  and #$F6
+      // A gate-off keeps the TEST bit of the row that is due; the control register can still hold the bit of the row before.
+      if (arr.compactColumns) {
+        playerCode = playerCode.replace("c_gateoff:\n", "c_gateoff:\n  lda #$FE\n  sta v_rowbits,x\n  lda v_ctrl,x\n  and #$F7\n  sta v_ctrl,x\n")
+          .replace("c_restart:\n", "c_restart:\n  lda #$F6\n  sta v_rowbits,x\n") + `v_rowbits: .byte ${Array<number>(channels).fill(0xfe).join(",")}\n`;
+      }
+      playerCode = playerCode.replace("  and #$FE\n  jmp vr_wt_ctrl", `  and ${arr.compactColumns ? "v_rowbits,x" : "#$F6"}
   sta t_lo
   lda v_ctrl,x
   and #8
@@ -4758,6 +4818,10 @@ c_ret:
     while (commands.length < OP.INSTF - 0xe0) commands.push("c_loop");
     commands.push("c_instf");
   }
+  if (hasRegate) {
+    while (commands.length < OP.REGATE - 0xe0) commands.push("c_loop");
+    commands.push("c_regate", "c_regatex");
+  }
   for (const name of commands) L.push(`  .byte <(${name}-1), >(${name}-1)`);
 
   // Instrument tables. A game build with a data origin collects the pure data (tables and streams) in a second block.
@@ -4997,7 +5061,8 @@ c_ret:
   const finish = (asm: string) => {
     const read = dictionary ? waveDictionaryCode(asm, dictionary.pages.length > 1, oneStandard) : asm;
     const complete = paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), read);
-    return arr.compactColumns ? compactInstrumentColumns(complete) : complete;
+    const gated = hasRegate ? addRegate(complete, channels, arr.steadyWrites ? arr.chips!.map((chip) => chip.address) : undefined) : complete;
+    return arr.compactColumns ? compactInstrumentColumns(gated) : gated;
   };
   if (game) {
     L.push(`game_image_end:`, ...R, `game_ram_end:`);
@@ -5008,15 +5073,15 @@ c_ret:
   L.push(`prg_end:`);
   const code = finish(L.join("\n"));
   // Scores before 1.8 keep their bytes.
-  const timed = arr.fps > CATCH_UP_CALL_RATE && arr.compactColumns ? withCatchUp(code) : code;
-  return arr.steadyWrites ? steadyWrites(timed, arr.chips!.map((chip) => chip.address)) : timed;
+  const timed = catchesUp(arr) ? withCatchUp(code, arr.callSpacing) : code;
+  return arr.steadyWrites ? steadyWrites(timed, arr.chips!.map((chip) => chip.address), hasRegate) : timed;
 }
 
 /** Above this many calls per second a single slow call can last longer than the time between two calls. */
 const CATCH_UP_CALL_RATE = 90;
 
 /** Most player calls in a row. */
-const CATCH_UP_CALLS = 12;
+const CATCH_UP_CALLS = 120;
 
 /**
  * The host acknowledges the timer after the play call, so the timer interrupts that arrive while a call takes too long
@@ -5025,7 +5090,9 @@ const CATCH_UP_CALLS = 12;
  * as long as its calls are fast enough on average. CATCH_UP_CALLS limits the calls in a row, so that a song that is too
  * slow does not block the machine.
  */
-function withCatchUp(code: string): string {
+const catchesUp = (arr: Arrangement): boolean => Boolean(arr.callSpacing || (arr.fps > CATCH_UP_CALL_RATE && arr.compactColumns));
+
+function withCatchUp(code: string, spacing?: number[]): string {
   const callers = /^( {2}j(?:sr|mp)) play$/gm;
   if (code.split("\nplay:\n").length !== 2 || code.split("\ninit_core:\n").length !== 2 || !callers.test(code)) throw new Error("the player no longer has one play routine with callers");
   // `player.start` rewrites the first instruction of `play`, so the routine keeps its name and its callers move.
@@ -5047,11 +5114,15 @@ play_due:
   sta due_last
   lda #$51
   sta $DC0F
-  lda #1
+${spacing ? `  lda #${spacing[0]}
+  sta due_wait
+  lda #${1 % spacing.length}
+  sta due_next
+ ` : ""}  lda #1
   bne due_play
 due_counted:
   jsr due_ticks
-  bne due_play
+  bne ${spacing ? "due_spaced" : "due_play"}
   ; The interrupt of a call that was already made up. Without one, another program calls the player at its own pace.
   lda due_more
   bne due_none
@@ -5071,15 +5142,47 @@ due_again:
   lda $DC0D
   jsr due_ticks
   beq due_done
-  sta due_left
   sta due_more
+${spacing ? `  jsr due_calls
+  beq due_done
+` : ""}  sta due_left
   bne due_again
 due_none:
   lda #0
   sta due_more
 due_done:
   rts
-; Underflows since the last look, in A.
+${spacing ? `due_spaced:
+  jsr due_calls
+  bne due_play
+  beq due_none
+; The player calls that are due within the ticks in A, in A.
+due_calls:
+  tax
+  lda #0
+  sta due_left
+due_tick:
+  dec due_wait
+  bne due_waits
+  inc due_left
+  ldy due_next
+  lda due_spacing,y
+  sta due_wait
+  iny
+  cpy #${spacing.length}
+  bcc due_store
+  ldy #0
+due_store:
+  sty due_next
+due_waits:
+  dex
+  bne due_tick
+  lda due_left
+  rts
+due_spacing: .byte ${spacing.join(",")}
+due_wait: .res 1
+due_next: .res 1
+` : ""}; Underflows since the last look, in A.
 due_drop:
 due_ticks:
   ldy $DC06

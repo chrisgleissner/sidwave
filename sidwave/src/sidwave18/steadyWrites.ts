@@ -7,6 +7,8 @@
 // registers in memory, and the next call sends the whole copy first. Every register is then written at the same time in
 // every call, one call later.
 
+import { steadyRegate } from "./regate.js";
+
 /** Registers of one SID that the player writes. */
 const REGISTERS = 25;
 /** Voice by voice: envelope, control register, pulse width and frequency; then the filter and the volume. */
@@ -14,20 +16,23 @@ const ORDER = [...[0, 7, 14].flatMap((voice) => [6, 5, 4, 3, 2, 1, 0].map((regis
 
 /** Cycles per call for `sids` chips. */
 export function steadyWritesCycles(sids: number): number {
-  return 20 + sids * ORDER.length * 8;
+  return 20 + sids * (ORDER.length * 8 + 3 * 17);
 }
 
 const hex = (value: number): string => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
 
 /** Rewrites the complete player code; `addresses` are the base addresses of the SIDs in the order of the chip tables. */
-export function steadyWrites(asm: string, addresses: readonly number[]): string {
+export function steadyWrites(asm: string, addresses: readonly number[], regate = false): string {
   const once = (code: string, from: string, to: string): string => {
     if (code.split(from).length !== 2) throw new Error(`SIDWAVE player code changed: the steady write patch point ${JSON.stringify(from)} was not found once`);
     return code.replace(from, () => to);
   };
   let code = asm.replace(/^( {2}j(?:sr|mp)) play$/gm, "$1 play_steady");
   if (code === asm) throw new Error("SIDWAVE player code changed: no caller of the play routine was found");
-  const send = addresses.flatMap((address, i) => ORDER.map((register) => `  lda sid_copy+${i * REGISTERS + register}\n  sta ${hex(address + register)} ; steady\n`)).join("");
+  // The gate goes off before the envelope changes. The other way round a new attack rate would already act on a note that still
+  // rises. Both ways take the same time.
+  const release = (address: number, copy: number, id: string): string => `  lda sid_copy+${copy + 4}\n  lsr\n  bcs gated_${id}\n  asl\n  sta ${hex(address + 4)} ; steady\n  jmp released_${id}\ngated_${id}:\n  nop\n  nop\n  nop\n  nop\nreleased_${id}:\n`;
+  const send = addresses.flatMap((address, i) => ORDER.map((register) => `${regate && register < 21 && register % 7 === 6 ? steadyRegate(i, Math.floor(register / 7)) : ""}${register < 21 && register % 7 === 6 ? release(address + register - 6, i * REGISTERS + register - 6, `${i}_${register}`) : ""}  lda sid_copy+${i * REGISTERS + register}\n  sta ${hex(address + register)} ; steady\n`)).join("");
 
   // `global_table`, `player.start` and `player.init` write a SID by its address. Init also has to reach the copy.
   code = code.replace(/^ {2}sta \$([0-9A-F]{4})( ; init| ; start)?$/gm, (line, digits: string, kind?: string) => {

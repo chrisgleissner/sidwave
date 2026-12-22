@@ -121,10 +121,9 @@ export interface ReplicaResult { report: ReplicaReport; original: Int16Array; re
 
 /** The lag at which most attacks of the two tunes fall together, exact to the median of their distances; undefined without attacks that can belong together. */
 export function findStart(a: Onset[][], b: Onset[][]): number | undefined {
-  const votes: number[] = [];
-  a.forEach((voice, v) => voice.slice(0, 16).forEach((x) => (b[v] ?? []).slice(0, 16).forEach((y) => { if (Math.abs(y.time - x.time) < 3) votes.push(y.time - x.time); })));
-  if (!votes.length) return undefined;
-  const residuals = (lag: number) => a.flatMap((voice, v) => {
+  const votesWithin = (from: number, to: number): number[] =>
+    a.flatMap((voice, v) => voice.slice(0, 16).flatMap((x) => (b[v] ?? []).slice(0, 16).map((y) => y.time - x.time))).filter((by) => Math.abs(by) >= from && Math.abs(by) < to);
+  const matched = (a: Onset[][], b: Onset[][], lag: number) => a.flatMap((voice, v) => {
     const other = b[v] ?? [];
     const out: number[] = [];
     let j = 0;
@@ -134,13 +133,29 @@ export function findStart(a: Onset[][], b: Onset[][]): number | undefined {
     }
     return out;
   });
-  let best = 0, most = -1;
-  for (const lag of [...new Set(votes.map((n) => Math.round(n * 1000) / 1000))]) {
-    const hits = residuals(lag).length;
-    if (hits > most || (hits === most && Math.abs(lag) < Math.abs(best))) { most = hits; best = lag; }
-  }
-  const rest = residuals(best).sort((x, y) => x - y);
-  return best + (rest.length ? rest[rest.length >> 1]! : 0);
+  const end = Math.max(0, ...[...a, ...b].map((voice) => voice[Math.min(voice.length, 400) - 1]?.time ?? 0));
+  const heard = (from: Onset[][], lag: number) =>
+    from.reduce((sum, voice) => sum + voice.slice(0, 400).filter(({ time }) => time + lag >= 0 && time + lag <= end).length, 0);
+  const residuals = (lag: number) => matched(a, b, lag);
+  /** Share of the notes that both tunes have, among those that sound while both play. */
+  const share = (lag: number) => (residuals(lag).length + matched(b, a, -lag).length) / Math.max(1, heard(a, lag) + heard(b, -lag));
+  /** Notes that both have, less those that only one of them has. */
+  const excess = (lag: number) => (2 * share(lag) - 1) * (heard(a, lag) + heard(b, -lag));
+  const search = (votes: number[], fit: (lag: number) => number): number | undefined => {
+    let best: number | undefined, most = -1;
+    for (const lag of new Set(votes.map((n) => Math.round(n * 1000) / 1000))) {
+      const hits = fit(lag);
+      if (hits > most || (hits === most && Math.abs(lag) < Math.abs(best!))) { most = hits; best = lag; }
+    }
+    return best;
+  };
+  let lag = search(votesWithin(0, 3), (by) => residuals(by).length);
+  // A tune can begin with a long pause that the score leaves out. Repeated bars also fit at a wrong distance, so a far lag
+  // has to place nearly all notes.
+  if (lag === undefined || share(lag) < 0.8) lag = search(votesWithin(3, 30).filter((far) => share(far) > 0.9 && heard(a, far) > 0.6 * heard(a, 0)), excess) ?? lag;
+  if (lag === undefined) return undefined;
+  const rest = residuals(lag).sort((x, y) => x - y);
+  return lag + (rest.length ? rest[rest.length >> 1]! : 0);
 }
 
 /** The time of the first sample in the volume register, for tunes whose notes do not give a lag; 0 without one. */

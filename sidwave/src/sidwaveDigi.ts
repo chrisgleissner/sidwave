@@ -3,7 +3,7 @@
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 
 import { oscillatorCyclesPerCall, oscillatorNmiCycles, addOscillatorDigi } from "./sidwave18/oscillatorDigi.js";
-import { FAST_VOLUME_MAX_RATE, addFastVolumeDigi, fastVolumeCyclesPerCall, fastVolumeData, fastVolumePeakCycles } from "./sidwave18/fastVolumeDigi.js";
+import { FAST_VOLUME_MAX_RATE, addFastVolumeDigi, fastVolumeCyclesPerCall, fastVolumeData, fastVolumeMask, fastVolumePeakCycles } from "./sidwave18/fastVolumeDigi.js";
 import { SidwaveValidationError, type SidwaveSamples } from "./sidwave.js";
 
 // Each total includes the 7-cycle hardware entry and KERNAL SEI / JMP ($0318).
@@ -87,8 +87,9 @@ export function digiCyclesPerCall(samples: SidwaveSamples, fps: number, clock: n
 }
 
 export function digiDataAsm(samples: SidwaveSamples): string {
+  const mask = samples.fast ? fastVolumeMask(samples) : 0;
   return [...samples.defs.values()].map(({ data: values }, i) => {
-    const data = samples.fast ? fastVolumeData(values) : [...values];
+    const data = samples.fast ? fastVolumeData(values, mask) : [...values];
     const rows: string[] = [];
     for (let j = 0; j < data.length; j += 32) {
       rows.push(`  .byte ${data.slice(j, j + 32).join(",")}`);

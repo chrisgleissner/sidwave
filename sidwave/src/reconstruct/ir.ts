@@ -31,6 +31,16 @@ export interface IrSidState {
   readonly written: number;
   /** Values written to the control register of voice 1, 2 and 3 in this call, in write order. */
   control: [number[], number[], number[]];
+  /** What the call did to the envelope of a voice around its attack; only for voices where the order of the writes matters. */
+  attacks?: Partial<Record<0 | 1 | 2, IrAttack>>;
+}
+
+/** An attack that is shaped within its call. */
+export interface IrAttack {
+  /** Cycles that the gate stayed off, with the attack/decay and sustain/release that were set in that time. */
+  off?: { cycles: number; ad: number; sr: number };
+  /** Levels that the envelope rose with a faster attack before the attack rate of the note was set. */
+  level?: number;
 }
 
 export interface IrCall {
@@ -264,12 +274,58 @@ export function splitRepeatedCalls(groups: TraceWrite[][], gap: number): TraceWr
         parts.push(part);
         part = [];
       }
-      part.push(...burst);
+      for (const write of burst) part.push(write);
       from = to;
     }
     parts.push(part);
     return parts;
   });
+}
+
+/** A shorter gap or rise makes no audible difference. */
+const LEAST_GAP_CYCLES = 400;
+const LEAST_RISE = 3;
+/** Cycles per level of the fastest attacks. */
+const FAST_ATTACK_CYCLES = [9, 32, 63];
+
+/** The attack of one voice in the writes of a call, when the time between its writes shapes it. */
+function shapedAttack(writes: TraceWrite[], voice: number, before: Uint8Array): IrAttack | undefined {
+  const control = controlRegister(voice);
+  let ad = before[control + 1]!, sr = before[control + 2]!, gate = (before[control]! & 1) === 1;
+  let offAt: number | undefined, onAt: number | undefined, risen = 0;
+  // The envelope that is set for the longest part of the gap.
+  let since = 0, longest = 0, held = { ad, sr };
+  const hold = (cycle: number): void => {
+    if (offAt === undefined) return;
+    if (cycle - since > longest) { longest = cycle - since; held = { ad, sr }; }
+    since = cycle;
+  };
+  const attack: IrAttack = {};
+  for (const { reg, value, cycle } of writes) {
+    if (reg === control) {
+      if (gate && !(value & 1)) { offAt = cycle; since = cycle; longest = 0; }
+      if (!gate && value & 1) {
+        hold(cycle);
+        if (offAt !== undefined && longest >= LEAST_GAP_CYCLES) attack.off = { cycles: longest, ...held };
+        offAt = undefined;
+        onAt = cycle;
+        risen = ad >> 4;
+      }
+      gate = (value & 1) === 1;
+    } else if (reg === control + 1) {
+      if (gate && onAt !== undefined && value >> 4 > risen && FAST_ATTACK_CYCLES[risen]) {
+        const level = Math.round((cycle - onAt) / FAST_ATTACK_CYCLES[risen]!);
+        if (level >= LEAST_RISE) attack.level = level;
+        onAt = undefined;
+      }
+      if (value !== ad) hold(cycle);
+      ad = value;
+    } else if (reg === control + 2) {
+      if (value !== sr) hold(cycle);
+      sr = value;
+    }
+  }
+  return gate && (attack.off || attack.level) ? attack : undefined;
 }
 
 /** Builds the frame-state IR of a packed trace (four Float64 values per write: sid, register, value, cycle). */
@@ -340,6 +396,14 @@ export function buildIr(trace: Float64Array, options: IrOptions = {}): FrameIr {
       for (let v = 0; v < 3; v++) if (w.reg === controlRegister(v)) state.control[v].push(w.value);
     }
     const sids: IrSidState[] = current.map((regs, sid) => touched.get(sid) ?? { regs: regs.slice(), written: 0, control: [[], [], []] });
+    touched.forEach((state, sid) => {
+      const own = group.filter((w) => w.sid === sid);
+      for (const v of [0, 1, 2] as const) {
+        if (!(state.regs[controlRegister(v)]! & 1) || !(state.written & 1 << controlRegister(v))) continue;
+        const attack = shapedAttack(own, v, current[sid]!);
+        if (attack) (sids[sid]!.attacks ??= {})[v] = attack;
+      }
+    });
     current = sids.map((s) => s.regs);
     return {
       index,
