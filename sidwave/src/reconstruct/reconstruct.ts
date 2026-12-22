@@ -337,16 +337,26 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   // One filter serves all voices of a tune, so an audible recovery writes it as one table instead of once per instrument.
   if (options.audible) recovered = withGlobalTable(original, recovered) ?? recovered;
   if (stream) {
-    const callCycles = recovered.callGrid.playPeriodCycles;
+    const tick = recovered.callGrid.playPeriodCycles, spacing = recovered.document.call_spacing as number[] | undefined;
+    const ticks = spacing?.reduce((sum, gap) => sum + gap, 0) ?? 1;
+    const callCycles = tick * ticks / (spacing?.length ?? 1);
     // The rows of the score are player calls from `firstCall` on, also the calls without a register write.
     // A tune of samples alone has no such call; its score starts with the recording.
     const first = !original.calls[recovered.firstCall] ? 0 : original.calls[recovered.firstCall]!.startCycle - trace.originCycle + (recovered.rowStart - recovered.firstCall) * callCycles;
+    /** The number of the call at a time after the first one, with its fraction. */
+    const callAt = (cycles: number): number => {
+      if (!spacing) return cycles / callCycles;
+      const round = Math.floor(cycles / tick / ticks);
+      let left = cycles / tick - round * ticks, call = round * spacing.length;
+      for (const gap of spacing) { if (left < gap) return call + left / gap; left -= gap; call += 1; }
+      return call;
+    };
     const silent = recovered;
     let room = MAX_SAMPLE_BYTES;
     /** The score with the samples at `maxRate` or, when the memory is short, at a lower rate. */
     const sampled = (maxRate: number): RecoveredScore | undefined => {
       for (let tries = 0; tries < 4 && room > 0; tries += 1) {
-        const samples = recoverSamples(stream, original.clockHz, callCycles, (cycle) => (cycle - first) / callCycles, room, maxRate);
+        const samples = recoverSamples(stream, original.clockHz, callCycles, (cycle) => callAt(cycle - first), room, maxRate);
         if (!samples) return undefined;
         const score = withSamples(silent, samples);
         const excess = bytesPastLimit(score.text);

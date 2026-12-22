@@ -118,6 +118,18 @@ test("a note that ends inside the program of a longer note keeps its pitch in th
   assert.ok(!report.groups.some((group) => /pitch|note/.test(group.class)), JSON.stringify(report.groups.slice(0, 2)));
 });
 
+test("a note whose last table step has another pitch than its release keeps both", async () => {
+  const doc = base();
+  // A drum: the pitch jumps up for one call and returns to the note's pitch in the call of the gate-off.
+  doc.instruments = { drum: { waveform: "tri", adsr: [0, 7, 5, 8], wavetable: [{ wave: "pulse" }, { wave: "tri", note: "+16" }, { wave: "tri", note: "+0", gate: false, frames: 12 }] } };
+  doc.voices = [{ id: 1, instrument: "drum", patterns: { a: { length: 1, groove: "E5 E5 C5 E5" } } }];
+  doc.timeline = [{ bars: 2, layers: { v1: "a" } }];
+  const engine = sharedEngine();
+  const { score } = await reconstructSid(input(doc).bytes, { engine, seconds: 4, audible: true });
+  const { report } = await judgeReplica(input(doc), input(score), { seconds: 3, engine, audioEngine: engine, registersOnly: true });
+  assert.equal(report.score, 100, JSON.stringify(report.groups.slice(0, 2)));
+});
+
 test("a tune that stops writing before the end of the recording is followed by silence, not by its start", async () => {
   const doc = base();
   doc.timeline = [{ section: "Main", bars: 1, layers: { v1: "a", v2: "a", v3: "a" } }];
@@ -328,4 +340,20 @@ test("the start of a tune with a long pause is found, and repeated bars do not m
   const other = [0, 1, 2].map((v) => notes.map((time, i) => ({ time: time * (1 + v / 10) + (i % 2 ? 9 : 0) })));
   assert.ok(Math.abs(findStart(voices(0), other)) < 0.01);
   assert.equal(findStart([[], [], []], voices(0)), undefined);
+});
+
+test("a slide or a small vibrato that is a few milliseconds ahead is the same, and a wide one that is 25 ms ahead is not", () => {
+  const FRAME = 19_656, RATE = FRAME / 8;
+  /** One held note whose register pair at `reg` follows `value(call)`, eight calls per frame. */
+  const timeline = (reg, value) => {
+    const writes = [[0, 0], [1, 16], [2, 0], [3, 8], [5, 0], [6, 0xf0], [24, 15], [4, reg ? 0x41 : 0x21]].map(([r, v], i) => [0, r, v, 100 + 10 * i]);
+    for (let k = 1; k < 800; k += 1) writes.push([0, reg, value(k) & 255, k * RATE], [0, reg + 1, value(k) >> 8, k * RATE + 10]);
+    return buildTimeline({ records: Float64Array.from(writes.flat()), count: writes.length, clock: "PAL", originCycle: 0, horizonCycles: 100 * FRAME }, 1.8);
+  };
+  const audible = (reg, value, by) => compareTimelines(timeline(reg, value), timeline(reg, (k) => value(Math.max(0, k + by))), ["8580"]).length > 0;
+  const wave = (middle, depth) => (k) => Math.round(middle + depth * Math.sin(k / 9));
+  assert.deepEqual(compareTimelines(timeline(0, wave(4096, 1500)), timeline(0, (k) => wave(4096, 1500)(k + 1)), ["8580"]), []);
+  assert.equal(audible(0, wave(4096, 1500), 10), true);
+  assert.equal(audible(0, wave(4096, 35), 4), false);
+  assert.equal(audible(2, wave(1800, 1500), 1), false);
 });

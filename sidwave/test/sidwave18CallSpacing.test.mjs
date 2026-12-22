@@ -101,6 +101,6 @@ test("the shape of an attack within a call is read from the order of its writes"
   };
   // The envelope of the gap counts, not the one that is set right before the gate goes on.
   assert.deepEqual(attacksOf([[4, 0x40, 0], [5, 0, 10], [6, 0, 20], [5, 0xfd, 1500], [6, 0x0b, 1510], [4, 0x41, 1520]])[2], { off: { cycles: 1480, ad: 0, sr: 0 } });
-  assert.deepEqual(attacksOf([[4, 0x40, 0], [5, 0x0f, 10], [4, 0x41, 20], [5, 0xe0, 200]])[2], { level: 20 });
+  assert.deepEqual(attacksOf([[4, 0x40, 0], [5, 0x0f, 10], [4, 0x41, 20], [5, 0xe0, 200]])[2], { level: 20, rate: 0 });
   assert.equal(attacksOf([[4, 0x40, 0], [5, 0xfd, 10], [4, 0x41, 60]])[2], undefined);
 });

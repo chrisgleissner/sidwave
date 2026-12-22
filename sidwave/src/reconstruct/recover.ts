@@ -523,27 +523,31 @@ const UNEVEN_STEPS = 19;
 
 /**
  * The step of a frame on which all calls lie when a tune calls its player several times per frame at uneven distances that
- * are the same in each frame. Undefined for even distances, and when no step of at least a nineteenth of a frame fits.
+ * are the same in each frame. Undefined for even distances, for calls that do not follow the frame, and when no step of at
+ * least a nineteenth of a frame fits nine of ten calls.
  */
 function unevenFrameStep(starts: number[], frameCycles: number): number | undefined {
-  const calls = Math.round((starts.length - 1) / ((starts[starts.length - 1]! - starts[0]!) / frameCycles));
-  if (calls < 2 || calls > UNEVEN_CALLS || starts.length < 20 * calls) return undefined;
-  const frames = Math.floor((starts.length - 1) / calls), frame = (starts[frames * calls]! - starts[0]!) / frames;
-  if (Math.abs(frame - frameCycles) > 0.001 * frameCycles) return undefined;
-  const phases: number[] = [];
-  for (let i = 0; i < calls; i++) {
-    const own: number[] = [];
-    for (let k = i; k < starts.length; k += calls) own.push(starts[k]! - starts[0]! - Math.floor(k / calls) * frame);
-    own.sort((a, b) => a - b);
-    const at = (share: number) => own[Math.floor(share * (own.length - 1))]!;
-    if (at(0.95) - at(0.05) > 0.03 * frame) return undefined;
-    phases.push(at(0.5) / frame);
-  }
-  if (phases.every((phase, i) => Math.abs(phase - phases[0]! - i / calls) < 0.15 / calls)) return undefined;
-  for (let steps = calls + 1; steps <= UNEVEN_STEPS; steps++) {
-    const rows = phases.map((phase) => (phase - phases[0]!) * steps);
-    if (rows.every((row, i) => Math.abs(row - Math.round(row)) < 0.2 && (!i || Math.round(row) > Math.round(rows[i - 1]!)))) return frame / steps;
-  }
+  const frames = (starts[starts.length - 1]! - starts[0]!) / frameCycles, calls = Math.round((starts.length - 1) / frames);
+  if (calls < 2 || calls > UNEVEN_CALLS || frames < 20) return undefined;
+  const phases = starts.map((start) => (start - starts[0]!) / frameCycles % 1);
+  // The place in the frame where most calls start.
+  const bins = new Array<number>(100).fill(0);
+  for (const phase of phases) bins[Math.floor(phase * 100)]!++;
+  const top = (bins.indexOf(Math.max(...bins)) + 0.5) / 100;
+  const fits = (steps: number, used: number, tolerance: number): boolean => {
+    const hits = new Array<number>(steps).fill(0);
+    let close = 0;
+    for (const phase of phases) {
+      const at = ((phase - top + 1) % 1) * steps;
+      if (Math.abs(at - Math.round(at)) > tolerance) continue;
+      hits[Math.round(at) % steps]!++;
+      close++;
+    }
+    return close > 0.9 * phases.length && hits.filter((n) => n > 0.6 * frames).length === used && hits.filter((n) => n > 0.6 * frames).reduce((sum, n) => sum + n, 0) > 0.9 * phases.length;
+  };
+  if (fits(calls, calls, 0.15)) return undefined;
+  // Samples delay some of the calls, so a coarse fit counts when there is no close one.
+  for (const tolerance of [0.15, 0.3]) for (let steps = calls + 1; steps <= UNEVEN_STEPS; steps++) if (fits(steps, calls, tolerance)) return frameCycles / steps;
   return undefined;
 }
 
@@ -876,7 +880,11 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
     let restart: RestartInfo = { calls: 0, ad: 0, sr: 0, test: false };
     const shaped = audible ? track.attacks.get(start) : undefined;
     // Steps of four levels, so that notes with nearly the same start share an instrument.
-    if (shaped?.level) restart.level = Math.min(MAX_START_LEVEL, Math.max(4, 4 * Math.round(shaped.level / 4)));
+    if (shaped?.level && shaped.level >= 255) {
+      // The faster attack was complete, so it is the attack of the note.
+      const slow = track.ad[start]!;
+      for (let k = start; k < n && track.ad[k] === slow && track.ctl[k]! & 1 && (k === start || !starts.includes(k)); k++) track.ad[k] = shaped.rate! << 4 | (slow & 15);
+    } else if (shaped?.level) restart.level = Math.min(MAX_START_LEVEL, Math.max(4, 4 * Math.round(shaped.level / 4)));
     if (i > 0 && audible && track.again[start]) {
       restart.regate = true;
       if (shaped?.off) Object.assign(restart, { off: Math.min(MAX_REGATE_CYCLES, 100 * Math.round(shaped.off.cycles / 100)), ad: shaped.off.ad, sr: shaped.off.sr });
@@ -887,7 +895,9 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
       let r = start;
       const rAd = track.ad[start - 1]!;
       const rSr = track.sr[start - 1]!;
-      if (start - 1 >= tailStart && !(rAd === prev.ad && rSr === prev.sr)) {
+      // The envelope of the note before can change while it sounds; what it had last counts.
+      const held = audible ? Math.max(prev.start, tailStart - 1) : prev.start;
+      if (start - 1 >= tailStart && !(rAd === track.ad[held] && rSr === track.sr[held])) {
         while (r - 1 >= tailStart && track.ad[r - 1] === rAd && track.sr[r - 1] === rSr) r--;
         let test = false;
         for (let k = r; k < start; k++) if (track.ctl[k]! & 8) test = true;
@@ -957,7 +967,9 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
     if (audible) {
       // The player stops a wavetable when the gate goes off, so a release that keeps moving, or that ends on another pitch
       // than the note's, is part of the note program. So is a change of the envelope.
+      // A finished table keeps the pitch of its last step.
       const pitch = track.freq[Math.min(end - 1, pitchCall(track, seg.start))]!;
+      if (seg.gateOff < end && track.freq[seg.gateOff - 1] !== pitch) plainTail = false;
       for (let k = seg.gateOff; k < end; k++) if (track.freq[k] !== pitch || track.ad[k] !== track.ad[k - 1] || track.sr[k] !== track.sr[k - 1]) plainTail = false;
     }
     // With a plain release the entry runs to the next note and the note's `gate_off` (frames before the end) switches the

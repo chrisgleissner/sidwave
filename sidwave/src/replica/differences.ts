@@ -183,15 +183,16 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
       };
       /**
        * Whether the values of a register pair that moves pass each other within 5 ms, in both directions: a slide that takes
-       * a step every few milliseconds, and is one step ahead or behind, sounds the same.
+       * a step every few milliseconds, and is one step ahead or behind, sounds the same. A vibrato of up to a third of a
+       * semitone may be 12 ms ahead or behind.
        */
       const passes = (own: Uint16Array, other: Uint16Array, t: number): boolean => {
-        const between = (from: Uint16Array, to: Uint16Array): boolean => {
+        const between = (from: Uint16Array, to: Uint16Array, seconds: number, widest: number): boolean => {
           let least = Infinity, most = 0;
-          for (let u = Math.max(0, t - stepsIn(0.005)); u <= Math.min(steps - 1, t + stepsIn(0.005)); u += 1) { least = Math.min(least, to[u]!); most = Math.max(most, to[u]!); }
-          return from[t]! >= least && from[t]! <= most;
+          for (let u = Math.max(0, t - stepsIn(seconds)); u <= Math.min(steps - 1, t + stepsIn(seconds)); u += 1) { least = Math.min(least, to[u]!); most = Math.max(most, to[u]!); }
+          return from[t]! >= least && from[t]! <= most && most <= widest * least;
         };
-        return between(own, other) && between(other, own);
+        return (between(own, other, 0.005, Infinity) && between(other, own, 0.005, Infinity)) || (between(own, other, 0.012, 1.02) && between(other, own, 0.012, 1.02));
       };
       const judges: Array<[DifferenceClass, string, Judge, (chip: ChipRow, t: number, clock: Timeline["clock"]) => string, number]> = [
         ["pitch", "cents", (t, u) => {

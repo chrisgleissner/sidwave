@@ -119,6 +119,9 @@ export interface ReplicaOptions {
 
 export interface ReplicaResult { report: ReplicaReport; original: Int16Array; replica: Int16Array }
 
+/** Notes that a tune needs before a lag of more than three seconds is believed. */
+const LEAST_NOTES = 12;
+
 /** The lag at which most attacks of the two tunes fall together, exact to the median of their distances; undefined without attacks that can belong together. */
 export function findStart(a: Onset[][], b: Onset[][]): number | undefined {
   const votesWithin = (from: number, to: number): number[] =>
@@ -152,7 +155,7 @@ export function findStart(a: Onset[][], b: Onset[][]): number | undefined {
   let lag = search(votesWithin(0, 3), (by) => residuals(by).length);
   // A tune can begin with a long pause that the score leaves out. Repeated bars also fit at a wrong distance, so a far lag
   // has to place nearly all notes.
-  if (lag === undefined || share(lag) < 0.8) lag = search(votesWithin(3, 30).filter((far) => share(far) > 0.9 && heard(a, far) > 0.6 * heard(a, 0)), excess) ?? lag;
+  if ((lag === undefined || share(lag) < 0.8) && Math.min(heard(a, 0), heard(b, 0)) >= LEAST_NOTES) lag = search(votesWithin(3, 30).filter((far) => share(far) > 0.9 && heard(a, far) > 0.6 * heard(a, 0)), excess) ?? lag;
   if (lag === undefined) return undefined;
   const rest = residuals(lag).sort((x, y) => x - y);
   return lag + (rest.length ? rest[rest.length >> 1]! : 0);

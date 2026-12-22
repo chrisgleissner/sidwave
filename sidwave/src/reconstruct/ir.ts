@@ -39,8 +39,9 @@ export interface IrSidState {
 export interface IrAttack {
   /** Cycles that the gate stayed off, with the attack/decay and sustain/release that were set in that time. */
   off?: { cycles: number; ad: number; sr: number };
-  /** Levels that the envelope rose with a faster attack before the attack rate of the note was set. */
+  /** Levels that the envelope rose with a faster attack, whose rate is `rate`, before the attack rate of the note was set. */
   level?: number;
+  rate?: number;
 }
 
 export interface IrCall {
@@ -315,7 +316,7 @@ function shapedAttack(writes: TraceWrite[], voice: number, before: Uint8Array): 
     } else if (reg === control + 1) {
       if (gate && onAt !== undefined && value >> 4 > risen && FAST_ATTACK_CYCLES[risen]) {
         const level = Math.round((cycle - onAt) / FAST_ATTACK_CYCLES[risen]!);
-        if (level >= LEAST_RISE) attack.level = level;
+        if (level >= LEAST_RISE) { attack.level = level; attack.rate = risen; }
         onAt = undefined;
       }
       if (value !== ad) hold(cycle);

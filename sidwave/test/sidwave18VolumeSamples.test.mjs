@@ -218,3 +218,14 @@ test("silence in a fast sample stays silence", async () => {
   const from = writes.findIndex(({ value }, i) => (value & 15) === 0 && writes[i + 60] && writes.slice(i, i + 60).every((write) => (write.value & 15) === 0));
   assert.ok(from >= 0, "the first part of the sample is held at 0");
 });
+
+test("recovered samples keep their length at a lower rate", () => {
+  const at = Array.from({ length: 8000 }, (_, i) => 1000 + i * 100);
+  const stream = findSampleStream(volumeTrace(at, (i) => (i * 7 + (i >> 4) * 3) % 16), HZ);
+  const recovered = (maxRate) => recoverSamples(stream, HZ, HZ / 50, (cycle) => cycle * 50 / HZ, undefined, maxRate).block;
+  const seconds = ({ rate, defs, triggers }) => triggers.reduce((sum, { sample, at: calls }) => sum + calls.length * 2 * Buffer.from(defs[sample].b64, "base64").length / rate, 0);
+  const [full, slow] = [recovered(), recovered(5000)];
+  assert.ok(full.rate > 9000);
+  assert.equal(slow.rate, 5000);
+  assert.ok(Math.abs(seconds(full) - seconds(slow)) < 0.01, `${seconds(full)} and ${seconds(slow)} s`);
+});

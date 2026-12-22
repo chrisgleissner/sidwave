@@ -168,7 +168,7 @@ export function callGroups(ws: W[], gap: number, longestPause = Infinity): W[][]
   const calls: W[][] = [[...bs[0]]];
   for (let i = 1; i < bs.length; i++) {
     if (bs[i][0].cycle - bs[i - 1][bs[i - 1].length - 1].cycle > threshold) calls.push([...bs[i]]);
-    else calls[calls.length - 1].push(...bs[i]);
+    else for (const write of bs[i]) calls[calls.length - 1].push(write);
   }
   return calls;
 }
