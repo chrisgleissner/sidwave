@@ -5,7 +5,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
-import { fitCompilerBudgets, settleInaudible } from "../src/reconstruct/recover.js";
+import { clampRestarts, fitCompilerBudgets, settleInaudible } from "../src/reconstruct/recover.js";
 
 const COUNT = 270;
 const compile = (doc) => compileSidwaveBytes(parseSidwave(YAML.stringify(doc)), { format: "sid", loop: true });
@@ -98,4 +98,12 @@ test("a tie that loses all its tables to the budget becomes a plain tie, and the
   doc.voices[0].patterns.a.groove.push({ note: "~", set: { pulsetable: { use: "i5" } } });
   const usage = new Map(Object.keys(doc.instruments).map((name) => [name, 1]));
   assert.ok(fitCompilerBudgets(doc, usage) > 0);
+});
+
+test("a tie that carries new tables counts for the length that a hard restart needs", () => {
+  const document = (tie) => ({ instruments: { a: { hard_restart: { frames: 2, adsr: [0, 15, 0, 0] } } },
+    voices: [{ instrument: "a", patterns: { p: { length: 0.25, groove: ["C4 ~ ~", "C4", tie, "~", "C4 ~ ~"] } } }] });
+  const frames = (tie) => { const doc = document(tie); clampRestarts(doc, 4, 1); return doc.instruments.a.hard_restart.frames; };
+  assert.equal(frames({ note: "~", set: { adsr: [0, 15, 0, 0] } }), 2);
+  assert.equal(frames("-"), 0);
 });

@@ -1690,7 +1690,10 @@ export function clampRestarts(document: Record<string, unknown>, callsPerBeat: n
         let inst = typeof entry === "object" && entry !== null && (entry as { inst?: string }).inst ? (entry as { inst: string }).inst : voice.instrument;
         if (typeof note === "string" && note.includes("@")) [note, inst] = note.split("@") as [string, string];
         let len = typeof entry === "object" && entry !== null && (entry as { len?: number }).len !== undefined ? (entry as { len: number }).len : pattern.length;
-        for (let j = i + 1; j < g.length && g[j] === "~"; j++) len += pattern.length;
+        // A tie in object form gives the note new tables or a new envelope; it lasts one row or its own `len`.
+        const tied = (x: unknown): number => x === "~" ? pattern.length
+          : typeof x === "object" && x !== null && (x as { note?: string }).note === "~" ? (x as { len?: number }).len ?? pattern.length : 0;
+        for (let j = i + 1; j < g.length && tied(g[j]); j++) len += tied(g[j]);
         const calls = Math.floor(len * callsPerBeat + 1e-6);
         shortest.set(inst, Math.min(shortest.get(inst) ?? Infinity, calls));
       }
