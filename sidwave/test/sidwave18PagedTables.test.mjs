@@ -52,3 +52,23 @@ test("tables stay inside one page, equal ones are stored once, and the total is 
   [...tables, tables[3].slice(10, 50)].forEach((table, t) => assert.deepEqual(pages[page[t]].slice(starts[t], starts[t] + table.length), table));
   assert.equal(MAX_TABLE_STEPS_TOTAL, 4080);
 });
+
+test("the variables of a paged player lie below the BASIC ROM, also behind many table steps", () => {
+  // `player.start` reads its counter before the player switches the ROM off.
+  const instruments = Object.fromEntries(Array.from({ length: 30 }, (_, n) => [`w${n}`, { waveform: "saw", adsr: [0, 0, 15, 0],
+    wavetable: Array.from({ length: 120 }, (_, k) => ({ wave: "saw", reg: 2000 + n * 300 + k * 2, frames: 1 })),
+    pulsetable: { steps: Array.from({ length: 120 }, (_, k) => ({ set: 100 + n * 121 + k, frames: 1 })) } }]));
+  const doc = parseSidwave(YAML.stringify({ sidwave: "1.8", tempo: 120, player: { start: [[{ reg: "$D418", value: 15 }]] }, instruments,
+    voices: [{ id: 1, patterns: { a: { length: 1, groove: Object.keys(instruments).map((name) => `C4@${name}`) } } }], timeline: [{ bars: 8, layers: { v1: "a" } }] }));
+  const { prg, endAddress } = compileSidwaveToPrg(doc);
+  assert.ok(endAddress > 0xa000, "the score reaches the ROM area");
+  const mem = new Uint8Array(0x10000);
+  mem.set(prg.subarray(2), 0x801);
+  mem[1] = 0x37;
+  const cpu = new Cpu6502(mem);
+  cpu.call(SIDWAVE_INIT_ADDRESS);
+  const before = mem.slice(0xa000, 0xc000);
+  for (let i = 0; i < 20; i += 1) cpu.call(SIDWAVE_PLAY_ADDRESS);
+  assert.deepEqual(mem.slice(0xa000, 0xc000), before, "the player keeps no variables behind the ROM");
+  assert.notEqual(mem[0xd401], 0);
+});

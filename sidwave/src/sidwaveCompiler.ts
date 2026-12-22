@@ -4683,6 +4683,7 @@ c_ret:
    * them directly; more steps go to pages (see sidwave18/pagedTables.ts), padded so that a column stays one array.
    */
   const paged: Array<[string, Set<string>]> = [];
+  const pagedRows: string[] = [];
   const tableLayout = <R>(prefix: string, name: string, tables: ReadonlyArray<readonly R[]>, groups: string[]) => {
     const plain = layOutTables(tables, groups);
     const wrapsAt = (starts: number[], count: number) => Array.from({ length: count }, (_, i) => Number(tables.some((table, t) => groups[t] === "wrap" && i >= starts[t]! && i < starts[t]! + table.length)));
@@ -4698,7 +4699,7 @@ c_ret:
     const tabCol = (label: string, values: number[]) => {
       let from = 0;
       columns.add(label);
-      pagedColumn(label, pages.map((rows) => values.slice(from, from += rows.length)), col, (line) => T.push(line));
+      pagedColumn(label, pages.map((rows) => values.slice(from, from += rows.length)), (name, bytes) => pushByteRows(pagedRows, name, bytes.map((v) => `$${hex2(v)}`)), (line) => pagedRows.push(line));
     };
     return { rows: pages.flat(), starts, wraps, tabCol };
   };
@@ -4808,6 +4809,9 @@ c_ret:
   streams.forEach((s, i) => pushByteRows(T, `stream${i}`, s.map((b) => typeof b === "string" ? b : `$${hex2(b)}`)));
   if (arr.samples) L.push(includeSamples ? digiDataAsm(arr.samples) :
     [...arr.samples.defs.keys()].map((_, i) => `digi_data${i}:`).join("\n"));
+  // The pages come last. They are large and aligned, and would push the variables under the BASIC ROM, where the first
+  // instructions of a call read them before the ROM is switched off.
+  T.push(...pagedRows);
   const finish = (asm: string) => paged.reduce((code, [prefix, columns]) => pageTableCode(code, prefix, columns), asm);
   if (game) {
     L.push(`game_image_end:`, ...R, `game_ram_end:`);
