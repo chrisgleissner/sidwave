@@ -23,9 +23,7 @@ const SPEC = fs.readFileSync(SPEC_FILE, "utf8");
 const SCHEMA = JSON.parse(fs.readFileSync(new URL("../data/sound/sidwave.schema.json", import.meta.url), "utf8"));
 const schemaErrors = schemaValidator(SCHEMA);
 
-// The 1.8 fields have their examples in a section of their own.
-const EXPRESSION = fs.readFileSync(new URL("../data/sound/sidwave-1.8-expression.md", import.meta.url), "utf8");
-const blocks = [...(SPEC + EXPRESSION).matchAll(/```yaml\n([\s\S]*?)```/g)].map((m, index) => ({ text: m[1], index, data: YAML.parse(m[1]) }));
+const blocks = [...SPEC.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m, index) => ({ text: m[1], index, data: YAML.parse(m[1]) }));
 const isMap = (data) => data !== null && typeof data === "object" && !Array.isArray(data);
 const declared = blocks.filter(({ data }) => isMap(data) && "sidwave" in data);
 /** Complete examples: scores that compile on their own. */
@@ -117,8 +115,8 @@ test("the examples of the specification use every field of the schema", () => {
 // one word.
 const ALIASES = new Set([...Object.values(SIDWAVE_WAVEFORM_ALIASES), ...SIDWAVE_REST_TOKENS.slice(1), ...SIDWAVE_TIE_TOKENS.slice(1)]);
 const SELECTORS = new Set(["c64u", "u64", "u2plus", "u2", "u2plusl", "ultisid8", "ultisid8+sockets", "narrow", "embed"]);
-// The schema of this release still lists the retired versions 1.0 to 1.6; the examples declare 1.7 only.
-const RETIRED = (where, value) => where === "$.sidwave" && value !== "1.7";
+// The versions are values of the header, not features.
+const RETIRED = (where, value) => where === "$.sidwave" && !["1.7", "1.8"].includes(value);
 
 test("the examples of the specification use every enumerated value of the schema", () => {
   const { values } = schemaFeatures();

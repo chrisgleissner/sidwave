@@ -1,6 +1,5 @@
 // SIDWave 1.8 pitch, rhythm and ornament notation. The tests read the frequency and control registers that the compiled
 // player writes on each call, or compare a notation with the same music written out.
-import { readFileSync } from "node:fs";
 import YAML from "yaml";
 import { Cpu6502 } from "6502-toolkit/cpu6502";
 import test from "#test/runner";
@@ -207,6 +206,8 @@ test("a 1.7 score that uses the notation is told to change the version", () => {
     score("C4 - - -", { voice: { swing: 0.6 } }), score("C4 - - -", { inst: { ...lead, detune: 5 } }), score("C4 - - -", { more: { meter: "11/8" } }),
     score("C4 - - -", { more: { tuning: { cents: { E: -50 } } } }), score("C4 - - -", { section: { tempo: { from: 90, to: 120 } } }),
     score([{ note: "C4", len: 4, bend: [{ to: "D4", beats: 1 }] }]), score([{ note: "C4", len: "1/3" }]),
+    ...[{ defs: { b: { kit: "hat", reverse: true } } }, { triggers: [{ kit: "hat", slice: "1/2", bar: 1 }] }, { method: "volume" }, { defs: { b: { levels: "QEBA" } } }]
+      .map((samples) => score("C4 - - -", { more: { samples: { rate: 4000, ...samples } } })),
   ];
   for (const doc of cases) assert.throws(() => parse({ ...doc, sidwave: "1.7" }), /need sidwave: 1\.8/, JSON.stringify(doc.voices));
 });
@@ -229,13 +230,6 @@ test("slices of a sample are equal parts, start_ms and end_ms cut it, and revers
   assert.throws(() => defs({ defs: { b: { hex: "0123", slice: "5/4" } } }), /slice must name one of/);
   const long = defs({ method: "oscillator", rate: 7800, defs: { b: { kit: "kick", slices: 2 } }, triggers: [{ sample: "b.1", bar: 1 }, { sample: "b.2", bar: 1, beat: 3 }] });
   assert.ok(long.get("b.1").stats.peak > 2 * long.get("b.2").stats.peak, "the quiet end of a drum stays quiet");
-});
-
-test("every example of the draft section compiles", () => {
-  const text = readFileSync(new URL("../data/sound/sidwave-1.8-expression.md", import.meta.url), "utf8");
-  const examples = [...text.matchAll(/```yaml\n([\s\S]*?)```/g)].map((match) => match[1]);
-  assert.ok(examples.length >= 8);
-  for (const example of examples) assert.doesNotThrow(() => compileSidwaveToPrg(parseSidwave(example)), example.slice(0, 60));
 });
 
 test("messages name the instrument, the pitch and the way out", () => {

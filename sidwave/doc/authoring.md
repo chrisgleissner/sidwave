@@ -7,6 +7,13 @@ Each command produces the same result as the library function it calls (`formatS
 `mergeSidwave`, `transpose` and the other `transform` operations, `generateSidwave`); the tests compare the output
 with a direct call.
 
+## Language version
+
+A new score starts with `sidwave: 1.8`. A 1.7 score compiles unchanged; it needs the new header only to use a field that
+1.8 adds, and the compiler names that field in its message. The additions, such as cents, tuplets, ornaments, instrument
+inheritance, chords and drum attacks on one channel, ramps and sample slices, are described with compiling examples in
+[Fields since 1.8](../data/sound/sidwave.md#fields-since-18).
+
 ## format
 
 ```sh

@@ -428,8 +428,15 @@ export function findExpression(score: Fields): { path: string; what: string } | 
   if (found) return found;
   for (const [path, section] of sections) if (isMap(section) && isMap(section.tempo) && section.tempo.from !== undefined) return { path: `${path}.tempo.from`, what: "tempo changes with from" };
   if (isMap(score.tuning) && isMap(score.tuning.cents)) return { path: "$.tuning.cents", what: "cents per note name" };
-  if (isMap(score.samples) && isMap(score.samples.defs)) for (const [name, def] of Object.entries(score.samples.defs)) for (const key of ["slices", "slice", "start_ms", "end_ms", "reverse"]) {
-    if (isMap(def) && def[key] !== undefined) return { path: `$.samples.defs.${name}.${key}`, what: `sample fields such as ${key}` };
+  if (isMap(score.samples)) {
+    const { defs, voices, triggers } = score.samples;
+    const sources: Array<[string, unknown]> = [
+      ...Object.entries(isMap(defs) ? defs : {}).map(([name, def]): [string, unknown] => [`$.samples.defs.${name}`, def]),
+      ...Object.entries({ voices, triggers }).flatMap(([list, items]) => (Array.isArray(items) ? items : []).map((item, i): [string, unknown] => [`$.samples.${list}[${i}]`, item])),
+    ];
+    for (const [path, source] of sources) for (const key of ["slices", "slice", "start_ms", "end_ms", "reverse"]) {
+      if (isMap(source) && source[key] !== undefined) return { path: `${path}.${key}`, what: `sample fields such as ${key}` };
+    }
   }
   if (isMap(score.instruments)) for (const [name, inst] of Object.entries(score.instruments)) for (const key of ["detune", "gate_off"]) {
     if (isMap(inst) && inst[key] !== undefined) return { path: `$.instruments.${name}.${key}`, what: `instrument fields such as ${key}` };

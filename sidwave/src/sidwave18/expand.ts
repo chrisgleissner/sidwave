@@ -62,7 +62,10 @@ export function find18Construct(score: Fields): { path: string; what: string } |
     if (found) return found;
   }
   if (score.call_rate !== undefined) return { path: "$.call_rate", what: "call_rate" };
-  if (isMap(score.samples)) for (const key of ["method", "channel"]) if (score.samples[key] !== undefined) return { path: `$.samples.${key}`, what: "the oscillator sample method" };
+  if (isMap(score.samples)) {
+    for (const key of ["method", "on_voice"]) if (score.samples[key] !== undefined) return { path: `$.samples.${key}`, what: "method and on_voice of samples" };
+    if (isMap(score.samples.defs)) for (const [name, def] of Object.entries(score.samples.defs)) if (isMap(def) && def.levels !== undefined) return { path: `$.samples.defs.${name}.levels`, what: "sample levels" };
+  }
   if (Array.isArray(score.voices)) for (const [v, voice] of score.voices.entries()) {
     if (!isMap(voice) || !isMap(voice.patterns)) continue;
     for (const [name, pattern] of Object.entries(voice.patterns)) {

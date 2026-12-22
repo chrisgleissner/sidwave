@@ -617,8 +617,8 @@ const INSTRUMENT_KEYS = new Set(["waveform", "wave", "adsr", "pulse_width", "har
  */
 export const SIDWAVE_KEYS = {
   score: [...TOP_LEVEL_KEYS, "imports"],
-  voice: [...VOICE_KEYS, "digi", "sampler"],
-  instrument: [...INSTRUMENT_KEYS],
+  voice: [...VOICE_KEYS, "digi", "sampler", "swing", "feel"],
+  instrument: [...INSTRUMENT_KEYS, "extends"],
 } as const;
 const ARP_KEYS = new Set(["type", "notes", "frame_rate", "length", "transpositions", "fx"]);
 const GROOVE_KEYS = new Set(["groove", "drums", "length", "transpositions", "fx", "gate_off"]);
