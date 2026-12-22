@@ -632,8 +632,9 @@ const SPACING_ROWS = 24;
 
 /**
  * The distances between the calls of a tune that calls its player at uneven but regular distances, for example two and
- * five sevenths of a frame. `rows` then has the same gaps in every repetition. Undefined when the calls fill the rows, or
- * when more than one call in a hundred lies elsewhere.
+ * five sevenths of a frame. `rows` then has the same gaps in every repetition. Undefined when the calls fill the rows,
+ * when more than one call in a hundred lies elsewhere, or when the calls fill less than half of the rows that they would
+ * use: a tune that seldom writes leaves some rows of a repetition free by chance.
  */
 export function unevenSpacing(rows: Int32Array): number[] | undefined {
   const count = rows.length ? rows[rows.length - 1]! + 1 : 0;
@@ -643,7 +644,7 @@ export function unevenSpacing(rows: Int32Array): number[] | undefined {
     for (const row of rows) hits[row % size]!++;
     const used = hits.flatMap((n, i) => n > rows.length / size / 4 ? [i] : []);
     const outside = hits.reduce((sum, n, i) => used.includes(i) ? sum : sum + n, 0);
-    if (used[0] !== 0 || used.length < 2 || used.length === size || outside > 0.01 * rows.length) continue;
+    if (used[0] !== 0 || used.length < 2 || used.length === size || outside > 0.01 * rows.length || rows.length < 0.5 * count * used.length / size) continue;
     const gaps = used.map((at, i) => (used[i + 1] ?? size) - at);
     // Equal distances are a slower steady rate.
     return gaps.every((gap) => gap === gaps[0]) ? undefined : gaps;

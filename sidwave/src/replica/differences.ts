@@ -181,10 +181,19 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
           add({ class: "timing", start: ao[i]!.time, end: ao[i]!.time + Math.abs(shift), amount: Math.round(shift * 10_000) / 10, unit: "ms", times: Math.abs(shift) / THRESHOLDS.timingSeconds,
             original: `${ao[i]!.time.toFixed(3)} s`, replica: `${bo[j]!.time.toFixed(3)} s` });
         }
-        // The pitch over the note decides whether it is another note or the same one out of tune.
+        // The pitch over the note decides whether it is another note or the same one out of tune. A slide that is a few
+        // milliseconds late is neither, so the nearest pitch within 5 ms counts.
         const cents: number[] = [];
+        const nearest = (t: number): number => {
+          let least = Infinity;
+          for (let u = Math.max(0, t - stepsIn(0.005)); u <= Math.min(steps - 1, t + stepsIn(0.005)); u += 1) {
+            const n = q.freq[u] ? 1200 * Math.log2(q.freq[u]! / p.freq[t]!) : Infinity;
+            if (Math.abs(n) < Math.abs(least)) least = n;
+          }
+          return least;
+        };
         for (let t = from + stepsIn(0.01); t < Math.min(to, from + stepsIn(0.3), steps); t += 1) {
-          if (sounds(x, v, t) && sounds(y, v, t) && !((p.ctrl[t]! | q.ctrl[t]!) & 0x80) && p.freq[t] && q.freq[t]) cents.push(1200 * Math.log2(q.freq[t]! / p.freq[t]!));
+          if (sounds(x, v, t) && sounds(y, v, t) && !((p.ctrl[t]! | q.ctrl[t]!) & 0x80) && p.freq[t] && q.freq[t]) cents.push(nearest(t));
         }
         if (cents.length < stepsIn(0.02)) continue;
         const middle = [...cents].sort((m, n) => m - n)[cents.length >> 1]!;

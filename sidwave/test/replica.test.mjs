@@ -424,3 +424,15 @@ test("the last samples of a sound that move by a single step are the same as a h
   assert.deepEqual(compareTimelines(tune(0), tune(1), ["8580"]), []);
   assert.ok(compareTimelines(tune(4), tune(0), ["8580"]).some(({ class: kind }) => kind === "sample"));
 });
+
+test("a pitch that a player writes for half a millisecond in each call is not heard, and one that stays for half of the call is", () => {
+  const RATE = 4700;
+  /** A held note whose pitch is another one for `cycles` cycles at the start of each call, 200 calls per second. */
+  const tune = (cycles) => {
+    const writes = [[0, 0], [1, 16], [5, 0], [6, 0xf0], [24, 15], [4, 0x21]].map(([r, v], i) => [0, r, v, 100 + 10 * i]);
+    for (let k = 1; k < 300; k += 1) if (cycles) writes.push([0, 1, 20, k * RATE], [0, 1, 16, k * RATE + cycles]);
+    return buildTimeline({ records: Float64Array.from(writes.flat()), count: writes.length, clock: "PAL", originCycle: 0, horizonCycles: 300 * RATE }, 1.4);
+  };
+  assert.deepEqual(compareTimelines(tune(500), tune(0), ["8580"]), []);
+  assert.ok(compareTimelines(tune(2500), tune(0), ["8580"]).some(({ class: kind }) => kind === "pitch"));
+});

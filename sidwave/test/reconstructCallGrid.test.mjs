@@ -3,7 +3,7 @@
 // call grid. The inputs are hand-built register traces; no HVSC tune is used.
 import test from "#test/runner";
 import assert from "#test/assert";
-import { blockEntries, callGrid, framePartSpacing, onCallGrid, recoverScore } from "../src/reconstruct/recover.ts";
+import { blockEntries, callGrid, framePartSpacing, onCallGrid, recoverScore, unevenSpacing } from "../src/reconstruct/recover.ts";
 import { reconstructSid, vbiPlayPeriod } from "../src/reconstruct/reconstruct.ts";
 import { buildIr } from "../src/reconstruct/ir.ts";
 import { parseSidwave } from "../src/sidwave.ts";
@@ -324,4 +324,12 @@ test("a tune with samples that is called a little more often than once per frame
   const { score } = await reconstructSid(sid, { engine, seconds: 4.9, audible: true });
   const rate = Number(/^call_rate: ([\d.]+)/m.exec(score)?.[1]);
   assert.ok(Math.abs(rate - 985_248 / PERIOD) < 0.05, `${rate} calls per second`);
+});
+
+test("calls that seldom write do not count as uneven calls when they miss one row of a repetition by chance", () => {
+  // One call in ten writes, and none of them falls on the second of 23 rows.
+  const seldom = Int32Array.from({ length: 1400 }, (_, row) => row).filter((row) => row % 23 !== 1 && (row * 7) % 10 === 0);
+  assert.equal(unevenSpacing(seldom), undefined);
+  // A tune that writes in all its calls and never on that row does call its player at uneven distances.
+  assert.equal(unevenSpacing(Int32Array.from({ length: 1400 }, (_, row) => row).filter((row) => row % 5 < 2))?.join(), "1,4");
 });

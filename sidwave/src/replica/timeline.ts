@@ -142,9 +142,22 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
     }
   };
 
+  /**
+   * The pitch and the pulse width that each voice holds for the longest time of a step. Some players write a register twice
+   * in a call, and what it holds for half a millisecond in between is not heard.
+   */
+  const longest = ids.map(() => [0, 1, 2].map(() => [0, 2].map(() => ({ since: originCycle, time: 0, value: 0 }))));
+  /** Counts what a register pair has held since its last change; called before the change and at the end of the step. */
+  const hold = (c: number, v: number, pair: number, cycle: number) => {
+    const held = longest[c]![v]![pair]!, r = regs[c]!, o = v * 7 + 2 * pair;
+    if (cycle - held.since > held.time) { held.time = cycle - held.since; held.value = r[o]! | (r[o + 1]! << 8); }
+    held.since = cycle;
+  };
+
   let i = 0;
   for (let step = 0; step < steps; step += 1) {
     const end = originCycle + (step + 1) * stepCycles;
+    for (const voices of longest) for (const pairs of voices) for (const held of pairs) held.time = 0;
     const inStream = new Set<string>();
     /** Lowest and highest sample of each stream in this step: a stream that repeats one value is silent. */
     const span = new Map<string, [number, number]>();
@@ -170,6 +183,7 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
         env[c]![v]!.attack = true;
         onsets[c * 3 + v]!.push({ time: (cycle - originCycle) / hz, step });
       }
+      if (reg % 7 < 4) hold(c, v, reg % 7 >> 1, cycle);
       regs[c]![reg] = value;
     }
     ids.forEach((_, c) => {
@@ -177,8 +191,9 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
       for (let v = 0; v < 3; v += 1) {
         advance(c, v, end);
         const row = chip.voices[v]!, o = v * 7;
-        row.freq[step] = r[o]! | (r[o + 1]! << 8);
-        row.pulse[step] = r[o + 2]! | ((r[o + 3]! & 15) << 8);
+        for (const pair of [0, 1]) hold(c, v, pair, end);
+        row.freq[step] = longest[c]![v]![0]!.value;
+        row.pulse[step] = longest[c]![v]![1]!.value & 4095;
         row.ctrl[step] = r[o + 4]!;
         row.ad[step] = r[o + 5]!;
         row.sr[step] = r[o + 6]!;
