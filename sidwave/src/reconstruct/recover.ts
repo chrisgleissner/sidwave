@@ -669,11 +669,15 @@ function estimateTuning(tracks: Track[], clockHz: number, audible = false): { ce
  * different instruments. With the gate on, a call takes the value of the next one of its note that sounds, otherwise the
  * last value that sounded.
  */
-export function settleInaudible(track: Pick<Track, "ctl" | "freq" | "pw">): void {
-  const { ctl } = track;
-  const settle = (values: Uint16Array, sounds: (control: number) => boolean, unused?: number): void => {
+export function settleInaudible(track: Pick<Track, "ctl" | "freq" | "pw" | "sr">): void {
+  const { ctl, sr } = track;
+  // With the gate off and a release of 0 (the usual hard restart) the envelope falls to zero within the call, but the rate
+  // counter of the SID can delay that by up to 33 ms. So only small movements are held: a large one can still be heard.
+  const falls = (k: number): boolean => !(ctl[k]! & 1) && (sr[k]! & 15) === 0;
+  const settle = (values: Uint16Array, sounds: (control: number) => boolean, small: (value: number, held: number) => boolean, unused?: number): void => {
     let last: number | undefined;
     for (let k = 0; k < ctl.length; k++) {
+      if (falls(k) && last !== undefined && small(values[k]!, last)) { values[k] = last; continue; }
       if (sounds(ctl[k]!)) { last = values[k]!; continue; }
       let next = k;
       if (ctl[k]! & 1) while (next < ctl.length && ctl[next]! & 1 && !sounds(ctl[next]!)) next++;
@@ -682,8 +686,8 @@ export function settleInaudible(track: Pick<Track, "ctl" | "freq" | "pw">): void
       if (value !== undefined) values[k] = last = value;
     }
   };
-  settle(track.freq, (control) => !(control & 0x08) && (control & 0xf0) !== 0);
-  settle(track.pw, (control) => (control & 0x48) === 0x40, 0x800);
+  settle(track.freq, (control) => !(control & 0x08) && (control & 0xf0) !== 0, (value, held) => Math.abs(value - held) * 17 < held);
+  settle(track.pw, (control) => (control & 0x48) === 0x40, (value, held) => Math.abs(value - held) < 200, 0x800);
 }
 
 // ---- step 3 and 4: segmentation and programs -----------------------------------------------------------------------

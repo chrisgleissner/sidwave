@@ -62,10 +62,23 @@ test("values that nobody can hear do not depend on the note before", () => {
     ctl: Uint8Array.from([0x41, 0x40, 0x09, 0x81, 0x41, 0x40, 0x09, 0x81, 0x41, 0x40, 0x09, 0x21, 0x20]),
     freq: Uint16Array.from([1000, 1000, 1000, 60000, 5000, 5100, 5100, 60000, 5000, 5000, 5000, 7000, 7000]),
     pw: Uint16Array.from([300, 310, 310, 310, 900, 910, 910, 910, 900, 900, 900, 900, 900]),
+    sr: new Uint8Array(13).fill(0xa5),
   };
   settleInaudible(track);
   assert.deepEqual([...track.freq], [1000, 1000, 60000, 60000, 5000, 5100, 60000, 60000, 5000, 5000, 7000, 7000, 7000]);
   assert.deepEqual([...track.pw], [300, 310, 900, 900, 900, 910, 900, 900, 900, 900, 900, 900, 900]);
+});
+
+test("small movements during a hard restart are held, large ones are kept", () => {
+  const track = {
+    ctl: Uint8Array.from([0x41, 0x40, 0x40, 0x41, 0x40, 0x40]),
+    freq: Uint16Array.from([5000, 5100, 5200, 5000, 4000, 3000]),
+    pw: Uint16Array.from([1000, 1050, 1100, 1000, 1400, 1800]),
+    sr: Uint8Array.from([0xa5, 0x00, 0x00, 0xa5, 0x00, 0x00]),
+  };
+  settleInaudible(track);
+  assert.deepEqual([...track.freq], [5000, 5000, 5000, 5000, 4000, 3000]);
+  assert.deepEqual([...track.pw], [1000, 1000, 1000, 1000, 1400, 1800]);
 });
 
 test("a tie that loses all its tables to the budget becomes a plain tie, and the score is still counted as too large", () => {
