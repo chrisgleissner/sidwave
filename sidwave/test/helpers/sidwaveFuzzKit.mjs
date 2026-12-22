@@ -570,15 +570,21 @@ export function checkPsidRoundTrip(doc, compiled, fault) {
   if (!psidOk) { fault("psid-accepted-unsupported-doc", `${doc.sids.length} SIDs, samples ${!!doc.samples}, primary ${!!primary}`); return; }
   const expectedVersion = doc.sids.length >= 3 ? 4 : doc.sids.length === 2 ? 3 : 2;
   const bad = (what, got, want) => fault(`psid-header-${what}`, `${what}: got ${got}, expected ${want}`);
-  if (sid.subarray(0, 4).toString("ascii") !== "PSID") bad("magic", sid.subarray(0, 4), "PSID");
+  // A score with samples installs its own interrupts, which only an RSID file may do: it starts like the PRG and has no play routine.
+  const rsid = !!doc.samples;
+  const magic = rsid ? "RSID" : "PSID";
+  if (sid.subarray(0, 4).toString("ascii") !== magic) bad("magic", sid.subarray(0, 4), magic);
   if (sid.readUInt16BE(4) !== expectedVersion) bad("version", sid.readUInt16BE(4), expectedVersion);
   if (sid.readUInt16BE(6) !== 0x7c) bad("data-offset", sid.readUInt16BE(6), 0x7c);
   if (sid.readUInt16BE(8) !== 0) bad("load", sid.readUInt16BE(8), 0);
-  if (sid.readUInt16BE(10) !== compiled.initAddress) bad("init", sid.readUInt16BE(10), compiled.initAddress);
-  if (sid.readUInt16BE(12) !== compiled.playAddress) bad("play", sid.readUInt16BE(12), compiled.playAddress);
+  const init = rsid ? compiled.entryAddress : compiled.initAddress;
+  const play = rsid ? 0 : compiled.playAddress;
+  if (sid.readUInt16BE(10) !== init) bad("init", sid.readUInt16BE(10), init);
+  if (sid.readUInt16BE(12) !== play) bad("play", sid.readUInt16BE(12), play);
   const songCount = doc.songs?.length ?? 1;
   if (sid.readUInt16BE(14) !== songCount || sid.readUInt16BE(16) !== 1) bad("songs", `${sid.readUInt16BE(14)}/${sid.readUInt16BE(16)}`, `${songCount}/1`);
-  if (sid.readUInt32BE(18) !== (doc.speed > 1 ? 1 : 0)) bad("speed", sid.readUInt32BE(18), doc.speed > 1 ? 1 : 0);
+  const speed = doc.speed > 1 && !rsid ? 1 : 0;
+  if (sid.readUInt32BE(18) !== speed) bad("speed", sid.readUInt32BE(18), speed);
   const latin = (offset) => { const raw = sid.subarray(offset, offset + 32); const z = raw.indexOf(0); return raw.subarray(0, z < 0 ? 32 : z).toString("latin1"); };
   const text = (s) => s.replace(/[\x00-\x1f\x7f-\x9f]/g, " ").replace(/[^\u0000-\u00ff]/gu, "?").slice(0, 32);
   if (latin(0x16) !== text(doc.song.title)) bad("title", JSON.stringify(latin(0x16)), JSON.stringify(text(doc.song.title)));
