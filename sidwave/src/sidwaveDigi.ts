@@ -2,7 +2,8 @@
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
 
-import { oscillatorCyclesPerCall, oscillatorNmiCycles, addOscillatorDigi } from "./sidwave18/oscillatorDigi.js";
+import { oscillatorCyclesPerCall, oscillatorNmiCycles, oscillatorTop, addOscillatorDigi } from "./sidwave18/oscillatorDigi.js";
+import { packedBytes, packSamples } from "./sidwave18/packedSamples.js";
 import { FAST_VOLUME_MAX_RATE, addFastVolumeDigi, fastVolumeCyclesPerCall, fastVolumeData, fastVolumeMask, fastVolumePeakCycles } from "./sidwave18/fastVolumeDigi.js";
 import { SidwaveValidationError, type SidwaveSamples } from "./sidwave.js";
 
@@ -86,10 +87,15 @@ export function digiCyclesPerCall(samples: SidwaveSamples, fps: number, clock: n
   return high * DIGI_CPU.high + (ticks - high) * DIGI_CPU.low + boundaries * (7 + 5) + 2 * 16;
 }
 
+/** Bytes that the samples take in memory. */
+export const digiDataBytes = (samples: SidwaveSamples): number =>
+  [...samples.defs.values()].reduce((sum, { data, sampleCount }) => sum + (samples.oscillator?.packed ? packedBytes(sampleCount) : data.length), 0);
+
 export function digiDataAsm(samples: SidwaveSamples): string {
   const mask = samples.fast ? fastVolumeMask(samples) : 0;
   return [...samples.defs.values()].map(({ data: values }, i) => {
-    const data = samples.fast ? fastVolumeData(values, mask) : [...values];
+    const data = samples.fast ? fastVolumeData(values, mask)
+      : samples.oscillator?.packed ? packSamples(samples.defs, oscillatorTop(samples.oscillator.period)).samples[i]!.bytes : [...values];
     const rows: string[] = [];
     for (let j = 0; j < data.length; j += 32) {
       rows.push(`  .byte ${data.slice(j, j + 32).join(",")}`);

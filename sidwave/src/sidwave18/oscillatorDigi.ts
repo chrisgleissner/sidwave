@@ -16,6 +16,7 @@
 
 import { SidwaveValidationError, type SidwaveSamples } from "../sidwave.js";
 import type { RenderedSample } from "../sidwavePcm.js";
+import { packedStep, packedTablesAsm, packSamples, PACKED_COMMON_EXTRA_CYCLES, PACKED_EXTRA_CYCLES } from "./packedSamples.js";
 
 /** How the samples of a score reach the output. Absent for the 4-bit volume register method. */
 export interface OscillatorDigi {
@@ -26,6 +27,8 @@ export interface OscillatorDigi {
   period: number;
   /** The voice also plays notes. A sample takes it from its start to its end. */
   shared?: boolean;
+  /** The samples are stored as steps of 4 bits (`bits: 4`). */
+  packed?: boolean;
 }
 
 /** Cycles from the release of TEST to the write that latches the level, less than the period by the length of the writes. */
@@ -41,20 +44,22 @@ export const ZERO_PAGE = 0x40;
 const MARGIN = 8;
 /** Cycles that the restart of a looping sample adds before the oscillator is released. */
 const LOOP_DELAY = 19;
+/** What the restart of packed steps adds to that. */
+const PACKED_LOOP_DELAY = 10;
 /** Cycles from the timer read in `osc_free` to the last of the four address writes. */
 const FREE_CYCLES = 48;
 /** The timer value to wait for: at high rates less than FREE_CYCLES, because the NMI leaves no more. */
 const freeCycles = (o: OscillatorDigi): number => Math.max(1, Math.min(FREE_CYCLES, o.period - oscillatorNmiCycles(o) - MARGIN));
 export const OSCILLATOR_MAX_RATE = 8_000;
 
-export const oscillatorNmiCycles = (o: OscillatorDigi): number => NMI_CYCLES + padding(o.period);
+export const oscillatorNmiCycles = (o: Pick<OscillatorDigi, "period" | "packed">): number => NMI_CYCLES + padding(o.period) + (o.packed ? PACKED_EXTRA_CYCLES : 0);
 /** Cycles in front of the timer read, 0 to 15. */
 const padding = (period: number): number => (((period - READ_OFFSET - 15) % 16) + 16) % 16;
 
 /** The timer period nearest to a rate that the late start correction can use: a number of cycles with room for the NMI. */
-export function oscillatorPeriod(clock: number, rate: number): number {
+export function oscillatorPeriod(clock: number, rate: number, packed = false): number {
   let period = Math.round(clock / rate);
-  while (period < NMI_CYCLES + padding(period) + MARGIN) period += 1;
+  while (period < oscillatorNmiCycles({ period, packed }) + MARGIN) period += 1;
   return period;
 }
 
@@ -94,13 +99,14 @@ export function validateOscillatorRate(o: OscillatorDigi, clock: number, rate: n
 }
 
 export function oscillatorCyclesPerCall(o: OscillatorDigi, fps: number, clock: number): number {
-  return (Math.ceil(clock / o.period / fps) + 1) * (COMMON_NMI_CYCLES + padding(o.period)) + 60;
+  return (Math.ceil(clock / o.period / fps) + 1) * (COMMON_NMI_CYCLES + padding(o.period) + (o.packed ? PACKED_COMMON_EXTRA_CYCLES : 0)) + 60;
 }
 
 /** Bytes that a late NMI skips, one for each cycle. */
 const SLIDE = 9;
 /** With the longest padding. */
 const NMI_SIZE = 60 + 3 + 7;
+const PACKED_NMI_SIZE = NMI_SIZE + 45;
 const hex2 = (value: number): string => value.toString(16).toUpperCase().padStart(2, "0");
 
 /**
@@ -116,7 +122,12 @@ function nmiRoutine(o: OscillatorDigi, base: number): { bytes: number[]; labels:
   const wait = Array<number>(Math.floor(pad / 2)).fill(0xea);
   // The timer value that an NMI without delay reads. Its low bits are 15, so the EOR leaves the cycles of delay.
   const onTime = o.period - READ_OFFSET - pad;
-  const late = head + wait.length + 11, latch = late + 2 + SLIDE, fetch = latch + 10, store = fetch + 5, done = store + 14, restore = done + 3, finish = restore + 3;
+  const late = head + wait.length + 11, latch = late + 2 + SLIDE, fetch = latch + 10, store = fetch + 5;
+  // Packed samples have their next value in the last byte of the routine, and work out the one behind it.
+  const size = o.packed ? PACKED_NMI_SIZE : NMI_SIZE, next = ZERO_PAGE + size - 1;
+  const step = (done: number) => packedStep(ZERO_PAGE + store + 8, next, ZERO_PAGE + done);
+  const done = store + (o.packed ? 8 + step(0).bytes.length : 14), restore = done + 3, finish = restore + 3;
+  const packed = o.packed ? step(done) : undefined;
   const saved = ZERO_PAGE + restore + 1;
   const bytes = [
     ...(pad % 2 ? [0x8d, saved, 0] : [0x85, saved]), ...wait, 0xad, 0x04, 0xdd, 0x49, onTime,
@@ -126,12 +137,13 @@ function nmiRoutine(o: OscillatorDigi, base: number): { bytes: number[]; labels:
     // interrupt. It is more when the interrupt of the player starts just before the NMI, or when a sample starts.
     0x90, 0, 0xc9, 0xc9, 0xc9, 0xc9, 0xc9, 0xc9, 0xc9, 0xc5, 0xea,
     0xa9, 0x11, 0x8d, ...control, 0xa9, 0x09, 0x8d, ...control, // latch the level, reset the oscillator
-    0xad, 0, 0, 0xf0, finish - (fetch + 5), 0x8d, ...frequency, 0xa9, 0x01, 0x8d, ...control, // next sample
-    0xe6, ZERO_PAGE + fetch + 1, 0xd0, 2, 0xe6, ZERO_PAGE + fetch + 2,
+    0xad, packed ? next : 0, 0, 0xf0, finish - (fetch + 5), 0x8d, ...frequency, 0xa9, 0x01, 0x8d, ...control, // next sample
+    ...(packed ? packed.bytes : [0xe6, ZERO_PAGE + fetch + 1, 0xd0, 2, 0xe6, ZERO_PAGE + fetch + 2]),
     0xad, 0x0d, 0xdd, 0xa9, 0, 0x40, 0x4c, 0, 0,
   ];
-  while (bytes.length < NMI_SIZE) bytes.push(0);
-  return { bytes, labels: { osc_fetch: fetch, osc_store: store, osc_done: done, osc_finish: finish } };
+  if (bytes.length > size - (packed ? 1 : 0)) throw new Error(`the sample NMI takes ${bytes.length} bytes`);
+  while (bytes.length < size) bytes.push(0);
+  return { bytes, labels: { osc_fetch: packed ? packed.fetch - ZERO_PAGE : fetch, ...(packed ? { osc_half: packed.half - ZERO_PAGE, osc_next: next - ZERO_PAGE } : {}), osc_store: store, osc_done: done, osc_finish: finish } };
 }
 
 /**
@@ -192,8 +204,8 @@ function holdBackNotes(code: string, slot: number): string {
 export function addOscillatorDigi(code: string, samples: SidwaveSamples, sids: Array<{ address: number }>, o: OscillatorDigi): string {
   const base = sids[o.chip]!.address + o.channel * 7;
   const at = (reg: number) => "$" + (base + reg).toString(16).toUpperCase();
-  code = ownMachine(code, NMI_SIZE);
-  const nmi = nmiRoutine(o, base);
+  const nmi = nmiRoutine(o, base), steps = o.packed ? packSamples(samples.defs, oscillatorTop(o.period)) : undefined;
+  code = ownMachine(code, nmi.bytes.length);
   const equates = Object.entries(nmi.labels).map(([name, offset]) => `${name} = $${hex2(ZERO_PAGE + offset)}`).join("\n");
   const names = [...samples.defs.keys()];
   const latch = o.period - 1;
@@ -206,6 +218,12 @@ export function addOscillatorDigi(code: string, samples: SidwaveSamples, sids: A
   code = code.includes("soft_release:")
     ? code.replace("soft_release:\n", "soft_release:\n  jsr digi_stop\n")
     : code.replace(/finish_song:\n  lda \$01\n  pha\n  lda #\$36\n  sta \$01\n/, "$&  jsr digi_stop\n");
+  /** Sets the value that a packed sample starts from, and the first step of a byte. */
+  const firstStep = (first: number): string => `  lda #osc_fetch
+  sta osc_half
+  lda #${first}
+  sta osc_next
+`;
   const starts = samples.commands.map(({ name }, i) => {
     if (name === undefined) return `
 digi_start${i}:
@@ -225,14 +243,14 @@ ${o.shared ? "  jsr osc_take\n" : ""}  lda #<digi_data${index}
   sta osc_finish+1
   lda #>${loop ? `osc_loop${i}` : "osc_end"}
   sta osc_finish+2
-  jmp digi_enable
+${steps ? firstStep(steps.samples[index]!.first) : ""}  jmp digi_enable
 ${loop ? `osc_loop${i}:
-  lda #<(digi_data${index}+1)
+  lda #<(digi_data${index}${steps ? "" : "+1"})
   sta osc_fetch+1
-  lda #>(digi_data${index}+1)
+  lda #>(digi_data${index}${steps ? "" : "+1"})
   sta osc_fetch+2
-  ; The oscillator starts LOOP_DELAY cycles late here, so the first sample is larger by the same share.
-  lda #${Math.min(255, Math.round(samples.defs.get(name)!.data[0]! * runCycles(o.period) / (runCycles(o.period) - LOOP_DELAY)))}
+${steps ? firstStep(steps.samples[index]!.first) : ""}  ; The oscillator starts LOOP_DELAY cycles late here, so the first sample is larger by the same share.
+  lda #${Math.min(255, Math.round(samples.defs.get(name)!.data[0]! * runCycles(o.period) / (runCycles(o.period) - LOOP_DELAY - (steps ? PACKED_LOOP_DELAY : 0))))}
   jmp osc_store
 ` : ""}`;
   }).join("");
@@ -243,7 +261,7 @@ digi_init:
   lda #0
   sta $DD0E
   lda $DD0D
-  ldx #${NMI_SIZE - 1}
+${steps ? packedTablesAsm : ""}  ldx #${nmi.bytes.length - 1}
 osc_copy:
   lda $${hex2(ZERO_PAGE)},x
   sta osc_saved,x
@@ -359,7 +377,7 @@ ${starts}
 digi_start_lo: .byte ${samples.commands.map((_, i) => `<(digi_start${i}-1)`).join(",")}
 digi_start_hi: .byte ${samples.commands.map((_, i) => `>(digi_start${i}-1)`).join(",")}
 osc_nmi: .byte ${nmi.bytes.join(",")}
-osc_end:
+${steps ? `osc_steps: .byte ${steps.steps.map((step) => step & 255).join(",")}\n` : ""}osc_end:
   jsr digi_halt
   jmp osc_done
 `;

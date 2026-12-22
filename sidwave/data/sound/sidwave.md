@@ -1327,11 +1327,16 @@ the volume register. The other voices and the filter are not affected.
 | --- | --- | --- | --- |
 | `method` | `volume`, `volume_fast`, `oscillator` | `volume` | How samples reach the output. |
 | `on_voice` | 2..30 | 3 | With `oscillator`: the voice that plays the samples, the second or third of its SID. When it is also in `voices`, a sample takes it from its start to its end and the notes play the rest of the time. |
+| `bits` | 4, 8 | 8 | With `oscillator`: 4 stores the steps between the 8-bit values and halves the size of the samples. |
 | `levels` (in a definition) | base64 text | none | With `oscillator`: the exact 8-bit values, one byte each. Combines with `loop` only and takes no `pitch`. |
 
 The rate is 2000 to 8000 Hz and is rounded to a timer period that fits; `dither` belongs to the volume method. A sample
 takes one byte per value, and a trigger with `pitch` stores a resampled copy. The player switches the display off while it
 runs.
+
+`bits: 4` stores two values per byte, so twice as much sound fits. The output keeps its 8 bits, but a value can only move by
+one of 16 step sizes, which adds a little noise to sudden changes. The steps take more CPU time, and the highest rate is
+about 6900 Hz.
 
 ```yaml
 sidwave: 1.8
@@ -1340,6 +1345,7 @@ tempo: 126
 samples:
   method: oscillator
   on_voice: 3
+  bits: 4
   rate: 6000
   defs:
     kick: { kit: kick }

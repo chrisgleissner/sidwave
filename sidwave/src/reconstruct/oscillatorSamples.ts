@@ -8,6 +8,7 @@
 import type { TraceResult } from "../engine/types.js";
 import { FAST_VOLUME_MAX_RATE, FAST_VOLUME_MIN_RATE } from "../sidwave18/fastVolumeDigi.js";
 import { oscillatorPeriod } from "../sidwave18/oscillatorDigi.js";
+import { packedBytes } from "../sidwave18/packedSamples.js";
 
 /** Shortest and longest sample period, share of the writes that must have it, and least writes per second of a stream. */
 const MIN_PERIOD = 60;
@@ -306,7 +307,8 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   const { values, cycles, period, voice } = stream;
   const volume = voice === undefined;
   /** Bytes of a number of samples in memory. */
-  const stored = (samples: number): number => volume ? Math.ceil(samples / 2) + 1 : samples + 1;
+  let packed = false;
+  const stored = (samples: number): number => volume ? Math.ceil(samples / 2) + 1 : packed ? packedBytes(samples) : samples + 1;
   const size = Math.max(16, Math.round(callCycles / period));
   const span = volume ? 0 : QUIET_SPAN;
   // Blocks are compared by their text; the cut with the fewest different blocks is the one the tune uses: a fixed grid
@@ -408,8 +410,12 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   }
   // When the memory is short, the whole stream plays at a lower rate, down to the lowest one that still sounds like it.
   const full = Math.min(volume ? FAST_VOLUME_MAX_RATE : 8000, Math.round(clockHz / period));
-  const needed = [...pieces.values()].reduce((sum, { at, levels }) => sum + (at.length ? stored(levels.length) : 0), 0);
-  const rate = Math.max(LEAST_RATE, Math.min(full, maxRate, needed > room ? Math.floor(full * room / needed * 0.995) : full));
+  const need = (): number => [...pieces.values()].reduce((sum, { at, levels }) => sum + (at.length ? stored(levels.length) : 0), 0);
+  // Before the rate goes down, samples of a voice are stored as steps of 4 bits.
+  packed = !volume && need() > room;
+  const needed = need();
+  const highest = packed ? Math.min(full, Math.floor(clockHz / oscillatorPeriod(clockHz, full, true))) : full;
+  const rate = Math.max(LEAST_RATE, Math.min(highest, maxRate, needed > room ? Math.floor(full * room / needed * 0.995) : full));
   if (rate < full) for (const piece of pieces.values()) piece.levels = resample(piece.levels, rate / full);
   // What still does not fit is left out: the pieces that sound longest per byte stay.
   let bytes = 0, dropped = 0;
@@ -432,11 +438,11 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
     return { bytes, dropped, block: { ...(rate >= FAST_VOLUME_MIN_RATE ? { method: "volume_fast" } : {}), rate, defs: Object.fromEntries(kept.map(({ name, levels }) => [name, { b64: nibbles(levels) }])), triggers } };
   }
   // The score's period is the nearest one its player can use.
-  const played = oscillatorPeriod(clockHz, rate);
+  const played = oscillatorPeriod(clockHz, rate, packed);
   return {
     bytes, dropped,
     block: {
-      method: "oscillator", on_voice: stream.sid * 3 + voice + 1, rate,
+      method: "oscillator", on_voice: stream.sid * 3 + voice + 1, ...(packed ? { bits: 4 } : {}), rate,
       defs: Object.fromEntries(kept.map(({ name, levels }) => [name, { levels: Buffer.from(rate === full && played === period ? levels : resample(levels, period * full / rate / played)).toString("base64") }])),
       triggers,
     },

@@ -432,6 +432,7 @@
         "rate": {"type": "integer", "minimum": 16, "maximum": 10000, "description": "Above 8000 only with method: volume_fast."},
         "method": { "enum": ["volume", "volume_fast", "oscillator"], "default": "volume", "description": "Since 1.8. volume_fast takes about half the CPU time of volume and plays 4000 to 10000 Hz on one SID. oscillator plays 8 bits through the oscillator of the SID voice on_voice." },
         "on_voice": { "type": "integer", "minimum": 2, "maximum": 30, "default": 3, "description": "Since 1.8, with method: oscillator: the voice that plays the samples, the second or third of its SID." },
+        "bits": { "enum": [4, 8], "default": 8, "description": "Since 1.8, with method: oscillator: 4 stores each sample as steps between its 8-bit values and halves its size." },
         "defs": {
           "type": "object",
           "propertyNames": {"pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"},

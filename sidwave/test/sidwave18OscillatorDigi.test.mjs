@@ -8,8 +8,10 @@ import { compileSidwaveToPrg, compileSidwaveToSid } from "../src/sidwaveCompiler
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { createLibsidplayfpEngine } from "../src/engine/libsidplayfp.js";
 import { oscillatorNmiCycles, oscillatorPeriod, oscillatorRest, oscillatorTop } from "../src/sidwave18/oscillatorDigi.js";
+import { packedBytes, packSamples } from "../src/sidwave18/packedSamples.js";
 import { parseSidFile } from "../src/sidFile.js";
 import { reconstructSid } from "../src/reconstruct/reconstruct.js";
+import { recoverSamples } from "../src/reconstruct/oscillatorSamples.js";
 import { judgeReplica } from "../src/replica/replica.js";
 
 const bass = { waveform: "saw", adsr: [0, 6, 9, 2] };
@@ -166,4 +168,82 @@ test("a long sample plays to its end next to the notes at every rate, also when 
     assert.ok(at.filter((t) => t > end + 0.1).length < 5, `${at.at(-1)} s`);
     assert.ok(notes.at(-1) > 4.2);
   }
+});
+
+/** The frequency bytes that the sample player gives voice 3, in the order of the writes. */
+async function levelsPlayed(doc, seconds = 1.8) {
+  const { records, count } = await createLibsidplayfpEngine({ emulation: "sidlite" }).trace({ sid: sid(doc), seconds, sampleRate: 8000 });
+  const values = [];
+  for (let i = 0; i < count; i += 1) if (records[4 * i + 1] === 15) values.push(records[4 * i + 2]);
+  return values;
+}
+const recording = Array.from({ length: 1201 }, (_, i) => Math.round(100 + 50 * Math.sin(i / 9) + 25 * Math.sin(i / 2.3)));
+const base64 = (values) => Buffer.from(values).toString("base64");
+const parsedSteps = (doc) => {
+  const { samples } = parse(doc);
+  return packSamples(samples.defs, oscillatorTop(samples.oscillator.period));
+};
+/** The values that the steps stand for. */
+const unpack = ({ steps, samples }, index = 0) => {
+  let level = samples[index].first;
+  return [level, ...samples[index].bytes.slice(0, -1).flatMap((byte) => [byte >> 4, byte & 15]).map((step) => (level += steps[step]))];
+};
+
+test("bits: 4 plays the steps of a sample at the same distances and halves its size", async () => {
+  const doc = (bits) => score({ bits, rate: 6500, defs: { tone: { levels: base64(recording) } } });
+  const packed = unpack(parsedSteps(doc(4)));
+  const played = await levelsPlayed(doc(4));
+  const start = played.findIndex((_, i) => packed.slice(0, 40).every((value, k) => played[i + k] === value));
+  assert.ok(start >= 0, "the sample starts with its first values");
+  assert.deepEqual(played.slice(start, start + packed.length), packed);
+  const error = Math.sqrt(recording.reduce((sum, value, i) => sum + (value - packed[i]) ** 2, 0) / recording.length);
+  assert.ok(error < 3, `the values differ by ${error.toFixed(2)} of 256`);
+  const lengths = await runs(doc(4)), period = parse(doc(4)).samples.oscillator.period;
+  const steady = lengths.filter((n) => Math.abs(n - (period - 22)) <= 1).length;
+  assert.ok(steady / lengths.length > 0.995, `${steady} of ${lengths.length} runs are ${period - 22} cycles`);
+  const saved = compileSidwaveToPrg(parse(doc(8))).prg.length - compileSidwaveToPrg(parse(doc(4))).prg.length;
+  assert.ok(saved > 400, `${saved} bytes less`);
+  // Twelve seconds fit below $D000 only in 4 bits.
+  const long = (bits) => score({ bits, rate: 6500, defs: { tone: { levels: base64(Array.from({ length: 78_000 }, (_, i) => recording[i % 1201])) } } });
+  assert.ok(compileSidwaveBytes(parse(long(4)), { format: "sid" }).bytes.length > 39_000);
+  assert.throws(() => compileSidwaveBytes(parse(long(8)), { format: "sid" }), /cannot fit below|past the/);
+});
+
+test("a packed loop repeats the same values", async () => {
+  const values = recording.slice(0, 401);
+  const doc = score({ bits: 4, rate: 6500, defs: { tone: { levels: base64(values), loop: true } }, triggers: [{ sample: "tone", bar: 1, beat: 2, length_beats: 2 }] });
+  const packed = unpack(parsedSteps(doc)), played = await levelsPlayed(doc);
+  // The first value of a repetition is larger, because the oscillator starts later.
+  const rounds = played.flatMap((_, i) => packed.slice(1).every((value, k) => played[i + k] === value) ? [i] : []);
+  assert.ok(rounds.length >= 10, `${rounds.length} repetitions`);
+  assert.deepEqual([...new Set(rounds.slice(1).map((at, i) => at - rounds[i]))], [packed.length]);
+});
+
+test("steps of 4 bits never contain the end mark and stay in range", () => {
+  // Sudden falls and rises need the largest steps all the time.
+  const values = Uint8Array.from({ length: 900 }, (_, i) => (i >> 4) % 2 ? 1 : 200);
+  const packed = packSamples(new Map([["a", { data: Uint8Array.from([...values, 0]) }]]), 210);
+  assert.ok(packed.samples[0].bytes.slice(0, -1).every((byte) => byte !== 0));
+  assert.equal(packed.samples[0].bytes.length, packedBytes(900));
+  assert.ok(unpack(packed).every((value) => value >= 1 && value <= 210));
+});
+
+test("bits is checked", () => {
+  assert.throws(() => parse(score({ bits: 5 })), /expected 4 or 8/);
+  assert.throws(() => parse(score({ bits: 4, method: "volume" })), /bits belongs to method: oscillator/);
+});
+
+test("recovered samples of a voice are stored in 4 bits before their rate goes down", () => {
+  // Four seconds without a repetition, at 6569 samples per second.
+  const period = 150, hz = 985_248, count = Math.round(4 * hz / period);
+  let seed = 7, level = 100;
+  const values = Uint8Array.from({ length: count }, () => { seed = (seed * 1103515245 + 12345) % 2147483648; return level = Math.max(20, Math.min(180, level + (seed >> 8) % 31 - 15)); });
+  const stream = { sid: 0, voice: 2, period, values, cycles: Float64Array.from(values, (_, i) => i * period) };
+  const recover = (room) => recoverSamples(stream, hz, hz / 50, (cycle) => cycle * 50 / hz, room);
+  const [whole, half, less] = [recover(30_000), recover(15_000), recover(9_000)];
+  assert.deepEqual([whole, half, less].map(({ block }) => block.bits), [undefined, 4, 4]);
+  assert.deepEqual([whole, half, less].map(({ dropped }) => dropped), [0, 0, 0]);
+  assert.equal(half.block.rate, whole.block.rate);
+  assert.ok(half.bytes <= 15_000 && less.bytes <= 9_000);
+  assert.ok(less.block.rate >= 4000 && less.block.rate < half.block.rate, `${less.block.rate} Hz`);
 });

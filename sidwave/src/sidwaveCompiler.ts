@@ -14,7 +14,7 @@ import { RELEASE_MS, SidwaveFindings, lintArrangement, arrangementReport, format
 import { digiTriggers, entryFrame, makeTimelineClock, rampValue, timelinePatternPasses, type TimelineClock } from "./sidwaveForm.js";
 import type { SampleStats } from "./sidwavePcm.js";
 import { fastVolumeMask } from "./sidwave18/fastVolumeDigi.js";
-import { addDigiPlayer, digiCyclesPerCall, digiDataAsm, digiPeakCycles, digiPeriod, validateDigiRate } from "./sidwaveDigi.js";
+import { addDigiPlayer, digiCyclesPerCall, digiDataAsm, digiDataBytes, digiPeakCycles, digiPeriod, validateDigiRate } from "./sidwaveDigi.js";
 import { buildSamplerBank, SAMPLER_OPCODE, samplerCommandCycles, samplerEmbeddedBytes, samplerFrameCommands, samplerFrames, samplerFrameWrites, samplerHits, samplerPlayerAsm, type SamplerBank, type SamplerBankEntry, type SamplerConfig, type SamplerEvents, type SamplerSpan } from "./sidwaveSampler.js";
 import { AssemblyError } from "6502-toolkit/assembler";
 import { sectionBarBeats, tickShare, type GlobalTable } from "./sidwave.js";
@@ -569,7 +569,7 @@ function lintPlan(doc: ParsedSidwave, arrangement: Arrangement): void {
 
 /** The error of a song that does not fit below $D000. `streamStart` is where the stream data starts in the assembled player. */
 function checkMemoryFit({ streams, arrangement }: PreparedPlayer, streamStart: number): void {
-  const sampleBytes = [...(arrangement.samples?.defs.values() ?? [])].reduce((sum, sample) => sum + sample.data.length, 0);
+  const sampleBytes = arrangement.samples ? digiDataBytes(arrangement.samples) : 0;
   const bankBytes = samplerEmbeddedBytes(arrangement.sampler?.config);
   const projectedEnd = streamStart + streams.reduce((sum, st) => sum + st.length, 0) + sampleBytes + bankBytes;
   if (bankBytes && projectedEnd + 3 > SIDWAVE_MEMORY_END) {
@@ -743,7 +743,7 @@ function compilePlayer(doc: ParsedSidwave, options: SidwaveCompileOptions,
   const { loop, streams, arrangement, digiCycles, worstCaseCyclesPerCall, budgetAt, requiresTurbo, turboOnly, tightest } = prepared;
   // Check the size before assembling the streams.
   checkPlayerFits(prepared);
-  const sampleBytes = [...(arrangement.samples?.defs.values() ?? [])].reduce((sum, sample) => sum + sample.data.length, 0);
+  const sampleBytes = arrangement.samples ? digiDataBytes(arrangement.samples) : 0;
   const warnings: string[] = [];
   if (arrangement.findings) {
     lintPlan(doc, arrangement);

@@ -4,6 +4,7 @@
 // SIDWave Parser and Types
 
 import { oscillatorPeriod, validateOscillatorRate, type OscillatorDigi } from "./sidwave18/oscillatorDigi.js";
+import { packedBytes } from "./sidwave18/packedSamples.js";
 import { MAX_REGATE_CYCLES, MAX_START_LEVEL } from "./sidwave18/regate.js";
 import { FAST_VOLUME_MAX_RATE, validateFastVolume } from "./sidwave18/fastVolumeDigi.js";
 import { expandScore, find18Construct } from "./sidwave18/expand.js";
@@ -997,7 +998,7 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
   const totalBeats = starts[bars]!;
   if (raw === undefined) return;
   const path = "$.samples";
-  const root = requireObject(raw, path, ["rate", "defs", "voices", "triggers", "method", "on_voice"]);
+  const root = requireObject(raw, path, ["rate", "defs", "voices", "triggers", "method", "on_voice", "bits"]);
   const fast = root.method === "volume_fast";
   let rate = requireNumber(root.rate, path + ".rate", { min: 16, max: fast ? FAST_VOLUME_MAX_RATE : 8000, integer: true });
   if (root.method !== undefined && root.method !== "volume" && root.method !== "oscillator" && !fast) throw new SidwaveValidationError(path + ".method", "expected volume, volume_fast or oscillator");
@@ -1007,11 +1008,17 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
     if ((id - 1) % 3 === 0) throw new SidwaveValidationError(path + ".on_voice", "expected the second or third voice of a SID, such as 3; the player writes the first one while the filter moves");
     if (rate < 2000) throw new SidwaveValidationError(path + ".rate", "the oscillator method needs a rate of 2000..8000");
     // The period is a whole number of cycles; the samples are rendered at the rate that results.
-    const period = oscillatorPeriod(clock, rate);
-    oscillator = { chip: Math.floor((id - 1) / 3), channel: (id - 1) % 3, period, ...(musicVoices.includes(id) ? { shared: true } : {}) };
+    const bits = root.bits === undefined ? 8 : requireNumber(root.bits, path + ".bits", { min: 4, max: 8, integer: true });
+    if (bits !== 4 && bits !== 8) throw new SidwaveValidationError(path + ".bits", "expected 4 or 8");
+    const packed = bits === 4;
+    const period = oscillatorPeriod(clock, rate, packed);
+    oscillator = { chip: Math.floor((id - 1) / 3), channel: (id - 1) % 3, period, ...(musicVoices.includes(id) ? { shared: true } : {}), ...(packed ? { packed } : {}) };
     validateOscillatorRate(oscillator, clock, rate);
     rate = clock / period;
   } else if (root.on_voice !== undefined) throw new SidwaveValidationError(path + ".on_voice", "on_voice belongs to method: oscillator");
+  else if (root.bits !== undefined) throw new SidwaveValidationError(path + ".bits", "bits belongs to method: oscillator");
+  /** Bytes of a sample in memory. */
+  const stored = (sample: RenderedSample): number => oscillator?.packed ? packedBytes(sample.sampleCount) : sample.data.length;
   const sources = new Map<string, unknown>();
   const defs = new Map<string, RenderedSample>();
   let totalBytes = 0;
@@ -1019,7 +1026,7 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
     try {
       sources.set(name, value);
       const sample = oscillator ? renderOscillatorSample(value, rate, oscillator.period, 0, readOptions) : renderSample(value, rate, readOptions, fast ? FAST_VOLUME_MAX_RATE : undefined);
-      totalBytes += sample.data.length;
+      totalBytes += stored(sample);
       if (totalBytes > 0xc800) {
         throw new Error(`Sample data needs ${totalBytes} bytes and cannot fit below $D000. Use a lower rate or shorter samples`);
       }
@@ -1084,7 +1091,7 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
             played = `${name}<${pitch > 0 ? "+" : ""}${pitch}>`;
             if (!defs.has(played)) {
               const sample = renderOscillatorSample(sources.get(name), rate, oscillator.period, pitch, readOptions);
-              totalBytes += sample.data.length;
+              totalBytes += stored(sample);
               if (totalBytes > 0xc800) throw new SidwaveValidationError(triggerPath, `the sample data with its pitched copies needs ${totalBytes} bytes and cannot fit below $D000`);
               defs.set(played, sample);
             }
