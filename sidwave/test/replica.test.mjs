@@ -103,6 +103,17 @@ test("an audible reconstruction of a tune with sweeps, drums, bends and several 
   assert.equal(report.score, 100);
 });
 
+test("an audible reconstruction keeps a pulse width of 1 and turns ring modulation off within a note", { timeout: 120_000 }, async () => {
+  const tune = base();
+  tune.instruments.lead = { waveform: "tri", ring: true, adsr: [0, 4, 12, 4], hard_restart: { frames: 1 }, wavetable: [{ wave: "tri", frames: 6 }, { wave: "tri", ring: false, frames: 6 }, { wave: "tri", ring: false, note: "+12", frames: 1 }] };
+  tune.instruments.bass = { waveform: "pulse", adsr: [0, 4, 12, 4], hard_restart: { frames: 1 }, pulsetable: { steps: [{ set: 0.00025, frames: 1 }, { add: 255, frames: 1 }, { add: 64, frames: 20 }] } };
+  const original = input(tune);
+  const engine = sharedEngine();
+  const result = await reconstructSid(original.bytes, { engine, seconds: 5, audible: true });
+  const { report } = await judgeReplica({ bytes: original.bytes }, input(result.score), { seconds: 4, engine, audioEngine: engine, registersOnly: true });
+  assert.equal(report.score, 100, JSON.stringify(report.groups.slice(0, 3)));
+});
+
 test("an audible reconstruction gets samples of a voice back as samples of the score", { timeout: 120_000 }, async () => {
   const tune = base();
   tune.voices.pop();

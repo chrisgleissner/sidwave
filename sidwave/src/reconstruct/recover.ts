@@ -1263,6 +1263,9 @@ function cutTable(table: { steps: unknown[]; loop?: number }): void {
   if (table.loop !== undefined && table.loop >= MAX_TABLE_STEPS) delete table.loop;
 }
 
+/** The duty cycle that gives the pulse width register the value 1. */
+const PULSE_WIDTH_ONE = 0.00025;
+
 function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, restart: RestartInfo, speed: number,
   gap: { unsupported: Array<{ kind: string; detail: string }>; filterRecovered?: boolean }, vibrato?: VibratoFit, regSteps = false): Record<string, unknown> {
   const first = program[0]!;
@@ -1338,6 +1341,14 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
     if (wholeFrames > 0 && restart.silent) hr.wave = "none";
     inst.hard_restart = hr;
   }
+  // A step without `ring` or `sync` takes the setting of the instrument, so a step that turns one off has to say so.
+  for (const step of (inst.wavetable ?? []) as Array<Record<string, unknown>>) {
+    if (inst.ring && !step.ring) step.ring = false;
+    if (inst.sync && !step.sync) step.sync = false;
+  }
+  // The language reads a pulse width of up to 1 as a fraction of the period, so the register value 1 is written as one.
+  if (inst.pulse_width === 1) inst.pulse_width = PULSE_WIDTH_ONE;
+  for (const step of ((inst.pulsetable as { steps?: Array<Record<string, unknown>> } | undefined)?.steps ?? [])) if (step.set === 1) step.set = PULSE_WIDTH_ONE;
   return inst;
 }
 
@@ -1611,7 +1622,7 @@ function heardCalls(instrument: Record<string, any>): HeardCall[] {
   const pulses: number[] = [];
   let pulse = 0;
   for (const step of steps(instrument.pulsetable)) {
-    if (step.set !== undefined) pulse = step.set;
+    if (step.set !== undefined) pulse = step.set <= 1 ? step.set * 4096 : step.set;
     for (let k = 0; k < (step.calls ?? 1); k++) { if (step.add !== undefined) pulse += step.add; pulses.push(pulse); }
   }
   const calls: HeardCall[] = [];
@@ -1625,7 +1636,7 @@ function heardCalls(instrument: Record<string, any>): HeardCall[] {
     }
     for (let k = 0; k < (step.calls ?? 1); k++) {
       if (step.add !== undefined) { if (kind !== "reg") kind = "add"; pitch += step.add; }
-      calls.push({ wave: `${step.wave ?? instrument.waveform}${step.test ? "!" : ""}`, gate: step.gate !== false, kind, pitch, pulse: pulses[Math.min(calls.length, pulses.length - 1)] ?? 0 });
+      calls.push({ wave: `${step.wave ?? instrument.waveform}${step.test ? "!" : ""}${step.ring ?? instrument.ring ? "r" : ""}${step.sync ?? instrument.sync ? "s" : ""}`, gate: step.gate !== false, kind, pitch, pulse: pulses[Math.min(calls.length, pulses.length - 1)] ?? 0 });
     }
   }
   return calls.length ? calls : [{ wave: instrument.waveform, gate: true, kind, pitch, pulse }];
