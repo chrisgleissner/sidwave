@@ -11,12 +11,6 @@ import { steadyRegate } from "./regate.js";
 
 /** Registers of one SID that the player writes. */
 const REGISTERS = 25;
-/** Voice by voice: envelope, control register, pulse width and frequency; then the filter and the volume. */
-const ORDER = [...[0, 7, 14].flatMap((voice) => [6, 5, 4, 3, 2, 1, 0].map((register) => voice + register)), 21, 22, 23, 24];
-
-/** The same with the control register before the envelope (`player.gate_first`). */
-const GATE_FIRST = ORDER.map((register) => register < 21 ? [4, 5, 6, 3, 2, 1, 0][6 - register % 7]! + 7 * Math.floor(register / 7) : register);
-
 /**
  * `player.gate_first` without `steady_writes`: the code of a voice writes the control register before the envelope. The
  * envelope counter of the SID runs at the release rate until the gate goes on. When a slower release is written before the
@@ -32,7 +26,7 @@ export function gateFirst(code: string): string {
 
 /** Cycles per call for `sids` chips. */
 export function steadyWritesCycles(sids: number): number {
-  return 20 + sids * (ORDER.length * 8 + 3 * 17);
+  return 20 + sids * (REGISTERS * 8 + 3 * 17);
 }
 
 const hex = (value: number): string => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -48,7 +42,18 @@ export function steadyWrites(asm: string, addresses: readonly number[], regate =
   // The gate goes off before the envelope changes. The other way round a new attack rate would already act on a note that still
   // rises. Both ways take the same time.
   const release = (address: number, copy: number, id: string): string => `  lda sid_copy+${copy + 4}\n  lsr\n  bcs gated_${id}\n  asl\n  sta ${hex(address + 4)} ; steady\n  jmp released_${id}\ngated_${id}:\n  nop\n  nop\n  nop\n  nop\nreleased_${id}:\n`;
-  const send = addresses.flatMap((address, i) => (controlFirst ? GATE_FIRST : ORDER).map((register) => `${regate && register < 21 && register % 7 === (controlFirst ? 4 : 6) ? steadyRegate(i, Math.floor(register / 7)) : ""}${!controlFirst && register < 21 && register % 7 === 6 ? release(address + register - 6, i * REGISTERS + register - 6, `${i}_${register}`) : ""}  lda sid_copy+${i * REGISTERS + register}\n  sta ${hex(address + register)} ; steady\n`)).join("");
+  const write = (chip: number, register: number): string => `  lda sid_copy+${chip * REGISTERS + register}\n  sta ${hex(addresses[chip]! + register)} ; steady\n`;
+  const before = (chip: number, voice: number): string => `${regate ? steadyRegate(chip, voice) : ""}${controlFirst ? "" : release(addresses[chip]! + 7 * voice, chip * REGISTERS + 7 * voice, `${chip}_${7 * voice + 6}`)}`;
+  // The code of `flattenVoices` tells which voices had an event. The envelope of the others is already in the SID.
+  const events = asm.includes("\nv_env: "), still = asm.includes("\nv_volume: ");
+  const voiceWrites = (chip: number, voice: number): string => {
+    const envelope = `${before(chip, voice)}${(controlFirst ? [4, 5, 6] : [6, 5]).map((register) => write(chip, 7 * voice + register)).join("")}`, id = 3 * chip + voice;
+    const rest = (events || !controlFirst ? [4, 3, 2, 1, 0] : [3, 2, 1, 0]).map((register) => write(chip, 7 * voice + register)).join("");
+    return `${events ? `  lda v_env+${id}\n  beq env_sent${id}\n  lda #0\n  sta v_env+${id}\n${envelope}env_sent${id}:\n` : envelope}${rest}`;
+  };
+  const common = (chip: number): string => [21, 22, 23, 24].map((register) => write(chip, register)).join("");
+  const send = addresses.map((_, chip) => `${[0, 1, 2].map((voice) => voiceWrites(chip, voice)).join("")}${still ? "" : common(chip)}`).join("");
+  const shared = still ? `  lda v_volume\n  beq volume_sent\n  lda #0\n  sta v_volume\n${addresses.map((_, chip) => common(chip)).join("")}volume_sent:\n` : "";
 
   // `global_table`, `player.start` and `player.init` write a SID by its address. Init also has to reach the copy.
   code = code.replace(/^ {2}sta \$([0-9A-F]{4})( ; init| ; start)?$/gm, (line, digits: string, kind?: string) => {
@@ -56,9 +61,13 @@ export function steadyWrites(asm: string, addresses: readonly number[], regate =
     const sid = addresses.findIndex((base) => address >= base && address < base + REGISTERS);
     if (sid < 0) return line;
     const copy = `  sta sid_copy+${sid * REGISTERS + address - addresses[sid]!}`;
-    return kind === " ; init" ? `${line}\n${copy}` : copy;
+    if (kind === " ; init") return `${line}\n${copy}`;
+    // A write of `player.start` is no event of the voice.
+    const register = (address - addresses[sid]!) % REGISTERS, voice = 3 * sid + Math.floor(register / 7);
+    const mark = register >= 21 ? still ? "\n  inc v_volume" : "" : events && register % 7 >= 5 ? `\n  inc v_env+${voice}` : "";
+    return copy + mark;
   });
-  code = once(code, "\nplay:\n", `\nplay_steady:\n  lda $01\n  pha\n  lda #$36\n  sta $01\n${send}  pla\n  sta $01\nplay:\n`);
+  code = once(code, "\nplay:\n", `\nplay_steady:\n  lda $01\n  pha\n  lda #$36\n  sta $01\n${send}${shared}  pla\n  sta $01\nplay:\n`);
 
   // Init and the end of a song that plays once write the SID itself and the copy; everything else writes the copy.
   code = once(code, "ini_chips:\n  jsr chip_base\n", "ini_chips:\n  jsr chip_sid\n");

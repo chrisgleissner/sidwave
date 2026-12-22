@@ -22,6 +22,7 @@ import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures }
 import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidwave16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidwave18/finePitch.js";
 import { compactInstrumentColumns } from "./sidwave18/compactColumns.js";
+import { flattenVoices } from "./sidwave18/flatVoices.js";
 import { skipStillVoices } from "./sidwave18/stillVoices.js";
 import { buildPulseDictionary, pulseDictionaryCode } from "./sidwave18/pulseDictionary.js";
 import { gateFirst, steadyWrites, steadyWritesCycles } from "./sidwave18/steadyWrites.js";
@@ -660,13 +661,7 @@ function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, t
   const { calls, aligned } = measuredCalls(arrangement, loop);
   if (calls > MEASURED_MAX_CALLS) return undefined;
   const extra = aligned ? 0 : (arrangement.globalTables ?? []).reduce((sum, { table }) => sum + GLOBAL_TABLE_VARIATION_CYCLES + (table.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0), 0);
-  const prg = assemblePlayer(buildPlayerAsm(arrangement, streams, loop, turboOnly), { fileName: "sidwave_player.asm", loadAddress: SIDWAVE_LOAD_ADDRESS }).prg;
-  const mem = new Uint8Array(0x10000);
-  mem.set(prg.subarray(2), SIDWAVE_LOAD_ADDRESS);
-  mem[1] = 0x37;
-  mem[0xdd04] = 0xff; // the oscillator method waits for room before its next NMI
-  const cpu = new Cpu6502(mem);
-  cpu.call(SIDWAVE_INIT_ADDRESS);
+  const cpu = playerInMemory(buildPlayerAsm(arrangement, streams, loop, turboOnly));
   const sampled = sampleCalls(arrangement);
   let worst = 0;
   for (let i = 0, late = 0; i < calls; i++) {
@@ -677,6 +672,38 @@ function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, t
     if (late > queue.latest) return undefined;
   }
   return worst + extra;
+}
+
+/** Delay of a player call that is heard on a note with a short attack, and calls that show how often it occurs. */
+const LATE_CYCLES = 1500;
+const LATE_CALLS = 5000;
+
+/**
+ * The share of player calls that start late because the calls before them took longer than their period, without the time
+ * of samples. Undefined for a score that is not measured, as in measurePlayerCycles.
+ */
+export function lateCallShare(doc: ParsedSidwave): number | undefined {
+  const { arrangement, streams, turboOnly } = preparePlayer(doc, { loop: true });
+  if (arrangement.songs || arrangement.effects || arrangement.samples || !arrangement.chips) return undefined;
+  const cpu = playerInMemory(buildPlayerAsm(arrangement, streams, true, turboOnly)), free = CLOCK_HZ[arrangement.system] / arrangement.fps * (1 - VIDEO_SHARE);
+  let count = 0;
+  for (let i = 0, late = 0; i < LATE_CALLS; i++) {
+    late = Math.max(0, late + cpu.call(SIDWAVE_PLAY_ADDRESS) - free);
+    if (late > LATE_CYCLES) count += 1;
+  }
+  return count / LATE_CALLS;
+}
+
+/** The emulated CPU with a player in memory, after its init call. */
+function playerInMemory(asm: string): Cpu6502 {
+  const prg = assemblePlayer(asm, { fileName: "sidwave_player.asm", loadAddress: SIDWAVE_LOAD_ADDRESS }).prg;
+  const mem = new Uint8Array(0x10000);
+  mem.set(prg.subarray(2), SIDWAVE_LOAD_ADDRESS);
+  mem[1] = 0x37;
+  mem[0xdd04] = 0xff; // the oscillator method waits for room before its next NMI
+  const cpu = new Cpu6502(mem);
+  cpu.call(SIDWAVE_INIT_ADDRESS);
+  return cpu;
 }
 
 /** Throws when the player does not fit its call period at 1 MHz. Returns the measured worst call when only the measurement shows that it fits. */
@@ -5104,7 +5131,7 @@ c_ret:
   const code = finish(L.join("\n"));
   // Scores before 1.8 keep their bytes.
   const timed = catchesUp(arr) ? withCatchUp(code, arr.callSpacing) : code;
-  return arr.steadyWrites ? steadyWrites(skipStillVoices(timed, Array.from({ length: channels }, (_, i) => Math.floor(i / 3) * 25 + (i % 3) * 7)), arr.chips!.map((chip) => chip.address), hasRegate, arr.gateFirst) : arr.gateFirst ? gateFirst(timed) : timed;
+  return arr.steadyWrites ? steadyWrites(flattenVoices(skipStillVoices(timed, Array.from({ length: channels }, (_, i) => Math.floor(i / 3) * 25 + (i % 3) * 7)), channels), arr.chips!.map((chip) => chip.address), hasRegate, arr.gateFirst) : arr.gateFirst ? gateFirst(timed) : timed;
 }
 
 /** Above this many calls per second a single slow call can last longer than the time between two calls. */
@@ -5171,7 +5198,8 @@ due_again:
   bne due_again
   lda $DC0D
   jsr due_ticks
-  beq due_done
+  beq due_near
+due_late:
   sta due_more
 ${spacing ? `  jsr due_calls
   beq due_done
@@ -5181,6 +5209,23 @@ due_none:
   lda #0
   sta due_more
 due_done:
+  rts
+; The host reads $DC0D after the play call. An interrupt that comes just before that would be lost, and its call would come
+; one distance late. Within 256 cycles of the next interrupt the player waits for it. The count ends the wait when the timer stands.
+due_near:
+  lda $DC05
+  beq due_wait_next
+  ; An underflow since the last look is in the count now, and the next one is far.
+  jsr due_ticks
+  bne due_late
+  rts
+due_wait_next:
+  ldx #9
+due_close:
+  jsr due_ticks
+  bne due_late
+  dex
+  bne due_close
   rts
 ${spacing ? `due_spaced:
   jsr due_calls

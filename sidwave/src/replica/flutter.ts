@@ -21,13 +21,17 @@ const LEAST_CYCLES = 300;
 const QUIET = 32;
 const ATTACK_STEPS = 1;
 
-interface Quantity { name: string; unit: string; /** Smallest jump. */ jump: number; /** Largest difference of the mean value; for a pulse width 4 % of the period. */ mean: number; value(freq: number, pulse: number, control: number): number | undefined }
-/** Pitch register of 20 Hz. A slower oscillator has no pitch, and in semitones it would be far below every other value. */
+interface Quantity { name: string; unit: string; /** Smallest jump. */ jump: number; /** Another quantity whose jumps count as well: the way to a value that this one leaves out. */ with?: string; /** Largest difference of the mean value; for a pulse width 4 % of the period. */ mean: number; value(freq: number, pulse: number, control: number): number | undefined }
+/**
+ * Pitch register of 20 Hz. A slower oscillator has no pitch. In semitones it would be far below every other value, so that a
+ * millisecond of it would move the mean value. How long a voice has no pitch is compared on its own.
+ */
 const LOWEST_PITCH = 340;
 /** A voice without a waveform, or whose oscillator the TEST bit stops, has no pitch and no pulse width. */
 const sounds = (control: number): boolean => (control & 0xf0) !== 0 && !(control & 8);
 const QUANTITIES: Quantity[] = [
-  { name: "pitch", unit: "semitones", jump: 1, mean: 0.75, value: (freq, _, control) => freq && sounds(control) ? 12 * Math.log2(Math.max(LOWEST_PITCH, freq)) : undefined },
+  { name: "pitch", unit: "semitones", jump: 1, with: "share without a pitch", mean: 0.75, value: (freq, _, control) => freq >= LOWEST_PITCH && sounds(control) ? 12 * Math.log2(freq) : undefined },
+  { name: "share without a pitch", unit: "of the time", jump: 1, with: "pitch", mean: 0.08, value: (freq, _, control) => sounds(control) ? Number(freq < LOWEST_PITCH) : undefined },
   { name: "pulse width", unit: "register units", jump: 100, mean: 160, value: (_, pulse, control) => sounds(control) && control & 0x40 ? pulse : undefined },
   { name: "share of noise", unit: "of the time", jump: 1, mean: 0.08, value: (_, __, control) => sounds(control) ? Number((control & 0x80) !== 0) : undefined },
 ];
@@ -102,8 +106,10 @@ export function compareFlutter(a: Trace, b: Trace, original: Timeline, replica: 
   const [x, y] = [partsOf(a, chips, windows, sounding), partsOf(b, chips, windows, sounding)], result: Difference[] = [];
   for (let voice = 0; voice < 3 * chips; voice += 1) for (let window = 0; window < windows; window += 1) {
     if (sounding[voice]![(window + 1) * steps]! - sounding[voice]![window * steps]! < 0.8 * steps) continue;
-    QUANTITIES.forEach(({ name, unit, mean }, q) => {
-      const [m, n] = [x[voice]![q]![window]!, y[voice]![q]![window]!], most = Math.max(m.jumps, n.jumps);
+    QUANTITIES.forEach(({ name, unit, mean, with: other }, q) => {
+      const partner = QUANTITIES.findIndex((quantity) => quantity.name === other);
+      const [m, n] = [x, y].map((parts): Part => ({ ...parts[voice]![q]![window]!, jumps: parts[voice]![q]![window]!.jumps + (parts[voice]![partner]?.[window]?.jumps ?? 0) })) as [Part, Part];
+      const most = Math.max(m.jumps, n.jumps);
       if (most < JUMPS_PER_SECOND * WINDOW_SECONDS || !m.time || !n.time) return;
       const rate = Math.abs(m.jumps - n.jumps) / most / RATE_SHARE, apart = n.sum / n.time - m.sum / m.time, times = Math.max(rate, Math.abs(apart) / mean);
       if (times <= 1) return;

@@ -375,13 +375,59 @@ function withSweeps(regs: Uint8Array, before: Uint8Array, at: Uint8Array, behind
   return regs;
 }
 
+/** Share of the calls in which a voice changes its frequency or its control register, above which two of its calls become one. */
+const BUSY_SHARE = 0.5;
+/** Largest usual step of a pulse width that moves in most calls and may move every second call instead. */
+const SMALL_PULSE_STEP = 100;
+
+/**
+ * The IR of a tune that is called at even distances of `period` cycles, in which the voices that change in most calls change in
+ * every second call. The other voices keep the time of each change. A voice that does not change costs the player little
+ * time, so such a score often fits at the full call rate where the whole one does not. Undefined when no voice is that busy.
+ */
+export function joinBusyVoices(ir: FrameIr, period: number): FrameIr | undefined {
+  const pairs = [0, 1].map((phase) => {
+    const joined = joinCalls(ir, 2, period, phase).calls;
+    let at = 0;
+    const groups = ir.calls.map((call) => { while (joined[at + 1] && joined[at + 1]!.startCycle <= call.startCycle + period / 4) at += 1; return at; });
+    return { joined, groups };
+  });
+  const calls = ir.calls.map((call) => ({ ...call, sids: call.sids.map((sid) => ({ ...sid, regs: Uint8Array.from(sid.regs), attacks: { ...sid.attacks }, control: [...sid.control] as IrSidState["control"] })) }));
+  let found = false;
+  for (let s = 0; s < ir.sidCount; s += 1) for (const voice of [0, 1, 2] as const) {
+    const first = 7 * voice, control = controlRegister(voice), attacks = [0, 0], steps: number[] = [];
+    let busy = 0;
+    ir.calls.forEach((call, i) => {
+      const regs = call.sids[s]!.regs, before = ir.calls[i - 1]?.sids[s]!.regs ?? NO_REGISTERS;
+      if ([first, first + 1, control].some((register) => regs[register] !== before[register])) busy += 1;
+      const step = Math.abs((regs[first + 2]! | regs[first + 3]! << 8) - (before[first + 2]! | before[first + 3]! << 8));
+      if (step) steps.push(step);
+      if (regs[control]! & 1 && !(before[control]! & 1)) attacks[pairs[0]!.groups[i] === pairs[0]!.groups[i - 1] ? 1 : 0]! += 1;
+    });
+    const all = busy > BUSY_SHARE * ir.calls.length;
+    if (!all && !(steps.length > BUSY_SHARE * ir.calls.length && steps.sort((a, b) => a - b)[steps.length >> 1]! < SMALL_PULSE_STEP)) continue;
+    found = true;
+    const { joined, groups } = pairs[attacks[1]! > attacks[0]! ? 1 : 0]!;
+    calls.forEach((call, i) => {
+      const own = call.sids[s]!, from = joined[groups[i]!]!.sids[s]!, starts = groups[i] !== groups[i - 1];
+      for (let register = all ? first : first + 2; register < (all ? first + 7 : first + 4); register += 1) own.regs[register] = from.regs[register]!;
+      if (!all) return;
+      own.control[voice] = starts ? from.control[voice] : [];
+      delete own.attacks[voice];
+      const attack = starts ? from.attacks?.[voice] : undefined;
+      if (attack) own.attacks[voice] = attack;
+    });
+  }
+  return found ? { ...ir, calls } : undefined;
+}
+
 /**
  * The IR of a tune that is called at even distances of `period` cycles, with `size` calls joined to one: its registers
  * are those of the last call. The calls are joined so that as many attacks as possible lie in the first call of a group,
  * which keeps their time. Noise of a single call stays, because its hit would be missing otherwise,
  * and so do the peaks of a vibrato. A sweep takes the middle of the joined values.
  */
-export function joinCalls(ir: FrameIr, size: number, period: number): FrameIr {
+export function joinCalls(ir: FrameIr, size: number, period: number, fixedPhase?: number): FrameIr {
   const base = ir.calls[0]?.startCycle ?? 0;
   const slots = ir.calls.map((call) => Math.round((call.startCycle - base) / period));
   const starts = new Array<number>(size).fill(0);
@@ -392,7 +438,7 @@ export function joinCalls(ir: FrameIr, size: number, period: number): FrameIr {
       if (sid.regs[control]! & 1 && !(before && before.sids[s]!.regs[control]! & 1)) starts[slots[i]! % size]!++;
     }));
   });
-  const phase = starts.indexOf(Math.max(...starts));
+  const phase = fixedPhase ?? starts.indexOf(Math.max(...starts));
   const calls: IrCall[] = [];
   let group = -1;
   ir.calls.forEach((call, i) => {

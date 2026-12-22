@@ -540,3 +540,15 @@ test("two oscillators below the lowest pitch count as the same pitch", () => {
   assert.equal(found(4, 300), 0);
   assert.ok(found(4, 1200) > 0, "a pitch that can be heard still counts");
 });
+
+test("a short time without a pitch does not move the mean pitch, a longer one counts", () => {
+  // Ten times per second the oscillator nearly stops between two notes, for `still` milliseconds.
+  const trace = (still) => {
+    const writes = [[24, 15, 0], [5, 0, 0], [6, 0xf0, 0], [4, 0x41, 0.001]];
+    for (let k = 0; k < 40; k += 1) for (const [freq, at] of [[3, 0], [16821, still / 1000], [2103, 0.025], [16821, 0.05], [2103, 0.075]]) writes.push([0, freq & 255, 0.002 + k / 10 + at], [1, freq >> 8, 0.00202 + k / 10 + at]);
+    return { records: Float64Array.from(writes.flatMap(([reg, x, at]) => [0, reg, x, at * 985_248])), count: writes.length, clock: "PAL", originCycle: 0 };
+  };
+  const found = (a, b) => { const [x, y] = [trace(a), trace(b)]; return compareFlutter(x, y, buildTimeline(x, 4), buildTimeline(y, 4)).map(({ original }) => original.split(" jumps")[0]); };
+  assert.deepEqual(found(4.2, 6.5), []);
+  assert.ok(found(4.2, 20).includes("share without a pitch"));
+});

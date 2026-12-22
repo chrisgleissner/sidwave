@@ -12,10 +12,10 @@ import { MAX_SAMPLE_BYTES, findSampleStream, recoverSamples, withoutStream, type
 import { parseSidFile, type SidFile } from "../sidFile.js";
 import { SidwaveValidationError, parseSidwave } from "../sidwave.js";
 import { compileSidwaveBytes } from "../sidwaveOps.js";
-import { checkSidwaveCompiles } from "../sidwaveCompiler.js";
+import { checkSidwaveCompiles, lateCallShare } from "../sidwaveCompiler.js";
 import { psidClock, type SidEngine, type TraceResult } from "../engine/libsidplayfp.js";
 import { fdiff, REGISTER_CLASSES, type FDiffResult, type RegisterClass } from "./fdiff.js";
-import { buildIr, joinCalls, type FrameIr, type IrOptions, type IrClock } from "./ir.js";
+import { buildIr, joinBusyVoices, joinCalls, type FrameIr, type IrOptions, type IrClock } from "./ir.js";
 import { CALL_RATE_TOLERANCE, callGrid, leadingCalls, recoverScore, turned, withGlobalTable, type LanguageExtension, type RecoveredScore, type RecoverOptions, type UnsupportedFeature } from "./recover.js";
 
 /** What a user needs to know about a recovered score that does not fit one call period at 1 MHz. */
@@ -321,14 +321,41 @@ function withoutRepeats(trace: TraceResult): TraceResult {
   return { ...trace, records: Float64Array.from(kept), count: kept.length / 4 };
 }
 
-/** The recovered score with its `samples` block. */
-function withSamples(recovered: RecoveredScore, samples: RecoveredSamples): RecoveredScore {
-  // The interrupt of the samples writes the same registers, so the player cannot send them from a copy.
+/** The document of a recovered score whose player writes each register as soon as it knows the value. */
+function withoutSteadyWrites(recovered: RecoveredScore): Record<string, unknown> {
   const { steady_writes: steady, ...others } = (recovered.document.player ?? {}) as Record<string, unknown>;
   const player = { ...others, ...(steady && recovered.idleWrites !== undefined ? { idle_writes: recovered.idleWrites } : {}) };
   const { player: __, ...rest } = recovered.document;
   const spacing = rest.call_spacing as number[] | undefined;
-  const document = { ...rest, ...(steady && spacing ? { call_spacing: turned(spacing, 1) } : {}), ...(Object.keys(player).length ? { player } : {}), samples: samples.block };
+  return { ...rest, ...(steady && spacing ? { call_spacing: turned(spacing, 1) } : {}), ...(Object.keys(player).length ? { player } : {}) };
+}
+
+/** Share of late calls above which `steady_writes` is compared with the other way to write. */
+const FEW_LATE_CALLS = 0.01;
+
+/**
+ * The score without `steady_writes` when more of its calls are in time then. Sending the copy of the registers takes time,
+ * and a call that comes late writes all registers late.
+ */
+export function withFewerLateCalls(recovered: RecoveredScore): RecoveredScore {
+  if (!(recovered.document.player as { steady_writes?: boolean } | undefined)?.steady_writes) return recovered;
+  const document = withoutSteadyWrites(recovered), text = formatSidwave(YAML.stringify(document));
+  try {
+    const late = lateCallShare(parseSidwave(recovered.text));
+    if (late === undefined || late <= FEW_LATE_CALLS) return recovered;
+    const other = lateCallShare(parseSidwave(text));
+    return other !== undefined && other < late ? { ...recovered, document, text } : recovered;
+  } catch (error) {
+    // A score that does not compile is reported where it is compared with the tune.
+    if (!(error instanceof Error)) throw error;
+    return recovered;
+  }
+}
+
+/** The recovered score with its `samples` block. */
+function withSamples(recovered: RecoveredScore, samples: RecoveredSamples): RecoveredScore {
+  // The interrupt of the samples writes the same registers, so the player cannot send them from a copy.
+  const document = { ...withoutSteadyWrites(recovered), samples: samples.block };
   const unsupported = recovered.unsupported.filter((u) => u.kind !== "non_periodic_writes");
   if (samples.dropped) unsupported.push({ kind: "samples", detail: `${samples.dropped.toFixed(1)} s of samples do not fit in memory and were left out`, evidence: { bytes: samples.bytes } });
   return { ...recovered, document, text: formatSidwave(YAML.stringify(document)), unsupported };
@@ -422,7 +449,13 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   // A player that is called more often than 1 MHz allows for this one: two to four of its calls become one.
   const tick = recovered.callGrid.playPeriodCycles;
   if (options.audible && original.clockHz / tick > JOINED_RATE && !recovered.document.call_spacing && (original.clockHz / tick > MOST_CALLS || needsTurbo(recovered.text))) {
-    for (const size of [2, 3, 4]) {
+    // The voices that change in most calls are the first to change less often.
+    const calmer = original.clockHz / tick <= MOST_CALLS ? joinBusyVoices(original, tick) : undefined;
+    const same = calmer ? recoverScore(calmer, { title: options.title, audible: true, sids, ...(gateFirst ? { gateFirst } : {}) }) : undefined;
+    if (calmer && same && !needsTurbo(same.text)) {
+      original = calmer;
+      recovered = same;
+    } else for (const size of [2, 3, 4]) {
       if (original.clockHz / tick / size > MOST_CALLS) continue;
       const joined = joinCalls(original, size, tick);
       const slower = recoverScore(joined, { title: options.title, audible: true, sids, ...(gateFirst ? { gateFirst } : {}) });
@@ -434,6 +467,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   }
   // One filter serves all voices of a tune, so an audible recovery writes it as one table instead of once per instrument.
   if (options.audible) recovered = withGlobalTable(original, recovered) ?? recovered;
+  if (options.audible && !stream) recovered = withFewerLateCalls(recovered);
   if (stream) {
     const tick = recovered.callGrid.playPeriodCycles, spacing = recovered.document.call_spacing as number[] | undefined;
     const ticks = spacing?.reduce((sum, gap) => sum + gap, 0) ?? 1;
