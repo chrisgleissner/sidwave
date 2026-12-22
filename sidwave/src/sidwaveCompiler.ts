@@ -4853,7 +4853,39 @@ c_ret:
   }
   if (ua) L.push(ua.bank);
   L.push(`prg_end:`);
-  return finish(L.join("\n"));
+  const code = finish(L.join("\n"));
+  // Only `call_rate` gives a rate that is not a whole number of calls per frame.
+  return arr.fps > CATCH_UP_CALL_RATE && Math.abs(arr.fps - sidwaveFrameRate(arr.system) * arr.speed) > 1e-6 ? withCatchUp(code) : code;
+}
+
+/** Above this many calls per second a single slow call can last longer than the time between two calls. */
+const CATCH_UP_CALL_RATE = 90;
+
+/**
+ * The host acknowledges the timer after the play call, so a timer interrupt that arrives while a call takes too long is
+ * lost and the song falls behind. The player clears the flag when it starts, looks at it when it ends, and then plays the
+ * missed call at once. It does so at most twice, so that a song that is too slow on average does not block the machine.
+ */
+function withCatchUp(code: string): string {
+  const callers = /^( {2}j(?:sr|mp)) play$/gm;
+  if (code.split("\nplay:\n").length !== 2 || !callers.test(code)) throw new Error("the player no longer has one play routine with callers");
+  // `player.start` rewrites the first instruction of `play`, so the routine keeps its name and its callers move.
+  return code.replace(callers, "$1 play_due").replace("\nplay:\n", `
+play_due:
+  lda $DC0D
+  jsr play
+  lda $DC0D
+  lsr a
+  bcc play_done
+  jsr play
+  lda $DC0D
+  lsr a
+  bcc play_done
+  jmp play
+play_done:
+  rts
+play:
+`);
 }
 
 const VOICE_VARS = [

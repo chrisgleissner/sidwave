@@ -425,6 +425,8 @@ export interface CallGrid {
   maxOffsetCycles: number;
   /** Rows that no IR call starts: player calls that wrote nothing, which hold the registers of the call before. */
   filledRows: number;
+  /** Calls that share the row of the call before, because the writes of one player call formed two groups. */
+  joined?: number;
 }
 
 /** A spacing of at least this many median periods counts as that many player calls when the gaps are counted. */
@@ -520,6 +522,9 @@ function writtenSpacing(ir: FrameIr, from: number): number {
   return spacings[Math.floor(COMMON_SPACING_OUTLIERS * spacings.length)] ?? 0;
 }
 
+const sameGates = (a: FrameIr["calls"][number], b: FrameIr["calls"][number]): boolean =>
+  a.sids.every((sid, i) => [4, 11, 18].every((reg) => (sid.regs[reg]! & 1) === (b.sids[i]!.regs[reg]! & 1)) && b.sids[i]!.control.every((list) => list.every((c) => (c & 1) === (list[0]! & 1))));
+
 /**
  * Places the IR calls from `from` on the player calls of the score. Every row is anchored to absolute time: a call takes
  * the row after the previous call while that row lies within half a row of its start time, and otherwise the row nearest
@@ -548,16 +553,21 @@ export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number, e
   const rowCycles = retimed ? ir.frameCycles / speed : period;
   const rows = new Int32Array(n);
   let maxOffsetCycles = 0;
+  let joined = 0;
   for (let k = 1; k < n; k++) {
     const at = (calls[from + k]!.startCycle - calls[from]!.startCycle) / rowCycles;
     const next = rows[k - 1]! + 1;
-    rows[k] = Math.abs(next - at) <= 0.5 ? next : Math.max(next, Math.round(at));
+    // A player call whose writes form two groups makes two IR calls, and all rows after it would stay one too late. With
+    // the exact rate such a call joins the row before it, unless a gate changes there.
+    const joins = exactRate && !retimed && next - at >= 1 && sameGates(calls[from + k - 1]!, calls[from + k]!);
+    if (joins) joined++;
+    rows[k] = joins ? rows[k - 1]! : Math.abs(next - at) <= 0.5 ? next : Math.max(next, Math.round(at));
     maxOffsetCycles = Math.max(maxOffsetCycles, Math.abs(rows[k]! - at) * rowCycles);
   }
   const rowCount = n ? rows[n - 1]! + 1 : 0;
   return {
     speed, callsPerFrame: rate, playPeriodCycles: period, periodSource: playPeriodCycles === undefined ? "measured" : "header",
-    rows, rowCount, retimed, sparse, rowCycles, maxOffsetCycles: Math.round(maxOffsetCycles), filledRows: rowCount - n,
+    rows, rowCount, retimed, sparse, rowCycles, maxOffsetCycles: Math.round(maxOffsetCycles), filledRows: rowCount - (n - joined), ...(joined ? { joined } : {}),
   };
 }
 
@@ -567,14 +577,21 @@ export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number, e
  * Returns the IR itself when every row has exactly one call.
  */
 export function onCallGrid(ir: FrameIr, from: number, grid: CallGrid): FrameIr {
-  if (grid.rowCount === grid.rows.length) return ir;
+  if (grid.rowCount === grid.rows.length && !grid.joined) return ir;
   const calls = ir.calls.slice(0, from);
   const base = ir.calls[from]!.startCycle;
   let k = 0;
   for (let row = 0; row < grid.rowCount; row++) {
     const startCycle = base + Math.round(row * grid.rowCycles);
     if (k < grid.rows.length && grid.rows[k] === row) {
-      const call = ir.calls[from + k++]!;
+      let call = ir.calls[from + k++]!;
+      while (k < grid.rows.length && grid.rows[k] === row) {
+        const more = ir.calls[from + k++]!;
+        call = { ...more, startCycle: call.startCycle, writes: call.writes + more.writes, sids: more.sids.map((sid, i) => {
+          const before = call.sids[i]!;
+          return { regs: sid.regs, written: before.written | sid.written, control: sid.control.map((list, v) => [...before.control[v]!, ...list]) as [number[], number[], number[]] };
+        }) };
+      }
       calls.push({ ...call, index: calls.length, startCycle, endCycle: startCycle + (call.endCycle - call.startCycle) });
     } else {
       const held = calls[calls.length - 1]!;
@@ -2235,8 +2252,11 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   // shortened for this note so that the score compiles. The shortening is reported as an unsupported hard restart.
   let shortenedRestarts = 0;
   for (const segs of segsByTrack) {
-    for (const seg of segs) {
-      const room = Math.floor((seg.length - speed) / speed) * speed;
+    for (const [i, seg] of segs.entries()) {
+      // The parts that continue a note belong to its length.
+      let length = seg.length;
+      for (let j = i + 1; segs[j]?.continues; j++) length += segs[j]!.length;
+      const room = Math.floor((length - speed) / speed) * speed;
       if (seg.restart.calls > 0 && !seg.phantom && !seg.continues && room < seg.restart.calls) {
         seg.restart = room > 0 ? { ...seg.restart, calls: room } : { calls: 0, ad: 0, sr: 0, test: false };
         shortenedRestarts++;

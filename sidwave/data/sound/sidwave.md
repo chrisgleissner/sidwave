@@ -1291,7 +1291,8 @@ timeline: [{ bars: 1, layers: { v1: a } }]
 ### Player calls per second
 
 `call_rate` (16..480) sets the player calls per second when they are not `speed` calls per video frame. One frame of a
-table, glide or delay is then `speed` calls. It cannot be combined with `songs`.
+table, glide or delay is then `speed` calls. It cannot be combined with `songs`. Above 90 calls per second, a call that
+lasts longer than the time between two calls does not slow the song down: the player makes up the missed call.
 
 ```yaml
 sidwave: 1.8
