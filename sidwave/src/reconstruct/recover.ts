@@ -1165,7 +1165,10 @@ function carryPulseWidths(segsByTrack: NoteSegment[][], tracks: Track[]): void {
     programs.add(`${first.pw}:${key}`);
     const { pw } = tracks[t]!;
     if (i === 0 || seg.start === 0 || first.pw !== pw[seg.start]) return;
-    const carry = relative(first.pw, pw[seg.start - 1]! - 2048) - 2048;
+    // The gate-off before a new attack stops the pulse table: at least one call before the note, or for its whole hard
+    // restart. What the tune adds in those calls is made up at the start of the note, or the widths would drift apart.
+    const stopped = seg.continues ? 0 : Math.max(1, r.calls);
+    const carry = relative(first.pw, pw[Math.max(0, seg.start - 1 - stopped)]! - 2048) - 2048;
     const group = alike.get(`${carry}:${key}`) ?? { segments: [], widths: new Set() };
     group.segments.push({ seg, carry });
     group.widths.add(first.pw);
@@ -1714,6 +1717,24 @@ export function clampRestarts(document: Record<string, unknown>, callsPerBeat: n
   return changed;
 }
 
+/**
+ * A step without `ring` or `sync` takes the setting of the instrument that plays it. The wavetable that a tie selects is
+ * played by the instrument of the note before, so its steps state both.
+ */
+function stateModulationOfTies(document: Record<string, unknown>): void {
+  const instruments = (document.instruments ?? {}) as Record<string, { ring?: boolean; sync?: boolean; wavetable?: Array<Record<string, unknown>> }>;
+  const kinds = (["ring", "sync"] as const).filter((kind) => Object.values(instruments).some((instrument) => instrument[kind]));
+  if (!kinds.length) return;
+  const selected = new Set<string>();
+  for (const voice of (document.voices ?? []) as Array<{ patterns?: Record<string, { groove?: unknown }> }>) {
+    for (const { groove } of Object.values(voice.patterns ?? {})) for (const entry of Array.isArray(groove) ? groove : []) {
+      const use = (entry as { set?: { wavetable?: { use?: string } } } | null)?.set?.wavetable?.use;
+      if (use) selected.add(use);
+    }
+  }
+  for (const name of selected) for (const step of instruments[name]?.wavetable ?? []) for (const kind of kinds) step[kind] ??= instruments[name]![kind] ?? false;
+}
+
 /** Removes `set: { table: { use } }` of instruments that lost this table to the budget: the note then plays on as it is. */
 function dropMissingTables(document: Record<string, unknown>): void {
   const instruments = document.instruments as Record<string, Record<string, unknown>> | undefined;
@@ -1730,6 +1751,7 @@ function dropMissingTables(document: Record<string, unknown>): void {
       });
     }
   }
+  stateModulationOfTies(document);
 }
 
 /** One player call of an instrument, for the comparison of two instruments. */

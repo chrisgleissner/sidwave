@@ -20,6 +20,7 @@ import { sectionBarBeats, type GlobalTable } from "./sidwave.js";
 import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures } from "./sidwave16/index.js";
 import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidwave16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidwave18/finePitch.js";
+import { compactInstrumentColumns } from "./sidwave18/compactColumns.js";
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidwave16/instruments.js";
 import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, recordColumn, setWithoutInstrument, tableIdentities } from "./sidwave18/instrumentRecords.js";
 import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_OPCODE, setCycles, type SetContext, type SetEvent } from "./sidwave16/player.js";
@@ -1402,6 +1403,8 @@ export interface Arrangement {
   idleSilent?: boolean;
   /** `player.idle_writes: control`: a voice that has not played a note writes only its control register. */
   idleControl?: boolean;
+  /** SIDWave 1.8: leave out the instrument columns that no code needs. */
+  compactColumns?: boolean;
   /** `player.start`: the register writes of the first player calls. */
   startSteps?: Array<Array<{ reg: number; value: number }>>;
   /** `player.init`: register writes at the end of init. */
@@ -1657,6 +1660,7 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
     ...(doc.player?.start ? { startSteps: doc.player.start } : {}),
     ...(doc.player?.init ? { initWrites: doc.player.init } : {}),
     ...(doc.globalTable ? { globalTable: doc.globalTable } : {}),
+    ...(doc.version === "1.8" ? { compactColumns: true } : {}),
     ...tunedNotes(doc),
   };
 }
@@ -4872,7 +4876,10 @@ c_ret:
   streams.forEach((s, i) => pushByteRows(T, `stream${i}`, s.map((b) => typeof b === "string" ? b : `$${hex2(b)}`)));
   if (arr.samples) L.push(includeSamples ? digiDataAsm(arr.samples) :
     [...arr.samples.defs.keys()].map((_, i) => `digi_data${i}:`).join("\n"));
-  const finish = (asm: string) => paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), asm);
+  const finish = (asm: string) => {
+    const complete = paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), asm);
+    return arr.compactColumns ? compactInstrumentColumns(complete) : complete;
+  };
   if (game) {
     L.push(`game_image_end:`, ...R, `game_ram_end:`);
     if (split) L.push(`* = $${game.dataOrigin!.toString(16).toUpperCase().padStart(4, "0")}`, `game_data:`, ...T, `game_data_end:`);
