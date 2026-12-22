@@ -711,7 +711,9 @@ export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number, e
     rows[k] = joins ? rows[k - 1]! : Math.abs(next - at) <= 0.5 ? next : Math.max(next, Math.round(at));
     maxOffsetCycles = Math.max(maxOffsetCycles, Math.abs(rows[k]! - at) * rowCycles);
   }
-  const spacing = exactRate && !retimed ? unevenSpacing(rows) : undefined;
+  // A player that runs once per frame and leaves free rows has calls that write nothing. Which ones depends on the notes, so
+  // their distances repeat only for a while.
+  const spacing = exactRate && !retimed && rate > 1 + CALL_RATE_TOLERANCE ? unevenSpacing(rows) : undefined;
   if (spacing) {
     const uneven = onSpacing(rows, spacing);
     const ticks = spacing.reduce((sum, gap) => sum + gap, 0);
@@ -974,7 +976,7 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
       });
     }
   }
-  // The player stops the tables of a note during the restart of the next one. When the pitch or the pulse width moves on in
+  // The player stops the tables of a note during the restart of the next one. When the pitch, the pulse width or the waveform moves on in
   // these calls, they become part of the note before, with their envelope, and the next note has no restart.
   const movesOn = new Set<NoteSegment>();
   if (audible) for (const next of segs.slice(1)) {
@@ -982,7 +984,8 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
     const before = next.start - 1;
     if (next.phantom || next.restart.regate || before < 1 || track.ad[before] !== track.ad[before - 1] || track.sr[before] !== track.sr[before - 1]) continue;
     for (let k = next.start - Math.max(1, next.restart.calls); k < next.start; k++) {
-      if (k > 0 && (track.freq[k] !== track.freq[k - 1] || (track.ctl[k]! & 0x40 && track.pw[k] !== track.pw[k - 1]))) movesOn.add(next);
+      if (k > 0 && (track.freq[k] !== track.freq[k - 1] || (track.ctl[k]! & 0x40 && track.pw[k] !== track.pw[k - 1])
+        || (!mute(k) && (track.ctl[k]! ^ track.ctl[k - 1]!) & 0xf6))) movesOn.add(next);
     }
     // With `regate` the player sends no gate-off of its own in the call before the attack, which would stop the tables.
     if (movesOn.has(next)) next.restart = { calls: 0, ad: 0, sr: 0, test: false, regate: true, ...(next.restart.level ? { level: next.restart.level } : {}) };

@@ -130,3 +130,21 @@ test("a tune with shaped attacks is recovered with the same fields and sounds th
     assert.equal(report.score, 100, JSON.stringify(report.groups[0]));
   }
 });
+
+test("a noise hit in the call before the next attack is recovered", async () => {
+  // Each note lasts ten calls. The table switches the gate off for the last one and changes the waveform there.
+  const engine = sharedEngine(), text = YAML.parse(score({ frames: 0, regate: true }, { player: { steady_writes: true }, length: 0.25, call_rate: 100 }));
+  text.instruments.a.wavetable = [{ wave: "saw", calls: 9 }, { wave: "noise", gate: false, calls: 1 }];
+  const sid = bytesOf(YAML.stringify(text)), { score: yaml } = await reconstructSid(sid, { engine, seconds: 6, audible: true });
+  const hits = async (bytes) => {
+    const { records, count } = await engine.trace({ sid: bytes, seconds: 5, clock: "PAL" });
+    let hits = 0, control = 0;
+    for (let i = 0; i < count; i += 1) if (records[4 * i + 1] === 4) {
+      if (records[4 * i + 2] === 0x80 && control !== 0x80) hits += 1;
+      control = records[4 * i + 2];
+    }
+    return hits;
+  };
+  const [original, recovered] = [await hits(sid), await hits(bytesOf(yaml))];
+  assert.ok(original > 20 && Math.abs(original - recovered) <= 1, `${recovered} of ${original} hits`);
+});

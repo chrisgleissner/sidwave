@@ -333,3 +333,14 @@ test("calls that seldom write do not count as uneven calls when they miss one ro
   // A tune that writes in all its calls and never on that row does call its player at uneven distances.
   assert.equal(unevenSpacing(Int32Array.from({ length: 1400 }, (_, row) => row).filter((row) => row % 5 < 2))?.join(), "1,4");
 });
+
+test("a player that runs once per frame and does not write in some calls keeps the frame as its call distance", () => {
+  // Rows 1 and 7 of twelve are free, as when a tune changes no register in these calls of a row pair.
+  const free = (period) => callGrid(trace(Array.from({ length: 600 }, (_, k) => k).filter((k) => k % 12 !== 1 && k % 12 !== 7).map((k) => 20_000 + k * period)), 0, undefined, true);
+  const grid = free(FRAME);
+  assert.equal(grid.spacing, undefined);
+  assert.equal(grid.rows.at(-1), 599);
+  assert.ok(Math.abs(grid.rowCycles - FRAME) < 1, `${grid.rowCycles} cycles`);
+  // At seven calls in five frames the same pattern is a player that is called at uneven distances.
+  assert.equal(free(FRAME * 5 / 7).spacing?.length, 5);
+});

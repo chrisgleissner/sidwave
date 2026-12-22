@@ -22,10 +22,12 @@ const QUIET = 32;
 const ATTACK_STEPS = 1;
 
 interface Quantity { name: string; unit: string; /** Smallest jump. */ jump: number; /** Largest difference of the mean value; for a pulse width 4 % of the period. */ mean: number; value(freq: number, pulse: number, control: number): number | undefined }
+/** Pitch register of 20 Hz. A slower oscillator has no pitch, and in semitones it would be far below every other value. */
+const LOWEST_PITCH = 340;
 /** A voice without a waveform, or whose oscillator the TEST bit stops, has no pitch and no pulse width. */
 const sounds = (control: number): boolean => (control & 0xf0) !== 0 && !(control & 8);
 const QUANTITIES: Quantity[] = [
-  { name: "pitch", unit: "semitones", jump: 1, mean: 0.75, value: (freq, _, control) => freq && sounds(control) ? 12 * Math.log2(freq) : undefined },
+  { name: "pitch", unit: "semitones", jump: 1, mean: 0.75, value: (freq, _, control) => freq && sounds(control) ? 12 * Math.log2(Math.max(LOWEST_PITCH, freq)) : undefined },
   { name: "pulse width", unit: "register units", jump: 100, mean: 160, value: (_, pulse, control) => sounds(control) && control & 0x40 ? pulse : undefined },
   { name: "share of noise", unit: "of the time", jump: 1, mean: 0.08, value: (_, __, control) => sounds(control) ? Number((control & 0x80) !== 0) : undefined },
 ];

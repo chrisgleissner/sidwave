@@ -526,3 +526,17 @@ test("jumps while the envelope is down are not heard", () => {
   const [x, y] = [trace(1113), trace(3000)];
   assert.deepEqual(compareFlutter(x, y, buildTimeline(x, 2), buildTimeline(y, 2)), []);
 });
+
+test("two oscillators below the lowest pitch count as the same pitch", () => {
+  const trace = (slow) => {
+    const writes = [[24, 15, 0], [5, 0, 0], [6, 0xf0, 0], [4, 0x81, 0.001]];
+    for (let k = 0; k < 400; k += 1) {
+      const freq = k % 2 ? slow : 8000, at = 0.002 + k / 200;
+      writes.push([0, freq & 255, at], [1, freq >> 8, at + 0.00002]);
+    }
+    return { records: Float64Array.from(writes.flatMap(([reg, x, at]) => [0, reg, x, at * 985_248])), count: writes.length, clock: "PAL", originCycle: 0 };
+  };
+  const found = (a, b) => { const [x, y] = [trace(a), trace(b)]; return compareFlutter(x, y, buildTimeline(x, 2), buildTimeline(y, 2)).length; };
+  assert.equal(found(4, 300), 0);
+  assert.ok(found(4, 1200) > 0, "a pitch that can be heard still counts");
+});
