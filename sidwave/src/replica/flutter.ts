@@ -7,7 +7,7 @@
 
 import type { TraceResult } from "../engine/types.js";
 import type { Difference } from "./differences.js";
-import { CLOCK, stepsIn, type Timeline } from "./timeline.js";
+import { CLOCK, STEP_SECONDS, stepsIn, type Timeline } from "./timeline.js";
 
 /** Length of the parts that are compared. */
 const WINDOW_SECONDS = 0.5;
@@ -17,8 +17,9 @@ const JUMPS_PER_SECOND = 40;
 const RATE_SHARE = 0.2;
 /** A register that holds a value for a shorter time is being written in two halves. */
 const LEAST_CYCLES = 300;
-/** Envelope level below which a voice does not count. */
-const QUIET = 12;
+/** Envelope level, 18 dB below the highest one, below which a voice does not count. */
+const QUIET = 32;
+const ATTACK_STEPS = 1;
 
 interface Quantity { name: string; unit: string; /** Smallest jump. */ jump: number; /** Largest difference of the mean value; for a pulse width 4 % of the period. */ mean: number; value(freq: number, pulse: number, control: number): number | undefined }
 /** A voice without a waveform, or whose oscillator the TEST bit stops, has no pitch and no pulse width. */
@@ -34,11 +35,29 @@ interface Part { jumps: number; time: number; sum: number }
 
 type Trace = Pick<TraceResult, "records" | "count" | "clock" | "originCycle">;
 
-function partsOf(trace: Trace, chips: number, windows: number): Part[][][] {
+/** For each voice the number of grid steps before each step in which it sounds in both tunes. */
+function soundingSteps(original: Timeline, replica: Timeline, chips: number, steps: number): Uint32Array[] {
+  return Array.from({ length: 3 * chips }, (_, voice) => {
+    const rows = [original, replica].map(({ chips: all }) => all[Math.floor(voice / 3)]!.voices[voice % 3]!), before = new Uint32Array(steps + 1);
+    // The first step of an attack is still quiet. It counts, because a hit of one call at the start of a note would be cut there,
+    // and at another place in each tune.
+    const loud = Uint8Array.from({ length: steps }, (_, t) => Number(rows.every(({ env }) => env[t]! > QUIET)));
+    for (let t = 0; t < steps; t += 1) before[t + 1] = before[t]! + Number(rows.every(({ stream }) => !stream[t]) && loud.subarray(t, t + ATTACK_STEPS + 1).includes(1));
+    return before;
+  });
+}
+
+function partsOf(trace: Trace, chips: number, windows: number, sounding: Uint32Array[]): Part[][][] {
   const { records, count, clock, originCycle } = trace, length = WINDOW_SECONDS * CLOCK[clock];
   const ids = [...new Set(Array.from({ length: count }, (_, i) => records[4 * i]!))].sort((a, b) => a - b);
   const parts = Array.from({ length: 3 * chips }, () => QUANTITIES.map(() => Array.from({ length: windows }, (): Part => ({ jumps: 0, time: 0, sum: 0 }))));
   const state = parts.map(() => ({ regs: new Uint8Array(7), since: originCycle, last: QUANTITIES.map((): number | undefined => undefined) }));
+  const stepCycles = STEP_SECONDS * CLOCK[clock], last = windows * stepsIn(WINDOW_SECONDS);
+  /** The share of the time between two cycles in which the voice sounds. */
+  const heard = (voice: number, from: number, to: number): number => {
+    const first = Math.min(last - 1, Math.max(0, Math.floor((from - originCycle) / stepCycles))), end = Math.min(last, Math.max(first + 1, Math.ceil((to - originCycle) / stepCycles)));
+    return (sounding[voice]![end]! - sounding[voice]![first]!) / (end - first);
+  };
   const hold = (voice: number, until: number): void => {
     const own = state[voice]!, held = until - own.since;
     if (held < LEAST_CYCLES) return;
@@ -50,12 +69,13 @@ function partsOf(trace: Trace, chips: number, windows: number): Part[][][] {
       let from = Math.max(own.since, originCycle);
       for (let window = Math.floor((from - originCycle) / length); from < until && window < windows; window += 1) {
         const to = Math.max(from, Math.min(until, originCycle + (window + 1) * length)), part = parts[voice]![q]![window]!;
-        part.time += to - from;
-        part.sum += now * (to - from);
+        const time = (to - from) * heard(voice, from, to);
+        part.time += time;
+        part.sum += now * time;
         from = to;
       }
       const part = parts[voice]![q]![Math.floor((own.since - originCycle) / length)];
-      if (part && own.last[q] !== undefined && Math.abs(now - own.last[q]!) >= jump) part.jumps += 1;
+      if (part && own.last[q] !== undefined && Math.abs(now - own.last[q]!) >= jump && heard(voice, own.since, until) >= 0.75) part.jumps += 1;
       own.last[q] = now;
     });
     own.since = until;
@@ -75,12 +95,11 @@ function partsOf(trace: Trace, chips: number, windows: number): Part[][][] {
 /** The parts of the tune in which a voice jumps at another speed, or stays at its values for other times. */
 export function compareFlutter(a: Trace, b: Trace, original: Timeline, replica: Timeline): Difference[] {
   const steps = stepsIn(WINDOW_SECONDS), windows = Math.floor(Math.min(original.steps, replica.steps) / steps), chips = Math.min(original.chips.length, replica.chips.length);
-  const [x, y] = [partsOf(a, chips, windows), partsOf(b, chips, windows)], result: Difference[] = [];
+  if (!windows) return [];
+  const sounding = soundingSteps(original, replica, chips, windows * steps);
+  const [x, y] = [partsOf(a, chips, windows, sounding), partsOf(b, chips, windows, sounding)], result: Difference[] = [];
   for (let voice = 0; voice < 3 * chips; voice += 1) for (let window = 0; window < windows; window += 1) {
-    const rows = [original, replica].map(({ chips: all }) => all[Math.floor(voice / 3)]!.voices[voice % 3]!);
-    let heard = 0;
-    for (let t = window * steps; t < (window + 1) * steps; t += 1) if (rows.every(({ env, stream }) => env[t]! > QUIET && !stream[t])) heard += 1;
-    if (heard < 0.8 * steps) continue;
+    if (sounding[voice]![(window + 1) * steps]! - sounding[voice]![window * steps]! < 0.8 * steps) continue;
     QUANTITIES.forEach(({ name, unit, mean }, q) => {
       const [m, n] = [x[voice]![q]![window]!, y[voice]![q]![window]!], most = Math.max(m.jumps, n.jumps);
       if (most < JUMPS_PER_SECOND * WINDOW_SECONDS || !m.time || !n.time) return;

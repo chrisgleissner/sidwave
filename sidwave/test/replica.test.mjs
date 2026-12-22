@@ -510,3 +510,19 @@ test("the faint end of a release may differ, and a sound that is missing may not
   assert.ok(late(sound(9000, 900), sound(9000, 0)) > 0.45);
   assert.ok(late(sound(9000, 300), sound(9000, 0)) > 0.45);
 });
+
+test("jumps while the envelope is down are not heard", () => {
+  // Each period of 14 calls has 12 calls of an arpeggio; then the envelope is cut, and the pitch of the last call differs.
+  const trace = (silent) => {
+    const writes = [[24, 15, 0], [5, 0, 0]];
+    for (let k = 0; k < 400; k += 1) {
+      const at = 0.002 + k / 200, step = k % 14, freq = step > 12 ? silent : step % 2 ? 1113 : 1873;
+      writes.push([0, freq & 255, at], [1, freq >> 8, at + 0.00002]);
+      if (step === 0) writes.push([6, 0xf0, at + 0.00004], [4, 0x21, at + 0.00006]);
+      if (step === 11) writes.push([6, 0, at + 0.00004], [4, 0x20, at + 0.00006]);
+    }
+    return { records: Float64Array.from(writes.flatMap(([reg, x, at]) => [0, reg, x, at * 985_248])), count: writes.length, clock: "PAL", originCycle: 0 };
+  };
+  const [x, y] = [trace(1113), trace(3000)];
+  assert.deepEqual(compareFlutter(x, y, buildTimeline(x, 2), buildTimeline(y, 2)), []);
+});
