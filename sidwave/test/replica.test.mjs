@@ -458,6 +458,16 @@ test("jumps at half the speed, or that last twice as long, are heard although ev
   assert.deepEqual(flutter(trace((k) => (k >> 4) % 2 ? 1113 : 556), trace((k) => (k >> 5) % 2 ? 1113 : 556)), []);
 });
 
+test("the pitch of a voice that the TEST bit stops does not count as a jump", () => {
+  const trace = (silent) => {
+    const writes = [[24, 15, 0], [5, 0, 0], [6, 0xf0, 0]];
+    for (let k = 0; k < 800; k += 1) { const test = k % 4 === 0; writes.push([4, test ? 0x49 : 0x41, 0.001 + k / 400], [1, test ? silent : 16, 0.00102 + k / 400]); }
+    return { records: Float64Array.from(writes.flatMap(([reg, x, at]) => [0, reg, x, at * 985_248])), count: writes.length, clock: "PAL", originCycle: 0 };
+  };
+  const [x, y] = [trace(16), trace(200)];
+  assert.deepEqual(compareFlutter(x, y, buildTimeline(x, 2), buildTimeline(y, 2)), []);
+});
+
 test("the comparison of fast jumps ends for every position of the first call", () => {
   // At these origins the end of some half-second window, computed back from the cycle, still falls into the window before.
   for (const originCycle of [12345.678, 339745.37]) {

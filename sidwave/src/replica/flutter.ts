@@ -21,10 +21,12 @@ const LEAST_CYCLES = 300;
 const QUIET = 12;
 
 interface Quantity { name: string; unit: string; /** Smallest jump. */ jump: number; /** Largest difference of the mean value. */ mean: number; value(freq: number, pulse: number, control: number): number | undefined }
+/** A voice without a waveform, or whose oscillator the TEST bit stops, has no pitch and no pulse width. */
+const sounds = (control: number): boolean => (control & 0xf0) !== 0 && !(control & 8);
 const QUANTITIES: Quantity[] = [
-  { name: "pitch", unit: "semitones", jump: 1, mean: 0.75, value: (freq) => freq ? 12 * Math.log2(freq) : undefined },
-  { name: "pulse width", unit: "register units", jump: 100, mean: 100, value: (_, pulse, control) => control & 0x40 ? pulse : undefined },
-  { name: "share of noise", unit: "of the time", jump: 1, mean: 0.08, value: (_, __, control) => control & 0xf0 ? Number((control & 0x80) !== 0) : undefined },
+  { name: "pitch", unit: "semitones", jump: 1, mean: 0.75, value: (freq, _, control) => freq && sounds(control) ? 12 * Math.log2(freq) : undefined },
+  { name: "pulse width", unit: "register units", jump: 100, mean: 100, value: (_, pulse, control) => sounds(control) && control & 0x40 ? pulse : undefined },
+  { name: "share of noise", unit: "of the time", jump: 1, mean: 0.08, value: (_, __, control) => sounds(control) ? Number((control & 0x80) !== 0) : undefined },
 ];
 
 /** Jumps and mean value of each quantity in one window of a voice. */
@@ -43,7 +45,7 @@ function partsOf(trace: Trace, chips: number, windows: number): Part[][][] {
     const [low, high, pulseLow, pulseHigh, control] = own.regs;
     QUANTITIES.forEach(({ jump, value }, q) => {
       const now = value(low! | high! << 8, (pulseLow! | pulseHigh! << 8) & 0xfff, control!);
-      if (now === undefined) { own.last[q] = undefined; return; }
+      if (now === undefined) return;
       // Counted in windows: rounding could otherwise find the end of a window in that same window for ever.
       let from = Math.max(own.since, originCycle);
       for (let window = Math.floor((from - originCycle) / length); from < until && window < windows; window += 1) {
