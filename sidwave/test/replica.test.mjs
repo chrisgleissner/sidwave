@@ -552,3 +552,29 @@ test("a short time without a pitch does not move the mean pitch, a longer one co
   assert.deepEqual(found(4.2, 6.5), []);
   assert.ok(found(4.2, 20).includes("share without a pitch"));
 });
+
+test("an attack that begins late because of the order of the writes is named with its voice", { timeout: 120_000 }, async () => {
+  // The registers after each call are the same in both tunes. Only one of them writes the slow release before the gate goes on.
+  const program = (late) => {
+    const code = [0xa9, 0x0f, 0x8d, 0x18, 0xd4, 0xa9, 0x20, 0x8d, 0x01, 0xd4, 0x60];
+    const put = (register, value) => [0xa9, value, 0x8d, register, 0xd4];
+    const wait = [0xa2, 0x40, 0xca, 0xd0, 0xfd];
+    const attack = late ? [...put(6, 0xac), ...wait, ...put(4, 0x21)] : [...put(4, 0x21), ...wait, ...put(6, 0xac)];
+    const release = [...put(4, 0x20), ...put(6, 0xa0)];
+    // Every 32 calls a note of 24 calls.
+    const play = [0xee, 0x00, 0x20, 0xad, 0x00, 0x20, 0x29, 0x1f, 0xc9, 0x01, 0xd0, attack.length + 1, ...attack, 0x60, 0xc9, 0x18, 0xd0, release.length, ...release, 0x60];
+    const header = new Uint8Array(0x7e), view = new DataView(header.buffer);
+    header.set([0x50, 0x53, 0x49, 0x44]);
+    [[4, 2], [6, 0x7c], [10, 0x1000], [12, 0x1000 + code.length], [14, 1], [16, 1], [0x76, 0x24]].forEach(([at, value]) => view.setUint16(at, value));
+    header.set([0x00, 0x10], 0x7c);
+    return { bytes: Uint8Array.from([...header, ...code, ...play]) };
+  };
+  const engine = sharedEngine();
+  const { report } = await judgeReplica(program(false), program(true), { seconds: 4, engine, audioEngine: engine });
+  const [group] = report.groups;
+  assert.equal(group?.class, "sound", JSON.stringify(report.groups));
+  assert.equal(group.voice, 1);
+  assert.match(group.examples[0].original, /^attack begins 0\.\d+ ms after the gate$/);
+  assert.match(group.examples[0].replica, /^attack begins 3[0-3](\.\d+)? ms after the gate$/);
+  assert.equal((await judgeReplica(program(true), program(true), { seconds: 4, engine, audioEngine: engine })).report.score, 100);
+});

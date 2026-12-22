@@ -8,6 +8,7 @@ import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { reconstructSid } from "../src/reconstruct/reconstruct.js";
 import { judgeReplica } from "../src/replica/replica.js";
+import { attacksOf } from "../src/replica/attacks.js";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
 
 const PAL = 985_248;
@@ -147,4 +148,15 @@ test("a noise hit in the call before the next attack is recovered", async () => 
   };
   const [original, recovered] = [await hits(sid), await hits(bytesOf(yaml))];
   assert.ok(original > 20 && Math.abs(original - recovered) <= 1, `${recovered} of ${original} hits`);
+});
+
+test("a start level is reached at once after a note with a slow release", async () => {
+  // The restart keeps the fastest release, so the counter of the envelope is ready for the fast attack. The sustain/release of
+  // the note must not reach the chip before the gate goes on.
+  for (const steady_writes of [false, true]) {
+    const sid = bytesOf(score({ frames: 2, adsr: [0, 0, 12, 0], start_level: 60 }, { length: 0.25, player: { steady_writes }, adsr: [9, 9, 12, 12] }));
+    const attacks = attacksOf(await sharedEngine().trace({ sid, seconds: 3, clock: "PAL" })).slice(1);
+    assert.ok(attacks.length > 8);
+    for (const { wait } of attacks) assert.ok(wait < 1000, `the envelope rises after ${wait} cycles`);
+  }
 });

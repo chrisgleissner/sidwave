@@ -89,19 +89,31 @@ ${name}_joined:
   lda rg_turns
 `;
 
-/** The routine for the voice in X; `value` loads what the call is about to write to a register, `store` writes one. */
+/**
+ * The envelope of a gap applies only when the gate stays off for some time. The fast attack of a start level needs the
+ * envelope registers that were there before: the envelope counts cycles up to the period of its present rate, and a counter
+ * that is past the 9 cycles of the fastest attack goes on to 32768 first. A sustain/release with a slow release therefore
+ * delays the attack by 33 ms when it is written before the gate goes on, so it is written after the start level is reached.
+ *
+ * The routine is for the voice in X; `value` loads what the call is about to write to a register, `store` writes one.
+ */
 const routine = (name: string, value: (register: number) => string, store: (register: number) => string, join = false): string => `
 ${name}:
 ${value(4)}  and #$FE
 ${store(4)}  lda v_regate,x
   bpl ${name}_end
+  lda v_rgoff,x
+  bne ${name}_gap
+  lda v_rgon,x
+  bne ${name}_off_done
+${name}_gap:
   lda v_rgsr,x
 ${store(6)}  lda v_rgad,x
 ${store(5)}${join ? joinGaps(name, value, store) : "  lda v_rgoff,x\n"}${wait(`${name}_off`)}  lda v_rgon,x
   beq ${name}_end
-${value(6)}${store(6)}  lda #0
+  lda #0
 ${store(5)}${value(4)}${store(4)}  lda v_rgon,x
-${wait(`${name}_on`)}${value(5)}${store(5)}${name}_end:
+${wait(`${name}_on`)}${value(5)}${store(5)}${value(6)}${store(6)}${name}_end:
   lda #0
   sta v_regate,x
   rts

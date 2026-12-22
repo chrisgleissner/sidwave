@@ -5,6 +5,7 @@
 // differs, grouped by cause and ordered by how much of it is heard. The report is made for a refinement loop: change
 // the score (or the language), run again, compare `score` and `groups`.
 
+import { attacksOf, lateAttack, type Attack } from "./attacks.js";
 import type { SidEngine, TraceResult } from "../engine/types.js";
 import type { SidClock } from "../engine/types.js";
 import { DEFAULT_POWER_ON_DELAY, WHOLE_TUNE_RECORDS } from "../engine/types.js";
@@ -105,8 +106,11 @@ const HINTS: Record<DifferenceClass, string> = {
   filter_route: "route of the filter owner, or filter: true on the voices that go through it",
   sample: "samples: method volume for $D418 samples, method oscillator for samples on a voice",
   flutter: "the speed of an arpeggio, a trill or a table whose steps last one call: calls of the steps, call_rate",
-  sound: "no register value differs here: an earlier pitch or timing difference moved the oscillators against each other (fix that first), or the order of writes in a call, hard_restart, test steps or sample data differ",
+  sound: "no register value differs here: an earlier pitch or timing difference moved the oscillators against each other (fix that first), or the order of writes in a call, hard_restart, test steps or sample data differ. Attacks that begin at different times: gate_first, start_level, or the envelope of the restart",
 };
+
+/** An attack this many seconds before a difference in the sound can be its cause. */
+const ATTACK_BEFORE_SOUND = 0.1;
 
 export interface ReplicaInput {
   bytes: Uint8Array;
@@ -247,12 +251,16 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
       if (Math.min(perceived[i]!, persists) <= usual) { loud[i] = 0; phaseHops += 1; }
     }
   }
-  // What is heard but not seen in the registers is a difference of its own.
+  // What is heard but not seen in the registers is a difference of its own. An attack that begins late is a cause that the
+  // order of the writes explains.
+  const [attacksA, attacksB] = unexplained() ? [attacksOf(shift(ta, Math.max(0, -lag))), attacksOf(shift(tb, Math.max(0, lag)))] : [[], []];
+  const waits = (attack?: Attack): string => attack ? `attack begins ${round(1000 * attack.wait / CLOCK[clock], 1)} ms after the gate` : "";
   for (let from = 0; from < perceived.length; from += 1) {
     if (!loud[from] || explained[from]) continue;
     let to = from, peak = from;
     while (to < perceived.length && loud[to] && !explained[to]) { if (perceived[to]! > perceived[peak]!) peak = to; to += 1; }
-    differences.push({ class: "sound", sid: 1, start: from * hop, end: to * hop, amount: Math.round(perceived[peak]! * 1000) / 1000, unit: "loudness", times: perceived[peak]! / AUDIBLE_PHASE_DIFFERENCE, original: "", replica: "" });
+    const moment = lateAttack(attacksA, attacksB, (from * hop - ATTACK_BEFORE_SOUND) * CLOCK[clock], to * hop * CLOCK[clock]);
+    differences.push({ class: "sound", sid: (moment?.original.chip ?? 0) + 1, ...(moment ? { voice: 3 * moment.original.chip + moment.original.voice + 1 } : {}), start: from * hop, end: to * hop, amount: Math.round(perceived[peak]! * 1000) / 1000, unit: "loudness", times: perceived[peak]! / AUDIBLE_PHASE_DIFFERENCE, original: waits(moment?.original), replica: waits(moment?.replica) });
     from = to;
   }
   differences.sort((x, y) => x.start - y.start);
