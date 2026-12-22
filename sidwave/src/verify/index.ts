@@ -159,12 +159,12 @@ function median(xs: number[]): number {
  * Groups writes into player calls: writes closer than `gap` cycles form a burst, and bursts closer than
  * the larger of `gap` and half the median burst spacing form one call. Shared with the reconstruction IR.
  */
-export function callGroups(ws: W[], gap: number): W[][] {
+export function callGroups(ws: W[], gap: number, longestPause = Infinity): W[][] {
   const bs = bursts(ws, gap);
   const starts = bs.slice(1).map((burst, i) => burst[0].cycle - bs[i][0].cycle);
   const period = median(starts);
   if (!bs.length) return [];
-  const threshold = period ? Math.max(gap, period * 0.5) : gap;
+  const threshold = period ? Math.max(gap, Math.min(longestPause, period * 0.5)) : gap;
   const calls: W[][] = [[...bs[0]]];
   for (let i = 1; i < bs.length; i++) {
     if (bs[i][0].cycle - bs[i - 1][bs[i - 1].length - 1].cycle > threshold) calls.push([...bs[i]]);

@@ -77,6 +77,15 @@ test("the second player call of a frame is not joined to the first", () => {
   assert.equal(buildIr(Float64Array.from(paused), { clock: "PAL", originCycle: 0, horizonCycles: 21 * FRAME, splitRepeats: true }).calls.length, 21);
 });
 
+test("writes that are several frames apart are calls of their own in a tune that writes rarely", () => {
+  // One write per second, and at the end five writes that are two frames apart.
+  const cycles = [...Array.from({ length: 12 }, (_, k) => k * 50 * FRAME), ...Array.from({ length: 5 }, (_, k) => (600 + 2 * k) * FRAME)];
+  const writes = cycles.flatMap((cycle, k) => [0, 1, 16 + k, cycle]);
+  const build = (splitRepeats) => buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: 620 * FRAME, splitRepeats }).calls.length;
+  assert.equal(build(true), cycles.length);
+  assert.ok(build(false) < cycles.length);
+});
+
 const note = (len) => ({ kind: "note", seg: { midi: 60 }, len });
 const rest = (len) => ({ kind: "rest", len });
 const lengths = (blocks) => blocks.map((b) => b.reduce((n, e) => n + e.len, 0));

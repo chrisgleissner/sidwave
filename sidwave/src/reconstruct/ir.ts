@@ -123,7 +123,10 @@ export interface IrOptions {
   streamMinWrites?: number;
   /** Tolerance of the call spacing in cycles. Default 1 percent of the period, at least 1. */
   jitterToleranceCycles?: number;
-  /** Splits a call whose writes come in several bursts that set the same registers again. Default false. */
+  /**
+   * Splits a call whose writes come in several bursts that set the same registers again, and joins no writes that are
+   * more than half a frame apart, also in a tune that writes rarely. Default false.
+   */
   splitRepeats?: boolean;
 }
 
@@ -319,7 +322,7 @@ export function buildIr(trace: Float64Array, options: IrOptions = {}): FrameIr {
 
   const { dense, streams } = findStreams(inside, streamGap, streamMin, seconds);
   const periodic = inside.filter((_, i) => !dense[i]);
-  const merged = splitMergedCalls(callGroups(periodic, gap));
+  const merged = splitMergedCalls(callGroups(periodic, gap, options.splitRepeats ? frameCycles / 2 : undefined));
   const groups = options.splitRepeats ? splitRepeatedCalls(merged, gap) : merged;
 
   const zero = (): Uint8Array => new Uint8Array(SID_REGISTER_COUNT);
