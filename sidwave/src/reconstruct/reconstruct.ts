@@ -273,13 +273,40 @@ const mostlyRepeats = (trace: TraceResult): boolean => withoutRepeats(trace).cou
 const JOINED_CALLS = 2.5;
 const SHORT_GAPS = [1_000, 600];
 
-function writesPerRegister({ calls }: FrameIr): number {
+function writesPerRegister({ calls }: Pick<FrameIr, "calls">): number {
   let writes = 0, registers = 0;
   for (const call of calls) {
     writes += call.writes;
     for (const { written } of call.sids) for (let bits = written; bits; bits &= bits - 1) registers += 1;
   }
   return registers ? writes / registers : 0;
+}
+
+/** Share of the calls behind which one or more calls are missing, although their registers were written again. Below `FEW_SWALLOWED` it does not matter. */
+const FEW_SWALLOWED = 0.01;
+
+/** The share of calls that hold the writes of further calls: the next one comes late, and their registers have several values. */
+function swallowedCalls({ calls }: FrameIr): number {
+  const distances = calls.slice(1).map((call, i) => call.startCycle - calls[i]!.startCycle);
+  const usual = [...distances].sort((a, b) => a - b)[distances.length >> 1] ?? 0;
+  return distances.filter((distance, i) => distance > 1.6 * usual && writesPerRegister({ calls: [calls[i]!] }) > 1.6).length / Math.max(1, distances.length);
+}
+
+/** The player calls of a tune, also where the pause between two of them is shorter than usual. */
+export function playerCalls(trace: Parameters<typeof irOfTrace>[0]): FrameIr {
+  let calls = irOfTrace(trace, { splitRepeats: true });
+  // A player that is called eight times per frame can pause for less than the usual gap between two calls. The calls are then
+  // joined, and most registers are written several times in each.
+  for (const gap of SHORT_GAPS) {
+    if (writesPerRegister(calls) <= JOINED_CALLS) break;
+    const split = irOfTrace(trace, { splitRepeats: true, burstGapCycles: gap });
+    if (writesPerRegister(split) < JOINED_CALLS) calls = split;
+  }
+  // The pause can also be too short only where the player has much to do.
+  const swallowed = swallowedCalls(calls);
+  if (swallowed <= FEW_SWALLOWED) return calls;
+  const split = irOfTrace(trace, { splitRepeats: true, burstGapCycles: SHORT_GAPS[0]! });
+  return swallowedCalls(split) < swallowed / 4 ? split : calls;
 }
 
 /** The trace without the writes that repeat the value of their register. */
@@ -318,15 +345,8 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   // A sample stream is recovered on its own; the notes come from the voices without it.
   const stream = options.audible ? findSampleStream(trace, trace.clock === "NTSC" ? 1_022_727 : 985_248) : undefined;
   const music = stream ? withoutStream(trace, stream) : trace;
-  let original = irOfTrace(music, { splitRepeats: options.audible === true });
+  let original = options.audible ? playerCalls(music) : irOfTrace(music);
   const traced = (trace.horizonCycles - trace.originCycle) / original.clockHz;
-  // A player that is called eight times per frame can pause for less than the usual gap between two calls. The calls are then
-  // joined, and most registers are written several times in each.
-  for (const gap of options.audible ? SHORT_GAPS : []) {
-    if (writesPerRegister(original) <= JOINED_CALLS) break;
-    const split = irOfTrace(music, { splitRepeats: true, burstGapCycles: gap });
-    if (writesPerRegister(split) < JOINED_CALLS) original = split;
-  }
   // A program that copies its registers to the SID all the time leaves no pause between two player calls. Without the
   // copies that change nothing, the calls show.
   if (options.audible && !stream && music.count > 1000 * traced && (original.calls.length < 10 * traced || ((writesPerRegister(original) > JOINED_CALLS || original.unsupported.writes > music.count / 2) && mostlyRepeats(music)))) original = irOfTrace(withoutRepeats(music), { splitRepeats: true });

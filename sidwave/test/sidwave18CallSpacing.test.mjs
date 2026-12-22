@@ -7,7 +7,7 @@ import assert from "#test/assert";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { buildIr, joinCalls, splitRepeatedCalls } from "../src/reconstruct/ir.js";
-import { irOfTrace, reconstructSid } from "../src/reconstruct/reconstruct.js";
+import { irOfTrace, playerCalls, reconstructSid } from "../src/reconstruct/reconstruct.js";
 import { judgeReplica } from "../src/replica/replica.js";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
 
@@ -129,4 +129,42 @@ test("the shape of an attack within a call is read from the order of its writes"
   assert.deepEqual(attacksOf([[4, 0x40, 0], [5, 0, 10], [6, 0, 20], [5, 0xfd, 1500], [6, 0x0b, 1510], [4, 0x41, 1520]])[2], { off: { cycles: 1480, ad: 0, sr: 0 } });
   assert.deepEqual(attacksOf([[4, 0x40, 0], [5, 0x0f, 10], [4, 0x41, 20], [5, 0xe0, 200]])[2], { level: 20, rate: 0 });
   assert.equal(attacksOf([[4, 0x40, 0], [5, 0xfd, 10], [4, 0x41, 60]])[2], undefined);
+});
+
+test("noise of one call stays when calls are joined, with its frequency", () => {
+  const step = FRAME / 8;
+  const writes = Array.from({ length: 64 }, (_, k) => [0, 1, k % 16 === 1 ? 0x90 : 0x20, k * step, 0, 4, k % 16 === 1 ? 0x81 : 0x41, k * step + 10]).flat();
+  const ir = buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: 8 * FRAME, burstGapCycles: 1000 });
+  // The gate is on all the time, so each pair starts with an even call and its second call is noise; one call later it is the first.
+  for (const shift of [0, 1]) {
+    const calls = joinCalls({ ...ir, calls: ir.calls.slice(shift) }, 2, step).calls.map(({ sids }) => [sids[0].regs[4], sids[0].regs[1]]);
+    assert.deepEqual(calls.filter(([control]) => control === 0x81), Array(4).fill([0x81, 0x90]), `shift ${shift}`);
+  }
+});
+
+test("the peaks of a vibrato stay when calls are joined, and the notes of an arpeggio do not move", () => {
+  const step = FRAME / 8, joined = (values) => {
+    const writes = values.flatMap((value, k) => [0, 0, value & 255, k * step, 0, 1, value >> 8, k * step + 5, 0, 4, 0x21, k * step + 10]);
+    const ir = buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: 8 * FRAME, burstGapCycles: 1000 });
+    return joinCalls(ir, 2, step).calls.map(({ sids }) => sids[0].regs[0] | sids[0].regs[1] << 8);
+  };
+  // The highest and the lowest value lie in the first call of a pair, whose second one gave the value before.
+  const vibrato = [18600, 18800, 19000, 18800, 18600, 18400, 18200, 18000, 18200, 18400];
+  const played = joined(Array.from({ length: 60 }, (_, k) => vibrato[k % 10]));
+  assert.equal(Math.max(...played), 19000);
+  assert.equal(Math.min(...played), 18000);
+  const chord = joined(Array.from({ length: 64 }, (_, k) => [8000, 10000, 12000, 10000][k % 4]));
+  assert.deepEqual([...new Set(chord)], [10000]);
+});
+
+test("calls that follow each other closely in a busy part are told apart", async () => {
+  // Four calls per frame. In every eighth frame the player is late, so only 1,500 cycles lie between its calls.
+  const writes = [];
+  for (let k = 0; k < 400; k++) {
+    const busy = k % 32 < 8, start = 20_000 + k * FRAME / 4;
+    for (let reg = 0; reg < 21; reg++) writes.push([0, reg, (k * 7 + reg) & 0x7f, Math.round(start + reg * (busy ? (FRAME / 4 - 1500) / 21 : 40))]);
+  }
+  const records = Float64Array.from(writes.flat()), trace = { records, count: writes.length, clock: "PAL", originCycle: 0, horizonCycles: 102 * FRAME };
+  const calls = playerCalls(trace).calls;
+  assert.ok(Math.abs(calls.length - 400) <= 1, `${calls.length} calls`);
 });

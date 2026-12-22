@@ -1485,10 +1485,11 @@ function fractionalPulseSteps(program: ProgramCall[], wrap: boolean): Array<Reco
       low = Math.max(low, Math.ceil(least / n));
       high = Math.min(high, Math.floor((least + 255) / n));
       if (low > high) break;
-      // A speed in whole units reads best.
-      const even = Math.ceil(low / 256) * 256;
-      speed = even <= high ? even : (low + high) >> 1;
       calls = n;
+      // The roundest speed reads best, and other instruments are more likely to have the same one.
+      let unit = 256;
+      while (Math.ceil(low / unit) * unit > high) unit /= 2;
+      speed = Math.ceil(low / unit) * unit;
     }
     return { calls, speed };
   };
@@ -1630,7 +1631,7 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
   const pulse = pulseResult?.steps;
   if (pulse) {
     let folded = foldLoop(pulse);
-    if (first.exact && carry === undefined && folded.loop === undefined && folded.steps.length > FRACTION_STEPS) {
+    if (first.exact && carry === undefined && folded.steps.length > FRACTION_STEPS) {
       const steps = fractionalPulseSteps(program, pulseResult!.wrap);
       if (steps && steps.length < folded.steps.length) folded = { steps };
     }

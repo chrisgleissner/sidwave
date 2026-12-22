@@ -75,3 +75,10 @@ test("an audible recovery writes a sweep between two whole speeds as one step an
   const [first, second] = [await widths(original, 1.5), await widths(sid(YAML.parse(text)), 1.5)];
   assert.ok(contains(second, first.slice(first.indexOf(500), first.indexOf(500) + 60)));
 });
+
+test("a recovered sweep that repeats has fractions as well", async () => {
+  const original = sid(score({ loop: 1, steps: [{ set: 500 }, { add: 3.25, frames: 20 }, { add: -3.25, frames: 20 }] }));
+  const { score: text } = await reconstructSid(original, { engine: sharedEngine(), seconds: 1.9, audible: true });
+  const steps = Object.values(YAML.parse(text).instruments).flatMap(({ pulsetable }) => pulsetable?.steps ?? []);
+  assert.ok(steps.some(({ add }) => add === 3.25) && steps.length < 12, JSON.stringify(steps));
+});
