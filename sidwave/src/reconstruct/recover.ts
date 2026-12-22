@@ -1602,28 +1602,139 @@ function dropMissingTables(document: Record<string, unknown>): void {
   }
 }
 
-/** True when compiling the document fails only because the instrument pool or a table holds too much. */
+/** One player call of an instrument, for the comparison of two instruments. */
+interface HeardCall { wave: string; gate: boolean; kind: string; pitch: number; pulse: number }
+
+/** The calls an instrument plays from its tables; the last call stands for everything after it. */
+function heardCalls(instrument: Record<string, any>): HeardCall[] {
+  const steps = (table: any): any[] => (Array.isArray(table) ? table : table?.steps ?? []);
+  const pulses: number[] = [];
+  let pulse = 0;
+  for (const step of steps(instrument.pulsetable)) {
+    if (step.set !== undefined) pulse = step.set;
+    for (let k = 0; k < (step.calls ?? 1); k++) { if (step.add !== undefined) pulse += step.add; pulses.push(pulse); }
+  }
+  const calls: HeardCall[] = [];
+  let kind = "note";
+  let pitch = 0;
+  for (const step of steps(instrument.wavetable)) {
+    if (step.reg !== undefined) { kind = "reg"; pitch = step.reg; } else if (step.note !== undefined && step.note !== "hold") {
+      const relative = /^[+-]/.test(String(step.note));
+      kind = relative ? "note" : `=${step.note}`;
+      pitch = relative ? Number(step.note) : 0;
+    }
+    for (let k = 0; k < (step.calls ?? 1); k++) {
+      if (step.add !== undefined) { if (kind !== "reg") kind = "add"; pitch += step.add; }
+      calls.push({ wave: `${step.wave ?? instrument.waveform}${step.test ? "!" : ""}`, gate: step.gate !== false, kind, pitch, pulse: pulses[Math.min(calls.length, pulses.length - 1)] ?? 0 });
+    }
+  }
+  return calls.length ? calls : [{ wave: instrument.waveform, gate: true, kind, pitch, pulse }];
+}
+
+/**
+ * How much a note changes when another instrument plays it: the sum over the player calls of the differences in waveform,
+ * gate, pitch and pulse width, plus the difference of the envelopes. Infinity when the two cannot replace each other.
+ */
+function instrumentDistance(a: Record<string, any>, b: Record<string, any>, callsA: HeardCall[], callsB: HeardCall[]): number {
+  const rest = ({ wavetable: _w, pulsetable: _p, adsr: _a, ...others }: Record<string, any>): string => JSON.stringify(others);
+  if (rest(a) !== rest(b) || !a.wavetable !== !b.wavetable || !a.pulsetable !== !b.pulsetable) return Infinity;
+  let sum = 0;
+  for (let i = 0; i < 4; i++) sum += 8 * Math.abs((a.adsr?.[i] ?? 0) - (b.adsr?.[i] ?? 0));
+  for (let k = 0; k < Math.max(callsA.length, callsB.length); k++) {
+    const x = callsA[Math.min(k, callsA.length - 1)]!;
+    const y = callsB[Math.min(k, callsB.length - 1)]!;
+    if (x.wave !== y.wave) sum += 10;
+    if (x.gate !== y.gate) sum += 5;
+    if (x.kind !== y.kind) sum += 8;
+    else if (x.kind === "note") sum += Math.min(8, 4 * Math.abs(x.pitch - y.pitch));
+    else if (x.kind === "reg") sum += Math.min(8, 48 * Math.abs(Math.log2((x.pitch + 1) / (y.pitch + 1)))) || 0;
+    else sum += Math.min(8, Math.abs(x.pitch - y.pitch) / 50);
+    if (x.wave.includes("pulse")) sum += Math.min(4, Math.abs(x.pulse - y.pulse) / 200);
+  }
+  return sum;
+}
+
+/** The document with every reference to an instrument in `alias` replaced, and those instruments removed. */
+function withMergedInstruments(document: Record<string, unknown>, alias: Map<string, string>): Record<string, unknown> {
+  const name = (old: string): string => alias.get(old) ?? old;
+  const walk = (value: any): any => {
+    if (typeof value === "string") return value.replace(/@([A-Za-z0-9_]+)/g, (_all, old: string) => `@${name(old)}`);
+    if (Array.isArray(value)) return value.map(walk);
+    if (value === null || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, (key === "inst" || key === "instrument" || key === "use") && typeof v === "string" ? name(v) : walk(v)]));
+  };
+  const instruments = document.instruments as Record<string, unknown>;
+  return { ...document, instruments: Object.fromEntries(Object.entries(instruments).filter(([key]) => !alias.has(key))), voices: walk(document.voices) };
+}
+
+/**
+ * Merges instruments into their nearest neighbour until the score fits. The pairs are taken in order of notes times
+ * distance, so rare instruments and near duplicates go first; the number of merges is found by binary search. Returns the
+ * notes that changed instrument, or 0 when merging alone does not make the score fit (the document is then unchanged).
+ */
+function mergeNearestInstruments(document: Record<string, unknown>, usage: Map<string, number>): number {
+  const instruments = document.instruments as Record<string, Record<string, any>>;
+  const names = Object.keys(instruments);
+  const calls = new Map(names.map((n) => [n, heardCalls(instruments[n]!)]));
+  const pairs: Array<{ from: string; to: string; cost: number }> = [];
+  for (let i = 0; i < names.length; i++) {
+    for (let j = i + 1; j < names.length; j++) {
+      const [a, b] = [names[i]!, names[j]!];
+      const distance = instrumentDistance(instruments[a]!, instruments[b]!, calls.get(a)!, calls.get(b)!);
+      if (distance === Infinity) continue;
+      const [from, to] = (usage.get(a) ?? 0) < (usage.get(b) ?? 0) ? [a, b] : [b, a];
+      pairs.push({ from, to, cost: distance * Math.max(1, usage.get(from) ?? 0) });
+    }
+  }
+  pairs.sort((x, y) => x.cost - y.cost || x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
+  const merges: Array<[string, string]> = [];
+  const gone = new Set<string>();
+  const kept = new Set<string>();
+  for (const { from, to } of pairs) {
+    if (gone.has(from) || gone.has(to) || kept.has(from)) continue;
+    merges.push([from, to]);
+    gone.add(from);
+    kept.add(to);
+  }
+  const merged = (n: number): Record<string, unknown> => withMergedInstruments(document, new Map(merges.slice(0, n)));
+  if (!merges.length || exceedsBudget(merged(merges.length))) return 0;
+  let lo = 1;
+  let hi = merges.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (exceedsBudget(merged(mid))) lo = mid + 1;
+    else hi = mid;
+  }
+  Object.assign(document, merged(lo));
+  return merges.slice(0, lo).reduce((sum, [from]) => sum + Math.max(1, usage.get(from) ?? 0), 0);
+}
+
+/** True when compiling the document fails only because the instrument pool, a table or the memory holds too much. */
 function exceedsBudget(document: Record<string, unknown>): boolean {
   try {
-    compileSidwaveBytes(parseSidwave(YAML.stringify(document)), { format: "sid", loop: true });
+    const candidate = { ...document, voices: JSON.parse(JSON.stringify(document.voices ?? [])) };
+    dropMissingTables(candidate);
+    compileSidwaveBytes(parseSidwave(YAML.stringify(candidate)), { format: "sid", loop: true });
     return false;
   } catch (error) {
-    return error instanceof Error && /more than \d+ distinct|data exceeds \d+ steps/.test(error.message);
+    return error instanceof Error && /more than \d+ distinct|data exceeds \d+ steps|past the \$D000 limit/.test(error.message);
   }
 }
 
 /**
  * Closed-loop budget repair. The compiler counts instrument variants (per voice, restart and routing) and table steps per
- * instrument variant, which the recovery's own estimate does not see. When the compiler rejects the score for either limit,
- * the least used instruments lose their tables and vibrato (level 2 keeps the hard restart, level 3 keeps only waveform and
+ * instrument variant, which the recovery's own estimate does not see. When the compiler rejects the score for a limit,
+ * the nearest instruments are merged. When that is not enough, the least used instruments lose their tables and vibrato (level 2 keeps the hard restart, level 3 keeps only waveform and
  * envelope) until it accepts. Search space: how many instruments, in order of fewest notes, and two levels; objective: the
  * fewest simplified instruments (binary search, about log2(instruments) compiles per level); deterministic. Returns the
  * number of notes that now use a simplified instrument, or 0 when nothing changed.
  */
-function fitCompilerBudgets(document: Record<string, unknown>, usage: Map<string, number>): number {
+export function fitCompilerBudgets(document: Record<string, unknown>, usage: Map<string, number>): number {
   if (!exceedsBudget(document)) return 0;
   const instruments = document.instruments as Record<string, Record<string, unknown>> | undefined;
   if (!instruments) return 0;
+  const merged = mergeNearestInstruments(document, usage);
+  if (merged) return merged;
   const original = JSON.parse(JSON.stringify(instruments)) as typeof instruments;
   const names = Object.keys(original).sort((a, b) => (usage.get(a) ?? 0) - (usage.get(b) ?? 0) || a.localeCompare(b));
   const apply = (n: number, level: number): void => {
@@ -2063,6 +2174,9 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const rank = renamed.map((_, i) => i).sort((a, b) => membersOf[b]!.length - membersOf[a]!.length || a - b);
   const keyOf = (y: Record<string, unknown>): string => JSON.stringify(y);
   const fullKeys = fullYaml.map(keyOf);
+  // An audible recovery keeps everything here: `fitCompilerBudgets` then merges the nearest instruments, which changes the sound less.
+  const stepLimit = options.audible ? Infinity : MAX_TABLE_STEPS_TOTAL;
+  const shapeLimit = options.audible ? Infinity : MAX_INSTRUMENT_SHAPES;
   let budget: { keep: Set<number>; level: number } | undefined;
   for (let level = 1; level <= 3 && !budget; level++) {
     const simple = renamed.map((_, i) => keyOf(simplifyInstrument(fullYaml[i]!, level)));
@@ -2072,14 +2186,14 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
       for (const i of rank) {
         if (keep.size >= k) break;
         const z = sizes[i]!;
-        if (z.wave > MAX_TABLE_STEPS_TOTAL || z.pulse > MAX_TABLE_STEPS_TOTAL || z.filter > MAX_TABLE_STEPS_TOTAL) continue;
-        if (tot.wave + z.wave > MAX_TABLE_STEPS_TOTAL || tot.pulse + z.pulse > MAX_TABLE_STEPS_TOTAL || tot.filter + z.filter > MAX_TABLE_STEPS_TOTAL) continue;
+        if (z.wave > stepLimit || z.pulse > stepLimit || z.filter > stepLimit) continue;
+        if (tot.wave + z.wave > stepLimit || tot.pulse + z.pulse > stepLimit || tot.filter + z.filter > stepLimit) continue;
         keep.add(i);
         tot.wave += z.wave; tot.pulse += z.pulse; tot.filter += z.filter;
       }
       const shapes = new Set<string>();
       for (let i = 0; i < renamed.length; i++) shapes.add(keep.has(i) ? fullKeys[i]! : simple[i]!);
-      if (shapes.size <= MAX_INSTRUMENT_SHAPES) budget = { keep, level };
+      if (shapes.size <= shapeLimit) budget = { keep, level };
       if (k > 0 && keep.size < k) k = keep.size + 1;
     }
   }
@@ -2262,7 +2376,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const refitted = fitCompilerBudgets(document, usage);
   if (refitted) dropMissingTables(document);
   if (refitted > 0) {
-    unsupported.push({ kind: "instrument_budget", detail: `${refitted} further notes use instruments whose tables or vibrato were dropped because the compiler's instrument-variant or table-step limit was exceeded`, evidence: { notes: refitted } });
+    unsupported.push({ kind: "instrument_budget", detail: `${refitted} further notes use the nearest other instrument, or one without tables, because the score exceeded the compiler's limit for instrument variants, table steps or memory`, evidence: { notes: refitted } });
   }
   const text = formatSidwave(YAML.stringify(document));
   let patternCount = 0;
