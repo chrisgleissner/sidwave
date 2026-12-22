@@ -369,7 +369,9 @@ test("differential: each example song exported with itself as driver, in its pla
   const rows = [];
   for (const file of fs.readdirSync(TUNES).filter((f) => f.endsWith(".ct")).sort()) {
     const bytes = fs.readFileSync(path.join(TUNES, file));
-    const first = importCheeseCutter(bytes);
+    // The chords of this song give more wave programs than the 255 rows of a CheeseCutter table hold, so an export has to drop
+    // some of them. This test measures the exporter on scores that fit, so it reads the song without its chords.
+    const first = importCheeseCutter(bytes, file === "abaddon-starfish.ct" ? { chords: false } : {});
     if (first.report.multiplier > 1) continue;
     const exported = exportCheeseCutter(parseSidwave(first.yaml), { driver: bytes });
     const diff = await compareSids(compileScoreToSid(first.yaml), psidFromCt(exported.bytes, 0), 8, STARTUP_CALLS);
@@ -491,4 +493,11 @@ test("vibrato, chord and slide commands on held notes play the same pitch again 
   const withVibrato = Object.values(doc.instruments).filter((i) => i.vibrato);
   assert.ok(withVibrato.length >= 2, "both vibrato commands make an instrument variant");
   assert.ok(result.report.voices[0].legato >= 3, "each command on a held note is a legato note on its variant");
+});
+
+test("the chords of a song that needs more than 255 wavetable steps are imported", { skip: !haveTunes ? reason : undefined }, () => {
+  const bytes = fs.readFileSync(path.join(TUNES, "abaddon-starfish.ct"));
+  const result = importCheeseCutter(bytes);
+  assert.ok(!result.report.losses.some((loss) => /Chord commands are not imported/.test(loss)), result.report.losses.join("\n"));
+  assert.ok(Object.keys(yaml.parse(result.yaml).instruments).length > Object.keys(yaml.parse(importCheeseCutter(bytes, { chords: false }).yaml).instruments).length);
 });
