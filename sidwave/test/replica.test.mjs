@@ -6,7 +6,7 @@ import assert from "#test/assert";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { modelOfScore } from "../src/analyze/music.js";
-import { reconstructSid } from "../src/reconstruct/reconstruct.js";
+import { irOfTrace, reconstructSid } from "../src/reconstruct/reconstruct.js";
 import { guessingProbability } from "../src/replica/abx.js";
 import { findStart, judgeReplica } from "../src/replica/replica.js";
 import { compareTimelines } from "../src/replica/differences.js";
@@ -162,6 +162,46 @@ test("an audible reconstruction of a tune with sweeps, drums, bends and several 
   const { report } = await judgeReplica({ bytes: original.bytes }, input(result.score), { seconds: 4, engine, audioEngine: engine });
   assert.notEqual(report.verdict, "audible", JSON.stringify(report.groups.slice(0, 3)));
   assert.equal(report.score, 100);
+});
+
+test("the judge ignores cutoffs below the lowest notes and a sweep that the other tune meets a step later", { timeout: 120_000 }, async () => {
+  const engine = sharedEngine();
+  const judged = async (one, other) => {
+    const tune = (steps) => ({ ...base(), instruments: { ...base().instruments, bass: { ...base().instruments.bass, filtertable: { steps } } } });
+    const { report } = await judgeReplica(input(tune(one)), input(tune(other)), { seconds: 3, engine, registersOnly: true });
+    return report.groups.some((group) => group.class === "cutoff");
+  };
+  const low = (cutoff) => [{ cutoff, resonance: 4, type: "lowpass", frames: 1 }, { add: 0, frames: 200 }];
+  assert.equal(await judged(low(0), low(16)), false);
+  assert.equal(await judged(low(0), low(200)), true);
+});
+
+test("an audible reconstruction keeps a restart that silences the oscillator and leaves the envelope alone", { timeout: 120_000 }, async () => {
+  const tune = base();
+  tune.instruments.lead = { waveform: "pulse", adsr: [0, 4, 15, 10], hard_restart: { frames: 1, adsr: [0, 4, 15, 10], test: true, wave: "none" }, wavetable: [{ wave: "pulse", frames: 3 }, { wave: "pulse", gate: false, frames: 100 }] };
+  const original = input(tune);
+  const engine = sharedEngine();
+  // The restart also drops the waveform of the wavetable step that is due after the gate-off.
+  const calls = irOfTrace(await engine.trace({ sid: original.bytes, seconds: 1, sampleRate: 8000 }), {}).calls.map((call) => call.sids[0].regs[4]);
+  assert.ok(calls.includes(0x08) && !calls.includes(0x48), String(calls));
+  const result = await reconstructSid(original.bytes, { engine, seconds: 5, audible: true });
+  assert.match(result.score, /test: true/);
+  const { report } = await judgeReplica({ bytes: original.bytes }, input(result.score), { seconds: 4, engine, registersOnly: true });
+  assert.equal(report.score, 100, JSON.stringify(report.groups.slice(0, 3)));
+});
+
+test("an audible reconstruction does not share a table that moves on during the release of a note with a changed envelope", { timeout: 120_000 }, async () => {
+  const tune = base();
+  const rise = (hold) => ({ waveform: "tri", adsr: [0, 4, 12, 10], hard_restart: { frames: 1 }, wavetable: [{ wave: "tri", frames: 10 }, { wave: "tri", gate: false, frames: hold }, { wave: "tri", gate: false, note: "+2", frames: 100 }] });
+  tune.instruments.lead = rise(4);
+  tune.instruments.still = rise(100);
+  const envelope = { note: "~", set: { adsr: [2, 4, 8, 10] } };
+  tune.voices[0].patterns.a = { length: 0.125, groove: ["C4", envelope, "~ ~ ~ ~ ~ ~", "E4@still", envelope, "~ ~ ~ ~ ~ ~"] };
+  const original = input(tune);
+  const engine = sharedEngine();
+  const result = await reconstructSid(original.bytes, { engine, seconds: 5, audible: true });
+  const { report } = await judgeReplica({ bytes: original.bytes }, input(result.score), { seconds: 4, engine, registersOnly: true });
+  assert.equal(report.score, 100, JSON.stringify(report.groups.slice(0, 3)));
 });
 
 test("an audible reconstruction keeps a pulse width of 1 and turns ring modulation off within a note", { timeout: 120_000 }, async () => {

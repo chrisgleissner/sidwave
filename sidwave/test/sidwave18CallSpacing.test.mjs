@@ -102,6 +102,18 @@ test("joined calls keep the time of the attacks and the last value of each regis
   assert.deepEqual(attack.sids[0].control[0], [0x41, 0x41]);
 });
 
+test("a gate pulse of one call is kept when calls are joined", () => {
+  const step = FRAME / 8;
+  const joined = (pulse) => {
+    const writes = Array.from({ length: 64 }, (_, k) => [0, 0, k, k * step, 0, 4, pulse(k) ?? (k % 32 === 1 ? 0x41 : 0x40), k * step + 10]).flat();
+    const ir = buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: 8 * FRAME, burstGapCycles: 1000 });
+    return joinCalls(ir, 2, step).calls.map(({ sids }) => sids[0].regs[4]);
+  };
+  // Calls 1 and 33 are the first of their pairs; a pulse in call 18 lies in the second one and only sets the test bit.
+  const controls = joined((k) => k === 18 ? 0x09 : undefined);
+  assert.deepEqual(controls.flatMap((value, i) => value & 1 ? [[i, value]] : []), [[1, 0x41], [9, 0x41], [17, 0x41]]);
+});
+
 test("a burst of several hundred thousand writes does not exhaust the stack", () => {
   const burst = Array.from({ length: 300_000 }, (_, i) => ({ sid: 0, reg: 24, value: i & 15, cycle: i }));
   assert.equal(splitRepeatedCalls([burst], 2000)[0].length, 300_000);

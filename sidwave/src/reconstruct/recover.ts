@@ -872,6 +872,7 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
   for (let k = 0; k < n; k++) if (track.ctl[k]! & 1 && (k === 0 || !(track.ctl[k - 1]! & 1) || (audible && track.again[k]))) starts.push(k);
   if (lead) starts.unshift(0);
   const segs: NoteSegment[] = [];
+  const mute = (k: number): boolean => (track.ctl[k]! & 8) !== 0 || (track.ctl[k]! & 0xf0) === 0;
   for (let i = 0; i < starts.length; i++) {
     const start = starts[i]!;
     let gateOff = start;
@@ -895,14 +896,21 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
       let r = start;
       const rAd = track.ad[start - 1]!;
       const rSr = track.sr[start - 1]!;
-      // The envelope of the note before can change while it sounds; what it had last counts.
-      const held = audible ? Math.max(prev.start, tailStart - 1) : prev.start;
+      // The envelope of the note before can change while it sounds; what it had last counts when the restart silences the
+      // oscillator. One that lets the note ring on stays part of the note before, whose table keeps its pitch.
+      const held = audible && (track.ctl[start - 1]! & 8 || !(track.ctl[start - 1]! & 0xf0)) ? Math.max(prev.start, tailStart - 1) : prev.start;
       if (start - 1 >= tailStart && !(rAd === track.ad[held] && rSr === track.sr[held])) {
         while (r - 1 >= tailStart && track.ad[r - 1] === rAd && track.sr[r - 1] === rSr) r--;
         let test = false;
         for (let k = r; k < start; k++) if (track.ctl[k]! & 8) test = true;
         const silent = track.ctl.subarray(r, start).every((c) => (c & 0xf0) === 0) && (track.ctl[prev.start]! & 0xf0) !== 0;
         if (start - r <= HARD_RESTART_MAX_FRAMES * restartUnit) restart = { ...restart, calls: start - r, ad: rAd, sr: rSr, test, ...(silent ? { silent } : {}) };
+      } else if (audible && start - 1 >= tailStart && mute(start - 1)) {
+        // A restart can silence the oscillator and leave the envelope as it is.
+        while (r - 1 >= tailStart && mute(r - 1)) r--;
+        const sounded = !mute(Math.max(prev.start, r - 1));
+        const bare = track.ctl.subarray(r, start).every((c) => (c & 0xf0) === 0);
+        if (sounded && start - r <= HARD_RESTART_MAX_FRAMES * restartUnit) restart = { ...restart, calls: start - r, ad: rAd, sr: rSr, test: (track.ctl[start - 1]! & 8) !== 0, ...(bare ? { silent: true } : {}) };
       }
     }
     const seg: NoteSegment = {
@@ -1337,13 +1345,15 @@ function carryPulseWidths(segsByTrack: NoteSegment[][], tracks: Track[]): void {
 
 /**
  * The player takes one more table step in the call that switches the gate off. A note that ends there can use the
- * beginning of a longer program only when that step changes nothing.
+ * beginning of a longer program only when that step changes nothing. In a part of a note whose gate goes off by a tie the
+ * table runs on for the whole release, so all these steps count.
  */
-function holdsAfter(seg: NoteSegment, longer: ProgramCall[]): boolean {
+function holdsAfter(seg: NoteSegment, longer: ProgramCall[], speed: number): boolean {
   if (seg.gateOffFrames === undefined && !seg.splitGateOff) return true;
   const last = seg.program[seg.program.length - 1]!;
-  const next = longer[seg.program.length]!;
-  return next.wave === last.wave && next.pw === last.pw && !next.add && (next.add === 0 || (next.offset === last.offset && next.reg === last.reg));
+  const runsOn = seg.continues || seg.envelope ? Math.max(1, (seg.gateOffFrames ?? 0) * speed) : 1;
+  return longer.slice(seg.program.length, seg.program.length + runsOn).every((next) =>
+    next.wave === last.wave && next.pw === last.pw && !next.add && (next.add === 0 || (next.offset === last.offset && next.reg === last.reg)));
 }
 
 /** Run-length encodes the per-call wave, gate and offset into wavetable steps. */
@@ -2490,7 +2500,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
       let bucket = reps.get(bucketKey);
       if (!bucket) reps.set(bucketKey, (bucket = []));
       const reaches = (program: ProgramCall[]): boolean => program.every((c) => c.add !== undefined || c.reg !== undefined || (seg.midi + c.offset >= LOWEST_MIDI && seg.midi + c.offset <= HIGHEST_MERGED_MIDI));
-      let rep = bucket.find((r) => isPrefix(seg.program, r.program) && (r.program.length === seg.program.length || !options.audible || (reaches(r.program) && holdsAfter(seg, r.program))));
+      let rep = bucket.find((r) => isPrefix(seg.program, r.program) && (r.program.length === seg.program.length || !options.audible || (reaches(r.program) && holdsAfter(seg, r.program, speed))));
       if (!rep) {
         rep = { program: seg.program, defIndex: defs.length };
         defs.push({ name: "", program: seg.program, ad: seg.ad, sr: seg.sr, restart: seg.restart, ...(seg.carry === undefined ? {} : { carry: seg.carry }), yaml: {} });

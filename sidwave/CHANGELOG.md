@@ -23,6 +23,10 @@ SIDWave 1.8 adds the constructs that current SID players use and shorter ways to
 - A score with `samples` can be written as a SID file. The file is an RSID, because samples need the interrupts of a real C64. Before, `compile -o tune.sid` refused such a score, and the local engine played it without its samples.
 - An unknown language version is refused with the advice to use 1.8.
 
+### Fixed
+
+- In 1.8, `hard_restart.wave: none` also drops the waveform when a wavetable step with `gate: false` ended the note before the restart. A 1.7 score keeps its bytes and with them the waveform.
+
 ## 0.13.0 - 2026-12-12
 
 This release reads only SIDWave 1.7. The language versions 1.0 to 1.6 are retired; `npm i sidwave@0.12.1` installs the last release that reads them. No 1.7 behaviour changes.

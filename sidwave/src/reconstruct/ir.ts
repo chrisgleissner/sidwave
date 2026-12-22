@@ -367,6 +367,17 @@ export function joinCalls(ir: FrameIr, size: number, period: number): FrameIr {
       }),
     };
   });
+  // A gate that goes on and off again within a group stays on until the next one, or the attack would be lost. A pulse of
+  // one call that only sets the test bit sounds with the waveform of the call behind it.
+  calls.forEach((call, i) => call.sids.forEach((sid, s) => [0, 1, 2].forEach((voice) => {
+    const control = controlRegister(voice), last = sid.regs[control]!, next = calls[i + 1]?.sids[s]!.regs[control];
+    if (calls[i - 1] && calls[i - 1]!.sids[s]!.regs[control]! & 1) return;
+    const within = !(last & 1) && sid.control[voice as 0 | 1 | 2].some((value) => value & 1);
+    if (!within && (next === undefined || (last & 0xf1) !== 1 || next & 1 || !(next & 0xf0))) return;
+    const regs = Uint8Array.from(sid.regs);
+    regs[control] = (within ? last : next!) | 1;
+    call.sids[s] = { ...sid, regs };
+  })));
   return { ...ir, calls, periodCycles: ir.periodCycles * size, callsPerFrame: Math.max(1, Math.round(ir.frameCycles / (period * size))), callsPerFrameExact: ir.frameCycles / (period * size) };
 }
 

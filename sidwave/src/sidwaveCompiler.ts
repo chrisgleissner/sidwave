@@ -4549,7 +4549,9 @@ vr_wt_integer:
       // A gate-off keeps the TEST bit of the row that is due; the control register can still hold the bit of the row before.
       if (arr.compactColumns) {
         playerCode = playerCode.replace("c_gateoff:\n", "c_gateoff:\n  lda #$FE\n  sta v_rowbits,x\n  lda v_ctrl,x\n  and #$F7\n  sta v_ctrl,x\n")
-          .replace("c_restart:\n", "c_restart:\n  lda #$F6\n  sta v_rowbits,x\n") + `v_rowbits: .byte ${Array<number>(channels).fill(0xfe).join(",")}\n`;
+          .replace("c_restart:\n", "c_restart:\n  lda #$F6\n  sta v_rowbits,x\n")
+          // A silent restart drops the waveform of the row that is due as well.
+          .replace("  lda v_ctrl,x\n  and #$06\n  jmp cr_set\n", "  lda #$06\n  sta v_rowbits,x\n  and v_ctrl,x\n  jmp cr_set\n") + `v_rowbits: .byte ${Array<number>(channels).fill(0xfe).join(",")}\n`;
       }
       playerCode = playerCode.replace("  and #$FE\n  jmp vr_wt_ctrl", `  and ${arr.compactColumns ? "v_rowbits,x" : "#$F6"}
   sta t_lo

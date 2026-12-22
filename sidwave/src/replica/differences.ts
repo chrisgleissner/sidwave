@@ -6,6 +6,9 @@
 import { cutoffHz } from "../sidwaveFilterModel.js";
 import { STEP_SECONDS, freqHz, stepsIn, type ChipRow, type Onset, type Timeline } from "./timeline.js";
 
+/** Cutoff in Hz below which two cutoffs count as the same. */
+const LEAST_CUTOFF = 150;
+
 export type DifferenceClass =
   | "missing_note" | "extra_note" | "wrong_note" | "timing" | "pitch" | "waveform" | "pulse_width" | "level"
   | "cutoff" | "resonance" | "filter_mode" | "filter_route" | "sample" | "sound";
@@ -117,6 +120,19 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
     };
     const level = (chip: ChipRow, v: number, t: number): number => sounds(chip, v, t) ? chip.voices[v]!.env[t]! * (chip.volume[t]! / 15) : 0;
 
+    /**
+     * Whether the values of a register pair that moves pass each other within 5 ms, in both directions: a slide that takes
+     * a step every few milliseconds, and is one step ahead or behind, sounds the same. A vibrato of up to a third of a
+     * semitone may be 12 ms ahead or behind.
+     */
+    const passes = (own: Uint16Array, other: Uint16Array, t: number): boolean => {
+      const between = (from: Uint16Array, to: Uint16Array, seconds: number, widest: number): boolean => {
+        let least = Infinity, most = 0;
+        for (let u = Math.max(0, t - stepsIn(seconds)); u <= Math.min(steps - 1, t + stepsIn(seconds)); u += 1) { least = Math.min(least, to[u]!); most = Math.max(most, to[u]!); }
+        return from[t]! >= least && from[t]! <= most && most <= widest * least;
+      };
+      return (between(own, other, 0.005, Infinity) && between(other, own, 0.005, Infinity)) || (between(own, other, 0.012, 1.02) && between(other, own, 0.012, 1.02));
+    };
     for (let v = 0; v < 3; v += 1) {
       const p = x.voices[v]!, q = y.voices[v]!;
       const voice = c * 3 + v;
@@ -181,19 +197,6 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
         for (let u = Math.max(0, t - stepsIn(0.005)); u <= Math.min(steps - 1, t + stepsIn(0.005)); u += 1) near.push(level(other, v, u), sounds(other, v, u) ? other.voices[v]!.peak[u]! * (other.volume[u]! / 15) : 0);
         return own >= Math.min(...near) && own <= Math.max(...near);
       };
-      /**
-       * Whether the values of a register pair that moves pass each other within 5 ms, in both directions: a slide that takes
-       * a step every few milliseconds, and is one step ahead or behind, sounds the same. A vibrato of up to a third of a
-       * semitone may be 12 ms ahead or behind.
-       */
-      const passes = (own: Uint16Array, other: Uint16Array, t: number): boolean => {
-        const between = (from: Uint16Array, to: Uint16Array, seconds: number, widest: number): boolean => {
-          let least = Infinity, most = 0;
-          for (let u = Math.max(0, t - stepsIn(seconds)); u <= Math.min(steps - 1, t + stepsIn(seconds)); u += 1) { least = Math.min(least, to[u]!); most = Math.max(most, to[u]!); }
-          return from[t]! >= least && from[t]! <= most && most <= widest * least;
-        };
-        return (between(own, other, 0.005, Infinity) && between(other, own, 0.005, Infinity)) || (between(own, other, 0.012, 1.02) && between(other, own, 0.012, 1.02));
-      };
       const judges: Array<[DifferenceClass, string, Judge, (chip: ChipRow, t: number, clock: Timeline["clock"]) => string, number]> = [
         ["pitch", "cents", (t, u) => {
           if (!both(t, u)) return SAME;
@@ -244,8 +247,9 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
     const active = (t: number, u: number) => filtered(x, t) !== 0 && filtered(y, u) !== 0 && (x.mode[t]! & 7) !== 0 && (y.mode[u]! & 7) !== 0;
     const chipJudges: Array<[DifferenceClass, string, (t: number, u: number) => Judgement, (chip: ChipRow, t: number) => string]> = [
       ["cutoff", "cents", (t, u) => {
-        if (!active(t, u) || x.cutoff[t] === y.cutoff[u]) return SAME;
-        const change = 1200 * Math.log2(cutoffHz(y.cutoff[u]!, model) / cutoffHz(x.cutoff[t]!, model));
+        if (!active(t, u) || x.cutoff[t] === y.cutoff[u] || (t === u && passes(x.cutoff, y.cutoff, t))) return SAME;
+        // Below the lowest notes of a tune a cutoff lets hardly anything through, or everything, wherever it is.
+        const change = 1200 * Math.log2(Math.max(LEAST_CUTOFF, cutoffHz(y.cutoff[u]!, model)) / Math.max(LEAST_CUTOFF, cutoffHz(x.cutoff[t]!, model)));
         return { times: Math.abs(change) / THRESHOLDS.cutoffCents, amount: Math.round(change) };
       }, (chip, t) => `${chip.cutoff[t]} (${Math.round(cutoffHz(chip.cutoff[t]!, model))} Hz)`],
       ["resonance", "steps", (t, u) => active(t, u) ? { times: Math.abs(y.resonance[u]! - x.resonance[t]!) / (THRESHOLDS.resonanceSteps + 0.01), amount: y.resonance[u]! - x.resonance[t]! } : SAME, (chip, t) => String(chip.resonance[t])],

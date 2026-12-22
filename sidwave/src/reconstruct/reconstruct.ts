@@ -249,8 +249,8 @@ function bytesPastLimit(text: string): number {
   return 0;
 }
 
-/** Fewest player calls per frame of a tune whose calls are joined when its score needs more than 1 MHz. */
-const JOINED_SPEED = 4.5;
+/** Fewest player calls per second of a tune whose calls are joined when its score needs more than 1 MHz. */
+const JOINED_RATE = 120;
 
 /** Sample rates that are tried when the player and the samples need more than 1 MHz. */
 const FITTING_RATES = [9_000, 8_000, 7_000, 6_000, 5_000];
@@ -339,7 +339,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}) });
   // A player that is called more often than 1 MHz allows for this one: two to four of its calls become one.
   const tick = recovered.callGrid.playPeriodCycles;
-  if (options.audible && original.frameCycles / tick > JOINED_SPEED && !recovered.document.call_spacing && needsTurbo(recovered.text)) {
+  if (options.audible && original.clockHz / tick > JOINED_RATE && !recovered.document.call_spacing && needsTurbo(recovered.text)) {
     for (const size of [2, 3, 4]) {
       const joined = joinCalls(original, size, tick);
       const slower = recoverScore(joined, { title: options.title, audible: true, sids });
