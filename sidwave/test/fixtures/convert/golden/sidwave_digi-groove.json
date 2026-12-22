@@ -25,9 +25,16 @@
   "losses": []
  },
  "sidwave:digi-groove -> sid": {
-  "ok": false,
-  "category": "validation",
-  "message": "Invalid SIDWAVE at $.samples: CIA2 NMI digi samples require standalone PRG output"
+  "ok": true,
+  "losses": [
+   {
+    "stage": "write",
+    "code": "timing.approximated",
+    "severity": "approx",
+    "count": 1,
+    "message": "CIA2 digi playback reserves up to 9764 CPU cycles per player call and temporarily replaces the sample SID's master volume."
+   }
+  ]
  },
  "sidwave:digi-groove -> midi": {
   "ok": true,

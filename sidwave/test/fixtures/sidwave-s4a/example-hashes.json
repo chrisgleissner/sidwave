@@ -32,7 +32,7 @@
   "digi_groove": {
     "prg": "7b40ad8d474b1ccb9842a7d93ebe62cb53767419db01a559eeca744584d9b1a8",
     "prgNoLoop": "7b40ad8d474b1ccb9842a7d93ebe62cb53767419db01a559eeca744584d9b1a8",
-    "sid": "error: Invalid SIDWAVE at $.samples: CIA2 NMI digi samples require standalone PRG output"
+    "sid": "848fa16a2317930e96671e70d4b57b9ff9a4bc1a698d6816796f0189e0087775"
   },
   "metal_sync": {
     "prg": "a4facd1999f476326a9284f75eb1510d2346e1f7f9e86d55c3f6bc7375b3a110",
