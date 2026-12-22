@@ -748,7 +748,7 @@ start; with `soft_start: true` the ramp then starts from 0 in the first song cal
 
 | Field | Type, range | Meaning |
 | --- | --- | --- |
-| `steps` | 1 to 2048 steps | Steps in order. |
+| `steps` | 1 to 2048 steps; since 1.8 up to 8192 | Steps in order. In a 1.8 score, equal steps and repeated passages of a long table are stored once, so a table that repeats itself needs little memory. |
 | `loop` | zero-based step | After the last step the table continues here; without it the last values hold. |
 | step `d415`, `d416`, `d417`, `d418` | 0..255 | Sets the register at the start of the step. |
 | step `d416_add` | -255..255 | Adds to `$D416` in every call of the step, modulo 256; excludes `d416`. |

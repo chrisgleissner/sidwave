@@ -5,6 +5,7 @@
 
 import { oscillatorPeriod, validateOscillatorRate, type OscillatorDigi } from "./sidwave18/oscillatorDigi.js";
 import { expandScore, find18Construct } from "./sidwave18/expand.js";
+import { PACKED_GLOBAL_TABLE_MAX_STEPS } from "./sidwave18/packedGlobalTable.js";
 import { Buffer } from 'node:buffer';
 import pkg from 'yaml';
 import { renderOscillatorSample, renderSample, SAMPLE_SOURCE_KEYS, type RenderedSample, type SampleSource, type SidwaveReadOptions, type SidwaveUsedLibrary } from "./sidwavePcm.js";
@@ -861,7 +862,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
   }
   const effects = obj.effects === undefined ? undefined : parseEffects(obj.effects);
   rejectReserved(obj.global_table !== undefined && songs !== undefined, "global_table with songs", "$.global_table");
-  const globalTable = obj.global_table === undefined ? undefined : parseGlobalTable(obj.global_table);
+  const globalTable = obj.global_table === undefined ? undefined : parseGlobalTable(obj.global_table, currentVersion === "1.8");
   if (globalTable) {
     if (songs) throw new SidwaveValidationError("$.global_table", "global_table cannot be combined with songs");
     if (effects?.length) throw new SidwaveValidationError("$.global_table", "global_table cannot be combined with effects");
@@ -2412,6 +2413,8 @@ export interface GlobalTable {
   loop?: number;
   /** The SID register offsets ($15 to $18) that the table writes; the player computes the others as usual. */
   registers: number[];
+  /** A 1.8 score: the player may store the table in its packed form. */
+  packable?: boolean;
 }
 
 /**
@@ -2419,10 +2422,11 @@ export interface GlobalTable {
  * register that the table sets, so that the table never depends on what the player computed. A loop continues with the values
  * that the registers hold at the end of the table.
  */
-function parseGlobalTable(raw: unknown): GlobalTable {
+function parseGlobalTable(raw: unknown, packable: boolean): GlobalTable {
+  const maxSteps = packable ? PACKED_GLOBAL_TABLE_MAX_STEPS : GLOBAL_TABLE_MAX_STEPS;
   rejectReserved(isPlainObject(raw) && raw.sid !== undefined, "global_table.sid", "$.global_table.sid");
   const value = requireObject(raw, "$.global_table", ["steps", "loop"]);
-  if (!Array.isArray(value.steps) || !value.steps.length || value.steps.length > GLOBAL_TABLE_MAX_STEPS) throw new SidwaveValidationError("$.global_table.steps", `expected a list of 1 to ${GLOBAL_TABLE_MAX_STEPS} steps`);
+  if (!Array.isArray(value.steps) || !value.steps.length || value.steps.length > maxSteps) throw new SidwaveValidationError("$.global_table.steps", `expected a list of 1 to ${maxSteps} steps`);
   const names = ["d415", "d416", "d417", "d418"] as const;
   const steps = value.steps.map((entry: unknown, i: number) => {
     const path = `$.global_table.steps[${i}]`;
@@ -2439,7 +2443,7 @@ function parseGlobalTable(raw: unknown): GlobalTable {
   const registers = names.map((name, r) => ({ name, r })).filter(({ name }) => steps.some((step) => step[name] !== undefined || (name === "d416" && step.d416Add !== undefined)));
   if (!registers.length) throw new SidwaveValidationError("$.global_table.steps", "no step sets a register");
   for (const { name } of registers) if (steps[0]![name] === undefined) throw new SidwaveValidationError("$.global_table.steps[0]", `the first step sets every register of the table; ${name} is missing`);
-  return { steps, registers: registers.map(({ r }) => 0x15 + r), ...(loop === undefined ? {} : { loop }) };
+  return { steps, registers: registers.map(({ r }) => 0x15 + r), ...(packable ? { packable } : {}), ...(loop === undefined ? {} : { loop }) };
 }
 
 /** player options. */

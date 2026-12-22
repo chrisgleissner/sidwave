@@ -19,6 +19,7 @@
 
 import YAML from "yaml";
 import { formatSidwave } from "../format/sidwaveFormat.js";
+import { PACKED_GLOBAL_TABLE_MAX_STEPS } from "../sidwave18/packedGlobalTable.js";
 import { GLOBAL_TABLE_MAX_STEPS, SIDWAVE_MAX_SPEED_15, midiToHz, midiToNoteName, parseSidwave } from "../sidwave.js";
 import { compileSidwaveBytes } from "../sidwaveOps.js";
 import { mantissaShift, maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
@@ -218,6 +219,8 @@ interface InstrumentDef {
 }
 
 export interface RecoveredScore {
+  /** Notes per instrument name. */
+  instrumentUse: Map<string, number>;
   document: Record<string, unknown>;
   text: string;
   speed: number;
@@ -1918,13 +1921,14 @@ export function withGlobalTable(source: FrameIr, recovered: RecoveredScore): Rec
   if (!written.length || from >= ir.calls.length) return undefined;
   let regs = written;
   let folded = foldLoop(globalTableSteps(ir, from, regs));
-  if (folded.steps.length > GLOBAL_TABLE_MAX_STEPS && recovered.languageVersion === "1.8" && written.length > 1) {
+  const maxSteps = recovered.languageVersion === "1.8" ? PACKED_GLOBAL_TABLE_MAX_STEPS : GLOBAL_TABLE_MAX_STEPS;
+  if (folded.steps.length > maxSteps && recovered.languageVersion === "1.8" && written.length > 1) {
     // The three low cutoff bits are an eighth of a $D416 step. A sweep that moves them on every call is written without them.
     regs = written.filter((r) => r !== 0x15);
     folded = foldLoop(globalTableSteps(ir, from, regs));
   }
-  const truncated = folded.steps.length > GLOBAL_TABLE_MAX_STEPS;
-  const table = truncated ? { steps: folded.steps.slice(0, GLOBAL_TABLE_MAX_STEPS) } : folded;
+  const truncated = folded.steps.length > maxSteps;
+  const table = truncated ? { steps: folded.steps.slice(0, maxSteps) } : folded;
   const document = JSON.parse(JSON.stringify(recovered.document)) as Record<string, unknown>;
   for (const instrument of Object.values((document.instruments ?? {}) as Record<string, Record<string, unknown>>)) delete instrument.filtertable;
   const volume = regs.includes(0x18);
@@ -1933,7 +1937,15 @@ export function withGlobalTable(source: FrameIr, recovered: RecoveredScore): Rec
   const next: Record<string, unknown> = { sidwave: recovered.languageVersion, ...(Object.keys(player).length ? { player } : {}), global_table: table, ...rest };
   const unsupported = recovered.unsupported.filter((u) => u.kind !== "global_state" && u.kind !== "filtertable");
   if (truncated) {
-    unsupported.push({ kind: "global_table", detail: `the filter and volume registers change more often than ${GLOBAL_TABLE_MAX_STEPS} table steps can hold; the table ends early`, evidence: { steps: folded.steps.length } });
+    unsupported.push({ kind: "global_table", detail: `the filter and volume registers change more often than ${maxSteps} table steps can hold; the table ends early`, evidence: { steps: folded.steps.length } });
+  }
+  // The table takes memory that the instruments were not fitted for.
+  if (recovered.languageVersion === "1.8") {
+    const refitted = fitCompilerBudgets(next, recovered.instrumentUse);
+    if (refitted) {
+      dropMissingTables(next);
+      unsupported.push({ kind: "instrument_budget", detail: `${refitted} further notes use the nearest other instrument, or one without tables, because the score with its global table exceeded a limit of the compiler`, evidence: { notes: refitted } });
+    }
   }
   return {
     ...recovered, document: next, text: formatSidwave(YAML.stringify(next)), unsupported,
@@ -2405,7 +2417,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
       blockBars: chosen?.blockBars ?? "flat", bytes: text.length,
       alternatives: alternatives.map(({ blockBars, bytes }) => ({ blockBars, bytes })),
     },
-    unsupported, extensions: [...extensions.values()],
+    unsupported, instrumentUse: usage, extensions: [...extensions.values()],
     tuningEvidence: { distinctRegisters: tuning.distinct, matched: tuning.matched, histogramModeCents: tuning.mode },
     languageVersion: callRate ? "1.8" : "1.7", softStartOff,
   };

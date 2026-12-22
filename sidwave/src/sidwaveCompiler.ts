@@ -4,6 +4,7 @@
 // SIDWave to PRG Compiler
 
 import { assemblePlayer } from "./sidwave18/longBranches.js";
+import { packGlobalTable, PACKED_GLOBAL_TABLE_CYCLES, PACKED_LOAD, packedListBytes, type PackedGlobalTable } from "./sidwave18/packedGlobalTable.js";
 import { layOutPages, MAX_TABLE_PAGES, MAX_TABLE_STEPS_TOTAL, pagedColumn, pagesNeedAdd, PAGED_TABLE_CYCLES, pageTableCode, TABLE_PAGE_STEPS } from "./sidwave18/pagedTables.js";
 import { MODERN_LIBRARY } from "./sidwaveInstrumentLibrary.js";
 export { SIDWAVE_INSTRUMENT_LIBRARY } from "./sidwaveInstrumentLibrary.js";
@@ -623,7 +624,7 @@ function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, t
   if (arrangement.songs || arrangement.effects || (arrangement.samples && !arrangement.samples.oscillator) || arrangement.perVoiceLoops) return undefined;
   const { calls, aligned } = measuredCalls(arrangement, loop);
   if (calls > MEASURED_MAX_CALLS) return undefined;
-  const extra = aligned ? 0 : GLOBAL_TABLE_VARIATION_CYCLES;
+  const extra = aligned ? 0 : GLOBAL_TABLE_VARIATION_CYCLES + (arrangement.globalTable?.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0);
   const prg = assemblePlayer(buildPlayerAsm(arrangement, streams, loop, turboOnly), { fileName: "sidwave_player.asm", loadAddress: SIDWAVE_LOAD_ADDRESS }).prg;
   const mem = new Uint8Array(0x10000);
   mem.set(prg.subarray(2), SIDWAVE_LOAD_ADDRESS);
@@ -2942,7 +2943,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
   const peak = () => [...bursts.values()].reduce((max, cycles) => Math.max(max, cycles), 0);
   const add = (frame: number, cycles: number) => bursts.set(frame, (bursts.get(frame) ?? 0) + cycles);
   // global_table: the step load and the four writes of gt_tick, at most 170 cycles (a loop back adds the reload).
-  let regular = (arr.globalTable ? 200 : 0) + (arr.startSteps ? 6 : 0) + 180 + (arr.softVolume ? 35 + 135 * (arr.chips?.length ?? 1) : 0) + (arr.samples ? 48 * (arr.chips?.length ?? 1) : 0); // entry, pointer/banking saves, play-once wrapper and return
+  let regular = (arr.globalTable ? 200 : 0) + (arr.globalTable?.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0) + (arr.startSteps ? 6 : 0) + 180 + (arr.softVolume ? 35 + 135 * (arr.chips?.length ?? 1) : 0) + (arr.samples ? 48 * (arr.chips?.length ?? 1) : 0); // entry, pointer/banking saves, play-once wrapper and return
   for (const chip of arr.chips ?? [{ filter: arr.filter, hasFilterTable: hasFilter }]) {
     regular += arr.chips ? 155 : 0; // base table lookup, 3-channel dispatch and unfiltered volume
     if (chip.filter.used || chip.hasFilterTable || !arr.chips) {
@@ -4025,6 +4026,22 @@ function addInitWrites(code: string, writes: Array<{ reg: number; value: number 
 /** Bytes of one `global_table` step in the player: calls, mode, $D415, $D416 or its increment, $D417, $D418. A zero call count ends the table. */
 const GLOBAL_STEP_BYTES = 6;
 
+/** What the packed form adds to the player code, about. */
+const PACKED_CODE_BYTES = 150;
+
+/** The packed form of a long table of a 1.8 score, when it is smaller. */
+function packedGlobalTable(table: GlobalTable): PackedGlobalTable | undefined {
+  if (!table.packable) return undefined;
+  const bytes = globalTableBytes(table);
+  const rows = table.steps.map((step, i) => {
+    const row = bytes.slice(i * GLOBAL_STEP_BYTES, (i + 1) * GLOBAL_STEP_BYTES);
+    // The player does not read the values that the step leaves alone, so they must not make steps differ.
+    return row.map((value, k) => (k >= 2 && !(row[1]! & (16 << (k - 2))) && !(k === 3 && step.d416Add !== undefined) ? 0 : value));
+  });
+  const packed = packGlobalTable(rows, table.loop);
+  return packed.bytes + PACKED_CODE_BYTES < bytes.length ? packed : undefined;
+}
+
 function globalTableBytes(table: GlobalTable): number[] {
   const carried: [number, number, number, number] = [0, 0, 0, 0];
   const bytes: number[] = [];
@@ -4060,9 +4077,11 @@ function addGlobalTable(code: string, table: GlobalTable, address: number): stri
   }
   code = (head + body).replace(init, `\n  jsr gt_reset${init}`).replace(done, `${done}  jsr gt_tick\n`);
   const writes = table.registers.map((reg) => `  lda gt_v${reg.toString(16)}\n  sta $${(address + reg).toString(16).toUpperCase()}`).join("\n");
-  const loop = table.loop === undefined ? `  rts` : `  lda #<(gt_data+${table.loop * GLOBAL_STEP_BYTES})
+  const packed = packedGlobalTable(table);
+  const loopAt = packed ? packed.loopAt : (table.loop ?? 0) * GLOBAL_STEP_BYTES;
+  const loop = table.loop === undefined ? `  rts` : `  lda #<(gt_data+${loopAt})
   sta ptr
-  lda #>(gt_data+${table.loop * GLOBAL_STEP_BYTES})
+  lda #>(gt_data+${loopAt})
   sta ptr+1
   jmp gt_load`;
   // The caller saves and restores ptr around the whole play call.
@@ -4075,7 +4094,7 @@ gt_reset:
   lda #0
   sta gt_left
   sta gt_mode
-  rts
+${packed ? "  sta gt_rep\n" : ""}  rts
 gt_tick:
   lda gt_left
   bne gt_run
@@ -4083,12 +4102,12 @@ gt_tick:
   sta ptr
   lda gt_posh
   sta ptr+1
-gt_load:
+${packed ? PACKED_LOAD : `gt_load:
   ldy #0
   lda (ptr),y
   bne gt_step
   jmp gt_end
-gt_step:
+`}gt_step:
   sta gt_left
   iny
   lda (ptr),y
@@ -4126,14 +4145,14 @@ gt_keep15:
   ldy #3
   lda (ptr),y
   sta gt_add
-  clc
+${packed ? "" : `  clc
   lda ptr
   adc #${GLOBAL_STEP_BYTES}
   sta gt_posl
   lda ptr+1
   adc #0
   sta gt_posh
-gt_run:
+`}gt_run:
   dec gt_left
   lda gt_mode
   lsr
@@ -4795,6 +4814,7 @@ c_ret:
   if (arr.chips?.some((chip) => chip.hasOffset)) for (const name of ["g_so0", "g_so1", "g_so2", "g_sres"]) R.push(`${name}: .res 1`);
   if (arr.startSteps) R.push("st_i: .res 1");
   if (arr.globalTable) R.push("gt_left: .res 1", "gt_posl: .res 1", "gt_posh: .res 1", "gt_mode: .res 1", "gt_add: .res 1", "gt_v15: .res 1", "gt_v16: .res 1", "gt_v17: .res 1", "gt_v18: .res 1");
+  if (arr.globalTable && packedGlobalTable(arr.globalTable)) R.push("gt_rep: .res 1", "gt_retl: .res 1", "gt_reth: .res 1");
   R.push(`vars_end:`);
   for (const [prefix] of paged) R.push(`g_${prefix}pg: .res 1`);
   // Outside vars..vars_end, so init does not clear the detection result.
@@ -4805,7 +4825,11 @@ c_ret:
     effectTables({ effects: arr.effects, filterOff: arr.effects.some((effect) => effect.steps.some((step) => step.filter === "off")), hzToRegister: hzToSidFrequency, midiToHz },
       (label, items) => pushByteRows(T, label, items, SIDWAVE_EFFECT_STEP_BYTES), (text) => T.push(text));
   }
-  if (arr.globalTable) pushByteRows(T, "gt_data", globalTableBytes(arr.globalTable).map((v) => `$${hex2(v)}`));
+  const packedTable = arr.globalTable && packedGlobalTable(arr.globalTable);
+  if (packedTable) {
+    pushByteRows(T, "gt_steps", packedTable.steps.flat().map((v) => `$${hex2(v)}`));
+    pushByteRows(T, "gt_data", packedListBytes(packedTable, GLOBAL_STEP_BYTES));
+  } else if (arr.globalTable) pushByteRows(T, "gt_data", globalTableBytes(arr.globalTable).map((v) => `$${hex2(v)}`));
   if (ua) T.push(ua.tables);
   // The pages follow the variables. They are large and aligned, and would push the variables under the BASIC ROM, where the
   // first instructions of a call read them before the ROM is switched off. They precede the streams because
