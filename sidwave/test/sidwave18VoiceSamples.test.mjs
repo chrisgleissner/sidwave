@@ -72,3 +72,10 @@ test("samples play on the first voice, and the player writes no register of it",
     assert.deepEqual([...new Set(writes.map(([reg, value]) => reg === 4 ? `4=${value}` : `${reg}`))].sort(), ["1", "4=1", "4=17", "4=9"]);
   }
 });
+
+test("a SID that only one of the tunes has is a missing or an extra note of each voice that sounds on it", () => {
+  const notes = (chips) => buildTimeline({ ...traceOf([], 1), ...(() => { const writes = chips.flatMap((sid) => [[sid, 1, 16, 100], [sid, 5, 0, 110], [sid, 6, 0xf0, 120], [sid, 24, 15, 130], [sid, 4, 0x21, 140]]); return { records: Float64Array.from(writes.flat()), count: writes.length }; })() }, 0.9);
+  const found = (a, b) => compareTimelines(a, b, ["8580", "8580"]).map(({ class: kind, voice, original, replica }) => [kind, voice, original, replica]);
+  assert.deepEqual(found(notes([0, 1]), notes([0])), [["missing_note", 4, "plays", "silent"]]);
+  assert.deepEqual(found(notes([0]), notes([0, 1])), [["extra_note", 4, "silent", "plays"]]);
+});

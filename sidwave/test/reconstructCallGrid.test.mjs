@@ -361,3 +361,50 @@ test("samples that start long before the first call of the player are recovered 
   const text = Buffer.from(defs[first].b64, "base64").toString("hex"), start = levels.slice(2, 62).map((level) => level.toString(16)).join("");
   assert.ok(text.slice(0, 80).length === 80 && text.slice(0, 200).includes(start), text.slice(0, 80));
 });
+
+test("samples of a tune that keeps the CPU busy play at a lower rate instead of needing cpu: turbo", { timeout: 120_000 }, async () => {
+  // Three moving voices, 281 calls per second, and samples at 9,383 Hz, whose interrupt alone takes half of the time.
+  const PERIOD = 3500, writes = [];
+  for (let k = 0; k < 400; k += 1) for (let v = 0; v < 3; v += 1) {
+    const freq = 0x1000 + 64 * (k % (5 + v)), width = 0x400 + 16 * (k % 64);
+    [freq & 255, freq >> 8, width & 255, width >> 8, k % 40 < 30 ? 0x41 : 0x40, 9, 0xa0].forEach((value, reg) => writes.push([0, 7 * v + reg, value, 5000 + k * PERIOD + 10 * (7 * v + reg)]));
+  }
+  for (let i = 0; i < 6000; i += 1) writes.push([0, 24, (i * 7 + (i >> 4)) % 16, 5305 + i * 105]);
+  writes.sort((a, b) => a[3] - b[3]);
+  const engine = { trace: async () => ({ records: Float64Array.from(writes.flat()), count: writes.length, clock: "PAL", horizonCycles: 401 * PERIOD, originCycle: 0 }) };
+  const { score } = await reconstructSid(new Uint8Array(anySid()), { engine, seconds: 2, audible: true });
+  const { samples, cpu } = YAML.parse(score);
+  assert.equal(cpu, undefined);
+  assert.ok(samples.rate >= 4000 && samples.rate <= 9000, `${samples.rate} Hz`);
+});
+
+/** A voice with a new note every eight calls, called at the cycles `starts`; `more` adds writes. */
+const noteWrites = (starts) => starts.flatMap((at, k) => [(64 * (k >> 3)) & 255, 0x10 + ((64 * (k >> 3)) >> 8), 0, 8, k % 8 < 6 ? 0x41 : 0x40, 9, 0xa0].map((value, reg) => [0, reg, value, at + 10 * reg]));
+const engineOf = (writes, horizonCycles) => ({ trace: async () => ({ records: Float64Array.from(writes.sort((a, b) => a[3] - b[3]).flat()), count: writes.length, clock: "PAL", horizonCycles, originCycle: 0 }) });
+
+test("a program that copies its registers to the SID all the time is recovered from the writes that change something", { timeout: 120_000 }, async () => {
+  // The program sends eight registers every 400 cycles; the player changes them once per frame.
+  const state = new Array(25).fill(0), changes = noteWrites(Array.from({ length: 150 }, (_, k) => 5000 + k * FRAME)), writes = [];
+  state[24] = 15;
+  for (let at = 1000, next = 0; at < 150 * FRAME; at += 400) {
+    for (; next < changes.length && changes[next][3] <= at; next += 1) state[changes[next][1]] = changes[next][2];
+    [0, 1, 2, 3, 4, 5, 6, 24].forEach((reg, i) => writes.push([0, reg, state[reg], at + 40 * i]));
+  }
+  const { score } = await reconstructSid(new Uint8Array(anySid()), { engine: engineOf(writes, 151 * FRAME), seconds: 2.9, audible: true });
+  const document = YAML.parse(score);
+  assert.ok(document.call_rate === undefined || Math.abs(document.call_rate - 50.125) < 0.1, `${document.call_rate} calls per second`);
+  // One note every eight frames, and no note between them.
+  const rows = onsets({ document, callsPerBeat: 60 * 985_248 / FRAME / document.tempo });
+  assert.deepEqual(rows.map((row) => row - rows[0]), Array.from({ length: 19 }, (_, k) => 8 * k));
+});
+
+test("samples start at their time in a tune whose player is called at uneven distances", { timeout: 120_000 }, async () => {
+  // Two calls per frame, the second one after 30 % of the frame. The samples begin with the call of the 41st frame.
+  const starts = Array.from({ length: 300 }, (_, k) => 5000 + (k >> 1) * FRAME + (k & 1) * Math.round(0.3 * FRAME)), writes = noteWrites(starts);
+  let state = 5;
+  for (let i = 0; i < 6000; i += 1) { state = (state * 1103515245 + 12345) & 0x7fffffff; writes.push([0, 24, 1 + (state >> 16) % 14, 5100 + 40 * FRAME + i * 200]); }
+  const { score } = await reconstructSid(new Uint8Array(anySid()), { engine: engineOf(writes, 151 * FRAME), seconds: 2.9, audible: true });
+  const { call_spacing: spacing, samples } = YAML.parse(score);
+  assert.equal(spacing?.length, 2);
+  assert.equal(Math.min(...samples.triggers.flatMap(({ at }) => at)), 80);
+});

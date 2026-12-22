@@ -16,6 +16,7 @@ SIDWave 1.8 adds the constructs that current SID players use and shorter ways to
 - `call_spacing` runs the player at uneven distances that repeat, for tunes that call it twice per frame a quarter of a frame apart, for example. SIDs can lie at `$DE00` to `$DFE0`.
 - `samples.method: oscillator` plays 8-bit samples at up to 8 kHz through the oscillator of one voice, next to the notes of the other voices and through the filter if wanted. The voice can also play notes: a sample then takes it from its start to its end. Samples can be played in slices, in part, reversed, and one directly after another. `levels` gives the sample values as they are.
 - Pulse table steps take fractions, such as `add: 64.5`, so a sweep between two whole speeds needs one step instead of one step per call.
+- Recovery of a program that copies all its registers to the SID without a pause no longer stops with an error: the copies are not taken for samples.
 - `samples.bits: 4` halves the size of oscillator samples: a sample is stored as the steps between its 8-bit values. Audible recoveries use it when the samples of a tune do not fit otherwise.
 - `samples.method: volume_fast` plays 4-bit samples through the volume register at 4 to 10 kHz in about half the CPU time of `volume`, next to three voices of notes.
 - The steps of pulse tables and the length of wavetable steps are stored in a dictionary. Large scores need less memory and less time per call.

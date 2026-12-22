@@ -97,6 +97,8 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
       if (Math.abs(gap - common[0]) <= 0.2 * common[0]) { wide += n; total += gap * n; }
     }
     if (wide < PERIOD_SHARE * list.length) continue;
+    // A program that copies its registers to the SID all the time also writes at even distances.
+    if (!movesLikeSamples(records, list)) continue;
     const period = near < PERIOD_SHARE * list.length ? total / wide : common[0];
     list = withoutExtraWrites(records, list, period);
     const found = { sid: Math.floor(key / 32), voice: Math.floor((key % 32) / 7), period };
@@ -113,6 +115,19 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
     return { ...found, spans, values, cycles };
   }
   return undefined;
+}
+
+/** Writes in a row, and how many of them have to change the value, for a stream that is a sound and not a register that is written again and again. */
+const MOVING_WRITES = 64;
+const LEAST_CHANGES = 10;
+
+function movesLikeSamples(records: Float64Array, list: number[]): boolean {
+  const changes = (k: number): number => Number(records[4 * list[k]! + 2] !== records[4 * list[k - 1]! + 2]);
+  for (let k = 1, within = 0; k < list.length; k += 1) {
+    within += changes(k) - (k > MOVING_WRITES ? changes(k - MOVING_WRITES) : 0);
+    if (within >= LEAST_CHANGES) return true;
+  }
+  return false;
 }
 
 /** The writes without those that the player makes between two samples, such as a frequency of 0 once per frame. */
