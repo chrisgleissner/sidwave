@@ -4806,12 +4806,13 @@ c_ret:
   }
   if (arr.globalTable) pushByteRows(T, "gt_data", globalTableBytes(arr.globalTable).map((v) => `$${hex2(v)}`));
   if (ua) T.push(ua.tables);
+  // The pages follow the variables. They are large and aligned, and would push the variables under the BASIC ROM, where the
+  // first instructions of a call read them before the ROM is switched off. They precede the streams because
+  // `checkMemoryFit` counts everything before `stream0` from the assembled player.
+  T.push(...pagedRows);
   streams.forEach((s, i) => pushByteRows(T, `stream${i}`, s.map((b) => typeof b === "string" ? b : `$${hex2(b)}`)));
   if (arr.samples) L.push(includeSamples ? digiDataAsm(arr.samples) :
     [...arr.samples.defs.keys()].map((_, i) => `digi_data${i}:`).join("\n"));
-  // The pages come last. They are large and aligned, and would push the variables under the BASIC ROM, where the first
-  // instructions of a call read them before the ROM is switched off.
-  T.push(...pagedRows);
   const finish = (asm: string) => paged.reduce((code, [prefix, columns]) => pageTableCode(code, prefix, columns), asm);
   if (game) {
     L.push(`game_image_end:`, ...R, `game_ram_end:`);

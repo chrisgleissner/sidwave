@@ -487,7 +487,7 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
     yaml = built.yaml;
     for (const loss of built.losses) losses.push(loss.message);
   } catch (error) {
-    if (error instanceof Error && /exceeds 255 steps/.test(error.message) && options.arpeggios !== false && [...variants.values()].some((x) => x.arp)) {
+    if (error instanceof Error && /data exceeds \d+ steps/.test(error.message) && options.arpeggios !== false && [...variants.values()].some((x) => x.arp)) {
       const again = importSf2(bytes, { ...options, arpeggios: false });
       again.report.losses.unshift("Arpeggio commands are not imported: the arpeggio variants of the instruments exceed the 255 wavetable steps SIDWave allows in one score.");
       return again;

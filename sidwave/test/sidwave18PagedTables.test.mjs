@@ -55,7 +55,7 @@ test("tables stay inside one page, equal ones are stored once, and the total is 
 
 test("the variables of a paged player lie below the BASIC ROM, also behind many table steps", () => {
   // `player.start` reads its counter before the player switches the ROM off.
-  const instruments = Object.fromEntries(Array.from({ length: 30 }, (_, n) => [`w${n}`, { waveform: "saw", adsr: [0, 0, 15, 0],
+  const instruments = Object.fromEntries(Array.from({ length: 24 }, (_, n) => [`w${n}`, { waveform: "saw", adsr: [0, 0, 15, 0],
     wavetable: Array.from({ length: 120 }, (_, k) => ({ wave: "saw", reg: 2000 + n * 300 + k * 2, frames: 1 })),
     pulsetable: { steps: Array.from({ length: 120 }, (_, k) => ({ set: 100 + n * 121 + k, frames: 1 })) } }]));
   const doc = parseSidwave(YAML.stringify({ sidwave: "1.8", tempo: 120, player: { start: [[{ reg: "$D418", value: 15 }]] }, instruments,
@@ -71,4 +71,16 @@ test("the variables of a paged player lie below the BASIC ROM, also behind many 
   for (let i = 0; i < 20; i += 1) cpu.call(SIDWAVE_PLAY_ADDRESS);
   assert.deepEqual(mem.slice(0xa000, 0xc000), before, "the player keeps no variables behind the ROM");
   assert.notEqual(mem[0xd401], 0);
+});
+
+test("a score whose paged tables and notes exceed the memory is refused with the size", () => {
+  const instruments = Object.fromEntries(Array.from({ length: 30 }, (_, n) => [`w${n}`, { waveform: "saw", adsr: [0, 0, 15, 0],
+    wavetable: Array.from({ length: 120 }, (_, k) => ({ wave: "saw", reg: 2000 + n * 300 + k * 2, frames: 1 })) }]));
+  const names = Object.keys(instruments);
+  const groove = (bar) => Array.from({ length: 64 }, (_, i) => `${"CDEFGAB"[(i * bar + i) % 7]}${2 + ((i + bar) % 5)}@${names[(i * 7 + bar) % 30]}`).join(" ");
+  const bars = 200;
+  const doc = parseSidwave(YAML.stringify({ sidwave: "1.8", tempo: 60, instruments,
+    voices: [1, 2, 3].map((id) => ({ id, patterns: Object.fromEntries(Array.from({ length: bars }, (_, b) => [`p${b}`, { length: 0.0625, groove: groove(b * 3 + id) }])) })),
+    timeline: Array.from({ length: bars }, (_, b) => ({ bars: 1, layers: { v1: `p${b}`, v2: `p${b}`, v3: `p${b}` } })) }));
+  assert.throws(() => compileSidwaveToPrg(doc), /past the \$D000 limit/);
 });
