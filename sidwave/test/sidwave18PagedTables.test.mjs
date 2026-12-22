@@ -35,10 +35,12 @@ function play(text) {
   return Array.from({ length: totalFrames }, () => { cpu.call(SIDWAVE_PLAY_ADDRESS); return [...mem.slice(0xd400, 0xd419)]; });
 }
 
-test("seven instruments with 91 steps of each table kind play as each of them plays alone", () => {
-  const all = play(score(names));
+// Five instruments need two pages, which the player selects with ORA; seven need three, which it selects with ADC.
+for (const count of [5, COUNT]) test(`${count} instruments with 91 steps of each table kind play as each of them plays alone`, () => {
+  const used = names.slice(0, count);
+  const all = play(score(used));
   const bar = all.length / COUNT;
-  for (const [n, name] of names.entries()) {
+  for (const [n, name] of used.entries()) {
     const alone = play(score([name]));
     // The first calls of a note hold the hard restart and what the previous note left in the registers.
     for (let i = Math.ceil(bar * n) + 3; i < Math.floor(bar * (n + 1)) - 4; i += 1) assert.deepEqual(all[i], alone[i], `${name}, call ${i}`);
@@ -55,7 +57,7 @@ test("tables stay inside one page, equal ones are stored once, and the total is 
 
 test("the variables of a paged player lie below the BASIC ROM, also behind many table steps", () => {
   // `player.start` reads its counter before the player switches the ROM off.
-  const instruments = Object.fromEntries(Array.from({ length: 24 }, (_, n) => [`w${n}`, { waveform: "saw", adsr: [0, 0, 15, 0],
+  const instruments = Object.fromEntries(Array.from({ length: 30 }, (_, n) => [`w${n}`, { waveform: "saw", adsr: [0, 0, 15, 0],
     wavetable: Array.from({ length: 120 }, (_, k) => ({ wave: "saw", reg: 2000 + n * 300 + k * 2, frames: 1 })),
     pulsetable: { steps: Array.from({ length: 120 }, (_, k) => ({ set: 100 + n * 121 + k, frames: 1 })) } }]));
   const doc = parseSidwave(YAML.stringify({ sidwave: "1.8", tempo: 120, player: { start: [[{ reg: "$D418", value: 15 }]] }, instruments,

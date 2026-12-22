@@ -4,7 +4,7 @@
 // SIDWave to PRG Compiler
 
 import { assemblePlayer } from "./sidwave18/longBranches.js";
-import { layOutPages, MAX_TABLE_PAGES, MAX_TABLE_STEPS_TOTAL, pagedColumn, PAGED_TABLE_CYCLES, pageTableCode, TABLE_PAGE_STEPS } from "./sidwave18/pagedTables.js";
+import { layOutPages, MAX_TABLE_PAGES, MAX_TABLE_STEPS_TOTAL, pagedColumn, pagesNeedAdd, PAGED_TABLE_CYCLES, pageTableCode, TABLE_PAGE_STEPS } from "./sidwave18/pagedTables.js";
 import { MODERN_LIBRARY } from "./sidwaveInstrumentLibrary.js";
 export { SIDWAVE_INSTRUMENT_LIBRARY } from "./sidwaveInstrumentLibrary.js";
 import { Buffer } from "node:buffer";
@@ -4682,7 +4682,7 @@ c_ret:
    * Places the tables of one kind and returns its steps in the order of its columns. Up to 255 steps the player reads
    * them directly; more steps go to pages (see sidwave18/pagedTables.ts), padded so that a column stays one array.
    */
-  const paged: Array<[string, Set<string>]> = [];
+  const paged: Array<[string, Set<string>, boolean]> = [];
   const pagedRows: string[] = [];
   const tableLayout = <R>(prefix: string, name: string, tables: ReadonlyArray<readonly R[]>, groups: string[]) => {
     const plain = layOutTables(tables, groups);
@@ -4693,7 +4693,7 @@ c_ret:
       throw new SidwaveValidationError("$.instruments", `${name} data exceeds ${MAX_TABLE_STEPS_TOTAL} steps: the instruments need ${pages.reduce((sum, rows) => sum + rows.length, 0)} different steps`);
     }
     const columns = new Set<string>();
-    paged.push([prefix, columns]);
+    paged.push([prefix, columns, pagesNeedAdd(pages.length)]);
     col(`i_${prefix}pg`, page);
     const wraps = pages.flatMap((rows, p) => rows.map((_, i) => Number(tables.some((table, t) => groups[t] === "wrap" && page[t] === p && i >= starts[t]! && i < starts[t]! + table.length))));
     const tabCol = (label: string, values: number[]) => {
@@ -4813,7 +4813,7 @@ c_ret:
   streams.forEach((s, i) => pushByteRows(T, `stream${i}`, s.map((b) => typeof b === "string" ? b : `$${hex2(b)}`)));
   if (arr.samples) L.push(includeSamples ? digiDataAsm(arr.samples) :
     [...arr.samples.defs.keys()].map((_, i) => `digi_data${i}:`).join("\n"));
-  const finish = (asm: string) => paged.reduce((code, [prefix, columns]) => pageTableCode(code, prefix, columns), asm);
+  const finish = (asm: string) => paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), asm);
   if (game) {
     L.push(`game_image_end:`, ...R, `game_ram_end:`);
     if (split) L.push(`* = $${game.dataOrigin!.toString(16).toUpperCase().padStart(4, "0")}`, `game_data:`, ...T, `game_data_end:`);

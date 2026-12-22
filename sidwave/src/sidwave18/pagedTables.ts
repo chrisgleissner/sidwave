@@ -10,7 +10,7 @@ export const TABLE_PAGE_STEPS = 255;
 export const MAX_TABLE_PAGES = 16;
 export const MAX_TABLE_STEPS_TOTAL = TABLE_PAGE_STEPS * MAX_TABLE_PAGES;
 /** Cycles per call and voice that the page selection of one table kind adds. */
-export const PAGED_TABLE_CYCLES = 90;
+export const PAGED_TABLE_CYCLES = 140;
 
 export interface PagedTables<T> { pages: T[][]; page: number[]; starts: number[] }
 
@@ -52,18 +52,31 @@ export function layOutPages<T>(tables: readonly (readonly T[])[], groups: readon
   return { pages, page, starts };
 }
 
-/** The columns of a paged kind, one 256-byte page per table page, aligned so that ORA selects the page. */
+/** ORA selects a page only when a column starts at a multiple of its size; other page counts would leave large gaps and use ADC. */
+export function pagesNeedAdd(pages: number): boolean {
+  return (pages & (pages - 1)) !== 0;
+}
+
+/** The columns of a paged kind, one 256-byte page per table page. */
 export function pagedColumn(name: string, values: number[][], push: (name: string, values: number[]) => void, align: (line: string) => void): void {
-  let size = 1;
-  while (size < values.length) size *= 2;
-  align(`.align ${256 * size}`);
+  align(`.align ${pagesNeedAdd(values.length) ? 256 : 256 * values.length}`);
   push(name, values.flatMap((page, i) => i === values.length - 1 ? page : [...page, ...Array(256 - page.length).fill(0)]));
 }
 
+/** True when the code after `index` sets the carry flag before anything can read it. */
+function carryIsDead(lines: readonly string[], index: number): boolean {
+  for (let i = index + 1; i < lines.length; i += 1) {
+    const op = /^  ([a-z]{3})\b/.exec(lines[i]!)?.[1];
+    if (op && ["clc", "sec", "cmp", "cpx", "cpy", "asl", "lsr"].includes(op)) return true;
+    if (!op || !["lda", "ldx", "ldy", "sta", "stx", "sty", "and", "ora", "eor", "tax", "tay", "txa", "tya", "inc", "dec", "inx", "iny", "dex", "dey"].includes(op)) return false;
+  }
+  return false;
+}
+
 /** Rewrites the player code of one kind (`wt`, `pt` or `ft`) to select the page of the running instrument. */
-export function pageTableCode(asm: string, prefix: string, columns: ReadonlySet<string>): string {
+export function pageTableCode(asm: string, prefix: string, columns: ReadonlySet<string>, add = false): string {
   let label = 0;
-  const lines = asm.split("\n").flatMap((line) => {
+  const lines = asm.split("\n").flatMap((line, index, all) => {
     const start = new RegExp(`^  (lda|adc) i_${prefix}st,y(.*)$`).exec(line);
     if (start) {
       const load = [`  lda i_${prefix}pg,y`, `  sta g_${prefix}pg`];
@@ -72,7 +85,9 @@ export function pageTableCode(asm: string, prefix: string, columns: ReadonlySet<
     const access = new RegExp(`^  (lda|adc|and|ora|eor|cmp|sbc) (${prefix}_\\w+),y(.*)$`).exec(line);
     if (!access || !columns.has(access[2]!)) return [line];
     const at = `${prefix}pg_${label += 1}`;
-    const select = [`  lda g_${prefix}pg`, `  ora #>${access[2]}`, `  sta ${at}+2`];
+    const keepCarry = add && (["adc", "sbc"].includes(access[1]!) || !carryIsDead(all, index));
+    const select = add ? [...(keepCarry ? ["  php"] : []), "  clc", `  lda g_${prefix}pg`, `  adc #>${access[2]}`, `  sta ${at}+2`, ...(keepCarry ? ["  plp"] : [])]
+      : [`  lda g_${prefix}pg`, `  ora #>${access[2]}`, `  sta ${at}+2`];
     return access[1] === "lda" ? [...select, `${at}:`, line] : ["  pha", ...select, "  pla", `${at}:`, line];
   });
   return lines.join("\n");
