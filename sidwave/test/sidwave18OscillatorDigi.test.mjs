@@ -4,7 +4,7 @@ import YAML from "yaml";
 import test from "#test/runner";
 import assert from "#test/assert";
 import { parseSidwave } from "../src/sidwave.js";
-import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
+import { compileSidwaveToPrg, compileSidwaveToSid } from "../src/sidwaveCompiler.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { createLibsidplayfpEngine } from "../src/engine/libsidplayfp.js";
 import { oscillatorNmiCycles, oscillatorPeriod, oscillatorRest, oscillatorTop } from "../src/sidwave18/oscillatorDigi.js";
@@ -106,4 +106,14 @@ test("the sample voice cannot also play notes, and the other fields are checked"
   assert.throws(() => parse(score({ method: "volume", on_voice: 2 })), /belongs to method: oscillator/);
   assert.throws(() => parse(score({ defs: { tone: { synth: { osc: "sine", ms: 9 }, dither: "tpdf" } } })), /dither/);
   assert.ok(compileSidwaveToPrg(parse(score())).digiCyclesPerCall > 0);
+});
+
+test("a SID file of several songs with samples is refused, because its start routine takes no song number", () => {
+  const score = { sidwave: "1.8", tempo: 120, sids: [{ id: "sid1", address: "$D400", model: "8580" }], samples: { rate: 4000, defs: { hit: { synth: { osc: "sine", freq: 300, ms: 60 } } } },
+    instruments: { a: { waveform: "saw" } },
+    voices: [{ id: 1, instrument: "a", patterns: { a: { length: 1, groove: "C4 E4 G4 C5" } } }, { id: "d1", digi: "sid1", patterns: { d: { length: 1, drums: { kit: { b: "sample:hit" }, steps: "b.b." } } } }],
+    songs: [{ name: "one", timeline: [{ bars: 1, layers: { v1: "a", d1: "d" } }] }, { name: "two", timeline: [{ bars: 1, layers: { v1: "a" } }] }] };
+  const doc = parseSidwave(JSON.stringify(score));
+  const { prg } = compileSidwaveToPrg(doc);
+  assert.throws(() => compileSidwaveToSid(doc, prg), /a SID file with samples holds one song/);
 });
