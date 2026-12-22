@@ -63,7 +63,8 @@ export function oscillatorPeriod(clock: number, rate: number, packed = false): n
   return period;
 }
 
-const runCycles = (period: number): number => period - WRITES;
+/** Cycles per sample in which the oscillator rises: the output is this number times the sample value. */
+export const runCycles = (period: number): number => period - WRITES;
 /** The largest sample value: the triangle rises until the oscillator is at half its range. */
 export const oscillatorTop = (period: number): number => Math.min(255, Math.floor(0x7fff00 / (256 * runCycles(period))));
 export const oscillatorRest = (period: number): number => Math.round((oscillatorTop(period) + 1) / 2);

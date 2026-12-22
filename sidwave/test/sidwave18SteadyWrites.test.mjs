@@ -141,19 +141,20 @@ test("instruments that differ only in the hard restart count once and keep their
 });
 
 test("an audible recovery writes steadily although a voice starts late, unless that voice modulates another", () => {
-  const FRAME = 19656, late = (frequency) => {
+  const FRAME = 19656, late = (frequency, sync = 0) => {
     // The init routine sets the frequency of voice 2, which may be 0.
     const writes = [0, 8, frequency, 10, 0, 24, 15, 20];
     for (let k = 3; k < 200; k += 1) {
       const on = k % 20 < 12, playing = k >= 60;
       [0, 0x10, 0, 8, on ? 0x21 : 0x20, 0, 0xf5].forEach((value, reg) => writes.push(0, reg, value, k * FRAME + 10 * reg));
       // Until its first note only the control register of voice 2 is written.
+      writes.push(0, 14, 0, k * FRAME + 500, 0, 15, 0x30, k * FRAME + 510, 0, 18, (on ? 0x21 : 0x20) | sync, k * FRAME + 520, 0, 19, 0, k * FRAME + 530, 0, 20, 0xf5, k * FRAME + 540);
       if (playing) [0, 0x20, 0, 8, on ? 0x21 : 0x20, 0, 0xf5].forEach((value, reg) => writes.push(0, 7 + reg, value, k * FRAME + 300 + 10 * reg));
       else writes.push(0, 11, 0, k * FRAME + 340);
     }
     return recoverScore(buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: 200 * FRAME }), { audible: true, playPeriodCycles: FRAME });
   };
-  const silent = late(0), modulating = late(0x30);
+  const silent = late(0x30), modulating = late(0x30, 2);
   assert.equal(silent.document.player.steady_writes, true);
   assert.equal(silent.document.player.idle_writes, undefined);
   assert.equal(silent.idleWrites, "control");

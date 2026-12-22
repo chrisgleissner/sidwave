@@ -2778,7 +2778,10 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const idle = idleOff ? false : idleControl ? "control" as const : undefined;
   const modulates = idle !== undefined && lateVoices.some((t) => {
     const regs = ir.calls[rowStart]?.sids[t.sid]?.regs;
-    return regs !== undefined && (regs[t.voice * 7]! | regs[t.voice * 7 + 1]!) !== 0;
+    if (!regs || !(regs[t.voice * 7]! | regs[t.voice * 7 + 1]!)) return false;
+    // Hard sync and ring modulation take the oscillator of the voice before.
+    const next = ((t.voice + 1) % 3) * 7 + 4;
+    return ir.calls.slice(rowStart, rowStart + lateStart(t)).some((call) => (call.sids[t.sid]!.regs[next]! & 6) !== 0);
   });
   const steady = callRate !== undefined && !modulates;
   const playerOptions = {

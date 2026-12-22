@@ -7,7 +7,7 @@
 
 import type { TraceResult } from "../engine/types.js";
 import { FAST_VOLUME_MAX_RATE, FAST_VOLUME_MIN_RATE } from "../sidwave18/fastVolumeDigi.js";
-import { oscillatorPeriod } from "../sidwave18/oscillatorDigi.js";
+import { oscillatorPeriod, oscillatorRest, oscillatorTop, runCycles } from "../sidwave18/oscillatorDigi.js";
 import { packedBytes } from "../sidwave18/packedSamples.js";
 
 /** Shortest and longest sample period, share of the writes that must have it, and least writes per second of a stream. */
@@ -347,7 +347,9 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   /** Of each start of a piece that goes on with another piece without a pause: the start of that piece, and its length in calls. */
   const goesOn = new Map<number, { from: number; calls: number }>();
   let latest = { from: 0, end: -1, calls: 0 };
-  const pieces = new Map<string, { name: string; at: number[]; levels: Uint8Array; blocks: number; ends?: boolean; plays: number[]; follows?: boolean }>();
+  /** The starts of the pieces behind which another one follows without a pause. */
+  const goesOnAt = new Set<number>();
+  const pieces = new Map<string, { name: string; at: number[]; levels: Uint8Array; blocks: number; ends?: boolean; plays: number[]; follows?: boolean; tail?: number }>();
   for (let i = 0, end = 0; i < blocks.length; i = Math.max(end, i + 1)) {
     if (!sounding[i]) continue;
     end = i + 1;
@@ -357,13 +359,14 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
     let piece = pieces.get(blocks[i]!);
     if (!piece) {
       // Behind the last block of a sound comes what is left of the sound before the next one starts its own grid.
-      const next = runsOn(end - 1) ? TAIL : volume ? Math.max(0, Math.min(size, (starts[end] ?? values.length) - starts[end - 1]! - size)) : 0;
-      piece = { name: `s${pieces.size + 1}`, at: [], levels: values.slice(from, from + key.length + next), blocks: end - i, plays: [], follows: before.get(blocks[i]!)!.size > 1 };
+      const tail = runsOn(end - 1) ? TAIL : 0, next = tail ? 0 : volume ? Math.max(0, Math.min(size, (starts[end] ?? values.length) - starts[end - 1]! - size)) : 0;
+      piece = { name: `s${pieces.size + 1}`, at: [], levels: values.slice(from, from + key.length + next), blocks: end - i, plays: [], follows: before.get(blocks[i]!)!.size > 1, tail };
       pieces.set(blocks[i]!, piece);
     } else if (end - i > piece.blocks) {
       // The first time the piece was cut off by the end of the trace.
       piece.levels = values.slice(from, from + key.length);
       piece.blocks = end - i;
+      piece.tail = 0;
     }
     const early = -callOf(cycles[from]!);
     if (early > 0) {
@@ -375,8 +378,21 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
     const follows = after.get(blocks[end - 1]!)!;
     piece.ends = (volume || stream.spans !== undefined) && follows.size === 1 && follows.has("");
     piece.plays.push(from);
+    if (runsOn(end - 1)) goesOnAt.add(from);
     if (latest.end === from) goesOn.set(from, latest);
     latest = { from, end: from + (end - i) * size, calls: (end - i) * size * period / callCycles };
+  }
+  // The piece that follows may start a little late, so a piece goes on with the samples behind it. They are those that follow
+  // it everywhere: with another sound behind it, or a pause, the start of the wrong one would be heard. The last value is
+  // held when a sound always follows.
+  for (const piece of pieces.values()) {
+    if (!piece.tail || !piece.plays.length) continue;
+    const behind = piece.plays.map((from) => values.subarray(from + piece.levels.length, from + piece.levels.length + piece.tail!));
+    let shared = 0;
+    while (shared < piece.tail && behind.every((next) => next[shared] === behind[0]![shared])) shared += 1;
+    const tail = behind[0]!.slice(0, shared);
+    const held = piece.plays.every((from) => goesOnAt.has(from)) ? piece.tail - tail.length : 0;
+    piece.levels = Uint8Array.from([...piece.levels, ...tail, ...new Array<number>(held).fill(tail[tail.length - 1] ?? piece.levels[piece.levels.length - 1]!)]);
   }
   /** Where the score plays the start of a piece, in calls. */
   const playedAt = new Map<number, number>();
@@ -439,11 +455,18 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   }
   // The score's period is the nearest one its player can use.
   const played = oscillatorPeriod(clockHz, rate, packed);
+  // At another period the oscillator runs for another time, so the same value has another output. The values are scaled to the
+  // output of the tune, around the value at which the stream rests, which becomes the one at which the score's player rests.
+  const share = runCycles(period) / runCycles(played), top = oscillatorTop(played), counts = new Uint32Array(256);
+  for (const value of values) counts[value]! += 1;
+  // A stream that never pauses has no such value; its mean takes the place.
+  const most = Math.max(...counts), rest = most > values.length / 20 ? counts.indexOf(most) : values.reduce((sum, value) => sum + value, 0) / values.length;
+  const scaled = (levels: Uint8Array): Uint8Array => levels.map((value) => Math.max(1, Math.min(top, Math.round(oscillatorRest(played) + (value - rest) * share))));
   return {
     bytes, dropped,
     block: {
       method: "oscillator", on_voice: stream.sid * 3 + voice + 1, ...(packed ? { bits: 4 } : {}), rate,
-      defs: Object.fromEntries(kept.map(({ name, levels }) => [name, { levels: Buffer.from(rate === full && played === period ? levels : resample(levels, period * full / rate / played)).toString("base64") }])),
+      defs: Object.fromEntries(kept.map(({ name, levels }) => [name, { levels: Buffer.from(rate === full && played === period ? levels : scaled(resample(levels, period * full / rate / played))).toString("base64") }])),
       triggers,
     },
   };

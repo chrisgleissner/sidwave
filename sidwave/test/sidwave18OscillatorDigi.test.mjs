@@ -7,7 +7,7 @@ import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveToPrg, compileSidwaveToSid } from "../src/sidwaveCompiler.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { createLibsidplayfpEngine } from "../src/engine/libsidplayfp.js";
-import { oscillatorNmiCycles, oscillatorPeriod, oscillatorRest, oscillatorTop } from "../src/sidwave18/oscillatorDigi.js";
+import { oscillatorNmiCycles, oscillatorPeriod, oscillatorRest, oscillatorTop, runCycles } from "../src/sidwave18/oscillatorDigi.js";
 import { packedBytes, packSamples } from "../src/sidwave18/packedSamples.js";
 import { parseSidFile } from "../src/sidFile.js";
 import { reconstructSid } from "../src/reconstruct/reconstruct.js";
@@ -246,4 +246,37 @@ test("recovered samples of a voice are stored in 4 bits before their rate goes d
   assert.equal(half.block.rate, whole.block.rate);
   assert.ok(half.bytes <= 15_000 && less.bytes <= 9_000);
   assert.ok(less.block.rate >= 4000 && less.block.rate < half.block.rate, `${less.block.rate} Hz`);
+});
+
+const decode = ({ block }) => Object.fromEntries(Object.entries(block.defs).map(([name, { levels }]) => [name, [...Buffer.from(levels, "base64")]]));
+
+test("a recovered sample ends with what follows it everywhere, not with the start of another sound", () => {
+  const period = 151, hz = 985_248, size = Math.round(hz / 50 / period);
+  let seed = 5;
+  const noise = (blocks) => Array.from({ length: size * blocks }, () => { seed = (seed * 1103515245 + 12345) % 2147483648; return 20 + (seed >> 8) % 160; });
+  const pause = Array(size * 4).fill(129), [drum, bell] = [noise(3), noise(3)];
+  // The drum is followed by the bell the first time and by a pause the second time.
+  const values = Uint8Array.from([...pause, ...drum, ...bell, ...pause, ...drum, ...pause, ...bell, ...pause]);
+  const recovered = recoverSamples({ sid: 0, voice: 2, period, values, cycles: Float64Array.from(values, (_, i) => i * period) }, hz, hz / 50, (cycle) => cycle * 50 / hz);
+  const sounds = Object.values(decode(recovered)).map((levels) => levels.join());
+  const start = drum.slice(8, 60).join(), found = sounds.find((levels) => levels.includes(start));
+  assert.ok(found, "the drum is a sample");
+  assert.ok(!found.includes(bell.slice(2, 12).join()), "the drum does not go on with the bell");
+});
+
+test("samples that are recovered at a lower rate keep their loudness and rest where the player rests", () => {
+  const period = 126, hz = 985_248, count = Math.round(3 * hz / period);
+  let seed = 3;
+  const random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return (seed >> 8) % 7 - 3; };
+  // A tone of 300 Hz between pauses at 123.
+  const values = Uint8Array.from({ length: count }, (_, i) => i % 7800 < 1500 ? 123 : Math.round(123 + 60 * Math.sin(2 * Math.PI * 300 * i * period / hz)) + random());
+  const stream = { sid: 0, voice: 2, period, values, cycles: Float64Array.from(values, (_, i) => i * period) };
+  const recovered = recoverSamples(stream, hz, hz / 50, (cycle) => cycle * 50 / hz, 7000);
+  const played = oscillatorPeriod(hz, recovered.block.rate, recovered.block.bits === 4), levels = Object.values(decode(recovered)).flat();
+  assert.ok(played > 160, `${played} cycles per sample`);
+  // The output is the value times the cycles that the oscillator runs.
+  const swing = (Math.max(...levels) - Math.min(...levels)) * runCycles(played), original = 126 * runCycles(period);
+  assert.ok(Math.abs(swing / original - 1) < 0.12, `${swing} and ${original}`);
+  const middle = levels.reduce((sum, value) => sum + value, 0) / levels.length;
+  assert.ok(Math.abs(middle - oscillatorRest(played)) < 4, `${middle} and ${oscillatorRest(played)}`);
 });
