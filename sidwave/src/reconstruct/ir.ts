@@ -342,20 +342,26 @@ function withNoise(before: Uint8Array, after: Uint8Array): Uint8Array {
   return regs;
 }
 
-/** Registers of a frequency or a pulse width, the bits that count, and the largest share of the value that a sweep moves in one call. */
-const SWEEPS = [0, 7, 14].flatMap((voice) => [[voice, 0xffff, 0.06], [voice + 2, 0xfff, 0.5]] as const);
+/** Registers of a frequency or a pulse width, the bits that count, and the largest step of a sweep in one call, as a share of the value and in units. */
+const SWEEPS = [0, 7, 14].flatMap((voice) => [[voice, 0xffff, 0.06, 0], [voice + 2, 0xfff, 0, 600]] as const);
 
 /**
- * Keeps the peak of a vibrato or a pulse sweep: a value of `at` that lies above or below those of the calls around it goes
- * into `regs`, the registers of the call behind it. Larger steps are notes of an arpeggio and are left alone.
+ * Follows the sweeps of two calls that become one. `before`, `at` and `regs` are the registers of three calls behind each
+ * other, of which the last two are joined; `behind` is the call after them, and `regs` gets the result. A value above or
+ * below those of both neighbours is the peak of a vibrato and stays. Otherwise the middle of the two values is the least early and the least late one. Larger steps
+ * are notes of an arpeggio and are left alone, unless the pitch jumps for one call and comes back.
  */
-function withPeaks(regs: Uint8Array, before: Uint8Array, at: Uint8Array): Uint8Array {
+function withSweeps(regs: Uint8Array, before: Uint8Array, at: Uint8Array, behind: Uint8Array): Uint8Array {
   const value = (from: Uint8Array, reg: number, mask: number): number => (from[reg]! | from[reg + 1]! << 8) & mask;
-  for (const [reg, mask, share] of SWEEPS) {
-    const peak = value(at, reg, mask), rise = peak - value(before, reg, mask), fall = peak - value(regs, reg, mask);
-    if (rise * fall <= 0 || Math.max(Math.abs(rise), Math.abs(fall)) > share * peak) continue;
-    regs[reg] = at[reg]!;
-    regs[reg + 1] = at[reg + 1]!;
+  for (const [reg, mask, share, units] of SWEEPS) {
+    const middle = value(at, reg, mask), last = value(regs, reg, mask), rise = middle - value(before, reg, mask), fall = middle - last;
+    if (!rise || !fall) continue;
+    // A value of one call between two equal ones is heard as a short jump, whatever its size.
+    const jump = rise === fall;
+    if (!jump && (fall * (value(behind, reg, mask) - last) > 0 || Math.max(Math.abs(rise), Math.abs(fall)) > Math.max(units, share * middle))) continue;
+    const result = rise * fall > 0 ? middle : (middle + last) >> 1;
+    regs[reg] = result & 255;
+    regs[reg + 1] = result >> 8;
   }
   return regs;
 }
@@ -364,7 +370,7 @@ function withPeaks(regs: Uint8Array, before: Uint8Array, at: Uint8Array): Uint8A
  * The IR of a tune that is called at even distances of `period` cycles, with `size` calls joined to one: its registers
  * are those of the last call. The calls are joined so that as many attacks as possible lie in the first call of a group,
  * which keeps their time. Noise of a single call stays, because its hit would be missing otherwise,
- * and so do the peaks of a vibrato.
+ * and so do the peaks of a vibrato. A sweep takes the middle of the joined values.
  */
 export function joinCalls(ir: FrameIr, size: number, period: number): FrameIr {
   const base = ir.calls[0]?.startCycle ?? 0;
@@ -393,7 +399,7 @@ export function joinCalls(ir: FrameIr, size: number, period: number): FrameIr {
       sids: call.sids.map((sid, s) => {
         const before = last.sids[s]!, attacks = { ...before.attacks, ...sid.attacks };
         return {
-          regs: withPeaks(withNoise(before.regs, sid.regs), (ir.calls[i - 2] ?? call).sids[s]!.regs, ir.calls[i - 1]!.sids[s]!.regs), written: before.written | sid.written, ...(Object.keys(attacks).length ? { attacks } : {}),
+          regs: withSweeps(withNoise(before.regs, sid.regs), (ir.calls[i - 2] ?? ir.calls[i - 1]!).sids[s]!.regs, ir.calls[i - 1]!.sids[s]!.regs, (ir.calls[i + 1] ?? call).sids[s]!.regs), written: before.written | sid.written, ...(Object.keys(attacks).length ? { attacks } : {}),
           control: sid.control.map((list, voice) => [...before.control[voice]!, ...list]) as IrSidState["control"],
         };
       }),

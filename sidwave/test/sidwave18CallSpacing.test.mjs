@@ -153,8 +153,14 @@ test("the peaks of a vibrato stay when calls are joined, and the notes of an arp
   const played = joined(Array.from({ length: 60 }, (_, k) => vibrato[k % 10]));
   assert.equal(Math.max(...played), 19000);
   assert.equal(Math.min(...played), 18000);
-  const chord = joined(Array.from({ length: 64 }, (_, k) => [8000, 10000, 12000, 10000][k % 4]));
-  assert.deepEqual([...new Set(chord)], [10000]);
+  // On the way between them each pair has the middle of its two values.
+  const sweep = joined(Array.from({ length: 64 }, (_, k) => 10_000 + 100 * k));
+  assert.ok(sweep.slice(2, 30).every((value, i, all) => value % 100 === 50 && (i === 0 || value - all[i - 1] === 200)), sweep.join(","));
+  const chord = joined(Array.from({ length: 64 }, (_, k) => [8000, 10000, 12000, 14000][k % 4]));
+  assert.deepEqual([...new Set(chord)], [10000, 14000]);
+  // A jump of one call that comes back stays, wherever it lies in its pair.
+  const jumps = joined(Array.from({ length: 64 }, (_, k) => k % 8 === 3 || k % 16 === 6 ? 7492 : 1873));
+  assert.equal(jumps.filter((value) => value === 7492).length, 12);
 });
 
 test("calls that follow each other closely in a busy part are told apart", async () => {
