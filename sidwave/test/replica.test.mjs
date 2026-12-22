@@ -9,6 +9,8 @@ import { modelOfScore } from "../src/analyze/music.js";
 import { reconstructSid } from "../src/reconstruct/reconstruct.js";
 import { guessingProbability } from "../src/replica/abx.js";
 import { judgeReplica } from "../src/replica/replica.js";
+import { compareTimelines } from "../src/replica/differences.js";
+import { buildTimeline } from "../src/replica/timeline.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -217,4 +219,16 @@ test("--corpus --reconstruct writes the scores, judges them and records the chan
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("a new attack at frequency 0 is not a missing note when both tunes sound the same afterwards", () => {
+  const timeline = (writes) => buildTimeline({ records: Float64Array.from(writes.flatMap(([reg, value, seconds]) => [0, reg, value, seconds * 985_248])),
+    count: writes.length, clock: "PAL", originCycle: 0 }, 4);
+  // A held triangle stops at 1 s (frequency 0) and sounds again from `back` on; only the original starts its envelope again at 1 s.
+  const tune = (attack, back) => timeline([[24, 15, 0], [5, 0, 0], [6, 0xf0, 0], [1, 0x10, 0.1], [4, 0x11, 0.1], [1, 0, 1],
+    ...(attack ? [[4, 0x10, 1.0001], [4, 0x11, 1.0002]] : []), ...(back ? [[1, 0x20, back]] : [])]);
+  const missing = (replica) => compareTimelines(tune(true, 2.8), replica, ["8580"]).filter((d) => d.class === "missing_note").length;
+  assert.equal(missing(tune(false, 2.8)), 0);
+  // A replica that stays silent does miss the note.
+  assert.equal(missing(tune(false, 0)), 1);
 });

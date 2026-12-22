@@ -136,8 +136,9 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
         for (let t = from; t < to; t += 1) {
           if (level(other, v, t) > SILENT && Math.abs(1200 * Math.log2((own.voices[v]!.freq[t]! + 1) / (other.voices[v]!.freq[t]! + 1))) < 30 && Math.abs(db(level(own, v, t)) - db(level(other, v, t))) < 6) alike += 1;
         }
-        // The same sound without a new attack is a difference of level, not of notes.
-        if (alike > (to - from) / 2) return;
+        // The same sound without a new attack is a difference of level, not of notes. A note can start silent (frequency 0), so only
+        // the steps in which it is heard count.
+        if (alike > heard / 2) return;
         cover(from, to, 1);
         const name = pitchName(freqHz(own.voices[v]!.freq[Math.min(steps - 1, from + 4)]!, a.clock));
         add({ class: kind, start: from * STEP_SECONDS, end: to * STEP_SECONDS, amount: 1, unit: "note", times: 20,
