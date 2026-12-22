@@ -161,6 +161,8 @@ test("the peaks of a vibrato stay when calls are joined, and the notes of an arp
   // A jump of one call that comes back stays, wherever it lies in its pair.
   const jumps = joined(Array.from({ length: 64 }, (_, k) => k % 8 === 3 || k % 16 === 6 ? 7492 : 1873));
   assert.equal(jumps.filter((value) => value === 7492).length, 12);
+  const turns = joined(Array.from({ length: 64 }, (_, k) => k % 2 ? 988 : 1978)).slice(2, 30);
+  assert.ok(turns.every((value, i) => i === 0 || value !== turns[i - 1]), turns.join(","));
 });
 
 test("calls that follow each other closely in a busy part are told apart", async () => {
@@ -173,4 +175,13 @@ test("calls that follow each other closely in a busy part are told apart", async
   const records = Float64Array.from(writes.flat()), trace = { records, count: writes.length, clock: "PAL", originCycle: 0, horizonCycles: 102 * FRAME };
   const calls = playerCalls(trace).calls;
   assert.ok(Math.abs(calls.length - 400) <= 1, `${calls.length} calls`);
+});
+
+test("noise and a pulse that take turns in every call both stay when calls are joined", () => {
+  const step = FRAME / 8;
+  const writes = Array.from({ length: 64 }, (_, k) => [0, 1, k % 2 ? 0x20 : 0x90, k * step, 0, 4, k % 2 ? 0x41 : 0x81, k * step + 10]).flat();
+  const ir = buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: 8 * FRAME, burstGapCycles: 1000 });
+  const calls = joinCalls(ir, 2, step).calls.map(({ sids }) => `${sids[0].regs[4]} ${sids[0].regs[1]}`).slice(2, 30);
+  assert.deepEqual([...new Set(calls)].sort(), [`${0x81} ${0x90}`, `${0x41} ${0x20}`].sort());
+  assert.ok(calls.every((value, i) => i === 0 || value !== calls[i - 1]), calls.join(", "));
 });
