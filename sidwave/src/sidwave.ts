@@ -1005,11 +1005,10 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
   if (root.method === "oscillator") {
     const id = requireNumber(root.on_voice ?? 3, path + ".on_voice", { min: 1, max: sids.length * 3, integer: true });
     if ((id - 1) % 3 === 0) throw new SidwaveValidationError(path + ".on_voice", "expected the second or third voice of a SID, such as 3; the player writes the first one while the filter moves");
-    if (musicVoices.includes(id)) throw new SidwaveValidationError(path + ".on_voice", `voice ${id} plays the samples, so it cannot also be in voices; remove it there or choose another on_voice`);
     if (rate < 2000) throw new SidwaveValidationError(path + ".rate", "the oscillator method needs a rate of 2000..8000");
     // The period is a whole number of cycles; the samples are rendered at the rate that results.
     const period = oscillatorPeriod(clock, rate);
-    oscillator = { chip: Math.floor((id - 1) / 3), channel: (id - 1) % 3, period };
+    oscillator = { chip: Math.floor((id - 1) / 3), channel: (id - 1) % 3, period, ...(musicVoices.includes(id) ? { shared: true } : {}) };
     validateOscillatorRate(oscillator, clock, rate);
     rate = clock / period;
   } else if (root.on_voice !== undefined) throw new SidwaveValidationError(path + ".on_voice", "on_voice belongs to method: oscillator");

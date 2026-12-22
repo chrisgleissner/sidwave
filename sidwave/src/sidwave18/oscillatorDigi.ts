@@ -24,6 +24,8 @@ export interface OscillatorDigi {
   channel: number;
   /** CIA2 timer period in cycles, the same on both clocks. */
   period: number;
+  /** The voice also plays notes. A sample takes it from its start to its end. */
+  shared?: boolean;
 }
 
 /** Cycles from the release of TEST to the write that latches the level, less than the period by the length of the writes. */
@@ -178,6 +180,14 @@ osc_irq:
 `);
 }
 
+/** Leaves out the register writes of the voice in `slot` while a sample has it. The notes run on. */
+function holdBackNotes(code: string, slot: number): string {
+  // An idle voice can have a shorter output of its own in front of the full one.
+  const output = /(?: {2}lda v_inst,x\n {2}(?:beq vr_after_write|bne vr_full_write)\n[^;]*?(?:; idle control\n[^;]*?)?)? {2}ldy voff,x\n {2}lda f_lo\n/;
+  if (!output.test(code)) throw new Error("SIDWAVE player code changed: the output of a voice was not found");
+  return code.replace(output, (text) => `  cpx #${slot}\n  bne osc_notes\n  lda osc_active\n  beq osc_notes\n  jmp vr_after_write\nosc_notes:\n${text}`);
+}
+
 /** Adds the NMI and the start and stop commands to the player. */
 export function addOscillatorDigi(code: string, samples: SidwaveSamples, sids: Array<{ address: number }>, o: OscillatorDigi): string {
   const base = sids[o.chip]!.address + o.channel * 7;
@@ -188,7 +198,9 @@ export function addOscillatorDigi(code: string, samples: SidwaveSamples, sids: A
   const names = [...samples.defs.keys()];
   const latch = o.period - 1;
   const rest = oscillatorRest(o.period);
-  const setup = "  jsr osc_setup\n";
+  // A shared voice is set up by the notes; each sample takes it over.
+  const setup = o.shared ? "" : "  jsr osc_setup\n";
+  if (o.shared) code = holdBackNotes(code, o.chip * 3 + o.channel);
   // init_core clears the SID; the sample voice is set up behind it and stays gated on.
   code = code.replace("  txa\n  jsr init_core", `  txa\n  pha\n  jsr digi_init\n  pla\n  jsr init_core\n${setup.trimEnd()}`);
   code = code.includes("soft_release:")
@@ -205,7 +217,7 @@ digi_start${i}:
     return `
 digi_start${i}:
   jsr osc_free
-  lda #<digi_data${index}
+${o.shared ? "  jsr osc_take\n" : ""}  lda #<digi_data${index}
   sta osc_fetch+1
   lda #>digi_data${index}
   sta osc_fetch+2
@@ -277,7 +289,28 @@ digi_halt:
   lda #$10
   sta $DD0E
   lda $DD0D
-osc_rest:
+${o.shared ? `  lda osc_active
+  beq osc_given
+  lda #0
+  sta osc_active
+  sta ${at(4)}
+osc_given:
+  rts
+osc_active: .byte 0
+; Gate off and the envelope at full level: the first NMI opens the gate, and the level is reached within 2.3 ms.
+osc_take:
+  lda osc_active
+  bne osc_taken
+  inc osc_active
+  sta ${at(4)}
+  sta ${at(5)}
+  lda #$F0
+  sta ${at(6)}
+  lda #$08
+  sta ${at(4)}
+osc_taken:
+  rts
+` : ""}osc_rest:
   lda #$09
   sta ${at(4)}
   lda #${rest}

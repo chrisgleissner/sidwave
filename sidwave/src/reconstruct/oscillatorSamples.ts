@@ -43,6 +43,8 @@ export interface SampleStream {
   values: Uint8Array;
   /** Cycle of each value. */
   cycles: Float64Array;
+  /** The first and last write of each sound, for a voice that plays notes in between. */
+  spans?: Array<[number, number]>;
 }
 
 /** The sample stream of a tune, with its values; undefined when it plays none. */
@@ -87,7 +89,18 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
     let near = 0;
     for (const [gap, n] of gaps) if (Math.abs(gap - common[0]) <= 8) near += n;
     if (near < PERIOD_SHARE * list.length) continue;
-    return { sid: Math.floor(key / 32), voice: Math.floor((key % 32) / 7), period: common[0], ...onSampleGrid(records, list, common[0], trace.originCycle) };
+    const found = { sid: Math.floor(key / 32), voice: Math.floor((key % 32) / 7), period: common[0] };
+    const spans = sampleSpans(trace, list, firstSid + found.sid, found.voice, found.period);
+    if (!spans) return { ...found, ...onSampleGrid(records, list, found.period, trace.originCycle) };
+    const own = list.filter((i) => spans.some(([from, to]) => records[4 * i + 3]! >= from && records[4 * i + 3]! <= to));
+    const grid = onSampleGrid(records, own, found.period, trace.originCycle);
+    // The voice goes back to its notes, so a pause follows the last sound, which can end within a call.
+    const end = grid.values.length, pause = Math.ceil(clockHz / 25 / found.period);
+    const values = new Uint8Array(end + pause).fill(grid.values[end - 1] ?? 0), cycles = new Float64Array(end + pause);
+    values.set(grid.values);
+    cycles.set(grid.cycles);
+    for (let k = end; k < cycles.length; k += 1) cycles[k] = cycles[end - 1]! + (k - end + 1) * found.period;
+    return { ...found, spans, values, cycles };
   }
   return undefined;
 }
@@ -109,6 +122,37 @@ function restingVolume(records: Float64Array, list: number[]): number {
   }
   const longest = Math.max(...held);
   return longest ? held.indexOf(longest) : 15;
+}
+
+/** Fewest samples in a row that count as a sound of a voice that also plays notes, and fewest attacks of such notes. */
+const SPAN_SAMPLES = 64;
+const SPAN_MARGIN = 700;
+const LEAST_ATTACKS = 4;
+
+/**
+ * The times in which a voice plays samples, from the first write of a sound to the last, when it plays notes in between.
+ * Undefined for a voice that only plays samples.
+ */
+function sampleSpans({ records, count }: TraceResult, list: number[], sid: number, voice: number, period: number): Array<[number, number]> | undefined {
+  const at = (k: number): number => records[4 * list[k]! + 3]!;
+  const spans: Array<[number, number]> = [];
+  for (let k = 1, first = 0; k <= list.length; k += 1) {
+    if (k < list.length && at(k) - at(k - 1) < 3 * period) continue;
+    if (k - first >= SPAN_SAMPLES) spans.push([at(first), at(k - 1)]);
+    first = k;
+  }
+  // The control register opens the gate with a waveform several times outside the sounds.
+  let attacks = 0, gate = 0, next = 0;
+  for (let i = 0; i < count; i += 1) {
+    if (records[4 * i] !== sid || records[4 * i + 1] !== voice * 7 + 4) continue;
+    const cycle = records[4 * i + 3]!, value = records[4 * i + 2]!;
+    while (next < spans.length && spans[next]![1] + 2 * period < cycle) next += 1;
+    if (next < spans.length && cycle >= spans[next]![0] - 2 * period) { gate = 1; continue; }
+    const sounds = value & 1 && value & 0xf0 ? 1 : 0;
+    if (sounds && !gate) attacks += 1;
+    gate = sounds;
+  }
+  return attacks >= LEAST_ATTACKS ? spans : undefined;
 }
 
 /**
@@ -196,7 +240,7 @@ function onOneRate(records: Float64Array, list: number[], mean: number, least: n
 }
 
 /** The trace without the writes of a sample stream. Of a stream in the volume register the filter modes stay, with the volume of the pauses. */
-export function withoutStream(trace: TraceResult, { sid, voice, rest = 15 }: Pick<SampleStream, "sid" | "voice" | "rest">): TraceResult {
+export function withoutStream(trace: TraceResult, { sid, voice, rest = 15, spans }: Pick<SampleStream, "sid" | "voice" | "rest" | "spans">): TraceResult {
   let mode = -1;
   const kept: number[] = [];
   let firstSid = Infinity;
@@ -204,7 +248,11 @@ export function withoutStream(trace: TraceResult, { sid, voice, rest = 15 }: Pic
   for (let i = 0; i < trace.count; i += 1) {
     const reg = trace.records[4 * i + 1]!;
     const own = trace.records[4 * i]! - firstSid === sid;
-    if (own && reg < 21 && Math.floor(reg / 7) === voice) continue;
+    if (own && reg < 21 && Math.floor(reg / 7) === voice) {
+      const cycle = trace.records[4 * i + 3]!;
+      // The writes that prepare a sound and those that end it belong to it.
+      if (!spans || spans.some(([from, to]) => cycle > from - SPAN_MARGIN && cycle < to + SPAN_MARGIN)) continue;
+    }
     let value = trace.records[4 * i + 2]!;
     if (own && voice === undefined && reg === 24) {
       if (value >> 4 === mode) continue;
@@ -318,7 +366,7 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
       continue;
     }
     const follows = after.get(blocks[end - 1]!)!;
-    piece.ends = volume && follows.size === 1 && follows.has("");
+    piece.ends = (volume || stream.spans !== undefined) && follows.size === 1 && follows.has("");
     // A piece that starts within a call starts with the call, behind the samples that lie in between, unless other sounds
     // than the first time can come before it.
     piece.lead ??= before.get(blocks[i]!)!.size > 1 ? new Uint8Array(0)

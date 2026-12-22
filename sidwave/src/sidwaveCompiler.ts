@@ -22,6 +22,7 @@ import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures }
 import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidwave16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidwave18/finePitch.js";
 import { compactInstrumentColumns } from "./sidwave18/compactColumns.js";
+import { skipStillVoices } from "./sidwave18/stillVoices.js";
 import { steadyWrites, steadyWritesCycles } from "./sidwave18/steadyWrites.js";
 import { buildWaveDictionary, MAX_DICTIONARY_TABLE_PAGES, WAVE_DICTIONARY_CYCLES, waveDictionaryCode } from "./sidwave18/waveDictionary.js";
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidwave16/instruments.js";
@@ -5077,7 +5078,7 @@ c_ret:
   const code = finish(L.join("\n"));
   // Scores before 1.8 keep their bytes.
   const timed = catchesUp(arr) ? withCatchUp(code, arr.callSpacing) : code;
-  return arr.steadyWrites ? steadyWrites(timed, arr.chips!.map((chip) => chip.address), hasRegate) : timed;
+  return arr.steadyWrites ? steadyWrites(skipStillVoices(timed, Array.from({ length: channels }, (_, i) => Math.floor(i / 3) * 25 + (i % 3) * 7)), arr.chips!.map((chip) => chip.address), hasRegate) : timed;
 }
 
 /** Above this many calls per second a single slow call can last longer than the time between two calls. */

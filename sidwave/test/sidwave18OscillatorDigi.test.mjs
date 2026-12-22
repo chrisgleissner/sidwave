@@ -9,6 +9,8 @@ import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { createLibsidplayfpEngine } from "../src/engine/libsidplayfp.js";
 import { oscillatorNmiCycles, oscillatorPeriod, oscillatorRest, oscillatorTop } from "../src/sidwave18/oscillatorDigi.js";
 import { parseSidFile } from "../src/sidFile.js";
+import { reconstructSid } from "../src/reconstruct/reconstruct.js";
+import { judgeReplica } from "../src/replica/replica.js";
 
 const bass = { waveform: "saw", adsr: [0, 6, 9, 2] };
 const score = (samples = {}, voices, more = {}) => ({
@@ -98,9 +100,34 @@ test("odd and even periods run equally long for every sample", async () => {
   }
 });
 
-test("the sample voice cannot also play notes, and the other fields are checked", () => {
-  const third = [1, 3].map((id) => ({ id, instrument: "bass", patterns: { a: { length: 1, groove: "A1 - - -" } } }));
-  assert.throws(() => parse(score({}, third, { sections: { s: { bars: 1, layers: { v1: "a", v3: "a" } } } })), /voice 3 plays the samples/);
+const shared = () => score({ triggers: [{ sample: "tone", bar: 1, beat: 3 }] },
+  [1, 3].map((id) => ({ id, instrument: "bass", patterns: { a: { length: 0.5, groove: "A1 A2 C3 E3 - A2 C3 E3" } } })),
+  { sections: { s: { bars: 2, layers: { v1: "a", v3: "a" } } } });
+
+test("a voice that plays notes and samples gives the sample the voice from its start to its end", async () => {
+  const { records, count, originCycle } = await createLibsidplayfpEngine({ emulation: "sidlite" }).trace({ sid: sid(shared()), seconds: 2.5, sampleRate: 8000 });
+  const writes = Array.from({ length: count }, (_, i) => ({ reg: records[4 * i + 1], value: records[4 * i + 2], at: (records[4 * i + 3] - originCycle) / 985_248 })).filter(({ reg }) => reg >= 14 && reg < 21);
+  const samples = writes.filter(({ reg, value }) => reg === 18 && value === 0x11).map(({ at }) => at);
+  const from = samples[0], to = samples.at(-1);
+  // The tone starts on the third beat (0.96 s) and lasts 0.4 s.
+  assert.ok(Math.abs(from - 0.96) < 0.05 && Math.abs(to - from - 0.4) < 0.02, `${from} to ${to}`);
+  assert.deepEqual([...new Set(writes.filter(({ reg, at }) => reg === 18 && at > from && at < to).map(({ value }) => value))].sort((x, y) => x - y), [0x01, 0x09, 0x11]);
+  assert.equal(writes.filter(({ reg, at }) => reg === 20 && at > from && at < to).length, 0);
+  // Before and behind it the voice plays its sawtooth notes.
+  for (const [a, b] of [[0, from], [to, 2.5]]) assert.ok(writes.some(({ reg, value, at }) => reg === 18 && value === 0x21 && at > a && at < b), `notes between ${a} and ${b}`);
+});
+
+test("an audible recovery separates the notes and the samples of one voice", { timeout: 120_000 }, async () => {
+  const engine = createLibsidplayfpEngine({ emulation: "sidlite" }), original = sid(shared());
+  const { score: recovered } = await reconstructSid(original, { engine, seconds: 4, audible: true });
+  const document = YAML.parse(recovered);
+  assert.equal(document.samples.on_voice, 3);
+  assert.ok(document.voices.some(({ id }) => id === 3));
+  const { report } = await judgeReplica({ bytes: original }, { bytes: sid(document) }, { seconds: 3, engine, audioEngine: engine, registersOnly: true });
+  assert.equal(report.score, 100, JSON.stringify(report.groups.slice(0, 3)));
+});
+
+test("the fields of oscillator samples are checked", () => {
   assert.throws(() => parse(score({ on_voice: 1 })), /second or third voice/);
   assert.throws(() => parse(score({ rate: 900 })), /2000\.\.8000/);
   assert.throws(() => parse(score({ method: "volume", on_voice: 2 })), /belongs to method: oscillator/);

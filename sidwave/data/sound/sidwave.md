@@ -1326,7 +1326,7 @@ the volume register. The other voices and the filter are not affected.
 | Field | Type, range | Default | Meaning |
 | --- | --- | --- | --- |
 | `method` | `volume`, `volume_fast`, `oscillator` | `volume` | How samples reach the output. |
-| `on_voice` | 2..30 | 3 | With `oscillator`: the voice that plays the samples, the second or third of its SID. It cannot be in `voices`. |
+| `on_voice` | 2..30 | 3 | With `oscillator`: the voice that plays the samples, the second or third of its SID. When it is also in `voices`, a sample takes it from its start to its end and the notes play the rest of the time. |
 | `levels` (in a definition) | base64 text | none | With `oscillator`: the exact 8-bit values, one byte each. Combines with `loop` only and takes no `pitch`. |
 
 The rate is 2000 to 8000 Hz and is rounded to a timer period that fits; `dither` belongs to the volume method. A sample
@@ -1352,6 +1352,9 @@ voices:
   - { id: 1, instrument: bass, patterns: { a: { length: 0.5, groove: "E2 E2 E3 E2 G2 G2 D2 D3" } } }
 timeline: [{ bars: 1, layers: { v1: a } }]
 ```
+
+Voice 3 can also play notes. The player calculates them during a sample as well, so the melody goes on at the right place
+when the sample ends. A drum on the beat and a melody behind it can share one voice this way.
 
 `method: volume` names the default.
 
