@@ -29,7 +29,7 @@ export const AUDIBLE_HOPS = 2;
  */
 export const AUDIBLE_PHASE_DIFFERENCE = 0.45;
 /**
- * Other start delays with which the original is played again when a moment is above that limit. Where the original differs
+ * Other start delays with which both tunes are played again when a moment is above that limit. Where the original differs
  * from itself as much as from the replica, the phase of the oscillators explains the difference. A drum starts at another
  * place in the noise and the pulse each time, so the largest difference within `CONTROL_HOPS` counts.
  */
@@ -229,13 +229,19 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   const unexplained = () => perceived.some((_, i) => loud[i] && !explained[i]);
   for (const powerOnDelay of CONTROL_DELAYS) {
     if (!unexplained()) break;
-    const { samples } = await options.audioEngine.render({ ...request(original), sampleRate: HEARING_RATE, model, powerOnDelay });
-    const earlier = Math.round(((DEFAULT_POWER_ON_DELAY - powerOnDelay) / CLOCK[clock]) * HEARING_RATE);
     // The shorter delay moves the whole tune forward; what is left of the shift is less than one sample.
-    const control = perceivedDifference(loudness(pcmA, startA + earlier, length - earlier), loudness(samples, startA, length - earlier));
+    const earlier = Math.round(((DEFAULT_POWER_ON_DELAY - powerOnDelay) / CLOCK[clock]) * HEARING_RATE);
+    const reference = loudness(pcmA, startA + earlier, length - earlier);
+    const against = async (input: ReplicaInput, start: number) =>
+      perceivedDifference(reference, loudness((await options.audioEngine.render({ ...request(input), sampleRate: HEARING_RATE, model, powerOnDelay })).samples, start, length - earlier));
+    const [control, again] = [await against(original, startA), await against(replica, startB)];
     for (let i = 0; i < perceived.length; i += 1) {
       if (!loud[i] || explained[i]) continue;
-      if (perceived[i]! <= Math.max(...control.subarray(Math.max(0, i - CONTROL_HOPS), i + CONTROL_HOPS + 1))) { loud[i] = 0; phaseHops += 1; }
+      // A fault of the replica is there at every start delay, a difference by chance is not. The hops of the two renderings
+      // are up to a few milliseconds apart, so the neighbouring ones belong to the same moment.
+      const persists = Math.max(...again.subarray(Math.max(0, i - 1), i + 2));
+      const usual = Math.max(AUDIBLE_PHASE_DIFFERENCE, ...control.subarray(Math.max(0, i - CONTROL_HOPS), i + CONTROL_HOPS + 1));
+      if (Math.min(perceived[i]!, persists) <= usual) { loud[i] = 0; phaseHops += 1; }
     }
   }
   // What is heard but not seen in the registers is a difference of its own.

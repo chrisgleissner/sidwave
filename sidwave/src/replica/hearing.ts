@@ -25,6 +25,12 @@ const PER_BAND = (erb(HIGH_HZ) - erb(LOW_HZ)) / BANDS;
 const UP = 10 ** (-1.0 * PER_BAND);
 const DOWN = 10 ** (-2.4 * PER_BAND);
 
+/**
+ * Loudness, as a share of the mean of the tune, below which a moment counts as quiet: 28 dB below the mean level. The end
+ * of a release differs by a few steps of the output there, which the notes before it mask.
+ */
+const QUIET_SHARE = 0.2;
+
 /** Band loudness per hop, `BANDS` values each. */
 export interface Loudness { frames: number; values: Float32Array }
 
@@ -100,7 +106,7 @@ export function perceivedDifference(a: Loudness, b: Loudness, reach = 1): Float3
   const total = (l: Loudness, f: number) => { let sum = 0; if (f >= 0 && f < l.frames) for (let k = 0; k < BANDS; k += 1) sum += l.values[f * BANDS + k]!; return sum; };
   let mean = 0;
   for (let f = 0; f < a.frames; f += 1) mean += total(a, f);
-  const floor = Math.max(1e-6, (0.1 * mean) / Math.max(1, a.frames));
+  const floor = Math.max(1e-6, (QUIET_SHARE * mean) / Math.max(1, a.frames));
   const distance = (x: Loudness, f: number, y: Loudness, g: number) => {
     let sum = 0;
     for (let k = 0; k < BANDS; k += 1) sum += Math.abs((f < x.frames ? x.values[f * BANDS + k]! : 0) - (g >= 0 && g < y.frames ? y.values[g * BANDS + k]! : 0));

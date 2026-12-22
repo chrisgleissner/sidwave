@@ -13,6 +13,7 @@ import { guessingProbability } from "../src/replica/abx.js";
 import { findStart, judgeReplica } from "../src/replica/replica.js";
 import { compareTimelines } from "../src/replica/differences.js";
 import { buildTimeline } from "../src/replica/timeline.js";
+import { loudness, perceivedDifference } from "../src/replica/hearing.js";
 import { compareFlutter } from "../src/replica/flutter.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -480,21 +481,32 @@ test("a moment in which the original differs from itself at another start delay 
   const { bytes } = input(base());
   // The sound is made up: a tone, in which some renderings have a loud burst of another tone at 1.5 s.
   const render = (burst) => ({ samples: Int16Array.from({ length: 44_100 * 6 }, (_, i) => 6000 * Math.sin(i / 20) + (burst && Math.abs(i / 44_100 - 1.5) < 0.05 ? 20_000 * Math.sin(i / 3) : 0)) });
-  const judge = async (originalBursts) => {
+  const judge = async (originalBursts, replicaBursts) => {
     const delays = [];
     let renders = 0;
     const audioEngine = { render: async ({ powerOnDelay }) => {
-      if (powerOnDelay !== undefined) { delays.push(powerOnDelay); return render(originalBursts); }
+      if (powerOnDelay !== undefined) { delays.push(powerOnDelay); return render(delays.length % 2 ? originalBursts : replicaBursts); }
       renders += 1;
       return render(renders === 2);
     } };
     const { report } = await judgeReplica({ bytes }, { bytes }, { seconds: 3, engine: sharedEngine(), audioEngine });
     return { report, delays };
   };
-  const steady = await judge(false), random = await judge(true);
+  const steady = await judge(false, true), random = await judge(true, true), once = await judge(false, false);
   assert.deepEqual([...new Set(steady.report.differences.map((d) => d.class))], ["sound"]);
-  assert.equal(steady.delays.length, 3);
+  assert.equal(steady.delays.length, 6);
   assert.deepEqual(random.report.differences, []);
   // The first of the other delays already explains the moment.
-  assert.equal(random.delays.length, 1);
+  assert.equal(random.delays.length, 2);
+  // So does a replica that does not have the burst with another delay.
+  assert.deepEqual(once.report.differences, []);
+});
+
+test("the faint end of a release may differ, and a sound that is missing may not", () => {
+  // Half a second of a loud tone, then a faint one; `faint` and `loud` are the amplitudes.
+  const sound = (loud, faint, hz = 500) => loudness(Int16Array.from({ length: 44_100 }, (_, i) => i < 22_050 ? loud * Math.sin(i * 0.07) : faint * Math.sin((i * 2 * Math.PI * hz) / 44_100)), 0, 44_100);
+  const late = (a, b) => Math.max(...perceivedDifference(a, b).subarray(28, 40));
+  assert.ok(late(sound(9000, 100), sound(9000, 0)) < 0.45);
+  assert.ok(late(sound(9000, 900), sound(9000, 0)) > 0.45);
+  assert.ok(late(sound(9000, 300), sound(9000, 0)) > 0.45);
 });
