@@ -1164,6 +1164,17 @@ function carryPulseWidths(segsByTrack: NoteSegment[][], tracks: Track[]): void {
   }
 }
 
+/**
+ * The player takes one more table step in the call that switches the gate off. A note that ends there can use the
+ * beginning of a longer program only when that step changes nothing.
+ */
+function holdsAfter(seg: NoteSegment, longer: ProgramCall[]): boolean {
+  if (seg.gateOffFrames === undefined && !seg.splitGateOff) return true;
+  const last = seg.program[seg.program.length - 1]!;
+  const next = longer[seg.program.length]!;
+  return next.wave === last.wave && next.pw === last.pw && !next.add && (next.add === 0 || (next.offset === last.offset && next.reg === last.reg));
+}
+
 /** Run-length encodes the per-call wave, gate and offset into wavetable steps. */
 function wavetableSteps(program: ProgramCall[], regSteps: boolean): Array<Record<string, unknown>> | undefined {
   const steps: Array<Record<string, unknown>> = [];
@@ -2258,7 +2269,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
       let bucket = reps.get(bucketKey);
       if (!bucket) reps.set(bucketKey, (bucket = []));
       const reaches = (program: ProgramCall[]): boolean => program.every((c) => c.add !== undefined || c.reg !== undefined || (seg.midi + c.offset >= LOWEST_MIDI && seg.midi + c.offset <= HIGHEST_MERGED_MIDI));
-      let rep = bucket.find((r) => isPrefix(seg.program, r.program) && (r.program.length === seg.program.length || !options.audible || reaches(r.program)));
+      let rep = bucket.find((r) => isPrefix(seg.program, r.program) && (r.program.length === seg.program.length || !options.audible || (reaches(r.program) && holdsAfter(seg, r.program))));
       if (!rep) {
         rep = { program: seg.program, defIndex: defs.length };
         defs.push({ name: "", program: seg.program, ad: seg.ad, sr: seg.sr, restart: seg.restart, ...(seg.carry === undefined ? {} : { carry: seg.carry }), yaml: {} });
@@ -2407,6 +2418,8 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   // The section ends at a bar line, so every voice is padded with rests to that line; otherwise a pattern would wrap inside the horizon.
   let lastRow = rows;
   for (const segs of segsByTrack) for (const x of segs) lastRow = Math.max(lastRow, x.start + x.length);
+  // A tune that ends inside the horizon writes nothing more. The rest of the horizon is silence, so that the score does not start again in it.
+  if (options.audible) lastRow = Math.max(lastRow, Math.floor((ir.horizonCycles - ir.calls[rowStart]!.startCycle) / grid.playPeriodCycles));
   const bars = Math.max(1, Math.ceil(lastRow / (BEATS_PER_BAR * callsPerBeat)));
   const paddedRows = bars * BEATS_PER_BAR * callsPerBeat;
   const entriesByVoice = segsByTrack.map((segs) => voiceEntries(segs, paddedRows, speed));

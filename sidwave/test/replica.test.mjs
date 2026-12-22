@@ -101,6 +101,31 @@ test("an audible reconstruction keeps the ring modulation of a note that never c
   for (const inst of played) assert.ok(inst.wavetable.some((step) => step.ring !== false), JSON.stringify(inst));
 });
 
+test("a note that ends inside the program of a longer note keeps its pitch in the release", async () => {
+  const doc = base();
+  // Equal starts; the long note goes down an octave exactly where the short one releases.
+  const step = (note, calls) => ({ wave: "pulse", note, calls });
+  const common = { waveform: "pulse", adsr: [0, 4, 10, 9], pulse_width: 0.5, hard_restart: { frames: 2 } };
+  doc.instruments = { ...doc.instruments, lead: { ...common, wavetable: [step("+0", 6), step("-12", 20)] }, short: { ...common, wavetable: [step("+0", 6)] } };
+  doc.voices = [{ id: 1, instrument: "lead", patterns: { a: { length: 1, groove: ["C5", { note: "C5", inst: "short", gate_off: 18 }, "E5", { note: "E5", inst: "short", gate_off: 18 }] } } }];
+  doc.timeline = [{ bars: 2, layers: { v1: "a" } }];
+  const engine = sharedEngine();
+  const { score } = await reconstructSid(input(doc).bytes, { engine, seconds: 4, audible: true });
+  const { report } = await judgeReplica(input(doc), input(score), { seconds: 4, engine, audioEngine: engine, registersOnly: true });
+  assert.ok(!report.groups.some((group) => /pitch|note/.test(group.class)), JSON.stringify(report.groups.slice(0, 2)));
+});
+
+test("a tune that stops writing before the end of the recording is followed by silence, not by its start", async () => {
+  const doc = base();
+  doc.timeline = [{ section: "Main", bars: 1, layers: { v1: "a", v2: "a", v3: "a" } }];
+  const { prg: _prg, bytes } = compileSidwaveBytes(parseSidwave(YAML.stringify(doc)), { format: "sid", loop: false });
+  const engine = sharedEngine();
+  const { score, report } = await reconstructSid(new Uint8Array(bytes), { engine, seconds: 9, audible: true });
+  assert.ok(report.compile.ok);
+  const { tempo, timeline } = YAML.parse(score);
+  assert.ok(timeline.reduce((sum, section) => sum + section.bars, 0) * 240 / tempo > 8.9);
+});
+
 test("a click of the volume register before the first note is no difference of the music", async () => {
   // Both files wait eight calls before the music; only the second one changes the volume in them.
   const wait = (volume) => ({ soft_start: false, start: Array.from({ length: 8 }, (_, i) => [{ reg: "$D418", value: i >= 3 && i < 6 ? volume : 15 }]) });
