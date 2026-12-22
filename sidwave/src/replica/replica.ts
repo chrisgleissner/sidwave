@@ -178,6 +178,10 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
     if (to - from >= AUDIBLE_HOPS) loud.fill(1, from, to);
     from = Math.max(to, from + 1);
   }
+  // Before the first note a player only sets up the chip. The volume register then clicks once, at a time that the alignment
+  // of the notes does not fix, so the sound is compared from the first note of either file on.
+  const firstNote = Math.min(...[...a.onsets, ...b.onsets].map((voice) => voice[0]?.time ?? Infinity));
+  if (Number.isFinite(firstNote)) loud.fill(0, 0, Math.min(loud.length, Math.floor(firstNote / hop) + 1));
   const explained = new Uint8Array(perceived.length);
   for (const d of differences) explained.fill(1, Math.max(0, Math.floor(d.start / hop) - 2), Math.min(perceived.length, Math.ceil(d.end / hop) + 3));
   let phaseHops = 0;

@@ -90,6 +90,16 @@ test("the comparison of the sound agrees with the registers", async () => {
   assert.ok(report.audible.seconds > 0.3, JSON.stringify(report.audible));
 });
 
+test("a click of the volume register before the first note is no difference of the music", async () => {
+  // Both files wait eight calls before the music; only the second one changes the volume in them.
+  const wait = (volume) => ({ soft_start: false, start: Array.from({ length: 8 }, (_, i) => [{ reg: "$D418", value: i >= 3 && i < 6 ? volume : 15 }]) });
+  const quiet = { ...base(), player: wait(15) };
+  const click = { ...base(), player: wait(0) };
+  const engine = sharedEngine();
+  const { report } = await judgeReplica(input(quiet), input(click), { seconds: 3, engine, audioEngine: engine });
+  assert.ok(!report.groups.some((group) => group.class === "sound"), JSON.stringify(report.groups.slice(0, 2)));
+});
+
 test("an audible reconstruction of a tune with sweeps, drums, bends and several calls per frame cannot be told apart", { timeout: 120_000 }, async () => {
   const tune = base();
   tune.speed = 2;
