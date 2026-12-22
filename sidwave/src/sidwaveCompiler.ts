@@ -21,6 +21,7 @@ import { arrangeTracks, frameGridClock, linearizeTables, preparePlayerFeatures }
 import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filterStepVariables, linearizeReference } from "./sidwave16/tables.js";
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidwave18/finePitch.js";
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidwave16/instruments.js";
+import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, recordColumn, setWithoutInstrument, tableIdentities } from "./sidwave18/instrumentRecords.js";
 import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_OPCODE, setCycles, type SetContext, type SetEvent } from "./sidwave16/player.js";
 import { Cpu6502 } from "./sidwaveEmulator.js";
 import { SIDWAVE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidwaveEffects.js";
@@ -1470,7 +1471,7 @@ export type InstrumentPool = ReturnType<typeof createInstrumentPool>;
 
 /**
  * `limit` is the highest instrument index (see `instrumentLimit`). The INST opcode carries indices up to 63 in its low
- * six bits; the INSTX opcode selects the indices 64 to 255.
+ * six bits; the INSTX opcode selects the indices 64 to 255, or 64 to 225 when INSTF selects the others (1.8).
  */
 export function createInstrumentPool(limit = 63) {
   // Instrument 0 is a neutral placeholder: voices that have not played a note yet use it, so they are not routed to the filter.
@@ -1790,7 +1791,7 @@ function arrangeDoubles(
     const target = voices[slot]!;
     if (voice.follow) {
       target.notes = followNotes(doc, voice, voice.follow, voices[sourceSlot]!.notes, pool, timing, { path, slot, cents, sameChip, sid, channels, hasEnv: !!env });
-      target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes));
+      target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes, doc.version === "1.8"));
       visiting.delete(voice.id);
       resolved.add(voice.id);
       return;
@@ -1817,7 +1818,7 @@ function arrangeDoubles(
         inst: pool.instVariant(inst, envelope ? envelope[0] << 4 | envelope[1] : undefined,
           (sustain << 4) | (envelope?.[3] ?? (inst.sr & 15)), filter) }];
     });
-    target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes));
+    target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes, doc.version === "1.8"));
     visiting.delete(voice.id);
     resolved.add(voice.id);
   };
@@ -2406,7 +2407,7 @@ function arrangeChip(
   }
   const voices = notes.map((list, v) => ({
     notes: list,
-    events: buildVoiceEvents(list, instruments, totalFrames, framesPerBeat, v === 0 ? globals : [], voicesById.get(v + 1)?.detune, clock?.loopFrame, end ? musicFrames : undefined, doc.tuning?.classes),
+    events: buildVoiceEvents(list, instruments, totalFrames, framesPerBeat, v === 0 ? globals : [], voicesById.get(v + 1)?.detune, clock?.loopFrame, end ? musicFrames : undefined, doc.tuning?.classes, doc.version === "1.8"),
   }));
 
   if (fenv && typeof fenv.cutoff_base === "string" && !sid?.model) {
@@ -2661,13 +2662,14 @@ export const OP = {
   CALL: 0xec, // stream subroutine address (16-bit); one level, no nesting
   RET: 0xed,
   NOTEX: NOTEX_OPCODE, // index of a pitch behind the 96 semitones
+  INSTF: INSTF_OPCODE, // number of an instrument record, for the instruments behind the direct ones (1.8)
   FILTEROFFSET: 0xeb, // section cutoff offset (signed 24-bit, cutoff x 32), resonance + 1 (0 = table value)
 } as const;
 
 // `set` follows the note command of its frame (a legato pitch change) and precedes the sustain writes.
 const ORDER = { gate: 0, filterReset: 1, inst: 2, note: 3, set: 3.5, sustain: 4, filterStart: 5, volume: 6, sample: 7 } as const;
 
-function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], total: number, framesPerBeat: number, globals: GlobalEvent[], cents = 0, loopFrame?: number, gateFrame?: number, classes?: readonly number[]): StreamEvent[] {
+function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], total: number, framesPerBeat: number, globals: GlobalEvent[], cents = 0, loopFrame?: number, gateFrame?: number, classes?: readonly number[], records = false): StreamEvent[] {
   const events: StreamEvent[] = [];
   const wrap = (f: number) => (f >= total && gateFrame === undefined ? f - total + (loopFrame ?? 0) : f);
   let currentInst = -1;
@@ -2694,7 +2696,8 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       events.push({ frame: gateOff, order: ORDER.gate, bytes: [OP.GATEOFF] });
     }
     if (n.inst !== currentInst || (loopFrame !== undefined && (i === 0 || notes[i - 1]!.start < loopFrame) && n.start >= loopFrame)) {
-      events.push({ frame: n.start, order: ORDER.inst, bytes: n.inst < 64 ? [OP.INST + n.inst] : [OP.INSTX, n.inst] });
+      events.push({ frame: n.start, order: ORDER.inst, bytes: n.inst < 64 ? [OP.INST + n.inst]
+        : records && n.inst >= DIRECT_INSTRUMENTS ? [OP.INSTF, n.inst - DIRECT_INSTRUMENTS] : [OP.INSTX, n.inst] });
       currentInst = n.inst;
     }
     const note = n.midi - 12;
@@ -2726,7 +2729,10 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
       if (set.envelope && set.frame >= gateOff) {
         throw new SidwaveValidationError(set.path!, `set.adsr and set.gate need a sounding call: the entry starts on call ${set.frame}, where the note's ${gateOff < hr ? "gate-off" : "hard restart"} (call ${gateOff}) has begun; lengthen the entry or the note`);
       }
-      events.push({ frame: wrap(set.frame), order: ORDER.set, bytes: set.bytes });
+      const record = records && set.inst !== undefined && set.inst >= DIRECT_INSTRUMENTS;
+      if (record) events.push({ frame: wrap(set.frame), order: ORDER.set, bytes: [OP.INSTF, set.inst! - DIRECT_INSTRUMENTS] });
+      const bytes = record ? setWithoutInstrument(set.bytes) : set.bytes;
+      if (bytes) events.push({ frame: wrap(set.frame), order: ORDER.set, bytes });
       if (set.inst !== undefined) currentInst = set.inst;
     }
     // reSID envelope.h EnvelopeGenerator::clock: decay steps until sustain equality,
@@ -3011,6 +3017,9 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
       } else if (op === OP.INSTX) {
         currentInst = args[0]!;
         add(frame, 110); // command dispatch, operand fetch and store: 59 cycles more than INST, measured
+      } else if (op === OP.INSTF) {
+        currentInst = DIRECT_INSTRUMENTS + args[0]!;
+        add(frame, INSTF_CYCLES + INSTF_COLUMN_CYCLES * INSTF_MAX_COLUMNS);
       } else if (op! < OP.INST || op === OP.LEGATO || op === OP.NOTEX) {
         const inst = arr.instruments[currentInst]!;
         let cycles = op === OP.LEGATO ? 110 : op === OP.NOTEX ? 239 : 169;
@@ -4230,6 +4239,7 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const filterSteps = filterStepExtensions(insts.map((i) => i.filtertable));
   const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps)] : [];
   const hasInstx = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTX));
+  const hasInstf = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTF));
   const hasNotex = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.NOTEX));
   const stateBytes = channels * (voiceVars.length + pulseVars.length + filterVars.length) + GLOBAL_VARS.length + Number(hasFilterTable)
     + Number(hasFilterTable && !!arr.chips?.some((chip) => chip.owner !== undefined)) + (arr.chips?.some((chip) => chip.hasOffset) ? 4 : 0);
@@ -4323,17 +4333,19 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
     if (playerCode.split(setsWidth).length !== 2) throw new Error("the note start of the player no longer sets the pulse width in one place");
     playerCode = playerCode.replace(setsWidth, `  lda i_ptkeep,y\n  bne vn_keep_width\n${setsWidth}vn_keep_width:\n`);
   }
+  // The number of a record's slot does not tell two records apart, so with records each instrument has an identity.
+  const identity = hasInstf ? "  lda i_same,y" : "  tya";
   if (pulseReset) {
     playerCode = playerCode.replace("pt_start:\n", `pt_start:
   ldy v_inst,x
   lda i_ptreset,y
   bne pt_reseed
-  tya
+${identity}
   cmp v_ptinst,x
   bne pt_reseed
   rts
 pt_reseed:
-  tya
+${identity}
   sta v_ptinst,x
 `).replace(/ {2}jsr pt_stop\n/g, "  jsr pt_maybe_stop\n");
     playerCode += `
@@ -4348,14 +4360,14 @@ pt_keep:
   }
   if (filterReset) {
     playerCode = playerCode.replace("  sta g_ftactive\n  ; Each voice", `  sta g_ftactive
-  tya
+${identity}
   cmp v_ftinst,x
   bne ft_reseed
   lda i_ftreset,y
   bne ft_reseed
   rts
 ft_reseed:
-  tya
+${identity}
   sta v_ftinst,x
   ; Each voice`);
   }
@@ -4657,6 +4669,10 @@ c_ret:
     while (commands.length < OP.NOTEX - 0xe0) commands.push("c_loop");
     commands.push("c_notex");
   }
+  if (hasInstf) {
+    while (commands.length < OP.INSTF - 0xe0) commands.push("c_loop");
+    commands.push("c_instf");
+  }
   for (const name of commands) L.push(`  .byte <(${name}-1), >(${name}-1)`);
 
   // Instrument tables. A game build with a data origin collects the pure data (tables and streams) in a second block.
@@ -4673,7 +4689,14 @@ c_ret:
     return s;
   });
   if (arpTable.length > 256) throw new SidwaveValidationError("$.voices", "arpeggio tables exceed 256 entries");
-  const col = (name: string, values: number[]) => pushByteRows(T, name, values.map((v) => `$${hex2(v)}`));
+  const recordLabels: string[] = [];
+  const col = (name: string, values: number[]) => {
+    const { slots, records } = hasInstf && name.startsWith("i_") ? recordColumn(values) : { slots: values, records: undefined };
+    pushByteRows(T, name, slots.map((v) => `$${hex2(v)}`));
+    if (!records) return;
+    recordLabels.push(name);
+    pushByteRows(T, `x${name}`, records.map((v) => `$${hex2(v)}`));
+  };
   col("i_ad", insts.map((i) => i.ad));
   col("i_sr", insts.map((i) => i.sr));
   col("i_wave", insts.map((i) => i.wave));
@@ -4783,6 +4806,10 @@ c_ret:
       tabCol("ft_type", steps.map((step) => step.type ?? 255));
       for (const [label, values] of filterStepColumns(steps, filterSteps)) tabCol(label, values);
     }
+  }
+  if (hasInstf) {
+    if (pulseReset || filterReset) col("i_same", tableIdentities(insts));
+    L.push(instrumentRecordCode(recordLabels));
   }
   col("arptab", arpTable.length ? arpTable.map((v) => v & 0xff) : [0]);
 

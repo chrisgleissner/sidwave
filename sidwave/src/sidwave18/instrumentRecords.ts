@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2025-2026 Christian Gleissner
+// See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
+// SIDWave 1.8 compile: more than 255 instruments. The player reads every property of an instrument with an 8-bit index
+// from its columns (`i_ad`, `i_sr`, ...). The instruments from DIRECT_INSTRUMENTS on are kept in columns of their own.
+// The INSTF command copies one of them into the slot of its voice at the end of the 256 columns, and the voice then
+// plays that slot like any other instrument.
+
+import { SidwaveValidationError } from "../sidwave.js";
+import { SET_BIT } from "../sidwave16/player.js";
+
+/** A program has at most thirty voices (ten SIDs); each has one slot. */
+export const RECORD_SLOTS = 30;
+/** Instruments below this index are selected directly; the slots 226 to 255 follow them. */
+export const DIRECT_INSTRUMENTS = 256 - RECORD_SLOTS;
+export const INSTF_OPCODE = 0xf2;
+/** Cycles of INSTF without the columns, and of one copied column. */
+export const INSTF_CYCLES = 150;
+export const INSTF_COLUMN_CYCLES = 10;
+/** Upper bound of the columns of one instrument. */
+export const INSTF_MAX_COLUMNS = 48;
+
+/** The slots of a column and, unless all records agree in it, the records that INSTF copies from. */
+export function recordColumn(values: readonly number[]): { slots: number[]; records?: number[] } {
+  const records = values.slice(DIRECT_INSTRUMENTS);
+  const slots = [...values.slice(0, DIRECT_INSTRUMENTS), ...Array.from({ length: RECORD_SLOTS }, () => records[0]!)];
+  return records.some((value) => value !== records[0]) ? { slots, records } : { slots };
+}
+
+/**
+ * The number that a table with `reset: false` compares with the one of the last note: 1 to 255 for the instruments with
+ * such a table, 0 for all others, whose tables start again in any case.
+ */
+export function tableIdentities(instruments: ReadonlyArray<{ pulsetable?: { reset?: boolean }; filtertable?: { reset?: boolean } }>): number[] {
+  let last = 0;
+  const identities = instruments.map(({ pulsetable, filtertable }) => pulsetable?.reset === false || filtertable?.reset === false ? last += 1 : 0);
+  if (last > 255) throw new SidwaveValidationError("$.instruments", `${last} instruments have a table with reset: false; a score with more than ${DIRECT_INSTRUMENTS - 1} instruments can have 255 of them`);
+  return identities;
+}
+
+/** The bytes of a SET without the instrument that it selects, or nothing when it does nothing else. INSTF selects the instrument before it. */
+export function setWithoutInstrument(bytes: readonly number[]): number[] | undefined {
+  const [opcode, mask, , ...rest] = bytes;
+  return mask === SET_BIT.inst ? undefined : [opcode!, mask! & ~SET_BIT.inst, ...rest];
+}
+
+/** The INSTF handler; the operand is the number of the record. `columns` are the labels of the copied columns. */
+export function instrumentRecordCode(columns: readonly string[]): string {
+  return [
+    "c_instf:",
+    "  jsr fetch",
+    "  tay",
+    ...columns.flatMap((label) => [`  lda x${label},y`, `  sta ${label}+${DIRECT_INSTRUMENTS},x`]),
+    "  txa",
+    "  clc",
+    `  adc #${DIRECT_INSTRUMENTS}`,
+    "  sta v_inst,x",
+    "  jmp v_read",
+  ].join("\n");
+}

@@ -1318,7 +1318,7 @@ timeline: [{ bars: 1, layers: { v1: a } }]
 | Program end | below `$D000` (about 50 KB) |
 | SIDs, voices | 10 SIDs and 30 voices in a PRG; 3 SIDs in a PSID |
 | Bars | 4096 per song |
-| Compiled instruments | 255 distinct voice/pattern/effect combinations |
+| Compiled instruments | 481 distinct voice/pattern/effect combinations in 1.8, 255 in 1.7. An instrument behind the first 225 costs up to 630 more cycles in the call that selects it. |
 | Table steps | 255 per table kind after copying references |
 | Songs, effects | 32 each; songs × channels ≤ 255 |
 | Speed | 1..8 calls per frame |
