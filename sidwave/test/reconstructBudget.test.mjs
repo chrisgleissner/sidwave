@@ -5,7 +5,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
-import { fitCompilerBudgets } from "../src/reconstruct/recover.js";
+import { fitCompilerBudgets, settleInaudible } from "../src/reconstruct/recover.js";
 
 const COUNT = 270;
 const compile = (doc) => compileSidwaveBytes(parseSidwave(YAML.stringify(doc)), { format: "sid", loop: true });
@@ -54,4 +54,16 @@ test("an instrument is not merged into one whose table would move its notes out 
   };
   assert.equal(instrumentOfSecondNote(new Map([["i1", [60, 100]]])), "i0");
   assert.equal(instrumentOfSecondNote(new Map([["i1", [60, 104]]])), "i1");
+});
+
+test("values that nobody can hear do not depend on the note before", () => {
+  // Two equal notes after different ones: a call with the test bit, then noise, then the pulse; and a release.
+  const track = {
+    ctl: Uint8Array.from([0x41, 0x40, 0x09, 0x81, 0x41, 0x40, 0x09, 0x81, 0x41, 0x40, 0x09, 0x21, 0x20]),
+    freq: Uint16Array.from([1000, 1000, 1000, 60000, 5000, 5100, 5100, 60000, 5000, 5000, 5000, 7000, 7000]),
+    pw: Uint16Array.from([300, 310, 310, 310, 900, 910, 910, 910, 900, 900, 900, 900, 900]),
+  };
+  settleInaudible(track);
+  assert.deepEqual([...track.freq], [1000, 1000, 60000, 60000, 5000, 5100, 60000, 60000, 5000, 5000, 7000, 7000, 7000]);
+  assert.deepEqual([...track.pw], [300, 310, 900, 900, 900, 910, 900, 900, 900, 900, 2048, 2048, 2048]);
 });

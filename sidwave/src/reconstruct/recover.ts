@@ -659,6 +659,29 @@ function estimateTuning(tracks: Track[], clockHz: number, audible = false): { ce
   return { cents: bestCents, distinct: counts.size, matched: bestMatched / Math.max(1, total), mode, counts };
 }
 
+/**
+ * Replaces register values that nobody can hear: the frequency while the test bit holds the oscillator, and the pulse
+ * width while no pulse sounds. A player leaves the values of the note before in them, and equal notes would then become
+ * different instruments. With the gate on, a call takes the value of the next one of its note that sounds, otherwise the
+ * last value that sounded.
+ */
+export function settleInaudible(track: Pick<Track, "ctl" | "freq" | "pw">): void {
+  const { ctl } = track;
+  const settle = (values: Uint16Array, sounds: (control: number) => boolean, unused?: number): void => {
+    let last = unused;
+    for (let k = 0; k < ctl.length; k++) {
+      if (sounds(ctl[k]!)) { last = values[k]!; continue; }
+      let next = k;
+      if (ctl[k]! & 1) while (next < ctl.length && ctl[next]! & 1 && !sounds(ctl[next]!)) next++;
+      const found = next < ctl.length && ctl[next]! & 1 && sounds(ctl[next]!);
+      const value = found ? values[next]! : ctl[k]! & 1 ? unused : last;
+      if (value !== undefined) values[k] = last = value;
+    }
+  };
+  settle(track.freq, (control) => !(control & 0x08));
+  settle(track.pw, (control) => (control & 0x48) === 0x40, 0x800);
+}
+
 // ---- step 3 and 4: segmentation and programs -----------------------------------------------------------------------
 
 function extractTracks(ir: FrameIr, first: number): Track[] {
@@ -2049,6 +2072,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const firstGateOf = (t: Track): number => { const k = t.ctl.findIndex((c) => (c & 1) !== 0); return k < 0 ? t.ctl.length : k; };
   const leading = new Set(tracks.filter((t) => firstGateOf(t) > 0 && needsLeadNote(ir, rowStart, t, firstGateOf(t))));
   const used = tracks.filter((t) => leading.has(t) || t.ctl.some((c) => c & 1));
+  if (options.audible) used.forEach(settleInaudible);
   const tuning = estimateTuning(used, ir.clockHz, options.audible);
   // Gate-on registers that equal temperament under the measured shift does not explain get exact note registers (SIDWave 1.5 `tuning.registers`).
   const tune = buildNoteTable(tuning.counts, tuning.cents, ir.clockHz);
