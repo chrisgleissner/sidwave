@@ -2604,7 +2604,7 @@ function scaleRegisterTable(table: SidwaveRegisterTable | undefined, speed: numb
     const factor = step.calls ? 1 : speed;
     const calls = step.calls ?? step.frames * factor;
     let value = step.hz ? resolveCutoff(step.hz, model, "$.instruments.filtertable.cutoff") : step.value;
-    const cadence = step.every ? step.every * factor : step.add && value % factor !== 0 ? factor : 1;
+    const cadence = step.every ? step.every * factor : step.add && (value % factor !== 0 || step.fraction) ? factor : 1;
     if (step.add && cadence === 1) value /= factor;
     // Split without disturbing the per-frame cadence at the boundary.
     const chunk = Math.floor(255 / cadence) * cadence;
@@ -3051,6 +3051,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
     if (used.some((inst) => inst.wavetable?.some((step) => step.hz !== undefined || step.reg !== undefined))) regular += 32;
     if (used.some((inst) => inst.wavetable?.some((step) => step.modulated))) regular += 24;
     if (used.some((inst) => inst.pulsetable?.steps.some((step) => step.cadence))) regular += 25;
+    if (used.some((inst) => inst.pulsetable?.steps.some((step) => step.fraction))) regular += 15; // the fraction of the pulse width
     if (used.some((inst) => inst.pulsetable?.wrap)) regular += 14; // wrap branch of the pulse table tick
     if (used.some((inst) => inst.filtertable?.steps.some((step) => step.cadence))) regular += 25;
     // filter-table route and voice3_off: the step load and the $D417/$D418 merge (spec cost table).
@@ -4374,9 +4375,10 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const filterCadence = insts.some((i) => i.filtertable?.steps.some((step) => step.cadence));
   const pulseReset = insts.some((i) => i.pulsetable?.reset === false);
   const pulseWrap = insts.some((i) => i.pulsetable?.wrap);
+  const pulseFraction = insts.some((i) => i.pulsetable?.steps.some((step) => step.fraction));
   const pulseContinue = insts.some((i) => i.pulsetable?.continue);
   const filterReset = insts.some((i) => i.filtertable?.reset === false);
-  const pulseVars = hasPulseTable ? ["ptpos", "ptleft", ...(pulseCadence ? ["ptclock"] : []), ...(pulseReset ? ["ptinst"] : [])] : [];
+  const pulseVars = hasPulseTable ? ["ptpos", "ptleft", ...(pulseCadence ? ["ptclock"] : []), ...(pulseFraction ? ["ptfrac"] : []), ...(pulseReset ? ["ptinst"] : [])] : [];
   const filterSteps = filterStepExtensions(insts.map((i) => i.filtertable));
   const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps)] : [];
   const hasInstx = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTX));
@@ -4462,7 +4464,7 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
     addNoteHook("pt_start");
     addReleaseHook("pt_stop");
     playerCode = playerCode.replace("vr_write:\n", "vr_write:\n  jsr pt_tick\n");
-    playerCode += PULSE_TABLE_CODE + registerTableCode("pt", "pw", 1, 4094, pulseCadence, pulseWrap);
+    playerCode += PULSE_TABLE_CODE + registerTableCode("pt", "pw", 1, 4094, pulseCadence, pulseWrap, pulseFraction);
   }
   if (hasFilterTable) {
     addNoteHook("ft_start");
@@ -4984,6 +4986,7 @@ c_ret:
     tabCol(`${prefix}_frames`, steps.map((step) => step.frames));
     if (prefix === "pt" ? pulseCadence : filterCadence) tabCol(`${prefix}_cadence`, steps.map((step) => step.cadence ?? 1));
     if (prefix === "pt" && pulseWrap) tabCol("pt_wrap", wraps);
+    if (prefix === "pt" && pulseFraction) tabCol("pt_frac", steps.map((step) => step.fraction ?? 0));
     if (prefix === "pt" ? pulseReset : filterReset) col(`i_${prefix}reset`, tables.map((table) => Number(table?.reset !== false)));
     if (prefix === "pt" && pulseContinue) col("i_ptkeep", tables.map((table) => Number(table?.continue === true)));
     if (prefix === "ft") {
@@ -6181,7 +6184,7 @@ export function layOutTables<T>(tables: readonly (readonly T[])[], groups: reado
   return plain.rows.length > 255 ? place(true) : plain;
 }
 
-function registerTableCode(prefix: "pt" | "ft", value: "pw" | "cut", min: number, max: number, cadence = false, wrap = false): string {
+function registerTableCode(prefix: "pt" | "ft", value: "pw" | "cut", min: number, max: number, cadence = false, wrap = false, fraction = false): string {
   return `
 ${prefix}_tick:
   lda v_${prefix}left,x
@@ -6235,7 +6238,10 @@ ft_keep_type:
 ` : ""}  lda ${prefix}_add,y
   beq ${prefix}_set
   clc
-  lda v_${value}lo,x
+${fraction ? `  lda v_ptfrac,x
+  adc pt_frac,y
+  sta v_ptfrac,x
+` : ""}  lda v_${value}lo,x
   adc ${prefix}_lo,y
   sta t_lo
   lda v_${value}hi,x
@@ -6275,7 +6281,9 @@ ${min ? `  bne ${prefix}_write
   lda #${min}
 ` : ""}  jmp ${prefix}_write
 ${prefix}_set:
-  lda ${prefix}_lo,y
+${fraction ? `  lda pt_frac,y
+  sta v_ptfrac,x
+` : ""}  lda ${prefix}_lo,y
   sta v_${value}lo,x
   lda ${prefix}_hi,y
   sta v_${value}hi,x

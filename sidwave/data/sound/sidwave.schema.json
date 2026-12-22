@@ -873,8 +873,8 @@
       "dependentSchemas": { "to": { "not": { "anyOf": [{ "required": ["calls"] }, { "required": ["every"] }] } }, "curve": { "required": ["to"] }, "every": { "required": ["add"] }, "jump": { "maxProperties": 1, "description": "A jump step has no other fields." }, "add": { "anyOf": [{ "required": ["frames"] }, { "required": ["calls"] }], "description": "An add step needs a duration: frames or calls." } },
       "properties": {
         "jump": { "$ref": "#/$defs/jump" },
-        "set": { "anyOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, { "type": "integer", "minimum": 0, "maximum": 4094 }], "description": "Accepts the integer 0." },
-        "add": { "type": "integer", "minimum": -2048, "maximum": 2047 },
+        "set": { "anyOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, { "type": "number", "minimum": 0, "maximum": 4094 }], "description": "Accepts the integer 0. Since 1.8 a width above 1 can have a fraction." },
+        "add": { "type": "number", "minimum": -2048, "maximum": 2047, "description": "Since 1.8 with a fraction, in units of 1/256." },
         "to": { "anyOf": [{ "type": "number", "exclusiveMinimum": 0, "maximum": 1 }, { "type": "integer", "minimum": 0, "maximum": 4094 }], "description": "Since 1.8: a ramp from the current width to this one in frames." },
         "curve": { "$ref": "#/$defs/rampCurve" },
         "every": { "$ref": "#/$defs/addEvery" },

@@ -978,6 +978,7 @@ timeline: [{ bars: 2, layers: { v1: a } }]
 | `to` | a width as `set`, or a cutoff as `cutoff` | A ramp from the current value that ends on this one. Needs `frames` (1..4096); a filter step also takes `resonance`, `type` and `route`. |
 | `curve` | `linear`, `exp`, `ease` | Shape of the ramp: even (default), fast at the start, or slow at both ends. The curves consist of at most five straight parts. |
 | `every` | 1..31 | With `add` and `frames`: adds on every n-th frame, for changes slower than one unit per frame. |
+| `add`, `set` with a fraction | such as `add: 64.5` | In pulse tables: the player adds up the fraction in units of 1/256, so that a sweep keeps its exact speed. A `set` step starts the fraction again. |
 
 The first ramp needs a known start: a `set` or `cutoff` step before it, or the `pulse_width` of the instrument. A table
 that loops to a ramp ends on the value it started from: `end on 1000, or loop to a set step, so that the cycle does not
@@ -992,7 +993,7 @@ instruments:
   pad:
     waveform: pulse
     adsr: [9, 6, 11, 9]
-    pulsetable: { reset: false, loop: 1, steps: [{ set: 0.5 }, { to: 0.15, frames: 180, curve: ease }, { to: 0.5, frames: 180, curve: ease }] }
+    pulsetable: { reset: false, loop: 1, steps: [{ set: 0.5 }, { to: 0.15, frames: 180, curve: ease }, { to: 0.5, frames: 180, curve: ease }, { add: -2.25, frames: 60 }, { add: 2.25, frames: 60 }] }
     filtertable: [{ cutoff: 300Hz, type: lowpass, resonance: 9 }, { to: 2.4kHz, frames: 90, curve: exp }, { to: 900Hz, frames: 200, curve: linear }, { add: -1, frames: 120, every: 4 }]
 voices:
   - { id: 1, instrument: pad, patterns: { a: { length: 4, groove: "D3 F3 A3 E3" } } }

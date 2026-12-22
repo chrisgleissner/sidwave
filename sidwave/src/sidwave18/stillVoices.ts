@@ -22,6 +22,7 @@ const DIRECT = `  ldy v_copy,x\n${["f_lo", "f_hi", "v_pwlo,x", "v_pwhi,x", "v_ct
  * without steps that wrap is returned unchanged.
  */
 function keepPulseSteps(asm: string, voices: number): string {
+  const fraction = asm.includes("  adc pt_frac,y\n");
   const patches: Array<[string, string]> = [
     ["\npt_next:\n  sta v_ptpos,x\n", "\npt_next:\n  sta v_ptpos,x\n  pha\n  lda #0\n  sta v_ptkept,x\n  pla\n"],
     ["\npt_current:\n", `
@@ -29,7 +30,7 @@ pt_current:
   lda v_ptkept,x
   beq pt_lookup
   clc
-  lda v_pwlo,x
+${fraction ? "  lda v_ptfrac,x\n  adc v_ptaddfrac,x\n  sta v_ptfrac,x\n" : ""}  lda v_pwlo,x
   adc v_ptaddlo,x
   sta t_lo
   lda v_ptkept,x
@@ -53,7 +54,7 @@ pt_keep:
   bcc pt_keep_done
   lda vs_moves+1
   sta v_ptkept,x
-${["lo", "hi"].map((part) => {
+${["lo", "hi", ...(fraction ? ["frac"] : [])].map((part) => {
     // In a table of several pages the instruction before has the page of the step.
     const page = new RegExp(`(ptpg_\\d+):\\n {2}adc pt_${part},y`).exec(asm)?.[1];
     return `${page ? `  lda ${page}+2\n  sta pt_keep_${part}+2\n` : ""}pt_keep_${part}:\n  lda pt_${part},y\n  sta v_ptadd${part},x\n`;
@@ -61,7 +62,7 @@ ${["lo", "hi"].map((part) => {
   rts
 pt_start:
 `],
-    ["\nchip_index: .res 1\n", `\nv_ptkept: .byte ${new Array<number>(voices).fill(0).join(",")}\nv_ptaddlo: .res ${voices}\nv_ptaddhi: .res ${voices}\nchip_index: .res 1\n`],
+    ["\nchip_index: .res 1\n", `\nv_ptkept: .byte ${new Array<number>(voices).fill(0).join(",")}\nv_ptaddlo: .res ${voices}\nv_ptaddhi: .res ${voices}\n${fraction ? `v_ptaddfrac: .res ${voices}\n` : ""}chip_index: .res 1\n`],
     // An event can give the voice another instrument.
     ["\nv_seq:\n", "\nv_seq:\n  lda #0\n  sta v_ptkept,x\n"],
   ];

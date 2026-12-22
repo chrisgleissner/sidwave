@@ -1463,6 +1463,50 @@ function pulseSteps(program: ProgramCall[], relative = false): { steps: Array<Re
   return { steps, wrap };
 }
 
+/**
+ * The steps of `pulseSteps` with fractions: a sweep whose differences alternate between neighbouring values becomes one
+ * step. `first` is a `set`, which gives the fraction its start.
+ */
+function fractionalPulseSteps(program: ProgramCall[], wrap: boolean): Array<Record<string, unknown>> | undefined {
+  const first = program[0]!.pw;
+  if (first < 2 || first > 4094) return undefined;
+  // The widths without the wrap at 4096, in units of 1/256.
+  const at = [first * 256];
+  for (let i = 1; i < program.length; i += 1) {
+    const d = program[i]!.pw - program[i - 1]!.pw;
+    if (!wrap && Math.abs(d) > 2047) return undefined;
+    at.push(at[i - 1]! + 256 * (wrap ? ((d + 2048 + 8192) % 4096) - 2048 : d));
+  }
+  /** The longest run behind call `i` with one speed, when the player is at `exact` there. */
+  const run = (i: number, exact: number): { calls: number; speed: number } => {
+    let low = -Infinity, high = Infinity, calls = 0, speed = 0;
+    while (i + calls + 1 < at.length) {
+      const n = calls + 1, least = at[i + n]! - exact;
+      low = Math.max(low, Math.ceil(least / n));
+      high = Math.min(high, Math.floor((least + 255) / n));
+      if (low > high) break;
+      // A speed in whole units reads best.
+      const even = Math.ceil(low / 256) * 256;
+      speed = even <= high ? even : (low + high) >> 1;
+      calls = n;
+    }
+    return { calls, speed };
+  };
+  // The start fraction that makes the first sweep longest.
+  let exact = at[0]!, longest = run(0, exact).calls;
+  for (let start = 16; start < 256; start += 16) {
+    const { calls } = run(0, at[0]! + start);
+    if (calls > longest) { longest = calls; exact = at[0]! + start; }
+  }
+  const steps: Array<Record<string, unknown>> = [{ set: exact / 256, calls: 1 }];
+  for (let i = 0; i + 1 < at.length;) {
+    const { calls, speed } = run(i, exact);
+    for (let left = calls; left > 0; left -= 255) steps.push({ add: speed / 256, calls: Math.min(255, left) });
+    exact += speed * calls;
+    i += calls;
+  }
+  return steps;
+}
 
 const FILTER_TYPE_NAMES: Record<number, string> = {
   0x10: "lowpass", 0x20: "bandpass", 0x40: "highpass", 0x50: "lowpass+highpass", 0x60: "bandpass+highpass", 0x70: "all",
@@ -1565,6 +1609,9 @@ function cutTable(table: { steps: unknown[]; loop?: number }): void {
   if (table.loop !== undefined && table.loop >= MAX_TABLE_STEPS) delete table.loop;
 }
 
+/** Pulse tables up to this length stay in whole units. */
+const FRACTION_STEPS = 6;
+
 /** The duty cycle that gives the pulse width register the value 1. */
 const PULSE_WIDTH_ONE = 0.00025;
 
@@ -1582,7 +1629,11 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
   const pulseResult = pulseSteps(program, carry !== undefined);
   const pulse = pulseResult?.steps;
   if (pulse) {
-    const folded = foldLoop(pulse);
+    let folded = foldLoop(pulse);
+    if (first.exact && carry === undefined && folded.loop === undefined && folded.steps.length > FRACTION_STEPS) {
+      const steps = fractionalPulseSteps(program, pulseResult!.wrap);
+      if (steps && steps.length < folded.steps.length) folded = { steps };
+    }
     if (folded.steps.length > MAX_TABLE_STEPS && first.exact) cutTable(folded);
     const table: Record<string, unknown> = { steps: folded.steps };
     if (folded.loop !== undefined) table.loop = folded.loop;

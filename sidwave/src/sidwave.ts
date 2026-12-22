@@ -1470,7 +1470,7 @@ function checkTableReferences(instruments: Record<string, Record<string, any>>, 
 
 export interface SidwaveRegisterTable {
   /** filtertable steps may add `route` (local channels) and `voice3Off`. */
-  steps: Array<{ value: number; add: boolean; frames: number; resonance?: number; type?: number; calls?: number; hz?: string; cadence?: number; every?: number; route?: number[]; voice3Off?: boolean }>;
+  steps: Array<{ value: number; add: boolean; frames: number; resonance?: number; type?: number; calls?: number; hz?: string; cadence?: number; /** 1/256 of a unit that a pulse step adds to `value`. */ fraction?: number; every?: number; route?: number[]; voice3Off?: boolean }>;
   loop?: number;
   reset?: boolean;
   /** Pulse tables: an `add` wraps modulo 4096 instead of clamping to 1..4094. */
@@ -1517,8 +1517,16 @@ function normalizeRegisterTable(
     if (every !== undefined && (!add || calls !== undefined)) throw new SidwaveValidationError(sp + ".every", "every spaces the additions of an add step that lasts frames");
     let value: number;
     let hz: string | undefined;
+    // Pulse widths of 1.8 can have a fraction, in units of 1/256, that the player adds up.
+    const fractions = !filter && currentVersion === "1.8";
+    let fraction = 0;
+    const whole = (exact: number): number => {
+      const units = Math.round(exact * 256), floor = Math.floor(units / 256);
+      fraction = units - 256 * floor;
+      return floor;
+    };
     if (add) {
-      value = requireNumber(step.add, `${sp}.add`, { min: -2048, max: 2047, integer: true });
+      value = whole(requireNumber(step.add, `${sp}.add`, { min: -2048, max: 2047, integer: !fractions }));
     } else if (filter) {
       const cutoff = parseCutoff(step.cutoff, `${sp}.cutoff`);
       hz = typeof cutoff === "string" ? cutoff : undefined;
@@ -1526,16 +1534,16 @@ function normalizeRegisterTable(
     } else {
       const set = requireNumber(step.set, `${sp}.set`, { min: 0, max: 4094 });
       // accepts the integer 0 (a pulse width of zero); earlier versions reject it.
-      if ((set > 1 && !Number.isInteger(set))) {
+      if (!fractions && (set > 1 && !Number.isInteger(set))) {
         throw new SidwaveValidationError(`${sp}.set`, "expected fraction 0 < x <= 1 or integer 1..4094");
       }
-      value = set === 0 ? 0 : set <= 1 ? fractionToPulseWidth(set) : set;
+      value = set === 0 ? 0 : set <= 1 ? fractionToPulseWidth(set) : whole(set);
     }
     const resonance = step.resonance === undefined ? undefined
       : requireNumber(step.resonance, `${sp}.resonance`, { min: 0, max: 15, integer: true });
     const type = step.type === undefined ? undefined : parseFilterType(step.type, `${sp}.type`, true);
     if (step.voice3_off !== undefined && typeof step.voice3_off !== "boolean") throw new SidwaveValidationError(`${sp}.voice3_off`, "expected a boolean");
-    return { value, add, frames, resonance, type, ...(calls === undefined ? {} : { calls }), ...(hz ? { hz } : {}), ...(every !== undefined && every > 1 ? { every } : {}),
+    return { value, add, frames, resonance, type, ...(fraction ? { fraction } : {}), ...(calls === undefined ? {} : { calls }), ...(hz ? { hz } : {}), ...(every !== undefined && every > 1 ? { every } : {}),
       ...(step.route === undefined ? {} : { route: parseStepRoute(step.route, `${sp}.route`) }),
       ...(step.voice3_off === undefined ? {} : { voice3Off: step.voice3_off }) };
   });
