@@ -313,7 +313,7 @@ envelope starts from zero.
 | `adsr` | four values 0..15 | `[0, 0, 0, 0]` | ADSR during the restart. |
 | `test` | boolean | false | Holds the oscillator TEST bit during the restart, so the next attack starts in phase. |
 | `wave` | `none` | none | The restart frames hold no waveform bits. |
-| `regate` | boolean, or cycles 1..2500 | false | Since 1.8, with `frames: 0`: the gate goes off and on again within the call of the attack. The note before sounds until then, and a new attack can start in every call. A number keeps the gate off for that many cycles. |
+| `regate` | boolean, or cycles 1..2500 | false | Since 1.8, with `frames: 0`: the gate goes off and on again within the call of the attack. The note before sounds until then, and a new attack can start in every call. A number keeps the gate off for that many cycles. With `steady_writes`, the gaps of voices of one SID that start in the same call pass at the same time. |
 | `start_level` | 1..200 | none | Since 1.8: the envelope jumps to this level of 255 before the attack begins, so a slow attack is heard at once. |
 
 `frames: 0` cannot set `test` or `wave`, and `adsr` only with `regate`, where it applies while the gate is off: `{ frames: 0, regate: 1500, adsr: [0, 0, 0, 0] }` lets the level fall before the next attack. A note lasts at least `frames` + 1 frames; in 1.8 this

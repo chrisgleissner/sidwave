@@ -62,6 +62,31 @@ for (const steady_writes of [false, true]) test(`the gate stays off for the give
   assert.ok(at(5, 0xa9) > off + 1400 && at(5, 0xa9) < on, "the envelope of the note comes before its gate");
 });
 
+test("with steady writes the gaps of notes that start together pass at the same time", async () => {
+  const gaps = { 1: 1500, 2: 1200, 3: 2100 }, text = YAML.parse(score({ frames: 0, regate: 1500 }, { player: { steady_writes: true }, length: 0.125 }));
+  for (const [id, regate] of Object.entries(gaps)) text.instruments[`g${id}`] = { waveform: "saw", adsr: [10, 9, 8, 6], hard_restart: { frames: 0, regate, adsr: [0, 0, 0, 0] } };
+  text.voices = Object.keys(gaps).map((id) => ({ ...text.voices[0], id: Number(id), instrument: `g${id}` }));
+  text.timeline[0].layers = { v1: "a", v2: "a", v3: "a" };
+  const { records, count } = await sharedEngine().trace({ sid: bytesOf(YAML.stringify(text)), seconds: 1, clock: "PAL" });
+  const off = {}, seen = { 1: [], 2: [], 3: [] };
+  for (let i = 0; i < count; i += 1) {
+    const [, register, value, cycle] = records.subarray(4 * i, 4 * i + 4), id = (register - 4) / 7 + 1;
+    if (!seen[id] || cycle < 100_000) continue;
+    if (!(value & 1)) off[id] ??= cycle;
+    else if (off[id]) {
+      // Longer than one call is the end of a note and not a gap.
+      if (cycle - off[id] < PAL / 50) seen[id].push([off[id], cycle]);
+      off[id] = undefined;
+    }
+  }
+  // The end of a gap is the write that switches the gate on. The registers of the voices before are written in between.
+  for (const [id, regate] of Object.entries(gaps)) {
+    assert.ok(seen[id].length > 2, `voice ${id} has ${seen[id].length} gaps`);
+    for (const [from, to] of seen[id]) assert.ok(to - from > regate - 200 && to - from < Math.max(regate, 1500) + 700, `voice ${id}: ${to - from} cycles`);
+  }
+  assert.ok(seen[3][0][1] - seen[1][0][0] < 2900, `all three attacks take ${seen[3][0][1] - seen[1][0][0]} cycles`);
+});
+
 for (const steady_writes of [false, true]) test(`start_level raises the envelope with the fastest attack${steady_writes ? " with steady writes" : ""}`, async () => {
   const list = await calls(score({ frames: 2, start_level: 40 }, { player: { steady_writes }, length: 0.25 }));
   const writes = list.filter((call) => call.some(([register, value]) => register === 5 && value === 0) && call.some(([register, value]) => register === 4 && value & 1))[1];

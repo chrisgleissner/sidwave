@@ -40,16 +40,64 @@ ${label}:
 ${label}_done:
 `;
 
+/** Turns of the waiting loop that switching off the gate of one more voice takes. */
+const JOIN_TURNS = 12;
+
+/**
+ * Switches off the gate of the later voices of the SID whose attacks come in the same call, before the voice in X waits.
+ * The gaps then pass at the same time, and each later voice waits only for what its gap is longer. One after the other,
+ * two gaps of 2,200 cycles would last longer than the time between two calls at 400 calls per second.
+ */
+const joinGaps = (name: string, value: (register: number) => string, store: (register: number) => string): string => `  lda v_rgoff,x
+  beq ${name}_off_done
+  sta rg_gap
+  sta rg_turns
+  stx rg_slot
+  sty rg_copy
+${name}_next:
+  inx
+  tya
+  clc
+  adc #7
+  tay
+  cpy #21
+  bcs ${name}_joined
+  lda v_regate,x
+  bpl ${name}_next
+  lda v_rgoff,x
+  beq ${name}_next
+  sec
+  sbc rg_gap
+  bcs ${name}_longer
+  lda #0
+${name}_longer:
+  sta v_rgoff,x
+${value(4)}  and #$FE
+${store(4)}  lda v_rgsr,x
+${store(6)}  lda v_rgad,x
+${store(5)}  lda rg_turns
+  sec
+  sbc #${JOIN_TURNS}
+  bcs ${name}_shorter
+  lda #0
+${name}_shorter:
+  sta rg_turns
+  jmp ${name}_next
+${name}_joined:
+  ldx rg_slot
+  ldy rg_copy
+  lda rg_turns
+`;
+
 /** The routine for the voice in X; `value` loads what the call is about to write to a register, `store` writes one. */
-const routine = (name: string, value: (register: number) => string, store: (register: number) => string): string => `
+const routine = (name: string, value: (register: number) => string, store: (register: number) => string, join = false): string => `
 ${name}:
 ${value(4)}  and #$FE
 ${store(4)}  lda v_regate,x
   bpl ${name}_end
   lda v_rgsr,x
 ${store(6)}  lda v_rgad,x
-${store(5)}  lda v_rgoff,x
-${wait(`${name}_off`)}  lda v_rgon,x
+${store(5)}${join ? joinGaps(name, value, store) : "  lda v_rgoff,x\n"}${wait(`${name}_off`)}  lda v_rgon,x
   beq ${name}_end
 ${value(6)}${store(6)}  lda #0
 ${store(5)}${value(4)}${store(4)}  lda v_rgon,x
@@ -71,7 +119,8 @@ export function addRegate(code: string, channels: number, chips?: readonly numbe
   const array = (name: string, values: number[]): string => `${name}: .byte ${values.join(",")}\n`;
   const each = (value: (slot: number) => number): number[] => Array.from({ length: channels }, (_, slot) => value(slot));
   const routines = chips
-    ? chips.map((address, i) => routine(`rg_run${i}`, (register) => `  lda sid_copy+${25 * i + register},y\n`, (register) => `  sta ${hex(address + register)},y ; steady\n`)).join("")
+    ? chips.map((address, i) => routine(`rg_run${i}`, (register) => `  lda sid_copy+${25 * i + register},y\n`, (register) => `  sta ${hex(address + register)},y ; steady\n`, true)).join("")
+      + ["rg_gap", "rg_turns", "rg_slot", "rg_copy"].map((name) => `${name}: .byte 0\n`).join("")
     : routine("rg_run", (register) => own[register]!, (register) => `  ldy rg_reg${register},x\n  sta (sid_io),y\n`)
       + [4, 5, 6].map((register) => array(`rg_reg${register}`, each((slot) => (slot % 3) * 7 + register))).join("");
   const called = chips ? code : code.replace(write, `  lda v_regate,x\n  beq vr_gated\n  jsr rg_run\nvr_gated:\n${write}`);
