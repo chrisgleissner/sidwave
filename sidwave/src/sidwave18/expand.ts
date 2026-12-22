@@ -49,8 +49,8 @@ const isExtendedToken = (token: string): boolean => /&/.test(token) || /^\/?[A-G
 export function find18Construct(score: Fields): { path: string; what: string } | undefined {
   const steps = (table: unknown): unknown[] => Array.isArray(table) ? table : isMap(table) && Array.isArray(table.steps) ? table.steps : [];
   const table = (kind: string, value: unknown, path: string) => {
-    const at = steps(value).findIndex((step) => isMap(step) && (kind === "wavetable" ? step.note === "chord" || step.cents !== undefined || step.add !== undefined : step.to !== undefined || step.every !== undefined));
-    return at < 0 ? undefined : { path: `${path}[${at}]`, what: kind === "wavetable" ? "note: chord, cents and add in a wavetable step" : `to and every in a ${kind} step` };
+    const at = steps(value).findIndex((step) => isMap(step) && (kind === "wavetable" ? step.note === "chord" || step.cents !== undefined || step.add !== undefined || /^noise\+/.test(String(step.wave)) : step.to !== undefined || step.every !== undefined));
+    return at < 0 ? undefined : { path: `${path}[${at}]`, what: kind === "wavetable" ? "note: chord, cents, add and noise combined with a waveform in a wavetable step" : `to and every in a ${kind} step` };
   };
   if (isMap(score.instruments)) for (const [name, inst] of Object.entries(score.instruments)) {
     if (!isMap(inst)) continue;

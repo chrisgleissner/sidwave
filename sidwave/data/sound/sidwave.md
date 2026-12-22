@@ -323,7 +323,7 @@ running table.
 
 | Field | Type, range | Default | Meaning |
 | --- | --- | --- | --- |
-| `wave` | `tri`, `saw`, `pulse`, `noise`, `tri+pulse`, `saw+pulse`, `tri+saw`, `tri+saw+pulse`, `none` | instrument waveform | Waveform bits of the step. `none` writes no waveform bits. Noise cannot be combined. |
+| `wave` | `tri`, `saw`, `pulse`, `noise`, `tri+pulse`, `saw+pulse`, `tri+saw`, `tri+saw+pulse`, `none`; since 1.8 also `noise+` before a waveform or combination, such as `noise+tri` | instrument waveform | Waveform bits of the step. `none` writes no waveform bits. Noise combined with another waveform is almost silent and stops the noise generator until a step with `test: true`; it ends a noise burst abruptly. |
 | `gate`, `test`, `ring`, `sync` | boolean | gate true, others false | Control register bits of the step. |
 | `note` | `+N`, `-N`, a note, or `hold` | played note | Relative or absolute pitch. `hold` keeps the frequency register from before the step. |
 | `reg` | 0..65535 or `$hhhh` | none | Exact frequency register value; excludes `note` and `slide_to`. |
@@ -956,6 +956,25 @@ instruments:
 voices:
   - { id: 1, instrument: pad, patterns: { a: { length: 4, groove: "D3 F3 A3 E3" } } }
 timeline: [{ bars: 4, layers: { v1: a } }]
+```
+
+### Noise combined with a waveform
+
+A wavetable step can select noise together with other waveforms: `noise+tri`, `noise+saw`, `noise+pulse`,
+`noise+tri+saw`, `noise+tri+pulse`, `noise+saw+pulse` and `noise+tri+saw+pulse`. The voice is then almost silent, and the
+noise generator is emptied: plain `noise` stays silent until a step with `test: true` has filled it again. Drum sounds use
+this to cut a hit off faster than any release. The instrument field `waveform` does not accept these names.
+
+```yaml
+sidwave: 1.8
+title: Cut drums
+tempo: 126
+instruments:
+  snare: { waveform: tri, adsr: [0, 8, 0, 2], hard_restart: { frames: 2, test: true }, wavetable: [{ wave: noise, note: C6, frames: 3 }, { wave: noise+tri, note: G4, frames: 2 }, { wave: noise+saw, frames: 1 }, { wave: noise+pulse, frames: 1 }, { wave: none, test: true, frames: 1 }, { wave: noise, note: C5, frames: 2 }, { wave: noise+tri+saw, frames: 1 }] }
+  clap: { waveform: tri, adsr: [0, 6, 0, 2], hard_restart: { frames: 2, test: true }, wavetable: [{ wave: noise, note: A5, frames: 2 }, { wave: noise+tri+pulse, frames: 1 }, { wave: noise+saw+pulse, frames: 1 }, { wave: noise+tri+saw+pulse, frames: 1 }] }
+voices:
+  - { id: 3, instrument: snare, patterns: { a: { length: 1, groove: "C4 C4@clap C4 C4@clap" } } }
+timeline: [{ bars: 2, layers: { v3: a } }]
 ```
 
 ### Chords on one channel

@@ -1257,6 +1257,7 @@ function waveformToCtrl(w: string): number {
   const wf = (w || "pulse").toLowerCase();
   // wavetable steps: no waveform bits (test, gate, ring and sync alone).
   if (wf === "none") return 0;
+  if (wf.startsWith("noise+")) return 0x80 | waveformToCtrl(wf.slice(6));
   if (wf.includes("tri") && wf.includes("saw") && wf.includes("pulse")) return 0x70;
   if (wf.includes("tri") && wf.includes("pulse")) return 0x50;
   if (wf.includes("saw") && wf.includes("pulse")) return 0x60;

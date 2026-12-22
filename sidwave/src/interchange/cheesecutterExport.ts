@@ -275,6 +275,19 @@ function clearSongData(song: CtSong): void {
 
 /** Exports one song of a score as a CheeseCutter 2.x file. See doc/interchange.md for the mapping and losses. */
 export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExportOptions): CheeseCutterExportResult {
+  try {
+    return writeSong(doc, options, false);
+  } catch (error) {
+    // Most scores fit without reserved rows, and then keep every wave program.
+    if (!(error instanceof InterchangeLimitError) || error.message !== WAVE_TABLE_FULL) throw error;
+    return writeSong(doc, options, true);
+  }
+}
+
+const WAVE_TABLE_FULL = "the wave tables of the instruments do not fit the 255 rows of a CheeseCutter wave table";
+
+/** `reserveWaveRows` keeps wave table rows free for the instruments that follow, at the cost of their longer wave programs. */
+function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reserveWaveRows: boolean): CheeseCutterExportResult {
   if (!options.driver || options.driver.length === 0) throw new RangeError("a CheeseCutter driver is required: pass a .ct file or the player binary (--driver <file>)");
   const { song, kind } = driverTemplate(options.driver);
   const score = exportEvents(doc, options);
@@ -353,8 +366,8 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
     // delay row); otherwise one row per arpeggio tone with a jump back to the first, or a stop row after a single row.
     const flatWave = program && !arp ? waveSteps(program) : undefined;
     let wprogram = flatWave ? waveProgram(program!, flatWave, wave) : undefined;
-    // The instruments after this one need at least a waveform row and a stop row each.
-    const reserved = 2 * Math.max(0, exported.size - id - 1);
+    // In the second attempt: the instruments after this one need at least a waveform row and a stop row each.
+    const reserved = reserveWaveRows ? 2 * Math.max(0, exported.size - id - 1) : 0;
     if (wprogram && wlen + wprogram.rows.length + 1 + reserved > 255) wprogram = undefined;
     if (flatWave && !wprogram) wavetableDropped++;
     if (flatWave && wprogram) wavePitchApprox += flatWave.approximated;
@@ -364,7 +377,7 @@ export function exportCheeseCutter(doc: ParsedSidwave, options: CheeseCutterExpo
       if (arp) for (const [k, offset] of arp.offsets.entries()) rows.push([Math.max(0, Math.min(0x5f, offset)), k === 0 ? wave | 1 : 0]);
       else rows.push([0x00, wave | 1]);
     }
-    if (wlen + rows.length + 1 > 255) throw new InterchangeLimitError("the wave tables of the instruments do not fit the 255 rows of a CheeseCutter wave table");
+    if (wlen + rows.length + 1 > 255) throw new InterchangeLimitError(WAVE_TABLE_FULL);
     const start = wlen;
     for (const [trans, w] of rows) { offsetColumn[wlen] = trans; waveColumn[wlen] = w; wlen++; }
     if (wprogram?.loop !== undefined) { offsetColumn[wlen] = 0x7f; waveColumn[wlen] = start + wprogram.loop; } else if (arp) { offsetColumn[wlen] = 0x7f; waveColumn[wlen] = start; } else { offsetColumn[wlen] = 0x7e; waveColumn[wlen] = 0; }

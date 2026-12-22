@@ -1186,7 +1186,9 @@ function validTablePitch(value: unknown): boolean {
   return typeof value === "string" && (/^[+-]\d+$/.test(value) || /^[A-Ga-g][#b]?[0-7]$/.test(value));
 }
 
-const WAVETABLE_WAVES = new Set(["tri", "saw", "pulse", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse"]);
+/** Noise together with other waveforms, in wavetable steps (SIDWave 1.8). */
+const NOISE_COMBINATIONS = ["noise+tri", "noise+saw", "noise+pulse", "noise+tri+saw", "noise+tri+pulse", "noise+saw+pulse", "noise+tri+saw+pulse"];
+const WAVETABLE_WAVES = new Set(["tri", "saw", "pulse", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse", ...NOISE_COMBINATIONS]);
 const TABLE_KINDS: readonly SidwaveTableKind[] = ["wavetable", "pulsetable", "filtertable"];
 /** The path of every parsed jump step, for errors found once all tables are known. */
 const jumpPaths = new WeakMap<object, string>();
@@ -1220,7 +1222,7 @@ function normalizeWaveSteps(list: unknown[], base: string): Array<SidwaveWaveSte
       if (hold || step.reg !== undefined || step.slide_to !== undefined) throw new SidwaveValidationError(sp, "cents cannot be combined with note: hold, reg or slide_to");
     }
     if (hold && step.slide_to !== undefined) throw new SidwaveValidationError(sp, "note: hold cannot be combined with slide_to");
-    if (step.wave !== undefined && /noise\+|\+noise/.test(requireText(step.wave, sp + ".wave"))) {
+    if (step.wave !== undefined && /noise\+|\+noise/.test(requireText(step.wave, sp + ".wave")) && !NOISE_COMBINATIONS.includes(String(step.wave))) {
       throw new SidwaveValidationError(`${sp}.wave`, "noise combined with another waveform can lock the noise register; use noise alone");
     }
     if (step.wave !== undefined && step.wave !== "none" && !WAVETABLE_WAVES.has(requireText(step.wave, sp + ".wave"))) throw new SidwaveValidationError(`${sp}.wave`, "unknown wavetable waveform");

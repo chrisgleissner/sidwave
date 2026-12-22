@@ -114,6 +114,22 @@ test("an audible reconstruction keeps a pulse width of 1 and turns ring modulati
   assert.equal(report.score, 100, JSON.stringify(report.groups.slice(0, 3)));
 });
 
+test("noise combined with a waveform is written to the control register and recovered", { timeout: 120_000 }, async () => {
+  const tune = base();
+  tune.instruments.kick = { waveform: "tri", adsr: [0, 9, 0, 3], hard_restart: { frames: 2, test: true }, wavetable: [{ wave: "saw+pulse", note: "+12", frames: 3 }, { wave: "noise+tri", sync: true, note: "+0", frames: 6 }] };
+  assert.throws(() => parseSidwave(YAML.stringify({ ...tune, sidwave: "1.7" })), /noise combined with a waveform in a wavetable step/);
+  const original = input(tune);
+  const engine = sharedEngine();
+  const trace = await engine.trace({ sid: original.bytes, seconds: 1, sampleRate: 8000 });
+  const controls = new Set();
+  for (let i = 0; i < trace.count; i += 1) if (trace.records[4 * i + 1] === 18) controls.add(trace.records[4 * i + 2] & 0xf6);
+  assert.ok(controls.has(0x92), [...controls].join(" "));
+  const result = await reconstructSid(original.bytes, { engine, seconds: 5, audible: true });
+  assert.match(result.score, /noise\+tri/);
+  const { report } = await judgeReplica({ bytes: original.bytes }, input(result.score), { seconds: 4, engine, audioEngine: engine, registersOnly: true });
+  assert.equal(report.score, 100, JSON.stringify(report.groups.slice(0, 3)));
+});
+
 test("an audible reconstruction gets samples of a voice back as samples of the score", { timeout: 120_000 }, async () => {
   const tune = base();
   tune.voices.pop();

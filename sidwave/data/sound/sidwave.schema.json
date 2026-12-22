@@ -779,7 +779,7 @@
       "oneOf": [
         { "$ref": "#/$defs/jumpStep" },
         { "type": "object", "not": { "required": ["jump"] }, "properties": {
-          "wave": { "type": "string", "enum": ["tri", "saw", "pulse", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse", "none"], "description": "none: no waveform bits." },
+          "wave": { "type": "string", "enum": ["tri", "saw", "pulse", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse", "noise+tri", "noise+saw", "noise+pulse", "noise+tri+saw", "noise+tri+pulse", "noise+saw+pulse", "noise+tri+saw+pulse", "none"], "description": "none: no waveform bits." },
           "test": { "type": "boolean" }, "gate": { "type": "boolean", "default": true }, "ring": { "type": "boolean" }, "sync": { "type": "boolean" },
           "note": { "type": "string", "pattern": "^(?:[+-][0-9]+|[A-Ga-g][#b]?[0-7]|hold|chord)$", "description": "hold: keep the frequency register from before the step. chord (since 1.8): one step per tone of the chord of the note." },
           "order": { "enum": ["up", "down", "updown"], "default": "up", "description": "Since 1.8, with note: chord." },

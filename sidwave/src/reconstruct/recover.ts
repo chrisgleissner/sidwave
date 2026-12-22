@@ -86,7 +86,7 @@ const HIGHEST_NOTE_REGISTER = 0xf000;
 const MAX_STEP_OFFSET = 36;
 const MAX_STEP_ADD = 0x1000;
 export const MAX_INSTRUMENT_SHAPES = 255;
-/** The player holds eight pages of 255 steps; one page is kept free for the steps that do not fill the others exactly. */
+/** The player holds sixteen pages of 255 steps; one page is kept free for the steps that do not fill the others exactly. */
 export const MAX_TABLE_STEPS_TOTAL = 15 * 255;
 /** A gate-off span with changed ADSR before a note is a hard restart only up to this many frames; a longer span is an ordinary rest. */
 export const HARD_RESTART_MAX_FRAMES = 8;
@@ -1063,7 +1063,9 @@ function waveName(wave: number): string | undefined {
 }
 
 /** The name of a wavetable step's waveform; `none` (SIDWave 1.5) when no waveform bit is set. */
-function stepWaveName(wave: number): string | undefined {
+function stepWaveName(wave: number, audible = false): string | undefined {
+  // Noise combined with other waveforms needs SIDWave 1.8, the version an audible recovery writes.
+  if (audible && (wave & 0x80) && (wave & 0x70)) return `noise+${WAVE_NAMES[wave & 0x70]}`;
   return wave & 0xf0 ? waveName(wave) : "none";
 }
 
@@ -1093,7 +1095,7 @@ function wavetableSteps(program: ProgramCall[], regSteps: boolean): Array<Record
   while (i < program.length) {
     const c = program[i]!;
     if (c.slide) {
-      const name = stepWaveName(c.wave);
+      const name = stepWaveName(c.wave, c.exact);
       if (!name) return undefined;
       const step: Record<string, unknown> = { wave: name };
       if (c.wave & 0x08) step.test = true;
@@ -1110,7 +1112,7 @@ function wavetableSteps(program: ProgramCall[], regSteps: boolean): Array<Record
     let j = i + 1;
     const regOf = (x: ProgramCall): string | number | undefined => (x.add !== undefined ? `+${x.add}` : regSteps ? x.reg : undefined);
     while (j < program.length && !program[j]!.slide && program[j]!.wave === c.wave && program[j]!.gate === c.gate && program[j]!.offset === c.offset && regOf(program[j]!) === regOf(c)) j++;
-    const name = stepWaveName(c.wave);
+    const name = stepWaveName(c.wave, c.exact);
     if (!name) return undefined;
     const step: Record<string, unknown> = { wave: name };
     if (c.wave & 0x08) step.test = true;
@@ -1272,7 +1274,7 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
   const inst: Record<string, unknown> = {};
   const name = waveName(first.wave);
   inst.waveform = name ?? WAVE_NAMES[dominantWave(program) ?? 0x40]!;
-  const unnamed = program.find((c) => !stepWaveName(c.wave));
+  const unnamed = program.find((c) => !stepWaveName(c.wave, c.exact));
   if (unnamed) gap.unsupported.push({ kind: "waveform", detail: `control value $${unnamed.wave.toString(16)} combines noise with another waveform` });
   if (first.wave & 0x04) inst.ring = true;
   if (first.wave & 0x02) inst.sync = true;
@@ -1322,7 +1324,7 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
   if (first.exact) {
     // A table repeats its last step. One that ends while the pitch or the width still moves gets a step that holds.
     const wave = inst.wavetable as Array<Record<string, unknown>> | undefined;
-    if (!wave) inst.wavetable = [{ wave: stepWaveName(first.wave) ?? "none", calls: 1, ...(first.gate ? {} : { gate: false }) }];
+    if (!wave) inst.wavetable = [{ wave: stepWaveName(first.wave, true) ?? "none", calls: 1, ...(first.gate ? {} : { gate: false }) }];
     else if (inst.loop === undefined && wave[wave.length - 1]!.add) holdEnd(wave, (step) => { const { add: _add, ...rest } = step; return { ...rest, note: "hold", calls: 1 }; });
     const width = inst.pulsetable as { steps: Array<Record<string, unknown>>; loop?: number } | undefined;
     if (width && width.loop === undefined && width.steps[width.steps.length - 1]!.add) holdEnd(width.steps, () => ({ add: 0, calls: 1 }));
