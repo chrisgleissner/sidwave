@@ -8,7 +8,7 @@
 import { WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import YAML from "yaml";
 import { formatSidwave } from "../format/sidwaveFormat.js";
-import { MAX_SAMPLE_BYTES, findSampleStream, recoverSamples, withoutVoice, type RecoveredSamples } from "./oscillatorSamples.js";
+import { MAX_SAMPLE_BYTES, findSampleStream, recoverSamples, withoutStream, type RecoveredSamples } from "./oscillatorSamples.js";
 import { parseSidFile, type SidFile } from "../sidFile.js";
 import { SidwaveValidationError, parseSidwave } from "../sidwave.js";
 import { compileSidwaveBytes } from "../sidwaveOps.js";
@@ -268,9 +268,9 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   const cpu0 = process.cpuUsage();
   const trace = await options.engine.trace({ sid: sidBytes, song, seconds, clock, maxRecords: WHOLE_TUNE_RECORDS });
   const t1 = performance.now();
-  // A sample stream through a voice is recovered on its own; the notes come from the other voices.
+  // A sample stream is recovered on its own; the notes come from the voices without it.
   const stream = options.audible ? findSampleStream(trace, trace.clock === "NTSC" ? 1_022_727 : 985_248) : undefined;
-  const original = irOfTrace(stream ? withoutVoice(trace, stream.sid, stream.voice) : trace);
+  const original = irOfTrace(stream ? withoutStream(trace, stream) : trace);
   const t2 = performance.now();
   const addresses = [0xd400, file.secondSidAddress, file.thirdSidAddress];
   const sids: NonNullable<RecoverOptions["sids"]> = [];
@@ -286,7 +286,8 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   if (stream) {
     const callCycles = recovered.callGrid.playPeriodCycles;
     // The rows of the score are player calls from `firstCall` on, also the calls without a register write.
-    const first = original.calls[recovered.firstCall]!.startCycle - trace.originCycle + (recovered.rowStart - recovered.firstCall) * callCycles;
+    // A tune of samples alone has no such call; its score starts with the recording.
+    const first = !original.calls[recovered.firstCall] ? 0 : original.calls[recovered.firstCall]!.startCycle - trace.originCycle + (recovered.rowStart - recovered.firstCall) * callCycles;
     const silent = recovered;
     let room = MAX_SAMPLE_BYTES;
     for (let tries = 0; tries < 4 && room > 0; tries += 1) {

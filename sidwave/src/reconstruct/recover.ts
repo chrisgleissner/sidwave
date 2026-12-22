@@ -2473,7 +2473,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   for (const segs of segsByTrack) for (const x of segs) lastRow = Math.max(lastRow, x.start + x.length);
   // A tune that ends inside the horizon writes nothing more. The rest of the horizon is silence, so that the score does not start again in it.
   // A tune that only sets up the SID, or plays samples alone, has no call from `rowStart` on.
-  const firstCycle = (ir.calls[rowStart] ?? ir.calls[ir.calls.length - 1])?.startCycle ?? 0;
+  const firstCycle = ir.calls[rowStart]?.startCycle ?? 0;
   if (options.audible) lastRow = Math.max(lastRow, Math.floor((ir.horizonCycles - firstCycle) / grid.playPeriodCycles));
   const bars = Math.max(1, Math.ceil(lastRow / (BEATS_PER_BAR * callsPerBeat)));
   const paddedRows = bars * BEATS_PER_BAR * callsPerBeat;

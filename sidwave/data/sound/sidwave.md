@@ -760,7 +760,8 @@ start; with `soft_start: true` the ramp then starts from 0 in the first song cal
 
 The first step sets every register that any step names. The table owns those registers, so filter tables and filter
 settings no longer write them. It runs from the first call after `player.start`; `init` restarts it and a song loop
-does not. A table with `d418` needs `soft_start: false` and no `samples`. `global_table` excludes `songs` and `effects`.
+does not. A table with `d418` needs `soft_start: false`, and in 1.7 no `samples`; in 1.8 samples in the
+volume register take the filter mode of the table, and its volume applies between the samples. `global_table` excludes `songs` and `effects`.
 
 The table of the score supports one SID. In a 1.8 score with several SIDs, each entry of the `sids` list can have its own
 `global_table` with the same fields:

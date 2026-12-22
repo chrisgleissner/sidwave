@@ -2968,7 +2968,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
   const peak = () => [...bursts.values()].reduce((max, cycles) => Math.max(max, cycles), 0);
   const add = (frame: number, cycles: number) => bursts.set(frame, (bursts.get(frame) ?? 0) + cycles);
   // global_table: the step load and the four writes of gt_tick, at most 170 cycles (a loop back adds the reload).
-  let regular = (arr.steadyWrites ? steadyWritesCycles(arr.chips?.length ?? 1) : 0) + (arr.globalTables ?? []).reduce((sum, { table }) => sum + 200 + (table.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0), 0) + (arr.globalTables && arr.chips!.length > 1 ? 240 * arr.chips!.length : 0) + (arr.startSteps ? 6 : 0) + 180 + (arr.softVolume ? 35 + 135 * (arr.chips?.length ?? 1) : 0) + (arr.samples ? 48 * (arr.chips?.length ?? 1) : 0); // entry, pointer/banking saves, play-once wrapper and return
+  let regular = (arr.steadyWrites ? steadyWritesCycles(arr.chips?.length ?? 1) : 0) + (arr.globalTables ?? []).reduce((sum, { table }) => sum + 200 + (arr.samples && table.registers.includes(0x18) ? 60 : 0) + (table.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0), 0) + (arr.globalTables && arr.chips!.length > 1 ? 240 * arr.chips!.length : 0) + (arr.startSteps ? 6 : 0) + 180 + (arr.softVolume ? 35 + 135 * (arr.chips?.length ?? 1) : 0) + (arr.samples ? 48 * (arr.chips?.length ?? 1) : 0); // entry, pointer/banking saves, play-once wrapper and return
   for (const chip of arr.chips ?? [{ filter: arr.filter, hasFilterTable: hasFilter }]) {
     regular += arr.chips ? 155 : 0; // base table lookup, 3-channel dispatch and unfiltered volume
     if (chip.filter.used || chip.hasFilterTable || !arr.chips) {
@@ -4097,7 +4097,7 @@ const globalTablePrefix = (index: number): string => (index ? `gt${index}_` : "g
  * `global_table`: the player does not write the registers that a table sets, and the `tick` routine of the table writes its values
  * once per call after the voices. init restarts the tables; a song loop does not.
  */
-function addGlobalTables(code: string, tables: readonly ChipGlobalTable[], chips: readonly ChipArrangement[]): string {
+function addGlobalTables(code: string, tables: readonly ChipGlobalTable[], chips: readonly ChipArrangement[], volumeSamples = false): string {
   const play = code.indexOf("\nplay:\n");
   const init = "\nini_voice:\n";
   const done = "play_chips_done:\n";
@@ -4107,6 +4107,26 @@ function addGlobalTables(code: string, tables: readonly ChipGlobalTable[], chips
   // Bits 0 to 3 of a SID: its table sets $D415 to $D418.
   const owned = chips.map((_, chip) => tables.filter((entry) => entry.chip === chip).reduce((bits, { table }) => table.registers.reduce((sum, reg) => sum | 1 << (reg - 0x15), bits), 0));
   let shared = false;
+  if (volumeSamples && owned.some((bits) => bits & 8)) {
+    // The sample interrupt combines its samples with the filter mode of the player. On a SID whose table sets $D418 the
+    // table provides that mode, so the player leaves it alone.
+    const entry = "digi_volume:\n";
+    if (!body.includes(entry)) throw new Error("SIDWAVE player code changed: the sample volume patch point was not found");
+    body = body.replace(entry, () => `${entry}  stx digi_save_x
+  ldx chip_index
+  pha
+  lda gt_owned,x
+  and #8
+  beq gt_volume
+  pla
+  ldx digi_save_x
+  rts
+gt_volume:
+  pla
+  ldx digi_save_x
+`);
+    shared = true;
+  }
   for (const reg of [0x15, 0x16, 0x17, 0x18]) {
     const owners = owned.filter((bits) => bits & 1 << (reg - 0x15)).length;
     if (!owners) continue;
@@ -4137,12 +4157,20 @@ gt_owned:
 ${owned.map((bits) => `  .byte $${hex2(bits)}`).join("\n")}
 gt_bits:
   .byte $01,$02,$04,$08`;
-  return code + put + tables.map(({ chip, table }, i) => globalTableCode(table, chips[chip]!.address).replace(/gt_/g, prefixes[i]!)).join("");
+  return code + put + tables.map(({ chip, table }, i) => globalTableCode(table, chips[chip]!.address, volumeSamples ? chip : undefined).replace(/gt_/g, prefixes[i]!)).join("");
 }
 
 /** The init and play routines of one table. */
-function globalTableCode(table: GlobalTable, address: number): string {
-  const writes = table.registers.map((reg) => `  lda gt_v${reg.toString(16)}\n  sta $${(address + reg).toString(16).toUpperCase()}`).join("\n");
+function globalTableCode(table: GlobalTable, address: number, sampleChip?: number): string {
+  const writes = table.registers.map((reg) => reg === 0x18 && sampleChip !== undefined ? `  lda gt_v18
+  sta digi_mix+${sampleChip}
+  and #$F0
+  sta digi_mode+${sampleChip}
+  lda digi_active+${sampleChip}
+  bne gt_sampled
+  lda gt_v18
+  sta $${(address + reg).toString(16).toUpperCase()}
+gt_sampled:` : `  lda gt_v${reg.toString(16)}\n  sta $${(address + reg).toString(16).toUpperCase()}`).join("\n");
   const packed = packedGlobalTable(table);
   const loopAt = packed ? packed.loopAt : (table.loop ?? 0) * GLOBAL_STEP_BYTES;
   const loop = table.loop === undefined ? `  rts` : `  lda #<(gt_data+${loopAt})
@@ -4608,7 +4636,7 @@ c_ret:
     if (arr.samples) playerCode = addDigiPlayer(playerCode, arr.samples, arr.chips, [CLOCK_HZ.PAL, CLOCK_HZ.NTSC]);
   }
   if (arr.initWrites) playerCode = addInitWrites(playerCode, arr.initWrites, arr.chips![0]!.address);
-  if (arr.globalTables) playerCode = addGlobalTables(playerCode, arr.globalTables, arr.chips!);
+  if (arr.globalTables) playerCode = addGlobalTables(playerCode, arr.globalTables, arr.chips!, !!arr.samples && !arr.samples.oscillator);
   if (arr.idleControl) playerCode = playerCode.replace("  sta $D400,y ; idle control", arr.chips ? "  sta (sid_io),y" : "  sta $D400,y");
   if (songs) {
     // The song selector copies each song's loop targets into loop_lo and loop_hi.

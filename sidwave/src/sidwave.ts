@@ -872,8 +872,8 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
     if (!table) continue;
     if (songs) throw new SidwaveValidationError(path, "global_table cannot be combined with songs");
     if (effects?.length) throw new SidwaveValidationError(path, "global_table cannot be combined with effects");
-    // The digi interrupt writes $D418 from the player's own copy of the filter mode, which the table does not update.
-    if (samples && !samples.oscillator && table.registers.includes(0x18)) throw new SidwaveValidationError(path, "a table that sets d418 cannot be combined with samples, which also write that register");
+    // The digi interrupt writes $D418 with the filter mode of the player, which a table sets since 1.8.
+    if (currentVersion !== "1.8" && samples && !samples.oscillator && table.registers.includes(0x18)) throw new SidwaveValidationError(path, "a table that sets d418 cannot be combined with samples, which also write that register");
     if (table.registers.includes(0x18) && player?.softStart !== false) throw new SidwaveValidationError(path, "a table that sets d418 needs player.soft_start: false, because the volume ramp also writes that register");
   }
   return { version, ...(sampler ? { sampler } : {}), ...(player ? { player } : {}), ...(tuning ? { tuning } : {}), ...(globalTable ? { globalTable } : {}), song, voices, timeline, instruments, speed, ...(callRate === undefined ? {} : { callRate }), sids, samples, voiceSlots, cpu: obj.cpu,
