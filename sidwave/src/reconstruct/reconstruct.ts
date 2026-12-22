@@ -334,6 +334,32 @@ function withSamples(recovered: RecoveredScore, samples: RecoveredSamples): Reco
   return { ...recovered, document, text: formatSidwave(YAML.stringify(document)), unsupported };
 }
 
+/** Cycles around a gate in which a write belongs to the same player call and voice. */
+const SAME_VOICE_CYCLES = 400;
+/** Attacks with a new sustain/release that show in which order a tune writes. */
+const LEAST_ATTACKS = 4;
+
+/** Whether a tune changes the sustain/release of its attacks after it has switched on the gate, and seldom before. */
+export function writesGateFirst({ records, count }: Pick<TraceResult, "records" | "count">): boolean {
+  const voices = new Map<number, { release: number; gate: number; changed: number; on: number }>();
+  let before = 0, after = 0;
+  for (let i = 0; i < count; i += 1) {
+    const register = records[4 * i + 1]!, value = records[4 * i + 2]!, cycle = records[4 * i + 3]!;
+    if (register > 20 || (register % 7 !== 4 && register % 7 !== 6)) continue;
+    const key = records[4 * i]! * 3 + Math.floor(register / 7);
+    let voice = voices.get(key);
+    if (!voice) voices.set(key, voice = { release: 0, gate: 0, changed: -Infinity, on: -Infinity });
+    if (register % 7 === 4) {
+      if (value & 1 && !voice.gate) { voice.on = cycle; if (cycle - voice.changed < SAME_VOICE_CYCLES) before += 1; }
+      voice.gate = value & 1;
+    } else {
+      if (value !== voice.release) { voice.changed = cycle; if (voice.gate && cycle - voice.on < SAME_VOICE_CYCLES) after += 1; }
+      voice.release = value;
+    }
+  }
+  return after >= LEAST_ATTACKS && after > 4 * before;
+}
+
 /** Changes within `SOUND_SAMPLES` samples that make a stream a sound; a single one is a volume that the tune sets. */
 const SOUND_CHANGES = 8;
 const SOUND_SAMPLES = 64;
@@ -375,6 +401,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   // A program that copies its registers to the SID all the time leaves no pause between two player calls. Without the
   // copies that change nothing, the calls show.
   if (options.audible && !stream && music.count > 1000 * traced && (original.calls.length < 10 * traced || ((writesPerRegister(original) > JOINED_CALLS || original.unsupported.writes > music.count / 2) && mostlyRepeats(music)))) original = irOfTrace(withoutRepeats(music), { splitRepeats: true });
+  const gateFirst = options.audible && writesGateFirst(trace);
   const sampleStart = stream ? withSampleStart(original, stream, trace.originCycle) : undefined;
   if (sampleStart) original = sampleStart.ir;
   const t2 = performance.now();
@@ -391,14 +418,14 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   const ownRate = slow && original.calls.length > 0.8 * frames
     && Math.abs(callGrid(original, 0, undefined, true).playPeriodCycles / original.frameCycles - 1) <= CALL_RATE_TOLERANCE;
   const playPeriodCycles = vbiPlayPeriod(file, song, original) ?? (slow && !ownRate ? original.frameCycles : undefined);
-  let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}), ...(sampleStart?.firstCall === undefined ? {} : { firstCall: sampleStart.firstCall }) });
+  let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}), ...(sampleStart?.firstCall === undefined ? {} : { firstCall: sampleStart.firstCall }), ...(gateFirst ? { gateFirst } : {}) });
   // A player that is called more often than 1 MHz allows for this one: two to four of its calls become one.
   const tick = recovered.callGrid.playPeriodCycles;
   if (options.audible && original.clockHz / tick > JOINED_RATE && !recovered.document.call_spacing && (original.clockHz / tick > MOST_CALLS || needsTurbo(recovered.text))) {
     for (const size of [2, 3, 4]) {
       if (original.clockHz / tick / size > MOST_CALLS) continue;
       const joined = joinCalls(original, size, tick);
-      const slower = recoverScore(joined, { title: options.title, audible: true, sids });
+      const slower = recoverScore(joined, { title: options.title, audible: true, sids, ...(gateFirst ? { gateFirst } : {}) });
       if (needsTurbo(slower.text)) continue;
       original = joined;
       recovered = slower;
@@ -446,8 +473,8 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       return undefined;
     };
     recovered = sampled(Infinity) ?? silent;
-    // Fast samples of a tune that keeps the CPU busy play at the highest rate that leaves the player enough time.
-    if (/method: "?volume_fast/.test(recovered.text) && needsTurbo(recovered.text)) {
+    // Samples of a tune that keeps the CPU busy play at the highest rate that leaves the player enough time.
+    if (/method: "?(?:volume_fast|oscillator)/.test(recovered.text) && needsTurbo(recovered.text)) {
       for (const rate of FITTING_RATES) {
         const slower = sampled(rate);
         if (slower && !needsTurbo(slower.text)) { recovered = slower; break; }

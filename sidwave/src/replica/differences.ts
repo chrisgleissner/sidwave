@@ -75,12 +75,18 @@ const db = (level: number): number => 20 * Math.log10((level + 0.5) / 255.5);
 
 /**
  * The chip without the faint samples that the other tune does not play: its volume register holds one value there, or has
- * already reached the end of the sound. Faint samples that both play stay samples.
+ * already reached the end of the sound. Faint samples that both play stay samples. The same holds for the samples of a voice.
  */
 function withoutFaintSamples(chip: ChipRow, other: ChipRow): ChipRow {
   const stream = chip.stream.slice(), volume = chip.volume.slice();
   for (let t = 0; t < stream.length; t += 1) if (stream[t] && !other.stream[t] && chip.faint[t] !== 255) { stream[t] = 0; volume[t] = chip.faint[t]!; }
-  return { ...chip, stream, volume };
+  const voices = chip.voices.map((voice, v) => {
+    const drop = voice.stream.map((on, t) => Number(on > 0 && voice.faint[t]! > 0 && !other.voices[v]!.stream[t]));
+    if (!drop.some(Boolean)) return voice;
+    const heard = (value: number, t: number): number => drop[t] ? 0 : value;
+    return { ...voice, stream: voice.stream.map(heard), env: voice.env.map(heard), peak: voice.peak.map(heard) };
+  }) as ChipRow["voices"];
+  return { ...chip, stream, volume, voices };
 }
 
 /** Pairs the onsets of two voices, nearest first in time order. */

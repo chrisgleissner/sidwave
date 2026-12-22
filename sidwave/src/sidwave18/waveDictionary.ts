@@ -57,6 +57,17 @@ export function buildWaveDictionary<R>(tables: ReadonlyArray<readonly R[]>, cont
   return steps * (columns - 2) - contents * (columns - 1) >= LEAST_SAVING ? { pages, page, numbers } : undefined;
 }
 
+/** The dictionary with the length of a step as a part of its content, if that fits into one page: then one lookup gives everything. */
+export function buildTimedWaveDictionary<R>(tables: ReadonlyArray<readonly R[]>, content: (row: R) => string, columns: number): WaveDictionary<R> | undefined {
+  const dictionary = buildWaveDictionary(tables, content, columns + 1);
+  return dictionary && dictionary.pages.length === 1 ? dictionary : undefined;
+}
+
+/** For `buildTimedWaveDictionary`: the player takes the length of a step from its content. */
+export function timedDictionaryCode(asm: string): string {
+  return asm.replace(/ {2}lda wt_frames,y\n/g, "  lda wt_number,y\n  tay\n  lda wd_frames,y\n");
+}
+
 /**
  * Lets the player read the contents through the dictionary: the step gives the number, and the columns `wd_...` replace
  * `wt_...` for everything but the length. With `paged`, the page of the instrument is selected first (see `pageTableCode`).

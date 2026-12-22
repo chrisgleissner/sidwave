@@ -294,6 +294,8 @@ export interface RecoverOptions {
   playPeriodCycles?: number;
   /** The call that the score starts with. Default: the first one behind the start-up of the player (leadingCalls). */
   firstCall?: number;
+  /** The tune writes the control register of a voice before its envelope. */
+  gateFirst?: boolean;
 }
 
 // ---- helpers -------------------------------------------------------------------------------------------------------
@@ -2795,6 +2797,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     ...(softStartOff ? { soft_start: false } : {}),
     // The envelope of a short note depends on the exact time between its writes.
     ...(steady ? { steady_writes: true } : {}),
+    ...(options.gateFirst ? { gate_first: true } : {}),
     ...(idle !== undefined && !steady ? { idle_writes: idle } : {}),
     ...(startSteps.length ? { start: startSteps.map((step) => step.map((w) => ({ reg: registerName(w.reg), value: w.value }))) } : {}),
   };

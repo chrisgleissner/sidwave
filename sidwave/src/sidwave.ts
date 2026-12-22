@@ -1005,7 +1005,6 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
   let oscillator: OscillatorDigi | undefined;
   if (root.method === "oscillator") {
     const id = requireNumber(root.on_voice ?? 3, path + ".on_voice", { min: 1, max: sids.length * 3, integer: true });
-    if ((id - 1) % 3 === 0) throw new SidwaveValidationError(path + ".on_voice", "expected the second or third voice of a SID, such as 3; the player writes the first one while the filter moves");
     if (rate < 2000) throw new SidwaveValidationError(path + ".rate", "the oscillator method needs a rate of 2000..8000");
     // The period is a whole number of cycles; the samples are rendered at the rate that results.
     const bits = root.bits === undefined ? 8 : requireNumber(root.bits, path + ".bits", { min: 4, max: 8, integer: true });
@@ -2519,6 +2518,8 @@ export interface PlayerOptions {
   idleWrites: boolean | "control";
   /** 1.8: the registers of a call are written together, at the start of the next call. */
   steadyWrites?: boolean;
+  /** 1.8: the control register of a voice is written before its envelope. */
+  gateFirst?: boolean;
   /** Register writes of the first player calls, in order; one entry per call. The song starts after the last one. */
   start?: Array<Array<{ reg: number; value: number }>>;
   /** Register writes that init makes after clearing the SID. */
@@ -2533,7 +2534,8 @@ export const PLAYER_START_MAX_WRITES = 32;
  * `steady_writes` (1.8) sends the registers of a call together at the start of the next one. `idle_writes` is true (default), false or "control". `start` lists the register writes ($D400 to $D418 of the first SID) of the first player calls.
  */
 function parsePlayer(raw: unknown): PlayerOptions {
-  const value = requireObject(raw, "$.player", ["soft_start", "idle_writes", "start", "init", ...(currentVersion === "1.8" ? ["steady_writes"] : [])]);
+  const value = requireObject(raw, "$.player", ["soft_start", "idle_writes", "start", "init", ...(currentVersion === "1.8" ? ["steady_writes", "gate_first"] : [])]);
+  if (value.gate_first !== undefined && typeof value.gate_first !== "boolean") throw new SidwaveValidationError("$.player.gate_first", "expected true or false");
   if (value.steady_writes !== undefined && typeof value.steady_writes !== "boolean") throw new SidwaveValidationError("$.player.steady_writes", "expected true or false");
   if (value.steady_writes && value.idle_writes !== undefined && value.idle_writes !== true) throw new SidwaveValidationError("$.player.steady_writes", "steady_writes sends every register in every call and cannot be combined with idle_writes: false or control");
   if (value.idle_writes !== undefined && typeof value.idle_writes !== "boolean" && value.idle_writes !== "control") throw new SidwaveValidationError("$.player.idle_writes", "expected true, false or control");
@@ -2556,7 +2558,7 @@ function parsePlayer(raw: unknown): PlayerOptions {
     start = value.start.map((step: unknown, i: number) => writes(step, `${path}[${i}]`, 0));
   }
   const init = value.init === undefined ? undefined : writes(value.init, "$.player.init", 1);
-  return { softStart: value.soft_start !== false, idleWrites: value.idle_writes === "control" ? "control" : value.idle_writes !== false, ...(value.steady_writes ? { steadyWrites: true } : {}), ...(start ? { start } : {}), ...(init ? { init } : {}) };
+  return { softStart: value.soft_start !== false, idleWrites: value.idle_writes === "control" ? "control" : value.idle_writes !== false, ...(value.steady_writes ? { steadyWrites: true } : {}), ...(value.gate_first ? { gateFirst: true } : {}), ...(start ? { start } : {}), ...(init ? { init } : {}) };
 }
 
 /**

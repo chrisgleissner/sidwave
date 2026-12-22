@@ -91,9 +91,16 @@ export function skipStillVoices(asm: string, offsets: readonly number[]): string
   // Bit 7 of `v_busy` says that the step has changed since its number was looked up.
   // With several pages of steps the instrument selects one of them first.
   const page = /\nvr_wt_on:\n((?: {2}lda [^\n]+\n {2}sta g_wdpg\n)?)/.exec(asm)?.[1] ?? "";
-  if (single(LOOKUP) && single(NUMBER)) patches.push(
+  const contents = single(NUMBER) ? NUMBER : `${NUMBER}  lda wd_ctrl,y\n`;
+  if (single(LOOKUP) && single(contents)) patches.push(
     [LOOKUP, `${LOOKUP}  lda v_busy,x\n  bmi vs_lookup\n${page}  ldy v_step,x\n  jmp vs_known\nvs_lookup:\n`],
-    [NUMBER, "  lda wt_number,y\n  sta v_step,x\n  tay\nvs_known:\n"]);
+    [contents, contents.replace(NUMBER, "  lda wt_number,y\n  sta v_step,x\n  tay\nvs_known:\n")]);
+  // With the length in the dictionary, the number is known as soon as the step starts.
+  const load = "  tay\n  lda wd_frames,y\n  sta v_wtleft,x\nva_return:\n";
+  if (single(LOOKUP) && single(contents) && single(load)) {
+    patches.push([load, `  sta v_step,x\n${load}`]);
+    patches.splice(patches.findIndex(([from]) => from === "\nva_wt_load:\n"), 1, ["\nva_wt_load:\n", "\nva_wt_load:\n  lda #1\n  sta v_busy,x\n"]);
+  }
   if (single(OUTPUT)) patches.push([OUTPUT, DIRECT]);
   // While only the pulse width moves, its table and its two registers are all the work.
   if (pulse && asm.includes(`  jsr pt_tick\n${OUTPUT}`)) {

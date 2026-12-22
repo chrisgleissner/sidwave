@@ -18,6 +18,9 @@ SIDWave 1.8 adds the constructs that current SID players use and shorter ways to
 - Pulse table steps take fractions, such as `add: 64.5`, so a sweep between two whole speeds needs one step instead of one step per call.
 - `samples.bits: 4` halves the size of oscillator samples: a sample is stored as the steps between its 8-bit values. Audible recoveries use it when the samples of a tune do not fit otherwise.
 - `samples.method: volume_fast` plays 4-bit samples through the volume register at 4 to 10 kHz in about half the CPU time of `volume`, next to three voices of notes.
+- The steps of pulse tables and the length of wavetable steps are stored in a dictionary. Large scores need less memory and less time per call.
+- `samples.on_voice` accepts the first voice of a SID.
+- `player.gate_first` writes the control register of a voice before its envelope. Many tunes do, and a short note after one with a fast release then starts at once.
 - A sample definition `{ of: name, skip: n }` with `volume_fast` plays another sample from sample `n` on and shares its memory.
 - `sidwave replica <original.sid> <score>` judges whether a score, played as a SID program, can be told apart from a tune: identical, transparent or audible, a score of 0 to 100, and the differences by class, voice, instrument and place. `--abx` writes a blind listening test. `--corpus` with `--reconstruct` and `--ledger` measures a list of tunes and the change since the last run. `doc/analysis.md` describes the measure and a refinement loop.
 - `sidwave reconstruct --audible` recovers a 1.8 score that aims at the sound of a tune instead of the same player calls, including samples that a voice or the volume register plays.

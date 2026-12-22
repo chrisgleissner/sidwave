@@ -23,8 +23,9 @@ import { addFilterStepExtensions, filterStepColumns, filterStepExtensions, filte
 import { assignFinePitches, extendPitchTable, MODULATED_STEP, NOTEX_CODE, NOTEX_OPCODE, relativeStep, roundCents, SEMITONES, type FinePitch } from "./sidwave18/finePitch.js";
 import { compactInstrumentColumns } from "./sidwave18/compactColumns.js";
 import { skipStillVoices } from "./sidwave18/stillVoices.js";
-import { steadyWrites, steadyWritesCycles } from "./sidwave18/steadyWrites.js";
-import { buildWaveDictionary, MAX_DICTIONARY_TABLE_PAGES, WAVE_DICTIONARY_CYCLES, waveDictionaryCode } from "./sidwave18/waveDictionary.js";
+import { buildPulseDictionary, pulseDictionaryCode } from "./sidwave18/pulseDictionary.js";
+import { gateFirst, steadyWrites, steadyWritesCycles } from "./sidwave18/steadyWrites.js";
+import { buildTimedWaveDictionary, buildWaveDictionary, MAX_DICTIONARY_TABLE_PAGES, timedDictionaryCode, WAVE_DICTIONARY_CYCLES, waveDictionaryCode } from "./sidwave18/waveDictionary.js";
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidwave16/instruments.js";
 import { REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, addRegate, regateTurns, regatexCycles } from "./sidwave18/regate.js";
 import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, setWithoutInstrument, tableIdentities } from "./sidwave18/instrumentRecords.js";
@@ -1450,6 +1451,8 @@ export interface Arrangement {
   idleSilent?: boolean;
   /** `player.steady_writes`: all registers of a call are written at the start of the next one. */
   steadyWrites?: boolean;
+  /** `player.gate_first`: the control register of a voice is written before its envelope. */
+  gateFirst?: boolean;
   /** `player.idle_writes: control`: a voice that has not played a note writes only its control register. */
   idleControl?: boolean;
   /** SIDWave 1.8: leave out the instrument columns that no code needs. */
@@ -1711,6 +1714,7 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
     ...(doc.player?.idleWrites === "control" ? { idleControl: true } : {}),
     ...(doc.player?.start ? { startSteps: doc.player.start } : {}),
     ...(doc.player?.steadyWrites ? { steadyWrites: true } : {}),
+    ...(doc.player?.gateFirst ? { gateFirst: true } : {}),
     ...(doc.player?.init ? { initWrites: doc.player.init } : {}),
     ...globalTablesOf(doc),
     ...(doc.version === "1.8" ? { compactColumns: true } : {}),
@@ -4923,12 +4927,14 @@ c_ret:
   }));
   const rawFrequency = ({ hz, reg }: WaveRow, system: "PAL" | "NTSC") => reg !== undefined ? reg : hz === undefined ? 0 : hzToSidFrequency(hz, system);
   const waveColumns = 4 + (hasRawWavePitch ? 4 : 0) + Number(use16.ctrlOverride);
-  const dictionary = arr.compactColumns && hasWavetable
-    ? buildWaveDictionary(waveRows, ({ ctrl, note, mode, hz, reg }) => JSON.stringify([ctrl, note, mode, hz, reg]), waveColumns) : undefined;
+  const timedWaves = arr.compactColumns && hasWavetable && !use16.ctrlOverride
+    ? buildTimedWaveDictionary(waveRows, ({ ctrl, note, mode, hz, reg, frames }) => JSON.stringify([ctrl, note, mode, hz, reg, frames]), waveColumns) : undefined;
+  const dictionary = timedWaves ?? (arr.compactColumns && hasWavetable
+    ? buildWaveDictionary(waveRows, ({ ctrl, note, mode, hz, reg }) => JSON.stringify([ctrl, note, mode, hz, reg]), waveColumns) : undefined);
   const oneStandard = !waveRows.some((rows) => rows.some((row) => rawFrequency(row, "PAL") !== rawFrequency(row, "NTSC")));
   type StoredRow = Partial<WaveRow> & Pick<WaveRow, "frames" | "setsWave"> & { number?: number; page?: number };
   const storedRows: StoredRow[][] = dictionary
-    ? waveRows.map((rows, i) => rows.map(({ frames, setsWave }, k) => ({ number: dictionary.numbers[i]![k]!, page: dictionary.page[i]!, frames, setsWave }))) : waveRows;
+    ? waveRows.map((rows, i) => rows.map(({ frames, setsWave }, k) => ({ number: dictionary.numbers[i]![k]!, page: dictionary.page[i]!, frames: timedWaves ? 0 : frames, setsWave }))) : waveRows;
   const { rows: wt, starts: wtStart, tabCol: wtCol } = tableLayout("wt", "wavetable", storedRows, [], dictionary ? MAX_DICTIONARY_TABLE_PAGES : MAX_TABLE_PAGES);
   if (hasWavetable) {
     col("i_wtst", wtStart);
@@ -4948,7 +4954,8 @@ c_ret:
     };
     if (dictionary) wtCol("wt_number", wt.map((s) => s.number!));
     else contents("wt", wt as WaveRow[], wtCol);
-    wtCol("wt_frames", wt.length ? wt.map((s) => s.frames) : [1]);
+    if (timedWaves) col("wd_frames", timedWaves.pages[0]!.map((s) => s.frames));
+    else wtCol("wt_frames", wt.length ? wt.map((s) => s.frames) : [1]);
     // A step that sets `wave` ends the waveform part of a SET override.
     if (use16.ctrlOverride) wtCol("wt_setw", wt.length ? wt.map((s) => Number(s.setsWave)) : [0]);
     if (!dictionary) frequencies("wt", wt as WaveRow[], wtCol);
@@ -4970,11 +4977,26 @@ c_ret:
       frequencies("wd", dictionary.pages.flat(), contentCol);
     }
   }
+  const pulseColumns = ["pt_lo", "pt_hi", "pt_add", "pt_frames", ...(pulseCadence ? ["pt_cadence"] : []), ...(pulseWrap ? ["pt_wrap"] : []), ...(pulseFraction ? ["pt_frac"] : [])];
+  const pulses = arr.compactColumns && hasPulseTable ? buildPulseDictionary(insts.map(({ pulsetable: table }) => (table?.steps ?? []).map((step) => [
+    step.value & 255, (step.value >> 8) & 255, +step.add, step.frames, ...(pulseCadence ? [step.cadence ?? 1] : []), ...(pulseWrap ? [Number(table!.wrap === true)] : []), ...(pulseFraction ? [step.fraction ?? 0] : []),
+  ])), pulseColumns.length) : undefined;
   for (const [enabled, prefix, name] of [
     [hasPulseTable, "pt", "pulsetable"], [hasFilterTable, "ft", "filtertable"],
   ] as const) {
     if (!enabled) continue;
     const tables = insts.map((inst) => inst[name]);
+    if (pulses && prefix === "pt") {
+      const { starts, rows: numbers, tabCol } = tableLayout(prefix, name, pulses.numbers, [], MAX_DICTIONARY_TABLE_PAGES);
+      col("i_ptst", starts);
+      col("i_ptlen", tables.map((table) => table?.steps.length ?? 0));
+      col("i_ptlp", tables.map((table) => table?.loop ?? 255));
+      tabCol("pt_number", numbers);
+      for (const [k, label] of pulseColumns.entries()) col(label, pulses.contents.map((row) => row[k]!));
+      if (pulseReset) col("i_ptreset", tables.map((table) => Number(table?.reset !== false)));
+      if (pulseContinue) col("i_ptkeep", tables.map((table) => Number(table?.continue === true)));
+      continue;
+    }
     // A wrapping table never shares its steps with a clamping one: `pt_wrap` is a column of the steps.
     const { rows: steps, starts, wraps, tabCol } = tableLayout(prefix, name, tables.map((table) => table?.steps ?? []), tables.map((table) => table?.wrap ? "wrap" : ""));
     col(`i_${prefix}st`, starts);
@@ -5066,7 +5088,8 @@ c_ret:
   if (arr.samples) L.push(includeSamples ? digiDataAsm(arr.samples) :
     [...arr.samples.defs.keys()].map((_, i) => `digi_data${i}:`).join("\n"));
   const finish = (asm: string) => {
-    const read = dictionary ? waveDictionaryCode(asm, dictionary.pages.length > 1, oneStandard) : asm;
+    const steps = pulses ? pulseDictionaryCode(asm) : asm;
+    const read = dictionary ? waveDictionaryCode(timedWaves ? timedDictionaryCode(steps) : steps, dictionary.pages.length > 1, oneStandard) : steps;
     const complete = paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), read);
     const gated = hasRegate ? addRegate(complete, channels, arr.steadyWrites ? arr.chips!.map((chip) => chip.address) : undefined) : complete;
     return arr.compactColumns ? compactInstrumentColumns(gated) : gated;
@@ -5081,7 +5104,7 @@ c_ret:
   const code = finish(L.join("\n"));
   // Scores before 1.8 keep their bytes.
   const timed = catchesUp(arr) ? withCatchUp(code, arr.callSpacing) : code;
-  return arr.steadyWrites ? steadyWrites(skipStillVoices(timed, Array.from({ length: channels }, (_, i) => Math.floor(i / 3) * 25 + (i % 3) * 7)), arr.chips!.map((chip) => chip.address), hasRegate) : timed;
+  return arr.steadyWrites ? steadyWrites(skipStillVoices(timed, Array.from({ length: channels }, (_, i) => Math.floor(i / 3) * 25 + (i % 3) * 7)), arr.chips!.map((chip) => chip.address), hasRegate, arr.gateFirst) : arr.gateFirst ? gateFirst(timed) : timed;
 }
 
 /** Above this many calls per second a single slow call can last longer than the time between two calls. */

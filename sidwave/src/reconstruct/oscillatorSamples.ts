@@ -66,7 +66,8 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
   }
   const seconds = (trace.horizonCycles - trace.originCycle) / clockHz;
   // Samples of a voice come first: such a tune can also write its volume often.
-  for (const [key, list] of [...lists].sort(([a], [b]) => Number(a % 32 === 24) - Number(b % 32 === 24))) {
+  for (const [key, all] of [...lists].sort(([a], [b]) => Number(a % 32 === 24) - Number(b % 32 === 24))) {
+    let list = all;
     if (list.length < (key % 32 === 24 ? LEAST_VOLUME_WRITES : MIN_WRITES_PER_SECOND * Math.min(seconds, 2))) continue;
     const gaps = new Map<number, number>();
     for (let k = 1; k < list.length; k += 1) {
@@ -88,10 +89,17 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
     }
     const common = [...gaps].sort((a, b) => b[1] - a[1])[0]!;
     if (common[0] < MIN_PERIOD || common[0] > MAX_PERIOD) continue;
-    let near = 0;
-    for (const [gap, n] of gaps) if (Math.abs(gap - common[0]) <= 8) near += n;
-    if (near < PERIOD_SHARE * list.length) continue;
-    const found = { sid: Math.floor(key / 32), voice: Math.floor((key % 32) / 7), period: common[0] };
+    // With characters or sprites on the screen the video chip delays the interrupt by up to about 20 cycles. The period is
+    // then the mean distance.
+    let near = 0, wide = 0, total = 0;
+    for (const [gap, n] of gaps) {
+      if (Math.abs(gap - common[0]) <= 8) near += n;
+      if (Math.abs(gap - common[0]) <= 0.2 * common[0]) { wide += n; total += gap * n; }
+    }
+    if (wide < PERIOD_SHARE * list.length) continue;
+    const period = near < PERIOD_SHARE * list.length ? total / wide : common[0];
+    list = withoutExtraWrites(records, list, period);
+    const found = { sid: Math.floor(key / 32), voice: Math.floor((key % 32) / 7), period };
     const spans = sampleSpans(trace, list, firstSid + found.sid, found.voice, found.period);
     if (!spans) return { ...found, ...onSampleGrid(records, list, found.period, trace.originCycle) };
     const own = list.filter((i) => spans.some(([from, to]) => records[4 * i + 3]! >= from && records[4 * i + 3]! <= to));
@@ -105,6 +113,19 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
     return { ...found, spans, values, cycles };
   }
   return undefined;
+}
+
+/** The writes without those that the player makes between two samples, such as a frequency of 0 once per frame. */
+function withoutExtraWrites(records: Float64Array, list: number[], period: number): number[] {
+  const at = (k: number): number => records[4 * list[k]! + 3]!;
+  let kept = -Infinity;
+  return list.filter((_, k) => {
+    const both = k + 1 < list.length ? at(k + 1) - kept : Infinity;
+    // Of two writes in one period, the one that is a period behind the last sample is the sample.
+    if (both <= 1.15 * period && Math.abs(at(k) - kept - period) > Math.abs(both - period)) return false;
+    kept = at(k);
+    return true;
+  });
 }
 
 /**
@@ -130,6 +151,8 @@ function restingVolume(records: Float64Array, list: number[]): number {
 const SPAN_SAMPLES = 64;
 const SPAN_MARGIN = 700;
 const LEAST_ATTACKS = 4;
+/** Cycles for which a held pulse, sawtooth or noise is a note as well, however few attacks there are. Samples use the triangle. */
+const LEAST_SOUNDING = 1_000_000;
 
 /**
  * The times in which a voice plays samples, from the first write of a sound to the last, when it plays notes in between.
@@ -144,17 +167,20 @@ function sampleSpans({ records, count }: TraceResult, list: number[], sid: numbe
     first = k;
   }
   // The control register opens the gate with a waveform several times outside the sounds.
-  let attacks = 0, gate = 0, next = 0;
+  let attacks = 0, gate = 0, next = 0, sounding = 0, since = -1;
   for (let i = 0; i < count; i += 1) {
     if (records[4 * i] !== sid || records[4 * i + 1] !== voice * 7 + 4) continue;
     const cycle = records[4 * i + 3]!, value = records[4 * i + 2]!;
     while (next < spans.length && spans[next]![1] + 2 * period < cycle) next += 1;
+    if (since >= 0) sounding += cycle - since;
+    since = -1;
     if (next < spans.length && cycle >= spans[next]![0] - 2 * period) { gate = 1; continue; }
+    if (value & 1 && value & 0xe0) since = cycle;
     const sounds = value & 1 && value & 0xf0 ? 1 : 0;
     if (sounds && !gate) attacks += 1;
     gate = sounds;
   }
-  return attacks >= LEAST_ATTACKS ? spans : undefined;
+  return attacks >= LEAST_ATTACKS || sounding >= LEAST_SOUNDING ? spans : undefined;
 }
 
 /**

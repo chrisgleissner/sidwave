@@ -14,6 +14,22 @@ const REGISTERS = 25;
 /** Voice by voice: envelope, control register, pulse width and frequency; then the filter and the volume. */
 const ORDER = [...[0, 7, 14].flatMap((voice) => [6, 5, 4, 3, 2, 1, 0].map((register) => voice + register)), 21, 22, 23, 24];
 
+/** The same with the control register before the envelope (`player.gate_first`). */
+const GATE_FIRST = ORDER.map((register) => register < 21 ? [4, 5, 6, 3, 2, 1, 0][6 - register % 7]! + 7 * Math.floor(register / 7) : register);
+
+/**
+ * `player.gate_first` without `steady_writes`: the code of a voice writes the control register before the envelope. The
+ * envelope counter of the SID runs at the release rate until the gate goes on. When a slower release is written before the
+ * gate, the counter can pass the value at which a faster attack looks for it, and the attack comes up to 33 ms late.
+ */
+export function gateFirst(code: string): string {
+  const own = "  lda v_ad,x\n  sta $D405,y\n  lda v_sr,x\n  sta $D406,y\n  lda v_ctrl,x\n  sta $D404,y\n";
+  const base = "  iny\n  lda v_ad,x\n  sta (sid_io),y\n  iny\n  lda v_sr,x\n  sta (sid_io),y\n  dey\n  dey\n  lda v_ctrl,x\n  sta (sid_io),y";
+  if (code.split(own).length + code.split(base).length !== 3) throw new Error("SIDWAVE player code changed: the envelope writes of a voice were not found once");
+  return code.replace(own, "  lda v_ctrl,x\n  sta $D404,y\n  lda v_ad,x\n  sta $D405,y\n  lda v_sr,x\n  sta $D406,y\n")
+    .replace(base, "  lda v_ctrl,x\n  sta (sid_io),y\n  iny\n  lda v_ad,x\n  sta (sid_io),y\n  iny\n  lda v_sr,x\n  sta (sid_io),y");
+}
+
 /** Cycles per call for `sids` chips. */
 export function steadyWritesCycles(sids: number): number {
   return 20 + sids * (ORDER.length * 8 + 3 * 17);
@@ -22,7 +38,7 @@ export function steadyWritesCycles(sids: number): number {
 const hex = (value: number): string => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
 
 /** Rewrites the complete player code; `addresses` are the base addresses of the SIDs in the order of the chip tables. */
-export function steadyWrites(asm: string, addresses: readonly number[], regate = false): string {
+export function steadyWrites(asm: string, addresses: readonly number[], regate = false, controlFirst = false): string {
   const once = (code: string, from: string, to: string): string => {
     if (code.split(from).length !== 2) throw new Error(`SIDWAVE player code changed: the steady write patch point ${JSON.stringify(from)} was not found once`);
     return code.replace(from, () => to);
@@ -32,7 +48,7 @@ export function steadyWrites(asm: string, addresses: readonly number[], regate =
   // The gate goes off before the envelope changes. The other way round a new attack rate would already act on a note that still
   // rises. Both ways take the same time.
   const release = (address: number, copy: number, id: string): string => `  lda sid_copy+${copy + 4}\n  lsr\n  bcs gated_${id}\n  asl\n  sta ${hex(address + 4)} ; steady\n  jmp released_${id}\ngated_${id}:\n  nop\n  nop\n  nop\n  nop\nreleased_${id}:\n`;
-  const send = addresses.flatMap((address, i) => ORDER.map((register) => `${regate && register < 21 && register % 7 === 6 ? steadyRegate(i, Math.floor(register / 7)) : ""}${register < 21 && register % 7 === 6 ? release(address + register - 6, i * REGISTERS + register - 6, `${i}_${register}`) : ""}  lda sid_copy+${i * REGISTERS + register}\n  sta ${hex(address + register)} ; steady\n`)).join("");
+  const send = addresses.flatMap((address, i) => (controlFirst ? GATE_FIRST : ORDER).map((register) => `${regate && register < 21 && register % 7 === (controlFirst ? 4 : 6) ? steadyRegate(i, Math.floor(register / 7)) : ""}${!controlFirst && register < 21 && register % 7 === 6 ? release(address + register - 6, i * REGISTERS + register - 6, `${i}_${register}`) : ""}  lda sid_copy+${i * REGISTERS + register}\n  sta ${hex(address + register)} ; steady\n`)).join("");
 
   // `global_table`, `player.start` and `player.init` write a SID by its address. Init also has to reach the copy.
   code = code.replace(/^ {2}sta \$([0-9A-F]{4})( ; init| ; start)?$/gm, (line, digits: string, kind?: string) => {

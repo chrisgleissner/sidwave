@@ -130,7 +130,7 @@ test("an audible recovery separates the notes and the samples of one voice", { t
 });
 
 test("the fields of oscillator samples are checked", () => {
-  assert.throws(() => parse(score({ on_voice: 1 })), /second or third voice/);
+  assert.throws(() => parse(score({ on_voice: 0 })), /on_voice/);
   assert.throws(() => parse(score({ rate: 900 })), /2000\.\.8000/);
   assert.throws(() => parse(score({ method: "volume", on_voice: 2 })), /belongs to method: oscillator/);
   assert.throws(() => parse(score({ defs: { tone: { synth: { osc: "sine", ms: 9 }, dither: "tpdf" } } })), /dither/);

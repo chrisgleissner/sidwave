@@ -193,12 +193,15 @@ osc_irq:
 `);
 }
 
-/** Leaves out the register writes of the voice in `slot` while a sample has it. The notes run on. */
-function holdBackNotes(code: string, slot: number): string {
+/**
+ * Leaves out the register writes of the voice in `slot` while a sample has it. The notes run on. A voice without notes is
+ * never written: the player runs the first voice of a SID in every call, also without a part.
+ */
+function holdBackNotes(code: string, slot: number, shared: boolean): string {
   // An idle voice can have a shorter output of its own in front of the full one.
   const output = /(?: {2}lda v_inst,x\n {2}(?:beq vr_after_write|bne vr_full_write)\n[^;]*?(?:; idle control\n[^;]*?)?)? {2}ldy voff,x\n {2}lda f_lo\n/;
   if (!output.test(code)) throw new Error("SIDWAVE player code changed: the output of a voice was not found");
-  return code.replace(output, (text) => `  cpx #${slot}\n  bne osc_notes\n  lda osc_active\n  beq osc_notes\n  jmp vr_after_write\nosc_notes:\n${text}`);
+  return code.replace(output, (text) => `  cpx #${slot}\n  bne osc_notes\n${shared ? "  lda osc_active\n  beq osc_notes\n" : ""}  jmp vr_after_write\nosc_notes:\n${text}`);
 }
 
 /** Adds the NMI and the start and stop commands to the player. */
@@ -213,7 +216,7 @@ export function addOscillatorDigi(code: string, samples: SidwaveSamples, sids: A
   const rest = oscillatorRest(o.period);
   // A shared voice is set up by the notes; each sample takes it over.
   const setup = o.shared ? "" : "  jsr osc_setup\n";
-  if (o.shared) code = holdBackNotes(code, o.chip * 3 + o.channel);
+  if (o.shared || o.channel === 0) code = holdBackNotes(code, o.chip * 3 + o.channel, o.shared === true);
   // init_core clears the SID; the sample voice is set up behind it and stays gated on.
   code = code.replace("  txa\n  jsr init_core", `  txa\n  pha\n  jsr digi_init\n  pla\n  jsr init_core\n${setup.trimEnd()}`);
   code = code.includes("soft_release:")

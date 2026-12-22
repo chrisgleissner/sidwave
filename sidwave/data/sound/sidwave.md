@@ -743,13 +743,14 @@ already running the same effect; else the request is rejected. The first step pl
 
 ## Player options
 
-`player` accepts only `soft_start`, `idle_writes`, `steady_writes` (1.8), `start` and `init`.
+`player` accepts only `soft_start`, `idle_writes`, `steady_writes` (1.8), `gate_first` (1.8), `start` and `init`.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `soft_start` | boolean | true | `true` raises the chip volume from 0 one step per frame at start-up; `false` writes the song volume in the first call. |
 | `idle_writes` | `true`, `false`, `control` | true | What the player writes for a voice that has not played a note yet: all its registers, none, or only its control register. |
 | `steady_writes` | boolean (1.8) | false | `true` collects the register values of a player call and writes them together at the start of the next call. Each register is then written at the same time in every call, so that an attack about as long as its note always reaches the same level. The sound starts one call later. It costs about 200 cycles per SID and call, and cannot be combined with `samples` or with `idle_writes: false` or `control`. |
+| `gate_first` | boolean (1.8) | false | `true` writes the control register of a voice before its envelope, `false` after it. With `false`, a note whose release is slower than the one before can start up to 33 ms late, because the envelope counter of the SID then misses its attack. A hard restart avoids that too. With `true`, the attack starts with the envelope of the note before for a few cycles. |
 | `init` | 1 to 32 `{ reg, value }` | none | Writes that `init` makes after clearing the SID. |
 | `start` | 1 to 8 lists of 0 to 32 `{ reg, value }` | none | The first player calls write only these registers (an empty list writes nothing); the song starts in the next call. |
 
@@ -785,7 +786,7 @@ The table of the score supports one SID. In a 1.8 score with several SIDs, each 
 sidwave: 1.8
 title: One filter sweep per SID
 tempo: 120
-player: { soft_start: false, steady_writes: true }
+player: { soft_start: false, steady_writes: true, gate_first: true }
 sids:
   - id: left
     address: $D400
@@ -1350,7 +1351,7 @@ the volume register. The other voices and the filter are not affected.
 | Field | Type, range | Default | Meaning |
 | --- | --- | --- | --- |
 | `method` | `volume`, `volume_fast`, `oscillator` | `volume` | How samples reach the output. |
-| `on_voice` | 2..30 | 3 | With `oscillator`: the voice that plays the samples, the second or third of its SID. When it is also in `voices`, a sample takes it from its start to its end and the notes play the rest of the time. |
+| `on_voice` | 1..30 | 3 | With `oscillator`: the voice that plays the samples. When it is also in `voices`, a sample takes it from its start to its end and the notes play the rest of the time. |
 | `bits` | 4, 8 | 8 | With `oscillator`: 4 stores the steps between the 8-bit values and halves the size of the samples. |
 | `levels` (in a definition) | base64 text | none | With `oscillator`: the exact 8-bit values, one byte each. Combines with `loop` only and takes no `pitch`. |
 
@@ -1952,7 +1953,7 @@ tempo: 125.31
 speed: 8                                   # player calls per video frame, 1 to 8
 player:
   soft_start: false                        # no volume ramp at the start
-  idle_writes: control                     # true (default), false, or control; 1.8 also has steady_writes
+  idle_writes: control                     # true (default), false, or control; 1.8 also has steady_writes and gate_first
   init: [{ reg: $D405, value: 0 }]         # written by init, after it clears the SID
   start:                                   # the first player calls, before the song starts
     - [{ reg: $D404, value: 8 }]

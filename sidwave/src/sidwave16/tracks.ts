@@ -175,6 +175,7 @@ export function arrangeTracks(doc: ParsedSidwave, context: TrackArrangeContext):
     ...(doc.player?.idleWrites === "control" ? { idleControl: true } : {}),
     ...(doc.player?.start ? { startSteps: doc.player.start } : {}),
     ...(doc.player?.steadyWrites ? { steadyWrites: true } : {}),
+    ...(doc.player?.gateFirst ? { gateFirst: true } : {}),
     ...(doc.version === "1.8" ? { compactColumns: true } : {}),
     ...(doc.player?.init ? { initWrites: doc.player.init } : {}),
     ...globalTablesOf(doc),

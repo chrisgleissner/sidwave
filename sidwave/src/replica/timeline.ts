@@ -36,6 +36,8 @@ export interface VoiceRow {
   env: Float32Array;
   /** Highest envelope level within the step. */
   peak: Float32Array;
+  /** 1 where the samples of the voice move by less than a step of a 4-bit sample, such as at the end of a sound. */
+  faint: Uint8Array;
   /** 1 where the voice plays a sample stream through its oscillator; its registers then say nothing about a note. */
   stream: Uint8Array;
 }
@@ -83,6 +85,8 @@ function streamWrites(times: number[]): Uint8Array {
 
 /** Sample values that lie this close together are silence. */
 const QUIET_STREAM = 2;
+/** Sample values that lie this close together are faint: about 30 dB below the full range. */
+const FAINT_STREAM = 8;
 
 export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "clock" | "originCycle">, seconds: number): Timeline {
   const { records, count, clock, originCycle } = trace;
@@ -103,7 +107,7 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
   }
   const marks = new Map([...perRegister].map(([key, times]) => [key, streamWrites(times)]));
   const voice = (): VoiceRow => ({ freq: new Uint16Array(steps), pulse: new Uint16Array(steps), ctrl: new Uint8Array(steps), ad: new Uint8Array(steps),
-    sr: new Uint8Array(steps), env: new Float32Array(steps), peak: new Float32Array(steps), stream: new Uint8Array(steps) });
+    sr: new Uint8Array(steps), env: new Float32Array(steps), peak: new Float32Array(steps), stream: new Uint8Array(steps), faint: new Uint8Array(steps) });
   const chips = ids.map((): ChipRow => ({ voices: [voice(), voice(), voice()], cutoff: new Uint16Array(steps), resonance: new Uint8Array(steps),
     route: new Uint8Array(steps), mode: new Uint8Array(steps), volume: new Uint8Array(steps), stream: new Uint8Array(steps), faint: new Uint8Array(steps).fill(255) }));
   const onsets: Onset[][] = ids.flatMap(() => [[], [], []] as Onset[][]);
@@ -154,12 +158,18 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
     held.since = cycle;
   };
 
+  /** The last sample of each voice, the time of the one before that counted, and the distance of two samples. */
+  const latest = ids.map(() => [0, 1, 2].map(() => ({ value: -1, at: -Infinity, kept: -Infinity, period: 0 })));
+
   let i = 0;
   for (let step = 0; step < steps; step += 1) {
     const end = originCycle + (step + 1) * stepCycles;
     for (const voices of longest) for (const pairs of voices) for (const held of pairs) held.time = 0;
     const inStream = new Set<string>();
-    /** Lowest and highest sample of each stream in this step: a stream that repeats one value is silent. */
+    /**
+     * Lowest and highest sample of each stream in this step: a stream that repeats one value is silent. The player can
+     * write the register too, between two samples. That value ends within the period of a sample and does not count.
+     */
     const span = new Map<string, [number, number]>();
     for (; i < count && records[4 * i + 3]! < end; i += 1) {
       const c = chipOf[i]!, reg = records[4 * i + 1]!, value = records[4 * i + 2]!, cycle = records[4 * i + 3]!;
@@ -174,7 +184,15 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
       if (stream && (reg % 7 === 4 || reg % 7 === 1)) {
         const key = `${c}:${v}`;
         inStream.add(key);
-        if (reg % 7 === 1) { const seen = span.get(key); if (!seen) span.set(key, [value, value]); else { seen[0] = Math.min(seen[0], value); seen[1] = Math.max(seen[1], value); } }
+        if (reg % 7 === 1) {
+          const last = latest[c]![v]!, own = last.at - last.kept, both = cycle - last.kept;
+          const between = both <= 1.15 * last.period && Math.abs(own - last.period) > Math.abs(both - last.period);
+          if (!between && last.value >= 0) {
+            const seen = span.get(key);
+            if (!seen) span.set(key, [last.value, last.value]); else { seen[0] = Math.min(seen[0], last.value); seen[1] = Math.max(seen[1], last.value); }
+          }
+          latest[c]![v] = { value, at: cycle, ...(between ? { kept: last.kept, period: last.period } : { kept: last.at, period: own < STREAM_GAP ? own : 0 }) };
+        }
         regs[c]![reg] = value;
         continue;
       }
@@ -224,6 +242,7 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
       if (!stream[t]) continue;
       let least = 255, most = 0;
       for (let u = Math.max(0, t - around); u <= Math.min(steps - 1, t + around); u += 1) if (stream[u]) { least = Math.min(least, low[u]!); most = Math.max(most, high[u]!); }
+      if (most - least <= FAINT_STREAM) row.faint[t] = 1;
       if (most - least <= QUIET_STREAM) { row.stream[t] = 0; row.env[t] = 0; row.peak[t] = 0; }
     }
   }));
