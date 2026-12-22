@@ -737,6 +737,16 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
       });
     }
   }
+  // The player stops the tables of a note during the restart of the next one. When the pitch or the pulse width moves on in
+  // these calls, they become part of the note before, with their envelope, and the next note has no restart.
+  const movesOn = new Set<NoteSegment>();
+  if (audible) for (const next of segs.slice(1)) {
+    if (next.phantom) continue;
+    for (let k = next.start - Math.max(1, next.restart.calls); k < next.start; k++) {
+      if (k > 0 && (track.freq[k] !== track.freq[k - 1] || (track.ctl[k]! & 0x40 && track.pw[k] !== track.pw[k - 1]))) movesOn.add(next);
+    }
+    if (movesOn.has(next)) next.restart = { calls: 0, ad: 0, sr: 0, test: false };
+  }
   // The window of a note ends where the next note's restart begins.
   for (let i = 0; i < segs.length; i++) {
     const seg = segs[i]!;
@@ -748,7 +758,7 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
       continue;
     }
     const next = segs[i + 1];
-    const windowEnd = next ? next.start - Math.max(1, next.restart.calls) : n;
+    const windowEnd = next ? next.start - (movesOn.has(next) ? 0 : Math.max(1, next.restart.calls)) : n;
     const end = Math.max(seg.start + 1, windowEnd);
     // Is the part after the gate-off a plain release (no change of waveform or pulse)? The frequency is not checked here: arpeggio
     // steps and a vibrato continue in the release, and the instrument's tables and the vibrato fit reproduce them; the F-diff checks the result.

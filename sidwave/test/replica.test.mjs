@@ -1,0 +1,111 @@
+// `sidwave replica` and `sidwave reconstruct --audible`: how close a score comes to a tune. The tunes are compiled from
+// scores written for this test, and each change of a score has one known effect.
+import YAML from "yaml";
+import test from "#test/runner";
+import assert from "#test/assert";
+import { parseSidwave } from "../src/sidwave.js";
+import { compileSidwaveBytes } from "../src/sidwaveOps.js";
+import { modelOfScore } from "../src/analyze/music.js";
+import { reconstructSid } from "../src/reconstruct/reconstruct.js";
+import { guessingProbability } from "../src/replica/abx.js";
+import { judgeReplica } from "../src/replica/replica.js";
+import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
+
+const base = () => ({
+  sidwave: "1.8", title: "Test", tempo: 125, sids: [{ id: "sid1", address: "$D400", model: "8580" }],
+  player: { soft_start: false },
+  instruments: {
+    lead: { waveform: "pulse", pulse_width: 0.5, adsr: [0, 6, 10, 4], pulsetable: { steps: [{ set: 1500, frames: 1 }, { add: 24, frames: 40 }], loop: 1 } },
+    bass: { waveform: "saw", adsr: [0, 8, 6, 3], filtertable: { steps: [{ cutoff: 900, resonance: 4, type: "lowpass", frames: 1 }, { add: 0, frames: 200 }] } },
+    kick: { waveform: "tri", adsr: [0, 5, 0, 0], wavetable: [{ wave: "noise", note: "C6", frames: 1 }, { wave: "tri", note: "C4", frames: 2 }, { wave: "tri", note: "C3", frames: 4 }] },
+  },
+  voices: [
+    { id: 1, instrument: "lead", patterns: { a: { length: 0.5, groove: "C4 E4 G4 C5 B4 G4 E4 D4" } } },
+    { id: 2, instrument: "bass", patterns: { a: { length: 0.5, groove: "C2 - C3 - G2 - C2 C2" } } },
+    { id: 3, instrument: "kick", patterns: { a: { length: 1, groove: "C3 C3 C3 C3" } } },
+  ],
+  timeline: [{ section: "Main", bars: 2, layers: { v1: "a", v2: "a", v3: "a" } }],
+});
+const input = (score) => {
+  const doc = parseSidwave(typeof score === "string" ? score : YAML.stringify(score));
+  return { bytes: new Uint8Array(compileSidwaveBytes(doc, { format: "sid", loop: true }).bytes), model: modelOfScore(doc) };
+};
+const judge = async (change, options = {}) => {
+  const other = base();
+  change(other);
+  const engine = sharedEngine();
+  return (await judgeReplica(input(base()), input(other), { seconds: 3, engine, audioEngine: engine, registersOnly: true, ...options })).report;
+};
+
+test("a score is identical to itself and scores 100", async () => {
+  const report = await judge(() => {});
+  assert.equal(report.verdict, "identical");
+  assert.equal(report.score, 100);
+  assert.deepEqual(report.groups, []);
+});
+
+const CHANGES = [
+  ["a wrong note", "wrong_note", 1, (s) => { s.voices[0].patterns.a.groove = "C4 E4 A4 C5 B4 G4 E4 D4"; }],
+  ["a missing note", "missing_note", 1, (s) => { s.voices[0].patterns.a.groove = "C4 E4 - C5 B4 G4 E4 D4"; }],
+  ["an extra note", "extra_note", 2, (s) => { s.voices[1].patterns.a.groove = "C2 - C3 G2 G2 - C2 C2"; }],
+  ["another waveform", "waveform", 2, (s) => { s.instruments.bass.waveform = "tri"; }],
+  ["another pulse width", "pulse_width", 1, (s) => { s.instruments.lead.pulsetable.steps[0].set = 300; }],
+  ["another envelope", "level", 2, (s) => { s.instruments.bass.adsr = [0, 8, 1, 3]; }],
+  ["another cutoff", "cutoff", undefined, (s) => { s.instruments.bass.filtertable.steps[0].cutoff = 300; }],
+];
+for (const [name, expected, voice, change] of CHANGES) {
+  test(`${name} is audible and classified as ${expected}`, async () => {
+    const report = await judge(change);
+    assert.equal(report.verdict, "audible");
+    assert.ok(report.score < 100);
+    // A note that is filtered also changes when the filter is on, so its class need not be the first one.
+    assert.ok(report.groups.slice(0, 3).some((g) => g.class === expected && g.voice === voice), JSON.stringify(report.groups.map((g) => [g.class, g.voice])));
+  });
+}
+
+test("a difference below the hearing thresholds is not audible, but not identical", async () => {
+  const report = await judge((s) => { s.instruments.bass.filtertable.steps[0].cutoff = 902; });
+  assert.equal(report.verdict, "transparent");
+  assert.equal(report.score, 100);
+});
+
+test("the comparison of the sound agrees with the registers", async () => {
+  assert.equal((await judge(() => {}, { registersOnly: false })).verdict, "identical");
+  const report = await judge((s) => { s.instruments.bass.waveform = "noise"; }, { registersOnly: false });
+  assert.equal(report.verdict, "audible");
+  assert.ok(report.audible.seconds > 0.3, JSON.stringify(report.audible));
+});
+
+test("an audible reconstruction of a tune with sweeps, drums, bends and several calls per frame cannot be told apart", { timeout: 120_000 }, async () => {
+  const tune = base();
+  tune.speed = 2;
+  tune.instruments.lead.vibrato = { depth: 0.3, rate: 6, delay: 4 };
+  tune.instruments.bass.filtertable = { steps: [{ cutoff: 1600, frames: 1 }, { add: -40, frames: 24 }] };
+  const original = input(tune);
+  const engine = sharedEngine();
+  const result = await reconstructSid(original.bytes, { engine, seconds: 5, audible: true });
+  const { report } = await judgeReplica({ bytes: original.bytes }, input(result.score), { seconds: 4, engine, audioEngine: engine });
+  assert.notEqual(report.verdict, "audible", JSON.stringify(report.groups.slice(0, 3)));
+  assert.equal(report.score, 100);
+});
+
+test("an audible reconstruction gets samples of a voice back as samples of the score", { timeout: 120_000 }, async () => {
+  const tune = base();
+  tune.voices.pop();
+  delete tune.timeline[0].layers.v3;
+  delete tune.instruments.kick;
+  tune.samples = { method: "oscillator", rate: 7819, defs: { hit: { synth: { osc: "sine", freq: 300, ms: 180 } } }, triggers: [{ sample: "hit", bar: 1, beat: 2 }, { sample: "hit", bar: 2, beat: 1 }] };
+  const original = input(tune);
+  const engine = sharedEngine();
+  const result = await reconstructSid(original.bytes, { engine, seconds: 5, audible: true });
+  const { samples } = parseSidwave(result.score);
+  assert.ok(samples?.oscillator, "the score has oscillator samples");
+  const { report } = await judgeReplica({ bytes: original.bytes }, input(result.score), { seconds: 4, engine, audioEngine: engine, registersOnly: true });
+  assert.ok(report.score >= 98, `${report.score} ${JSON.stringify(report.groups.slice(0, 3))}`);
+});
+
+test("the listening test page's probability of guessing follows the binomial distribution", () => {
+  assert.equal(guessingProbability(0, 16), 1);
+  assert.ok(Math.abs(guessingProbability(12, 16) - 0.0384) < 0.0001);
+  assert.ok(Math.abs(guessingProbability(16, 16) - 2 ** -16) < 1e-9);
+});

@@ -60,12 +60,29 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
     let near = 0;
     for (const [gap, n] of gaps) if (Math.abs(gap - common[0]) <= 8) near += n;
     if (near < PERIOD_SHARE * list.length) continue;
-    return {
-      sid: Math.floor(key / 32), voice: Math.floor((key % 32) / 7), period: common[0],
-      values: Uint8Array.from(list, (i) => records[4 * i + 2]!), cycles: Float64Array.from(list, (i) => records[4 * i + 3]! - trace.originCycle),
-    };
+    return { sid: Math.floor(key / 32), voice: Math.floor((key % 32) / 7), period: common[0], ...onSampleGrid(records, list, common[0], trace.originCycle) };
   }
   return undefined;
+}
+
+/**
+ * One value per sample period. A tune that stops its sample interrupt between two sounds leaves a pause, which becomes
+ * repetitions of the last value, so that the position in the list is the time.
+ */
+function onSampleGrid(records: Float64Array, list: number[], period: number, origin: number): Pick<SampleStream, "values" | "cycles"> {
+  const values: number[] = [], cycles: number[] = [];
+  let last = 0;
+  for (const i of list) {
+    const value = records[4 * i + 2]!, cycle = records[4 * i + 3]! - origin;
+    if (cycles.length) {
+      const held = values[values.length - 1]!;
+      for (let missed = Math.round((cycle - last) / period) - 1, from = last, k = 1; k <= missed; k += 1) { values.push(held); cycles.push(from + k * period); }
+    }
+    values.push(value);
+    cycles.push(cycle);
+    last = cycle;
+  }
+  return { values: Uint8Array.from(values), cycles: Float64Array.from(cycles) };
 }
 
 /** The trace without the writes of one voice. */
