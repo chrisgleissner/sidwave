@@ -40,7 +40,7 @@ test("a score with too many instruments merges near duplicates and keeps every t
 
 test("an instrument is not merged into one whose table would move its notes out of the range of the SID", () => {
   const doc = overfull();
-  // Different hard restarts keep all instruments apart, except i0 and i1. The table of i0 reaches 4 semitones above the note.
+  // Different hard restarts make all other pairs dearer than i0 and i1. The table of i0 reaches 4 semitones above the note.
   for (const [n, name] of Object.keys(doc.instruments).entries()) if (n > 1) doc.instruments[name].hard_restart = { frames: 1, adsr: [n >> 8, (n >> 4) & 15, n & 15, 0] };
   doc.instruments.i0.wavetable = [{ wave: "pulse", note: "+4", frames: 1 }, { wave: "pulse", note: "+0", frames: 1 }];
   for (let n = 256; n < COUNT; n += 1) delete doc.instruments[`i${n}`];
@@ -79,6 +79,17 @@ test("small movements during a hard restart are held, large ones are kept", () =
   settleInaudible(track);
   assert.deepEqual([...track.freq], [5000, 5000, 5000, 5000, 4000, 3000]);
   assert.deepEqual([...track.pw], [1000, 1000, 1000, 1000, 1400, 1800]);
+});
+
+test("when nothing else is left, instruments with different hard restarts merge, never into a longer one", () => {
+  const doc = overfull();
+  for (const [n, name] of Object.keys(doc.instruments).entries()) doc.instruments[name].hard_restart = { frames: 1 + (n % 2), adsr: [n >> 8, (n >> 4) & 15, n & 15, 0] };
+  const played = (note) => note.inst ?? note.split("@")[1];
+  const frames = Object.fromEntries(Object.entries(doc.instruments).map(([name, inst]) => [name, inst.hard_restart.frames]));
+  const before = doc.voices[0].patterns.a.groove.map(played);
+  assert.ok(fitCompilerBudgets(doc, new Map(Object.keys(doc.instruments).map((name) => [name, 1]))) > 0);
+  doc.voices[0].patterns.a.groove.forEach((note, k) => assert.ok(frames[played(note)] <= frames[before[k]]));
+  assert.ok(Object.values(doc.instruments).every((inst) => inst.wavetable && inst.pulsetable), "no instrument lost its tables");
 });
 
 test("a tie that loses all its tables to the budget becomes a plain tie, and the score is still counted as too large", () => {

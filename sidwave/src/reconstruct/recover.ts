@@ -1734,9 +1734,10 @@ function heardCalls(instrument: Record<string, any>): HeardCall[] {
  * gate, pitch and pulse width, plus the difference of the envelopes. Infinity when the two cannot replace each other.
  */
 function instrumentDistance(a: Record<string, any>, b: Record<string, any>, callsA: HeardCall[], callsB: HeardCall[]): number {
-  const rest = ({ wavetable: _w, pulsetable: _p, adsr: _a, ...others }: Record<string, any>): string => JSON.stringify(others);
+  // The steps name every waveform, so the instrument's own one does not sound.
+  const rest = ({ wavetable: _w, pulsetable: _p, adsr: _a, hard_restart: _h, waveform, ...others }: Record<string, any>): string => JSON.stringify([_w ? "" : waveform, others]);
   if (rest(a) !== rest(b) || !a.pulsetable?.continue !== !b.pulsetable?.continue || !a.wavetable !== !b.wavetable || !a.pulsetable !== !b.pulsetable) return Infinity;
-  let sum = 0;
+  let sum = JSON.stringify(a.hard_restart) === JSON.stringify(b.hard_restart) ? 0 : 20;
   for (let i = 0; i < 4; i++) sum += 8 * Math.abs((a.adsr?.[i] ?? 0) - (b.adsr?.[i] ?? 0));
   for (let k = 0; k < Math.max(callsA.length, callsB.length); k++) {
     const x = callsA[Math.min(k, callsA.length - 1)]!;
@@ -1787,6 +1788,8 @@ function mergeNearestInstruments(document: Record<string, unknown>, usage: Map<s
       const distance = instrumentDistance(instruments[a]!, instruments[b]!, calls.get(a)!, calls.get(b)!);
       if (distance === Infinity) continue;
       const [from, to] = (usage.get(a) ?? 0) < (usage.get(b) ?? 0) ? [a, b] : [b, a];
+      // A longer hard restart may not fit before the note.
+      if ((instruments[to]!.hard_restart?.frames ?? 2) > (instruments[from]!.hard_restart?.frames ?? 2)) continue;
       // The table of the other instrument may move the notes of this one out of the range of the SID.
       const range = notes?.get(from);
       if (range && calls.get(to)!.some(({ kind, pitch }) => kind === "note" && (range[0] + pitch < LOWEST_MIDI || range[1] + pitch > HIGHEST_MERGED_MIDI))) continue;
