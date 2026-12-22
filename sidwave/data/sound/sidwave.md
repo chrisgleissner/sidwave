@@ -757,8 +757,29 @@ start; with `soft_start: true` the ramp then starts from 0 in the first song cal
 
 The first step sets every register that any step names. The table owns those registers, so filter tables and filter
 settings no longer write them. It runs from the first call after `player.start`; `init` restarts it and a song loop
-does not. A table with `d418` needs `soft_start: false` and no `samples`. `global_table` supports one SID and excludes
-`songs` and `effects`.
+does not. A table with `d418` needs `soft_start: false` and no `samples`. `global_table` excludes `songs` and `effects`.
+
+The table of the score supports one SID. In a 1.8 score with several SIDs, each entry of the `sids` list can have its own
+`global_table` with the same fields:
+
+```yaml
+sidwave: 1.8
+title: One filter sweep per SID
+tempo: 120
+player: { soft_start: false, steady_writes: true }
+sids:
+  - id: left
+    address: $D400
+    global_table: { steps: [{ d416: 20, d417: 0xf1, d418: 0x1f }, { d416_add: 2, calls: 60 }, { d416_add: -2, calls: 60 }], loop: 1 }
+  - { id: right, address: $D420 }          # no table: filter and volume as usual
+instruments:
+  saw: { waveform: saw, adsr: [0, 9, 9, 4] }
+voices:
+  - { id: 1, instrument: saw, patterns: { a: { length: 1, groove: [C2, C3, G2, C3] } } }
+  - { id: 4, instrument: saw, patterns: { a: { length: 1, groove: [E4, G4] } } }
+timeline:
+  - { bars: 4, layers: { v1: a, v4: a } }
+```
 
 ## CIA2 digis
 

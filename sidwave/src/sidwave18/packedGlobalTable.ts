@@ -8,6 +8,8 @@
 // List entries, low byte first: a step address (high byte 2 or more); `count, 1, address`: the `count` entries at
 // `address`, which are all step addresses; `0, 0`: the end.
 
+import type { GlobalTable, ParsedSidwave } from "../sidwave.js";
+
 /** Limit of a `global_table` in a 1.8 score. The memory usually ends a table earlier. */
 export const PACKED_GLOBAL_TABLE_MAX_STEPS = 8192;
 /** Cycles that the packed list adds to the load of a step. */
@@ -147,3 +149,12 @@ gt_fetch:
   ldy #0
   lda (ptr),y
 `;
+
+/** The table of one SID; `chip` is its position in the SID map. */
+export interface ChipGlobalTable { chip: number; table: GlobalTable }
+
+/** The tables of a score: the one of the score itself, for its only SID, or the ones of its `sids`. */
+export function globalTablesOf(doc: ParsedSidwave): { globalTables?: ChipGlobalTable[] } {
+  const tables = doc.globalTable ? [{ chip: 0, table: doc.globalTable }] : doc.sids.flatMap((sid, chip) => (sid.globalTable ? [{ chip, table: sid.globalTable }] : []));
+  return tables.length ? { globalTables: tables } : {};
+}

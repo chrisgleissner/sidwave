@@ -238,6 +238,8 @@ interface SidMapEntry {
   pan?: string;
   model?: SidModel;
   filter?: SidFilter;
+  /** 1.8: the filter and volume registers of this SID per player call. */
+  globalTable?: GlobalTable;
 }
 
 type SidLayout = "ultisid8" | "ultisid8+socket1" | "ultisid8+sockets";
@@ -864,13 +866,15 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
   rejectReserved(obj.global_table !== undefined && songs !== undefined, "global_table with songs", "$.global_table");
   const globalTable = obj.global_table === undefined ? undefined : parseGlobalTable(obj.global_table, currentVersion === "1.8");
   if (player?.steadyWrites && samples) throw new SidwaveValidationError("$.player.steady_writes", "steady_writes cannot be combined with samples, whose interrupt writes the same registers");
-  if (globalTable) {
-    if (songs) throw new SidwaveValidationError("$.global_table", "global_table cannot be combined with songs");
-    if (effects?.length) throw new SidwaveValidationError("$.global_table", "global_table cannot be combined with effects");
-    if (sids.length > 1) throw new SidwaveValidationError("$.global_table", "global_table supports one SID");
+  if (globalTable && sids.some((sid) => sid.globalTable)) throw new SidwaveValidationError("$.global_table", "choose the global_table of the score or the ones of its sids");
+  if (globalTable && sids.length > 1) throw new SidwaveValidationError("$.global_table", `global_table supports one SID${currentVersion === "1.8" ? "; give each entry of sids its own global_table" : ""}`);
+  for (const [table, path] of [[globalTable, "$.global_table"], ...sids.map((sid, i) => [sid.globalTable, `$.sids[${i}].global_table`])] as Array<[GlobalTable | undefined, string]>) {
+    if (!table) continue;
+    if (songs) throw new SidwaveValidationError(path, "global_table cannot be combined with songs");
+    if (effects?.length) throw new SidwaveValidationError(path, "global_table cannot be combined with effects");
     // The digi interrupt writes $D418 from the player's own copy of the filter mode, which the table does not update.
-    if (samples && !samples.oscillator && globalTable.registers.includes(0x18)) throw new SidwaveValidationError("$.global_table", "a table that sets d418 cannot be combined with samples, which also write that register");
-    if (globalTable.registers.includes(0x18) && player?.softStart !== false) throw new SidwaveValidationError("$.global_table", "a table that sets d418 needs player.soft_start: false, because the volume ramp also writes that register");
+    if (samples && !samples.oscillator && table.registers.includes(0x18)) throw new SidwaveValidationError(path, "a table that sets d418 cannot be combined with samples, which also write that register");
+    if (table.registers.includes(0x18) && player?.softStart !== false) throw new SidwaveValidationError(path, "a table that sets d418 needs player.soft_start: false, because the volume ramp also writes that register");
   }
   return { version, ...(sampler ? { sampler } : {}), ...(player ? { player } : {}), ...(tuning ? { tuning } : {}), ...(globalTable ? { globalTable } : {}), song, voices, timeline, instruments, speed, ...(callRate === undefined ? {} : { callRate }), sids, samples, voiceSlots, cpu: obj.cpu,
     accent, swing, swingUnit, loopTo, end, layout, digiVoices, ...(effects?.length ? { effects } : {}), ...(songs ? { songs, definedSections: isPlainObject(obj.sections) ? Object.keys(obj.sections) : [] } : {}), ...(libraries ? { libraries } : {}),
@@ -916,7 +920,7 @@ function normalizeSids(raw: unknown): SidMapEntry[] {
   const ids = new Set<string>();
   return raw.map((entry, i) => {
     const path = `$.sids[${i}]`;
-    const sid = requireObject(entry, path, ["id", "address", "model", "volume", "filter", "pan"]);
+    const sid = requireObject(entry, path, ["id", "address", "model", "volume", "filter", "pan", ...(currentVersion === "1.8" ? ["global_table"] : [])]);
     const id = typeof sid.id === "number" && Number.isSafeInteger(sid.id) ? String(sid.id) : sid.id;
     if (typeof id !== "string" || !id.trim()) throw new SidwaveValidationError(`${path}.id`, "expected a non-empty string or integer SID identifier");
     if (ids.has(id)) throw new SidwaveValidationError(`${path}.id`, "SID id is duplicated");
@@ -931,7 +935,7 @@ function normalizeSids(raw: unknown): SidMapEntry[] {
       throw new SidwaveValidationError(`${path}.model`, 'expected "6581" or "8580"');
     }
     const filter = sid.filter === undefined ? undefined : parseSidFilter(sid.filter, path + ".filter");
-    return { id, address, model: sid.model, filter, ...parseSidMix(sid, path) };
+    return { id, address, model: sid.model, filter, ...parseSidMix(sid, path), ...(sid.global_table === undefined ? {} : { globalTable: parseGlobalTable(sid.global_table, true, `${path}.global_table`) }) };
   });
 }
 
@@ -2426,14 +2430,14 @@ export interface GlobalTable {
  * register that the table sets, so that the table never depends on what the player computed. A loop continues with the values
  * that the registers hold at the end of the table.
  */
-function parseGlobalTable(raw: unknown, packable: boolean): GlobalTable {
+function parseGlobalTable(raw: unknown, packable: boolean, at = "$.global_table"): GlobalTable {
   const maxSteps = packable ? PACKED_GLOBAL_TABLE_MAX_STEPS : GLOBAL_TABLE_MAX_STEPS;
-  rejectReserved(isPlainObject(raw) && raw.sid !== undefined, "global_table.sid", "$.global_table.sid");
-  const value = requireObject(raw, "$.global_table", ["steps", "loop"]);
-  if (!Array.isArray(value.steps) || !value.steps.length || value.steps.length > maxSteps) throw new SidwaveValidationError("$.global_table.steps", `expected a list of 1 to ${maxSteps} steps`);
+  rejectReserved(isPlainObject(raw) && raw.sid !== undefined, "global_table.sid", `${at}.sid`);
+  const value = requireObject(raw, at, ["steps", "loop"]);
+  if (!Array.isArray(value.steps) || !value.steps.length || value.steps.length > maxSteps) throw new SidwaveValidationError(`${at}.steps`, `expected a list of 1 to ${maxSteps} steps`);
   const names = ["d415", "d416", "d417", "d418"] as const;
   const steps = value.steps.map((entry: unknown, i: number) => {
-    const path = `$.global_table.steps[${i}]`;
+    const path = `${at}.steps[${i}]`;
     const step = requireObject(entry, path, [...names, "d416_add", "calls"]);
     const out: GlobalTableStep = { calls: step.calls === undefined ? 1 : requireNumber(step.calls, `${path}.calls`, { min: 1, max: 255, integer: true }) };
     for (const name of names) if (step[name] !== undefined) out[name] = requireNumber(step[name], `${path}.${name}`, { min: 0, max: 255, integer: true });

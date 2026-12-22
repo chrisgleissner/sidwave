@@ -4,7 +4,7 @@
 // SIDWave to PRG Compiler
 
 import { assemblePlayer } from "./sidwave18/longBranches.js";
-import { packGlobalTable, PACKED_GLOBAL_TABLE_CYCLES, PACKED_LOAD, packedListBytes, type PackedGlobalTable } from "./sidwave18/packedGlobalTable.js";
+import { globalTablesOf, packGlobalTable, type ChipGlobalTable, PACKED_GLOBAL_TABLE_CYCLES, PACKED_LOAD, packedListBytes, type PackedGlobalTable } from "./sidwave18/packedGlobalTable.js";
 import { layOutPages, MAX_TABLE_PAGES, MAX_TABLE_STEPS_TOTAL, pagedColumn, pagesNeedAdd, PAGED_TABLE_CYCLES, pageTableCode, TABLE_PAGE_STEPS } from "./sidwave18/pagedTables.js";
 import { MODERN_LIBRARY } from "./sidwaveInstrumentLibrary.js";
 export { SIDWAVE_INSTRUMENT_LIBRARY } from "./sidwaveInstrumentLibrary.js";
@@ -602,19 +602,23 @@ function gcd(a: number, b: number): number {
  * need more than MEASURED_MAX_CALLS calls; the count then covers the song only.
  */
 function measuredCalls(arrangement: Arrangement, loop: boolean): { calls: number; aligned: boolean } {
-  const { totalFrames, globalTable: table } = arrangement;
+  const { totalFrames, globalTables: tables = [] } = arrangement;
   const lead = (arrangement.startSteps?.length ?? 0) + 4;
   const loopFrame = arrangement.clock?.loopFrame ?? 0;
   const pass = loop ? totalFrames - loopFrame : 0;
   const song = lead + totalFrames + pass;
   // A song that stops after one pass meets each table step once.
-  if (!table || (!loop && !arrangement.explicitEnd)) return { calls: song, aligned: true };
+  if (!tables.length || (!loop && !arrangement.explicitEnd)) return { calls: song, aligned: true };
   // After an explicit end the player keeps running, and a looping table with it, for as long as the machine does.
-  if (!loop) return { calls: song, aligned: table.loop === undefined };
-  const length = (from: number) => table.steps.slice(from).reduce((sum, step) => sum + step.calls, 0);
-  const total = length(0);
-  const period = table.loop === undefined ? 1 : length(table.loop);
-  const tableStart = table.loop === undefined ? total : total - period;
+  if (!loop) return { calls: song, aligned: tables.every(({ table }) => table.loop === undefined) };
+  let period = 1;
+  let tableStart = 0;
+  for (const { table } of tables) {
+    const length = (from: number) => table.steps.slice(from).reduce((sum, step) => sum + step.calls, 0);
+    const own = table.loop === undefined ? 1 : length(table.loop);
+    tableStart = Math.max(tableStart, table.loop === undefined ? length(0) : length(0) - own);
+    period = (period / gcd(period, own)) * own;
+  }
   const calls = lead + Math.max(loopFrame, tableStart) + (pass / gcd(pass, period)) * period + pass;
   return calls <= MEASURED_MAX_CALLS ? { calls, aligned: true } : { calls: song, aligned: false };
 }
@@ -628,7 +632,7 @@ function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, t
   if (arrangement.songs || arrangement.effects || (arrangement.samples && !arrangement.samples.oscillator) || arrangement.perVoiceLoops) return undefined;
   const { calls, aligned } = measuredCalls(arrangement, loop);
   if (calls > MEASURED_MAX_CALLS) return undefined;
-  const extra = aligned ? 0 : GLOBAL_TABLE_VARIATION_CYCLES + (arrangement.globalTable?.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0);
+  const extra = aligned ? 0 : (arrangement.globalTables ?? []).reduce((sum, { table }) => sum + GLOBAL_TABLE_VARIATION_CYCLES + (table.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0), 0);
   const prg = assemblePlayer(buildPlayerAsm(arrangement, streams, loop, turboOnly), { fileName: "sidwave_player.asm", loadAddress: SIDWAVE_LOAD_ADDRESS }).prg;
   const mem = new Uint8Array(0x10000);
   mem.set(prg.subarray(2), SIDWAVE_LOAD_ADDRESS);
@@ -1414,7 +1418,7 @@ export interface Arrangement {
   /** `player.init`: register writes at the end of init. */
   initWrites?: Array<{ reg: number; value: number }>;
   /** `global_table`: per-call values of the filter and volume registers. */
-  globalTable?: GlobalTable;
+  globalTables?: ChipGlobalTable[];
   /** `tuning`: the 96 register values C0..B7 of the document's clock; absent without a tuning. */
   noteTable?: number[];
   /** `tuning.cents` per pitch class C to B. */
@@ -1667,7 +1671,7 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
     ...(doc.player?.start ? { startSteps: doc.player.start } : {}),
     ...(doc.player?.steadyWrites ? { steadyWrites: true } : {}),
     ...(doc.player?.init ? { initWrites: doc.player.init } : {}),
-    ...(doc.globalTable ? { globalTable: doc.globalTable } : {}),
+    ...globalTablesOf(doc),
     ...(doc.version === "1.8" ? { compactColumns: true } : {}),
     ...tunedNotes(doc),
   };
@@ -2964,7 +2968,7 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
   const peak = () => [...bursts.values()].reduce((max, cycles) => Math.max(max, cycles), 0);
   const add = (frame: number, cycles: number) => bursts.set(frame, (bursts.get(frame) ?? 0) + cycles);
   // global_table: the step load and the four writes of gt_tick, at most 170 cycles (a loop back adds the reload).
-  let regular = (arr.steadyWrites ? steadyWritesCycles(arr.chips?.length ?? 1) : 0) + (arr.globalTable ? 200 : 0) + (arr.globalTable?.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0) + (arr.startSteps ? 6 : 0) + 180 + (arr.softVolume ? 35 + 135 * (arr.chips?.length ?? 1) : 0) + (arr.samples ? 48 * (arr.chips?.length ?? 1) : 0); // entry, pointer/banking saves, play-once wrapper and return
+  let regular = (arr.steadyWrites ? steadyWritesCycles(arr.chips?.length ?? 1) : 0) + (arr.globalTables ?? []).reduce((sum, { table }) => sum + 200 + (table.packable ? PACKED_GLOBAL_TABLE_CYCLES : 0), 0) + (arr.globalTables && arr.chips!.length > 1 ? 240 * arr.chips!.length : 0) + (arr.startSteps ? 6 : 0) + 180 + (arr.softVolume ? 35 + 135 * (arr.chips?.length ?? 1) : 0) + (arr.samples ? 48 * (arr.chips?.length ?? 1) : 0); // entry, pointer/banking saves, play-once wrapper and return
   for (const chip of arr.chips ?? [{ filter: arr.filter, hasFilterTable: hasFilter }]) {
     regular += arr.chips ? 155 : 0; // base table lookup, 3-channel dispatch and unfiltered volume
     if (chip.filter.used || chip.hasFilterTable || !arr.chips) {
@@ -4086,22 +4090,58 @@ function globalTableBytes(table: GlobalTable): number[] {
   return bytes;
 }
 
+/** The prefix of the labels of one table. */
+const globalTablePrefix = (index: number): string => (index ? `gt${index}_` : "gt_");
+
 /**
- * `global_table`: the player's own writes of the registers that the table sets are removed from the play routine,
- * and `gt_tick` writes the table's values once per call after the voices. init restarts the table; a song loop does not.
+ * `global_table`: the player does not write the registers that a table sets, and the `tick` routine of the table writes its values
+ * once per call after the voices. init restarts the tables; a song loop does not.
  */
-function addGlobalTable(code: string, table: GlobalTable, address: number): string {
+function addGlobalTables(code: string, tables: readonly ChipGlobalTable[], chips: readonly ChipArrangement[]): string {
   const play = code.indexOf("\nplay:\n");
   const init = "\nini_voice:\n";
   const done = "play_chips_done:\n";
   if (play < 0 || !code.includes(init) || !code.includes(done)) throw new Error("SIDWAVE player code changed: the global table patch points were not found");
   const head = code.slice(0, play);
   let body = code.slice(play);
-  for (const reg of table.registers) {
-    const offset = reg.toString(16);
-    body = body.split(`  ldy #$${offset}\n  sta (sid_io),y\n`).join("");
+  // Bits 0 to 3 of a SID: its table sets $D415 to $D418.
+  const owned = chips.map((_, chip) => tables.filter((entry) => entry.chip === chip).reduce((bits, { table }) => table.registers.reduce((sum, reg) => sum | 1 << (reg - 0x15), bits), 0));
+  let shared = false;
+  for (const reg of [0x15, 0x16, 0x17, 0x18]) {
+    const owners = owned.filter((bits) => bits & 1 << (reg - 0x15)).length;
+    if (!owners) continue;
+    const store = `  ldy #$${reg.toString(16)}\n  sta (sid_io),y\n`;
+    // Only some SIDs have the register in a table: the player asks for each SID whether to write it.
+    if (owners < chips.length && body.includes(store)) shared = true;
+    body = body.split(store).join(owners < chips.length ? `  ldy #$${reg.toString(16)}\n  jsr gt_put\n` : "");
   }
-  code = (head + body).replace(init, `\n  jsr gt_reset${init}`).replace(done, `${done}  jsr gt_tick\n`);
+  const prefixes = tables.map((_, i) => globalTablePrefix(i));
+  code = (head + body).replace(init, `\n${prefixes.map((prefix) => `  jsr ${prefix}reset`).join("\n")}${init}`).replace(done, `${done}${prefixes.map((prefix) => `  jsr ${prefix}tick\n`).join("")}`);
+  const put = !shared ? "" : `
+gt_put:
+  sta gt_puta
+  stx gt_putx
+  ldx chip_index
+  lda gt_owned,x
+  and gt_bits-$15,y
+  bne gt_put_done
+  lda gt_puta
+  sta (sid_io),y
+gt_put_done:
+  ldx gt_putx
+  lda gt_puta
+  rts
+gt_puta: .res 1
+gt_putx: .res 1
+gt_owned:
+${owned.map((bits) => `  .byte $${hex2(bits)}`).join("\n")}
+gt_bits:
+  .byte $01,$02,$04,$08`;
+  return code + put + tables.map(({ chip, table }, i) => globalTableCode(table, chips[chip]!.address).replace(/gt_/g, prefixes[i]!)).join("");
+}
+
+/** The init and play routines of one table. */
+function globalTableCode(table: GlobalTable, address: number): string {
   const writes = table.registers.map((reg) => `  lda gt_v${reg.toString(16)}\n  sta $${(address + reg).toString(16).toUpperCase()}`).join("\n");
   const packed = packedGlobalTable(table);
   const loopAt = packed ? packed.loopAt : (table.loop ?? 0) * GLOBAL_STEP_BYTES;
@@ -4111,7 +4151,7 @@ function addGlobalTable(code: string, table: GlobalTable, address: number): stri
   sta ptr+1
   jmp gt_load`;
   // The caller saves and restores ptr around the whole play call.
-  return `${code}
+  return `
 gt_reset:
   lda #<gt_data
   sta gt_posl
@@ -4568,7 +4608,7 @@ c_ret:
     if (arr.samples) playerCode = addDigiPlayer(playerCode, arr.samples, arr.chips, [CLOCK_HZ.PAL, CLOCK_HZ.NTSC]);
   }
   if (arr.initWrites) playerCode = addInitWrites(playerCode, arr.initWrites, arr.chips![0]!.address);
-  if (arr.globalTable) playerCode = addGlobalTable(playerCode, arr.globalTable, arr.chips![0]!.address);
+  if (arr.globalTables) playerCode = addGlobalTables(playerCode, arr.globalTables, arr.chips!);
   if (arr.idleControl) playerCode = playerCode.replace("  sta $D400,y ; idle control", arr.chips ? "  sta (sid_io),y" : "  sta $D400,y");
   if (songs) {
     // The song selector copies each song's loop targets into loop_lo and loop_hi.
@@ -4896,8 +4936,10 @@ c_ret:
   }
   if (arr.chips?.some((chip) => chip.hasOffset)) for (const name of ["g_so0", "g_so1", "g_so2", "g_sres"]) R.push(`${name}: .res 1`);
   if (arr.startSteps) R.push("st_i: .res 1");
-  if (arr.globalTable) R.push("gt_left: .res 1", "gt_posl: .res 1", "gt_posh: .res 1", "gt_mode: .res 1", "gt_add: .res 1", "gt_v15: .res 1", "gt_v16: .res 1", "gt_v17: .res 1", "gt_v18: .res 1");
-  if (arr.globalTable && packedGlobalTable(arr.globalTable)) R.push("gt_rep: .res 1", "gt_retl: .res 1", "gt_reth: .res 1");
+  arr.globalTables?.forEach(({ table }, i) => {
+    const names = ["left", "posl", "posh", "mode", "add", "v15", "v16", "v17", "v18", ...(packedGlobalTable(table) ? ["rep", "retl", "reth"] : [])];
+    R.push(...names.map((name) => `${globalTablePrefix(i)}${name}: .res 1`));
+  });
   R.push(`vars_end:`);
   for (const [prefix] of paged) R.push(`g_${prefix}pg: .res 1`);
   // Outside vars..vars_end, so init does not clear the detection result.
@@ -4908,11 +4950,14 @@ c_ret:
     effectTables({ effects: arr.effects, filterOff: arr.effects.some((effect) => effect.steps.some((step) => step.filter === "off")), hzToRegister: hzToSidFrequency, midiToHz },
       (label, items) => pushByteRows(T, label, items, SIDWAVE_EFFECT_STEP_BYTES), (text) => T.push(text));
   }
-  const packedTable = arr.globalTable && packedGlobalTable(arr.globalTable);
-  if (packedTable) {
-    pushByteRows(T, "gt_steps", packedTable.steps.flat().map((v) => `$${hex2(v)}`));
-    pushByteRows(T, "gt_data", packedListBytes(packedTable, GLOBAL_STEP_BYTES));
-  } else if (arr.globalTable) pushByteRows(T, "gt_data", globalTableBytes(arr.globalTable).map((v) => `$${hex2(v)}`));
+  arr.globalTables?.forEach(({ table }, i) => {
+    const prefix = globalTablePrefix(i);
+    const packedTable = packedGlobalTable(table);
+    if (packedTable) {
+      pushByteRows(T, `${prefix}steps`, packedTable.steps.flat().map((v) => `$${hex2(v)}`));
+      pushByteRows(T, `${prefix}data`, packedListBytes(packedTable, GLOBAL_STEP_BYTES).map((value) => value.replace(/gt_/g, prefix)));
+    } else pushByteRows(T, `${prefix}data`, globalTableBytes(table).map((v) => `$${hex2(v)}`));
+  });
   if (ua) T.push(ua.tables);
   // The pages follow the variables. They are large and aligned, and would push the variables under the BASIC ROM, where the
   // first instructions of a call read them before the ROM is switched off. They precede the streams because

@@ -29,11 +29,12 @@ export function steadyWrites(asm: string, addresses: readonly number[]): string 
   if (code === asm) throw new Error("SIDWAVE player code changed: no caller of the play routine was found");
   const send = addresses.flatMap((address, i) => ORDER.map((register) => `  lda sid_copy+${i * REGISTERS + register}\n  sta ${hex(address + register)} ; steady\n`)).join("");
 
-  // `global_table`, `player.start` and `player.init` write the first SID by its address. Init also has to reach the copy.
+  // `global_table`, `player.start` and `player.init` write a SID by its address. Init also has to reach the copy.
   code = code.replace(/^ {2}sta \$([0-9A-F]{4})( ; init| ; start)?$/gm, (line, digits: string, kind?: string) => {
-    const register = Number.parseInt(digits, 16) - addresses[0]!;
-    if (register < 0 || register >= REGISTERS) return line;
-    const copy = `  sta sid_copy+${register}`;
+    const address = Number.parseInt(digits, 16);
+    const sid = addresses.findIndex((base) => address >= base && address < base + REGISTERS);
+    if (sid < 0) return line;
+    const copy = `  sta sid_copy+${sid * REGISTERS + address - addresses[sid]!}`;
     return kind === " ; init" ? `${line}\n${copy}` : copy;
   });
   code = once(code, "\nplay:\n", `\nplay_steady:\n  lda $01\n  pha\n  lda #$36\n  sta $01\n${send}  pla\n  sta $01\nplay:\n`);
@@ -44,7 +45,8 @@ export function steadyWrites(asm: string, addresses: readonly number[]): string 
     `${loop.replace(/finish_chip/g, "finish_copy")}  ldx #0\n${loop.replace("jsr chip_base", "jsr chip_sid")}`);
   code = once(code, "ini_state:\n", `ini_state:\n  lda #0\n  ldx #${addresses.length * REGISTERS}\nini_copy:\n  sta sid_copy-1,x\n  dex\n  bne ini_copy\n`);
   const volume = "  lda chip_volume,x\n  ldy #$18\n  sta (sid_io),y\n";
-  code = once(code, `${volume}  inx\n`, `${volume}  jsr chip_base\n${volume}  inx\n`);
+  // With the volume ramp the SIDs start silent, like the cleared copy, and init has no volume write.
+  code = code.replace(`${volume}  inx\n`, () => `${volume}  jsr chip_base\n${volume}  inx\n`);
   code = once(code, "\nchip_base:\n", "\nchip_base:\n  lda sid_copy_lo,x\n  sta sid_io\n  lda sid_copy_hi,x\n  sta sid_io+1\n  rts\nchip_sid:\n");
   const pointers = (part: string) => addresses.map((_, i) => `  .byte ${part}(sid_copy+${i * REGISTERS})`).join("\n");
   return once(code, "\nchip_index: .res 1\n", `\nsid_copy_lo:\n${pointers("<")}\nsid_copy_hi:\n${pointers(">")}\nsid_copy: .res ${addresses.length * REGISTERS}\nchip_index: .res 1\n`);

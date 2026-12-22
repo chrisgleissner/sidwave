@@ -2024,10 +2024,10 @@ function writesControlWhileIdle(ir: FrameIr, from: number, t: Track, until: numb
 
 // ---- global registers ----------------------------------------------------------------------------------------------
 
-/** The `global_table` steps of the registers `regs` ($15 to $18) of SID 1 over the IR calls from `from` on. */
-export function globalTableSteps(ir: FrameIr, from: number, regs: number[]): Array<Record<string, number>> {
+/** The `global_table` steps of the registers `regs` ($15 to $18) of one SID over the IR calls from `from` on. */
+export function globalTableSteps(ir: FrameIr, from: number, regs: number[], sid = 0): Array<Record<string, number>> {
   const steps: Array<Record<string, number>> = [];
-  const at = (k: number, r: number): number => ir.calls[k]!.sids[0]!.regs[r]!;
+  const at = (k: number, r: number): number => ir.calls[k]!.sids[sid]!.regs[r]!;
   const others = regs.filter((r) => r !== 0x16);
   const delta = (k: number): number => (regs.includes(0x16) && k > from ? ((at(k, 0x16) - at(k - 1, 0x16) + 384) % 256) - 128 : 0);
   for (let k = from; k < ir.calls.length;) {
@@ -2060,32 +2060,38 @@ export function withGlobalTable(source: FrameIr, recovered: RecoveredScore): Rec
   const first = recovered.firstCall;
   const header = recovered.callGrid.periodSource === "header" ? recovered.callGrid.playPeriodCycles : undefined;
   const ir = onCallGrid(source, first, callGrid(source, first, header, recovered.languageVersion === "1.8"));
-  // The table construct covers one SID.
-  if (recovered.document.sids) return undefined;
-  const written = [0x15, 0x16, 0x17, 0x18].filter((r) => {
-    for (let k = from; k < ir.calls.length; k++) if (ir.calls[k]!.sids[0]!.regs[r] !== (r === 0x18 ? 15 : 0)) return true;
-    return false;
-  });
-  if (!written.length || from >= ir.calls.length) return undefined;
-  let regs = written;
-  let folded = foldLoop(globalTableSteps(ir, from, regs));
+  const sids = recovered.document.sids as Array<Record<string, unknown>> | undefined;
+  // Tables of single SIDs came with 1.8.
+  if (from >= ir.calls.length || (sids && recovered.languageVersion !== "1.8")) return undefined;
   const maxSteps = recovered.languageVersion === "1.8" ? PACKED_GLOBAL_TABLE_MAX_STEPS : GLOBAL_TABLE_MAX_STEPS;
-  if (folded.steps.length > maxSteps && recovered.languageVersion === "1.8" && written.length > 1) {
-    // The three low cutoff bits are an eighth of a $D416 step. A sweep that moves them on every call is written without them.
-    regs = written.filter((r) => r !== 0x15);
-    folded = foldLoop(globalTableSteps(ir, from, regs));
-  }
-  const truncated = folded.steps.length > maxSteps;
-  const table = truncated ? { steps: folded.steps.slice(0, maxSteps) } : folded;
+  const tables = Array.from({ length: sids?.length ?? 1 }, (_, sid) => {
+    const written = [0x15, 0x16, 0x17, 0x18].filter((r) => {
+      for (let k = from; k < ir.calls.length; k++) if (ir.calls[k]!.sids[sid]!.regs[r] !== (r === 0x18 ? 15 : 0)) return true;
+      return false;
+    });
+    if (!written.length) return undefined;
+    let regs = written;
+    let folded = foldLoop(globalTableSteps(ir, from, regs, sid));
+    if (folded.steps.length > maxSteps && recovered.languageVersion === "1.8" && written.length > 1) {
+      // The three low cutoff bits are an eighth of a $D416 step. A sweep that moves them on every call is written without them.
+      regs = written.filter((r) => r !== 0x15);
+      folded = foldLoop(globalTableSteps(ir, from, regs, sid));
+    }
+    return { regs, steps: folded.steps.length, table: folded.steps.length > maxSteps ? { steps: folded.steps.slice(0, maxSteps) } : folded };
+  });
+  if (tables.every((table) => !table)) return undefined;
+  const longest = Math.max(...tables.map((table) => table?.steps ?? 0));
+  const truncated = longest > maxSteps;
   const document = JSON.parse(JSON.stringify(recovered.document)) as Record<string, unknown>;
   for (const instrument of Object.values((document.instruments ?? {}) as Record<string, Record<string, unknown>>)) delete instrument.filtertable;
-  const volume = regs.includes(0x18);
+  const volume = tables.some((table) => table?.regs.includes(0x18));
   const player = { ...(document.player as Record<string, unknown> | undefined), ...(volume ? { soft_start: false } : {}) };
   const { sidwave: _version, player: _player, ...rest } = document;
-  const next: Record<string, unknown> = { sidwave: recovered.languageVersion, ...(Object.keys(player).length ? { player } : {}), global_table: table, ...rest };
+  const next: Record<string, unknown> = { sidwave: recovered.languageVersion, ...(Object.keys(player).length ? { player } : {}), ...(sids ? {} : { global_table: tables[0]!.table }), ...rest,
+    ...(sids ? { sids: sids.map((sid, i) => ({ ...sid, ...(tables[i] ? { global_table: tables[i]!.table } : {}) })) } : {}) };
   const unsupported = recovered.unsupported.filter((u) => u.kind !== "global_state" && u.kind !== "filtertable");
   if (truncated) {
-    unsupported.push({ kind: "global_table", detail: `the filter and volume registers change more often than ${maxSteps} table steps can hold; the table ends early`, evidence: { steps: folded.steps.length } });
+    unsupported.push({ kind: "global_table", detail: `the filter and volume registers change more often than ${maxSteps} table steps can hold; the table ends early`, evidence: { steps: longest } });
   }
   // The table takes memory that the instruments were not fitted for.
   if (recovered.languageVersion === "1.8") {
