@@ -229,3 +229,12 @@ test("recovered samples keep their length at a lower rate", () => {
   assert.equal(slow.rate, 5000);
   assert.ok(Math.abs(seconds(full) - seconds(slow)) < 0.01, `${seconds(full)} and ${seconds(slow)} s`);
 });
+
+test("fast samples that contain silence keep their values next to a table that sets the volume register", async () => {
+  // Zeros in pairs, so that the data is stored with a constant exclusive-ored into it.
+  const data = Buffer.from(Array.from({ length: 80 }, (_, i) => (i >> 2) % 2 ? 0xdd : 0x00)).toString("base64");
+  const one = [{ id: "main", address: "$D400", model: "8580", global_table: table }];
+  const writes = (await volumeWrites(score("1.8", one, { method: "volume_fast", rate: 6000, defs: { tone: { b64: data, loop: true } } }), 2)).filter(({ seconds }) => seconds > 0.2);
+  assert.ok(writes.length > 8000, `${writes.length} writes`);
+  assert.deepEqual([...new Set(writes.map(({ value }) => value & 15))].sort((a, b) => a - b), [0, 13]);
+});

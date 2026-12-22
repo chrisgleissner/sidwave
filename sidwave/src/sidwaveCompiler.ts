@@ -13,6 +13,7 @@ import { cutoffHz, resolveCutoff } from "./sidwaveFilterModel.js";
 import { RELEASE_MS, SidwaveFindings, lintArrangement, arrangementReport, formatFinding, type SidwaveFinding } from "./sidwaveLint.js";
 import { digiTriggers, entryFrame, makeTimelineClock, rampValue, timelinePatternPasses, type TimelineClock } from "./sidwaveForm.js";
 import type { SampleStats } from "./sidwavePcm.js";
+import { fastVolumeMask } from "./sidwave18/fastVolumeDigi.js";
 import { addDigiPlayer, digiCyclesPerCall, digiDataAsm, digiPeakCycles, digiPeriod, validateDigiRate } from "./sidwaveDigi.js";
 import { buildSamplerBank, SAMPLER_OPCODE, samplerCommandCycles, samplerEmbeddedBytes, samplerFrameCommands, samplerFrames, samplerFrameWrites, samplerHits, samplerPlayerAsm, type SamplerBank, type SamplerBankEntry, type SamplerConfig, type SamplerEvents, type SamplerSpan } from "./sidwaveSampler.js";
 import { AssemblyError } from "6502-toolkit/assembler";
@@ -4151,7 +4152,7 @@ const globalTablePrefix = (index: number): string => (index ? `gt${index}_` : "g
  * `global_table`: the player does not write the registers that a table sets, and the `tick` routine of the table writes its values
  * once per call after the voices. init restarts the tables; a song loop does not.
  */
-function addGlobalTables(code: string, tables: readonly ChipGlobalTable[], chips: readonly ChipArrangement[], volumeSamples = false): string {
+function addGlobalTables(code: string, tables: readonly ChipGlobalTable[], chips: readonly ChipArrangement[], volumeSamples = false, mask = 0): string {
   const play = code.indexOf("\nplay:\n");
   const init = "\nini_voice:\n";
   const done = "play_chips_done:\n";
@@ -4211,15 +4212,15 @@ gt_owned:
 ${owned.map((bits) => `  .byte $${hex2(bits)}`).join("\n")}
 gt_bits:
   .byte $01,$02,$04,$08`;
-  return code + put + tables.map(({ chip, table }, i) => globalTableCode(table, chips[chip]!.address, volumeSamples ? chip : undefined).replace(/gt_/g, prefixes[i]!)).join("");
+  return code + put + tables.map(({ chip, table }, i) => globalTableCode(table, chips[chip]!.address, volumeSamples ? chip : undefined, mask).replace(/gt_/g, prefixes[i]!)).join("");
 }
 
 /** The init and play routines of one table. */
-function globalTableCode(table: GlobalTable, address: number, sampleChip?: number): string {
+function globalTableCode(table: GlobalTable, address: number, sampleChip?: number, mask = 0): string {
   const writes = table.registers.map((reg) => reg === 0x18 && sampleChip !== undefined ? `  lda gt_v18
   sta digi_mix+${sampleChip}
   and #$F0
-  sta digi_mode+${sampleChip}
+${mask ? `  ora #${mask} ; the samples are exclusive-ored with it\n` : ""}  sta digi_mode+${sampleChip}
   lda digi_active+${sampleChip}
   bne gt_sampled
   lda gt_v18
@@ -4696,7 +4697,7 @@ c_ret:
     if (arr.samples) playerCode = addDigiPlayer(playerCode, arr.samples, arr.chips, [CLOCK_HZ.PAL, CLOCK_HZ.NTSC]);
   }
   if (arr.initWrites) playerCode = addInitWrites(playerCode, arr.initWrites, arr.chips![0]!.address);
-  if (arr.globalTables) playerCode = addGlobalTables(playerCode, arr.globalTables, arr.chips!, !!arr.samples && !arr.samples.oscillator);
+  if (arr.globalTables) playerCode = addGlobalTables(playerCode, arr.globalTables, arr.chips!, !!arr.samples && !arr.samples.oscillator, arr.samples?.fast ? fastVolumeMask(arr.samples) : 0);
   if (arr.idleControl) playerCode = playerCode.replace("  sta $D400,y ; idle control", arr.chips ? "  sta (sid_io),y" : "  sta $D400,y");
   if (songs) {
     // The song selector copies each song's loop targets into loop_lo and loop_hi.
