@@ -15,6 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runCli } from "../src/cli.js";
+import vm from "node:vm";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
 
 const base = () => ({
@@ -231,4 +232,58 @@ test("a new attack at frequency 0 is not a missing note when both tunes sound th
   assert.equal(missing(tune(false, 2.8)), 0);
   // A replica that stays silent does miss the note.
   assert.equal(missing(tune(false, 0)), 1);
+});
+
+/** Runs the script of a listening test page with a minimal page around it; `answer` gets the drawn X (0 = A, 1 = B). */
+function takeListeningTest(html, answer) {
+  const nodes = new Map();
+  const element = (id) => {
+    if (!nodes.has(id)) nodes.set(id, { textContent: "", disabled: false, hidden: true, classList: { remove() {}, toggle() {} }, insertRow: () => ({ insertCell: () => ({}) }) });
+    return nodes.get(id);
+  };
+  let drawn = 0, n = 0;
+  const context = vm.createContext({ document: { getElementById: element }, crypto: { getRandomValues: (bytes) => { drawn = n++ % 2; bytes[0] = drawn; return bytes; } } });
+  vm.runInContext(html.match(/<script>([\s\S]*)<\/script>/)[1], context);
+  for (let trial = 0; trial < 16; trial++) element(answer(drawn) === 0 ? "isA" : "isB").onclick();
+  return { verdict: element("verdict").textContent, shown: !element("end").hidden, locked: element("isA").disabled };
+}
+
+test("--abx writes a listening test with the sound of both tunes, which counts the answers", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "abx-"));
+  try {
+    fs.writeFileSync(path.join(dir, "original.sid"), input(base()).bytes);
+    const other = base();
+    other.voices[0].patterns.a.groove = "C4 E4 A4 C5 B4 G4 E4 D4";
+    fs.writeFileSync(path.join(dir, "score.yaml"), YAML.stringify(other));
+    let errors = "";
+    const run = (...more) => runCli(["replica", "original.sid", "score.yaml", "--seconds", "6", "--abx", "test.html", ...more], { cwd: dir, out: () => {}, err: (text) => { errors += text; } });
+    assert.equal(await run(), 1, errors);
+    const html = fs.readFileSync(path.join(dir, "test.html"), "utf8");
+    const data = JSON.parse(html.match(/const DATA=(\[.*?\]),TRIALS=16;/)[1]);
+    assert.ok(data.length >= 1);
+    for (const { a, b } of data) {
+      const [original, replica] = [a, b].map((text) => Buffer.from(text, "base64"));
+      for (const wav of [original, replica]) {
+        assert.equal(wav.toString("latin1", 0, 4) + wav.toString("latin1", 8, 16), "RIFFWAVEfmt ");
+        assert.equal(wav.readUInt32LE(4), wav.length - 8);
+        assert.equal(wav.readUInt32LE(40), wav.length - 44);
+        // Four seconds of 16-bit samples that are not silent.
+        assert.equal(wav.length - 44, 4 * 2 * wav.readUInt32LE(24));
+        assert.ok(wav.subarray(44).some((byte) => byte !== 0));
+      }
+    }
+    assert.ok(data.some(({ a, b }) => a !== b), "the excerpts contain the wrong note");
+    const sharp = takeListeningTest(html, (drawn) => drawn);
+    assert.match(sharp.verdict, /^16 of 16 right\. This listener hears a difference/);
+    assert.ok(sharp.shown && sharp.locked);
+    // X alternates in this test, so somebody who always answers A is right half of the time.
+    assert.match(takeListeningTest(html, () => 0).verdict, /^8 of 16 right\. No evidence of a difference/);
+    // An existing page is replaced only on request.
+    fs.writeFileSync(path.join(dir, "test.html"), "kept");
+    assert.notEqual(await run(), 0);
+    assert.equal(fs.readFileSync(path.join(dir, "test.html"), "utf8"), "kept");
+    assert.match(errors, /--force/);
+    await run("--force");
+    assert.notEqual(fs.readFileSync(path.join(dir, "test.html"), "utf8"), "kept");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
