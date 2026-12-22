@@ -73,6 +73,16 @@ test("a difference below the hearing thresholds is not audible, but not identica
   assert.equal(report.score, 100);
 });
 
+test("ring modulation counts on a triangle and not on a waveform without one", async () => {
+  assert.equal((await judge((s) => { s.instruments.bass.ring = true; })).verdict, "transparent");
+  const triangle = base(), ringing = base();
+  triangle.instruments.bass.waveform = "tri";
+  Object.assign(ringing.instruments.bass, { waveform: "tri", ring: true });
+  const engine = sharedEngine();
+  const { report } = await judgeReplica(input(triangle), input(ringing), { seconds: 3, engine, audioEngine: engine, registersOnly: true });
+  assert.ok(report.groups.some((g) => g.class === "waveform" && g.voice === 2), JSON.stringify(report.groups));
+});
+
 test("the comparison of the sound agrees with the registers", async () => {
   assert.equal((await judge(() => {}, { registersOnly: false })).verdict, "identical");
   const report = await judge((s) => { s.instruments.bass.waveform = "noise"; }, { registersOnly: false });

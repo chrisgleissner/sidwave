@@ -182,7 +182,9 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
         }, (chip, t, clock) => pitchName(freqHz(chip.voices[v]!.freq[t]!, clock)), 3],
         ["waveform", "bits", (t, u) => {
           if (!sounds(x, v, t) && !sounds(y, v, u)) return SAME;
-          const change = (p.ctrl[t]! ^ q.ctrl[u]!) & 0xfe;
+          // Ring modulation changes the triangle only.
+          const heard = (ctrl: number) => ctrl & (ctrl & 0x10 ? 0xfe : 0xfa);
+          const change = heard(p.ctrl[t]!) ^ heard(q.ctrl[u]!);
           return change && Math.max(p.env[t]!, q.env[u]!) > SILENT ? { times: 10, amount: change } : SAME;
         }, (chip, t) => waveName(chip.voices[v]!.ctrl[t]!), 1],
         ["pulse_width", "units", (t, u) => {
