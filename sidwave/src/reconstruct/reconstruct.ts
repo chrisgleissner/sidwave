@@ -16,7 +16,7 @@ import { checkSidwaveCompiles } from "../sidwaveCompiler.js";
 import { psidClock, type SidEngine, type TraceResult } from "../engine/libsidplayfp.js";
 import { fdiff, REGISTER_CLASSES, type FDiffResult, type RegisterClass } from "./fdiff.js";
 import { buildIr, joinCalls, type FrameIr, type IrOptions, type IrClock } from "./ir.js";
-import { CALL_RATE_TOLERANCE, leadingCalls, recoverScore, turned, withGlobalTable, type LanguageExtension, type RecoveredScore, type RecoverOptions, type UnsupportedFeature } from "./recover.js";
+import { CALL_RATE_TOLERANCE, callGrid, leadingCalls, recoverScore, turned, withGlobalTable, type LanguageExtension, type RecoveredScore, type RecoverOptions, type UnsupportedFeature } from "./recover.js";
 
 /** What a user needs to know about a recovered score that does not fit one call period at 1 MHz. */
 export const TURBO_MESSAGE = "does not run at 1 MHz; the saved file needs `cpu: turbo` and Ultimate Turbo Registers";
@@ -251,6 +251,8 @@ function bytesPastLimit(text: string): number {
 
 /** Fewest player calls per second of a tune whose calls are joined when its score needs more than 1 MHz. */
 const JOINED_RATE = 120;
+/** Most player calls per second that a score can have. */
+const MOST_CALLS = 480;
 
 /** Sample rates that are tried when the player and the samples need more than 1 MHz. */
 const FITTING_RATES = [9_000, 8_000, 7_000, 6_000, 5_000];
@@ -267,9 +269,9 @@ function needsTurbo(text: string): boolean {
 /** Whether nine of ten writes repeat the value of their register, as in an interrupt for samples that plays none. */
 const mostlyRepeats = (trace: TraceResult): boolean => withoutRepeats(trace).count < trace.count / 10;
 
-/** Writes per register of a call, on average, above which a group of writes is several calls, and the shorter gap that splits it. */
+/** Writes per register of a call, on average, above which a group of writes is several calls, and the shorter gaps that can split it. */
 const JOINED_CALLS = 2.5;
-const SHORT_GAP = 1_000;
+const SHORT_GAPS = [1_000, 600];
 
 function writesPerRegister({ calls }: FrameIr): number {
   let writes = 0, registers = 0;
@@ -318,15 +320,16 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   const music = stream ? withoutStream(trace, stream) : trace;
   let original = irOfTrace(music, { splitRepeats: options.audible === true });
   const traced = (trace.horizonCycles - trace.originCycle) / original.clockHz;
+  // A player that is called eight times per frame can pause for less than the usual gap between two calls. The calls are then
+  // joined, and most registers are written several times in each.
+  for (const gap of options.audible ? SHORT_GAPS : []) {
+    if (writesPerRegister(original) <= JOINED_CALLS) break;
+    const split = irOfTrace(music, { splitRepeats: true, burstGapCycles: gap });
+    if (writesPerRegister(split) < JOINED_CALLS) original = split;
+  }
   // A program that copies its registers to the SID all the time leaves no pause between two player calls. Without the
   // copies that change nothing, the calls show.
   if (options.audible && !stream && music.count > 1000 * traced && (original.calls.length < 10 * traced || ((writesPerRegister(original) > JOINED_CALLS || original.unsupported.writes > music.count / 2) && mostlyRepeats(music)))) original = irOfTrace(withoutRepeats(music), { splitRepeats: true });
-  // A player that is called eight times per frame can pause for less than the usual gap between two calls. The calls are then
-  // joined, and most registers are written several times in each.
-  if (options.audible && writesPerRegister(original) > JOINED_CALLS) {
-    const split = irOfTrace(music, { splitRepeats: true, burstGapCycles: SHORT_GAP });
-    if (writesPerRegister(split) < JOINED_CALLS) original = split;
-  }
   const t2 = performance.now();
   const addresses = [0xd400, file.secondSidAddress, file.thirdSidAddress];
   const sids: NonNullable<RecoverOptions["sids"]> = [];
@@ -335,12 +338,18 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     sids.push({ address: addresses[i]!, ...(model === "6581" || model === "8580" ? { model } : {}) });
   }
   // A player whose samples keep the CPU busy is called once per frame; its few register writes do not show the period.
-  const playPeriodCycles = vbiPlayPeriod(file, song, original) ?? (stream && original.calls.length < 1.5 * traced * original.clockHz / original.frameCycles ? original.frameCycles : undefined);
+  // A tune with a call in most frames whose rate measures close to the frame has a timer of its own, and keeps that rate.
+  const frames = traced * original.clockHz / original.frameCycles;
+  const slow = stream && original.calls.length < 1.5 * frames;
+  const ownRate = slow && original.calls.length > 0.8 * frames
+    && Math.abs(callGrid(original, 0, undefined, true).playPeriodCycles / original.frameCycles - 1) <= CALL_RATE_TOLERANCE;
+  const playPeriodCycles = vbiPlayPeriod(file, song, original) ?? (slow && !ownRate ? original.frameCycles : undefined);
   let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}) });
   // A player that is called more often than 1 MHz allows for this one: two to four of its calls become one.
   const tick = recovered.callGrid.playPeriodCycles;
-  if (options.audible && original.clockHz / tick > JOINED_RATE && !recovered.document.call_spacing && needsTurbo(recovered.text)) {
+  if (options.audible && original.clockHz / tick > JOINED_RATE && !recovered.document.call_spacing && (original.clockHz / tick > MOST_CALLS || needsTurbo(recovered.text))) {
     for (const size of [2, 3, 4]) {
+      if (original.clockHz / tick / size > MOST_CALLS) continue;
       const joined = joinCalls(original, size, tick);
       const slower = recoverScore(joined, { title: options.title, audible: true, sids });
       if (needsTurbo(slower.text)) continue;
@@ -357,10 +366,19 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     const callCycles = tick * ticks / (spacing?.length ?? 1);
     // The rows of the score are player calls from `firstCall` on, also the calls without a register write.
     // A tune of samples alone has no such call; its score starts with the recording.
-    const first = !original.calls[recovered.firstCall] ? 0 : original.calls[recovered.firstCall]!.startCycle - trace.originCycle + (recovered.rowStart - recovered.firstCall) * callCycles;
+    const first = !original.calls[recovered.firstCall] ? 0 : original.calls[recovered.firstCall]!.startCycle - trace.originCycle + recovered.startOffset + (recovered.rowStart - recovered.firstCall) * callCycles;
     /** The number of the call at a time after the first one, with its fraction. */
     const callAt = (cycles: number): number => {
-      if (!spacing) return cycles / callCycles;
+      if (!spacing) {
+        // Calls can come late, for example behind an interrupt that plays samples. A sample keeps its distance from the call
+        // before it, and with it from the notes of that call.
+        const at = cycles + first + trace.originCycle, { rowOfCall, firstCall, rowStart } = recovered;
+        let low = -1, high = rowOfCall.length;
+        while (high - low > 1) { const mid = (low + high) >> 1; if (original.calls[firstCall + mid]!.startCycle <= at) low = mid; else high = mid; }
+        if (low < 0) return cycles / callCycles;
+        const row = rowOfCall[low]! - (rowStart - firstCall), next = high < rowOfCall.length ? rowOfCall[high]! - rowOfCall[low]! : Infinity;
+        return row + Math.min((at - original.calls[firstCall + low]!.startCycle) / callCycles, Math.max(0, next - 0.001));
+      }
       const round = Math.floor(cycles / tick / ticks);
       let left = cycles / tick - round * ticks, call = round * spacing.length;
       for (const gap of spacing) { if (left < gap) return call + left / gap; left -= gap; call += 1; }

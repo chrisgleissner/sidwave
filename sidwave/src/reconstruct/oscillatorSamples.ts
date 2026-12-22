@@ -231,7 +231,8 @@ function onOneRate(records: Float64Array, list: number[], mean: number, least: n
     if (last !== undefined) for (let k = 1, missed = Math.round((at[from]! - last) / period) - 1; k <= missed; k += 1) { values.push(values[values.length - 1]!); cycles.push(last + k * period); }
     const same = Math.abs(distance / period - 1) < 0.01, n = same ? to - from : Math.max(1, Math.round(length / period));
     for (let k = 0; k < n; k += 1) {
-      const i = same ? from + k : Math.min(to - 1, from + Math.floor((k + 0.5) * period / distance));
+      // The last value stays through a pause behind the section.
+      const i = same ? from + k : k === n - 1 ? to - 1 : Math.min(to - 1, from + Math.floor((k + 0.5) * period / distance));
       values.push(records[4 * list[i]! + 2]!);
       cycles.push(same ? at[i]! : at[from]! + k * period);
     }
@@ -274,9 +275,10 @@ export interface RecoveredSamples {
 
 /**
  * The starts of blocks of `size` samples when each sound has its own grid: a sound begins with the first change after
- * `size` samples or more that stay within `span`, and ends with the next such pause.
+ * `size` samples or more that stay within `span`, and ends with the next such pause. With `rest` only a pause at that value
+ * counts, because the player goes back to it behind a sound.
  */
-function soundGrid(values: Uint8Array, size: number, span: number): number[] {
+function soundGrid(values: Uint8Array, size: number, span: number, rest?: number): number[] {
   const starts: number[] = [];
   /** First sample of the current stretch without a change, and its lowest and highest value. */
   let still = 0, low = values[0] ?? 0, high = low, sound = -1;
@@ -285,7 +287,7 @@ function soundGrid(values: Uint8Array, size: number, span: number): number[] {
     if (i < values.length && Math.max(high, value) - Math.min(low, value) <= span) {
       low = Math.min(low, value);
       high = Math.max(high, value);
-      if (sound >= 0 && i - still + 1 >= size) {
+      if (sound >= 0 && i - still + 1 >= size && (rest === undefined || value === rest)) {
         for (let at = sound; at < still; at += size) starts.push(at);
         sound = -1;
       }
@@ -317,7 +319,7 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
     const n = new Set(cut.map(block)).size;
     if (n < least) { least = n; starts = cut; }
   };
-  consider(soundGrid(values, size, span));
+  consider(soundGrid(values, size, span, volume ? stream.rest : undefined));
   for (let o = 0; o < size; o += 1) consider(Array.from({ length: Math.max(0, Math.floor((text.length - o) / size)) }, (_, i) => o + i * size));
   const blocks = starts.map(block);
   const quiet = (block: string): boolean => {
@@ -340,7 +342,10 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   });
   const joined = (i: number): boolean => i > 0 && runsOn(i - 1) && blocks[i] !== blocks[i - 1]
     && after.get(blocks[i - 1]!)!.size === 1 && before.get(blocks[i]!)!.size === 1;
-  const pieces = new Map<string, { name: string; at: number[]; levels: Uint8Array; blocks: number; ends?: boolean; lead?: Uint8Array }>();
+  /** Of each start of a piece that goes on with another piece without a pause: the start of that piece, and its length in calls. */
+  const goesOn = new Map<number, { from: number; calls: number }>();
+  let latest = { from: 0, end: -1, calls: 0 };
+  const pieces = new Map<string, { name: string; at: number[]; levels: Uint8Array; blocks: number; ends?: boolean; plays: number[]; follows?: boolean }>();
   for (let i = 0, end = 0; i < blocks.length; i = Math.max(end, i + 1)) {
     if (!sounding[i]) continue;
     end = i + 1;
@@ -351,7 +356,7 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
     if (!piece) {
       // Behind the last block of a sound comes what is left of the sound before the next one starts its own grid.
       const next = runsOn(end - 1) ? TAIL : volume ? Math.max(0, Math.min(size, (starts[end] ?? values.length) - starts[end - 1]! - size)) : 0;
-      piece = { name: `s${pieces.size + 1}`, at: [], levels: values.slice(from, from + key.length + next), blocks: end - i };
+      piece = { name: `s${pieces.size + 1}`, at: [], levels: values.slice(from, from + key.length + next), blocks: end - i, plays: [], follows: before.get(blocks[i]!)!.size > 1 };
       pieces.set(blocks[i]!, piece);
     } else if (end - i > piece.blocks) {
       // The first time the piece was cut off by the end of the trace.
@@ -362,26 +367,44 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
     if (early > 0) {
       // The part of a sound that the score can still play when the sound starts before the first call.
       const levels = values.slice(from + Math.round(early * callCycles / period), from + key.length);
-      if (levels.length > period / callCycles && !pieces.has("early")) pieces.set("early", { name: `s${pieces.size + 1}`, at: [0], levels, blocks: end - i });
+      if (levels.length > period / callCycles && !pieces.has("early")) pieces.set("early", { name: `s${pieces.size + 1}`, at: [0], levels, blocks: end - i, plays: [] });
       continue;
     }
     const follows = after.get(blocks[end - 1]!)!;
     piece.ends = (volume || stream.spans !== undefined) && follows.size === 1 && follows.has("");
-    // A piece that starts within a call starts with the call, behind the samples that lie in between, unless other sounds
-    // than the first time can come before it.
-    piece.lead ??= before.get(blocks[i]!)!.size > 1 ? new Uint8Array(0)
-      : values.slice(Math.max(0, from - Math.floor((callOf(cycles[from]!) + 1e-6) % 1 * callCycles / period)), from);
-    const at = Math.round(callOf(cycles[from]!) - piece.lead.length * period / callCycles);
-    if (at >= 0 && piece.at[piece.at.length - 1] !== at) piece.at.push(at);
+    piece.plays.push(from);
+    if (latest.end === from) goesOn.set(from, latest);
+    latest = { from, end: from + (end - i) * size, calls: (end - i) * size * period / callCycles };
   }
+  /** Where the score plays the start of a piece, in calls. */
+  const playedAt = new Map<number, number>();
   for (const piece of pieces.values()) {
+    // A piece that goes on with another one starts where the score ends that one.
+    const callAt = (from: number): number => {
+      const last = goesOn.get(from), played = last && playedAt.get(last.from);
+      return played === undefined ? callOf(cycles[from]!) : played + last!.calls;
+    };
+    // A piece that starts within a call starts with the call, behind the samples that lie in between, unless different
+    // sounds can come before it. The place within the call is the one that most of its starts are close to.
+    const phase = (from: number): number => (callAt(from) + 0.01) % 1;
+    let usual = piece.plays[0]!, best = Infinity;
+    if (!piece.follows) for (const from of piece.plays.slice(0, 64)) {
+      const distance = piece.plays.reduce((sum, other) => { const d = Math.abs(phase(other) - phase(from)); return sum + Math.min(d, 1 - d); }, 0);
+      if (distance < best - 1e-6) { best = distance; usual = from; }
+    }
+    const lead = piece.follows || usual === undefined ? new Uint8Array(0) : values.slice(Math.max(0, usual - Math.floor(phase(usual) * callCycles / period)), usual);
+    for (const from of piece.plays) {
+      const at = Math.round(callAt(from) - lead.length * period / callCycles);
+      playedAt.set(from, at + lead.length * period / callCycles);
+      if (at >= 0 && piece.at[piece.at.length - 1] !== at) piece.at.push(at);
+    }
     if (piece.ends) {
       // The last block is filled up with the value that the stream stops on.
       let length = piece.levels.length;
       while (length > 1 && piece.levels[length - 2] === piece.levels[length - 1]) length -= 1;
       piece.levels = piece.levels.slice(0, length);
     }
-    if (piece.lead?.length) piece.levels = Uint8Array.from([...piece.lead, ...piece.levels]);
+    if (lead.length) piece.levels = Uint8Array.from([...lead, ...piece.levels]);
   }
   // When the memory is short, the whole stream plays at a lower rate, down to the lowest one that still sounds like it.
   const full = Math.min(volume ? FAST_VOLUME_MAX_RATE : 8000, Math.round(clockHz / period));

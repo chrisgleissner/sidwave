@@ -4,7 +4,7 @@
 import test from "#test/runner";
 import assert from "#test/assert";
 import { blockEntries, callGrid, framePartSpacing, onCallGrid, recoverScore } from "../src/reconstruct/recover.ts";
-import { vbiPlayPeriod } from "../src/reconstruct/reconstruct.ts";
+import { reconstructSid, vbiPlayPeriod } from "../src/reconstruct/reconstruct.ts";
 import { buildIr } from "../src/reconstruct/ir.ts";
 import { parseSidwave } from "../src/sidwave.ts";
 import { compileSidwaveBytes } from "../src/sidwaveOps.ts";
@@ -262,4 +262,66 @@ test("a player that silences its voices and then stops writing: the silencing be
   const ir = buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: 60 * FRAME + 5 * 985_248 });
   const score = JSON.stringify(recoverScore(ir, { audible: true, playPeriodCycles: FRAME }).document);
   assert.match(score, /"set":\{"adsr":\[0,0,0,0\]/);
+});
+
+test("a tune whose registers change less than once per frame gets at least one player call per frame", () => {
+  const starts = Array.from({ length: 80 }, (_, k) => 5000 + k * 60_221);
+  const audible = recoverScore(trace(starts, { note: (k) => k }), { audible: true });
+  const rate = audible.document.call_rate;
+  assert.ok(rate >= 50, `${rate} calls per second`);
+  // Whole numbers of player calls lie between two changes.
+  const calls = 60_221 / (985_248 / rate);
+  assert.ok(Math.abs(calls - Math.round(calls)) < 0.01, `${calls} calls between two changes`);
+});
+
+/** A valid SID file for a trace that an engine of the test makes up. */
+function anySid() {
+  return compileSidwaveBytes(parseSidwave(`sidwave: "1.7"
+title: T
+tempo: 125
+instruments: { a: { waveform: saw } }
+voices: [{ id: 1, instrument: a, patterns: { p: { length: 1, groove: "C4 C4 C4 C4" } } }]
+timeline: [{ section: A, bars: 1, layers: { v1: p } }]
+`), { format: "sid", loop: true }).bytes;
+}
+
+test("player calls that lie closer together than the usual pause are separated, and joined again above 480 per second", { timeout: 120_000 }, async () => {
+  // 820 calls per second: the writes of each take 454 cycles, which leaves a pause of about 750 cycles. Every call repeats the
+  // volume and moves the pitch.
+  const records = [];
+  for (let k = 0; k < 820 * 3; k += 1) {
+    const at = 5000 + Math.round(k * 1229.3), freq = 0x1000 + (k % 400) * 8;
+    [[0, freq & 255], [1, freq >> 8], [2, 0], [3, 8], [5, 9], [6, 0xa0], [4, k % 400 === 0 ? 0x40 : 0x41], [24, 15]].forEach(([reg, value], i) => records.push(0, reg, value, at + i * 65));
+  }
+  const engine = { trace: async () => ({ records: Float64Array.from(records), count: records.length / 4, clock: "PAL", horizonCycles: 3 * 985_248, originCycle: 0 }) };
+  const file = anySid();
+  const { score } = await reconstructSid(new Uint8Array(file), { engine, seconds: 3, audible: true });
+  const rate = Number(/^call_rate: ([\d.]+)/m.exec(score)?.[1]);
+  assert.ok(Math.abs(rate - 985_248 / 1229.3 / 2) < 2, `${rate} calls per second`);
+});
+
+test("a first call that lies off the grid of the other calls does not move their rows", () => {
+  // The first call comes half a call early, and the others wander a little around their grid.
+  const starts = Array.from({ length: 200 }, (_, k) => 20_000 + (k + (k ? 0.03 * Math.sin(k) : -0.52)) * FRAME);
+  const grid = callGrid(trace(starts.filter((_, k) => k % 10 !== 5)), 0, undefined, true);
+  // A missing call leaves its row free, whichever way the calls around it wander.
+  assert.deepEqual([...grid.rows].slice(1).map((row) => row - grid.rows[1]), starts.map((_, k) => k).filter((k) => k && k % 10 !== 5).map((k) => k - 1));
+  assert.ok(Math.abs(grid.startOffset) > 0.4 * FRAME && Math.abs(grid.startOffset) < 0.6 * FRAME, `${grid.startOffset}`);
+});
+
+test("a tune with samples that is called a little more often than once per frame keeps its own rate", { timeout: 120_000 }, async () => {
+  const PERIOD = 19_457, writes = [];
+  for (let k = 0; k < 250; k += 1) {
+    const freq = 0x1000 + 64 * (k >> 3);
+    [freq & 255, freq >> 8, 0, 8, k % 8 < 6 ? 0x41 : 0x40, 9, 0].forEach((value, reg) => writes.push([0, reg, value, 5000 + k * PERIOD + 10 * reg]));
+  }
+  for (let i = 0; i < 250 * PERIOD / 125; i += 1) writes.push([0, 24, (i * 7 + (i >> 4)) % 16, 5060 + i * 125]);
+  writes.sort((a, b) => a[3] - b[3]);
+  const engine = { trace: async () => ({ records: Float64Array.from(writes.flat()), count: writes.length, clock: "PAL", horizonCycles: 251 * PERIOD, originCycle: 0 }) };
+  const sid = new Uint8Array(anySid());
+  // The header says that the tune sets its own timer.
+  sid.set([0, 0, 0, 1], 18);
+  const { score } = await reconstructSid(sid, { engine, seconds: 4.9, audible: true });
+  const rate = Number(/^call_rate: ([\d.]+)/m.exec(score)?.[1]);
+  assert.ok(Math.abs(rate - 985_248 / PERIOD) < 0.05, `${rate} calls per second`);
 });

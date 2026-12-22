@@ -9,13 +9,12 @@ import type { TraceResult } from "../engine/types.js";
 
 export const CLOCK: Record<"PAL" | "NTSC", number> = { PAL: 985_248, NTSC: 1_022_727 };
 /**
- * Grid step in seconds. A player that is called 300 times per second changes the pitch every 3.3 ms, so a coarser grid
- * skips values and sees different ones in two equal tunes.
+ * Grid step in seconds. A player that is called 300 times per second changes the pitch every 3.3 ms, and one that is
+ * called 400 times every 2.5 ms, so a coarser grid skips values and sees different ones in two equal tunes.
  */
-export const STEP_SECONDS = 0.0025;
+export const STEP_SECONDS = 0.002;
 /** A stream in the volume register that repeats one value for this long is silent. */
 const HELD_SECONDS = 0.0125;
-const MOVING = -1, UNSEEN = -2;
 /** The number of grid steps that last this long. */
 export const stepsIn = (seconds: number): number => Math.round(seconds / STEP_SECONDS);
 /** Writes to one register closer than this belong to a sample stream, not to a player call. */
@@ -50,6 +49,8 @@ export interface ChipRow {
   volume: Uint8Array;
   /** 1 where the volume register plays a sample stream. */
   stream: Uint8Array;
+  /** The volume around which the samples move by a single step, 255 elsewhere. */
+  faint: Uint8Array;
 }
 
 export interface Onset {
@@ -104,7 +105,7 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
   const voice = (): VoiceRow => ({ freq: new Uint16Array(steps), pulse: new Uint16Array(steps), ctrl: new Uint8Array(steps), ad: new Uint8Array(steps),
     sr: new Uint8Array(steps), env: new Float32Array(steps), peak: new Float32Array(steps), stream: new Uint8Array(steps) });
   const chips = ids.map((): ChipRow => ({ voices: [voice(), voice(), voice()], cutoff: new Uint16Array(steps), resonance: new Uint8Array(steps),
-    route: new Uint8Array(steps), mode: new Uint8Array(steps), volume: new Uint8Array(steps), stream: new Uint8Array(steps) }));
+    route: new Uint8Array(steps), mode: new Uint8Array(steps), volume: new Uint8Array(steps), stream: new Uint8Array(steps), faint: new Uint8Array(steps).fill(255) }));
   const onsets: Onset[][] = ids.flatMap(() => [[], [], []] as Onset[][]);
 
   const regs = ids.map(() => new Uint8Array(32));
@@ -112,8 +113,8 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
   const volumeStream = ids.map(() => -1);
   /** Lowest and highest sample of each voice in each step; the lowest is 255 without samples. */
   const moves = ids.map(() => [0, 1, 2].map(() => ({ low: new Uint8Array(steps).fill(255), high: new Uint8Array(steps) })));
-  /** The value of the volume samples in each step: MOVING for more than one, UNSEEN without samples. */
-  const held = ids.map(() => new Int8Array(steps).fill(UNSEEN));
+  /** Lowest and highest volume sample in each step; the lowest is 255 without samples. */
+  const held = ids.map(() => ({ low: new Uint8Array(steps).fill(255), high: new Uint8Array(steps) }));
 
   /** Advances one envelope to `cycle` with the registers that were valid since its last update. */
   const advance = (c: number, v: number, cycle: number) => {
@@ -152,7 +153,7 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
       if (reg > 24) continue;
       const stream = marks.get(`${c}:${reg}`)![slot[i]!]!;
       if (reg === 24) {
-        if (stream) { volumeStream[c] = cycle; inStream.add(`${c}`); const seen = held[c]!; if (seen[step]! >= 0 || seen[step] === UNSEEN) seen[step] = seen[step] === UNSEEN || seen[step] === (value & 15) ? value & 15 : MOVING; regs[c]![24] = (value & 0xf0) | (regs[c]![24]! & 15); } else regs[c]![24] = value;
+        if (stream) { volumeStream[c] = cycle; inStream.add(`${c}`); const { low, high } = held[c]!; low[step] = Math.min(low[step]!, value & 15); high[step] = Math.max(high[step]!, value & 15); regs[c]![24] = (value & 0xf0) | (regs[c]![24]! & 15); } else regs[c]![24] = value;
         continue;
       }
       if (reg > 20) { regs[c]![reg] = value; continue; }
@@ -211,13 +212,14 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
       if (most - least <= QUIET_STREAM) { row.stream[t] = 0; row.env[t] = 0; row.peak[t] = 0; }
     }
   }));
-  // A stream that repeats one value for longer than a period of its lowest tone is silent and holds that volume.
-  held.forEach((seen, c) => {
+  // A stream that repeats one value for longer than a period of its lowest tone is silent and holds that volume. One that
+  // moves by a single step, such as the last samples of a sound, is faint.
+  held.forEach(({ low, high }, c) => {
     const chip = chips[c]!;
-    for (let from = 0; from < steps;) {
-      let to = from + 1;
-      while (to < steps && seen[to] === seen[from]) to += 1;
-      if (seen[from]! >= 0 && to - from >= stepsIn(HELD_SECONDS)) { chip.stream.fill(0, from, to); chip.volume.fill(seen[from]!, from, to); }
+    for (const range of [1, 0]) for (let from = 0; from < steps;) {
+      let to = from + 1, least = low[from]!, most = high[from]!;
+      if (least < 255) while (to < steps && low[to]! < 255 && Math.max(most, high[to]!) - Math.min(least, low[to]!) <= range) { least = Math.min(least, low[to]!); most = Math.max(most, high[to]!); to += 1; }
+      if (least < 255 && most - least <= range && to - from >= stepsIn(HELD_SECONDS)) { if (range) chip.faint.fill(least, from, to); else { chip.stream.fill(0, from, to); chip.volume.fill(least, from, to); } }
       from = to;
     }
   });

@@ -73,6 +73,16 @@ export function waveName(ctrl: number): string {
 
 const db = (level: number): number => 20 * Math.log10((level + 0.5) / 255.5);
 
+/**
+ * The chip without the faint samples that the other tune does not play: its volume register holds one value there, or has
+ * already reached the end of the sound. Faint samples that both play stay samples.
+ */
+function withoutFaintSamples(chip: ChipRow, other: ChipRow): ChipRow {
+  const stream = chip.stream.slice(), volume = chip.volume.slice();
+  for (let t = 0; t < stream.length; t += 1) if (stream[t] && !other.stream[t] && chip.faint[t] !== 255) { stream[t] = 0; volume[t] = chip.faint[t]!; }
+  return { ...chip, stream, volume };
+}
+
 /** Pairs the onsets of two voices, nearest first in time order. */
 export function matchOnsets(a: Onset[], b: Onset[]): { pairs: Array<[number, number]>; missing: number[]; extra: number[] } {
   const pairs: Array<[number, number]> = [], missing: number[] = [], extra: number[] = [];
@@ -102,15 +112,16 @@ export function compareTimelines(a: Timeline, b: Timeline, models: Array<"6581" 
   const found: Difference[] = [];
   const chips = Math.max(a.chips.length, b.chips.length);
   for (let c = 0; c < chips; c += 1) {
-    const x = a.chips[c], y = b.chips[c];
-    if (!x || !y) {
-      const has = (x ?? y)!;
+    const own = a.chips[c], other = b.chips[c];
+    if (!own || !other) {
+      const has = (own ?? other)!;
       for (let v = 0; v < 3; v += 1) if (has.voices[v]!.env.some((e) => e > SILENT)) {
-        found.push({ class: x ? "missing_note" : "extra_note", voice: c * 3 + v + 1, sid: c + 1, start: 0, end: steps * STEP_SECONDS, amount: 1, unit: "voice", times: 99,
-          original: x ? "plays" : "silent", replica: x ? "silent" : "plays" });
+        found.push({ class: own ? "missing_note" : "extra_note", voice: c * 3 + v + 1, sid: c + 1, start: 0, end: steps * STEP_SECONDS, amount: 1, unit: "voice", times: 99,
+          original: own ? "plays" : "silent", replica: own ? "silent" : "plays" });
       }
       continue;
     }
+    const x = withoutFaintSamples(own, other), y = withoutFaintSamples(other, own);
     const model = models[c] ?? "8580";
     const sounds = (chip: ChipRow, v: number, t: number): boolean => {
       const row = chip.voices[v]!;

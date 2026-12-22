@@ -238,3 +238,60 @@ test("fast samples that contain silence keep their values next to a table that s
   assert.ok(writes.length > 8000, `${writes.length} writes`);
   assert.deepEqual([...new Set(writes.map(({ value }) => value & 15))].sort((a, b) => a - b), [0, 13]);
 });
+
+/** The samples of a definition, one value per nibble. */
+const levelsOf = (block, name) => [...Buffer.from(block.defs[name].b64, "base64")].flatMap((byte) => [byte >> 4, byte & 15]);
+
+/** A stream of one value every 100 cycles with the pauses of a tune whose volume is 9. */
+const streamOf = (values, rest = 9) => ({ sid: 0, period: 100, rest, values: Uint8Array.from(values), cycles: Float64Array.from(values, (_, i) => i * 100) });
+const noise = (n, seed) => Array.from({ length: n }, (_, i) => (i * 7 + (i >> 3) * seed) % 16);
+const CALL = HZ / 50;
+
+test("a value that a sample holds stays until the volume of the pauses returns", () => {
+  const size = Math.round(CALL / 100);
+  for (const blocks of [4, 1]) {
+    const { block } = recoverSamples(streamOf([...Array(size * 4).fill(9), ...noise(size * 2, 3), ...Array(size * blocks).fill(7), ...Array(size * 6).fill(9)]), HZ, CALL, (cycle) => cycle / CALL);
+    const played = block.triggers.reduce((sum, { sample, at }) => sum + at.length * levelsOf(block, sample).filter((value) => value === 7).length, 0);
+    assert.ok(played >= size * 0.97 * blocks * block.rate * 100 / HZ, `${played} samples of 7`);
+  }
+});
+
+test("a recovered sample starts where most of its starts lie within a call", () => {
+  const size = Math.round(CALL / 100), hit = noise(size, 5), values = Array(size * 60).fill(9);
+  // The first start lies half a call later than the others.
+  [4.5, 10, 16, 22, 28, 34, 40].forEach((call) => values.splice(Math.round(call * size), size, ...hit));
+  const { block } = recoverSamples(streamOf(values), HZ, CALL, (cycle) => cycle / CALL);
+  assert.equal(block.triggers.length, 1);
+  assert.deepEqual(block.triggers[0].at.slice(1), [10, 16, 22, 28, 34, 40]);
+  assert.notEqual(levelsOf(block, block.triggers[0].sample)[1], 9);
+});
+
+test("the last value before a pause survives a change of the rate", () => {
+  // Two seconds at one rate, then sounds at 1.7 times that rate that end on 9.
+  const at = [], values = [];
+  let cycle = 1000;
+  for (let i = 0; i < 16_000; i += 1) { at.push(cycle); values.push((i * 7) % 16); cycle += 125; }
+  const ends = [];
+  for (let sound = 0; sound < 5; sound += 1) {
+    cycle += 60_000;
+    for (let i = 0; i < 1000 + sound; i += 1) { at.push(cycle); values.push(i === 999 + sound ? 9 : i % 8); cycle += 73; }
+    ends.push(cycle);
+  }
+  const stream = findSampleStream(volumeTrace(at, (i) => values[i]), HZ);
+  for (const end of ends.slice(0, -1)) {
+    const k = stream.cycles.findIndex((x) => x > end + 20_000);
+    assert.equal(stream.values[k], 9);
+  }
+});
+
+test("a recovered sample that goes on with another one starts where the score ends that one", () => {
+  const size = Math.round(CALL / 100), hit = noise(size, 5), tail = noise(size, 9), values = Array(size * 60).fill(9);
+  // The hit alone starts with a call. Three more start four tenths of a call later and go on with the tail.
+  [4, 8, 12, 16, 20].forEach((call) => values.splice(Math.round((call + 0.05) * size), size, ...hit));
+  [28.4, 34.4, 40.4].forEach((call) => values.splice(Math.round(call * size), 2 * size, ...hit, ...tail));
+  const { block } = recoverSamples(streamOf(values), HZ, CALL, (cycle) => cycle / CALL);
+  assert.deepEqual(block.triggers.map(({ at }) => at), [[4, 8, 12, 16, 20, 28, 34, 40], [29, 35, 41]]);
+  // The tail does not start with the end of the hit once more.
+  const start = Array.from(tail.slice(0, 40));
+  assert.ok(levelsOf(block, block.triggers[1].sample).join().slice(0, 200).includes(start.join().slice(0, 60)), "the tail starts within the first samples");
+});

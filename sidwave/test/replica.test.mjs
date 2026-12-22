@@ -6,6 +6,8 @@ import assert from "#test/assert";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { modelOfScore } from "../src/analyze/music.js";
+import { buildIr } from "../src/reconstruct/ir.js";
+import { recoverScore } from "../src/reconstruct/recover.js";
 import { irOfTrace, reconstructSid } from "../src/reconstruct/reconstruct.js";
 import { guessingProbability } from "../src/replica/abx.js";
 import { findStart, judgeReplica } from "../src/replica/replica.js";
@@ -188,6 +190,17 @@ test("an audible reconstruction keeps a restart that silences the oscillator and
   assert.match(result.score, /test: true/);
   const { report } = await judgeReplica({ bytes: original.bytes }, input(result.score), { seconds: 4, engine, registersOnly: true });
   assert.equal(report.score, 100, JSON.stringify(report.groups.slice(0, 3)));
+});
+
+test("a restart that clears the envelope and then sets that of the next note keeps the cleared envelope", () => {
+  const writes = [];
+  for (let k = 0; k < 480; k += 1) {
+    const at = 5000 + k * 19_656, step = k % 12, cleared = step === 10, note = [4096, 5120][Math.floor(k / 12) % 2];
+    [[0, note & 255], [1, note >> 8], [2, 0], [3, 8], [5, cleared ? 0 : 0x5c], [6, cleared ? 0 : 0xb9], [4, step < 8 ? 0x41 : step < 10 ? 0x40 : 0x08], [24, 15]].forEach(([reg, value], i) => writes.push(0, reg, value, at + i * 10));
+  }
+  const { text } = recoverScore(buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: 482 * 19_656 }), { audible: true });
+  // The two calls stay notes of their own, because one restart has one envelope.
+  assert.doesNotMatch(text, /hard_restart:\n\s+frames: 2/);
 });
 
 test("an audible reconstruction does not share a table that moves on during the release of a note with a changed envelope", { timeout: 120_000 }, async () => {
@@ -396,4 +409,18 @@ test("a slide or a small vibrato that is a few milliseconds ahead is the same, a
   assert.equal(audible(0, wave(4096, 1500), 10), true);
   assert.equal(audible(0, wave(4096, 35), 4), false);
   assert.equal(audible(2, wave(1800, 1500), 1), false);
+});
+
+test("the last samples of a sound that move by a single step are the same as a held volume, and louder ones are not", () => {
+  // A held note, and 0.3 seconds of samples at 8 kHz from 0.5 s on, whose last tenth of a second moves by `depth`.
+  const tune = (depth) => {
+    const writes = [[0, 0], [1, 16], [5, 0], [6, 0xf0], [24, 7], [4, 0x21]].map(([r, v], i) => [0, r, v, 100 + 10 * i]);
+    const start = 492_624, samples = depth ? 2400 : 1600;
+    for (let i = 0; i < samples; i += 1) writes.push([0, 24, i < 1600 ? (i * 5) % 16 : 7 + (i % 16 < 8 ? depth : 0), start + i * 123]);
+    writes.push([0, 24, 7, start + samples * 123]);
+    return buildTimeline({ records: Float64Array.from(writes.flat()), count: writes.length, clock: "PAL", originCycle: 0, horizonCycles: 1.5 * 985_248 }, 1.3);
+  };
+  assert.deepEqual(compareTimelines(tune(1), tune(0), ["8580"]), []);
+  assert.deepEqual(compareTimelines(tune(0), tune(1), ["8580"]), []);
+  assert.ok(compareTimelines(tune(4), tune(0), ["8580"]).some(({ class: kind }) => kind === "sample"));
 });

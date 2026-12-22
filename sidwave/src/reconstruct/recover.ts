@@ -249,6 +249,10 @@ export interface RecoveredScore {
   firstCall: number;
   /** The IR call that is row 0 of the score: firstCall plus the calls written out as `player.start`. */
   rowStart: number;
+  /** Cycles from the first call to the start of its row. */
+  startOffset: number;
+  /** Row of each call of the trace from `firstCall` on, counted from `firstCall`. */
+  rowOfCall: Int32Array;
   /** Rows of the score inside the horizon: player calls of the score's speed (callGrid). */
   rows: number;
   /** The call rate measured over the rows and the residual of placing the calls on the score's player calls. */
@@ -442,6 +446,28 @@ export interface CallGrid {
   joined?: number;
   /** The repeated distances between the rows, in parts of the period, when the tune calls its player at uneven distances. */
   spacing?: number[];
+  /** Cycles from the first call to the start of its row, when the first call lies off the grid that most calls keep. */
+  startOffset?: number;
+}
+
+/** Smallest distance of the first call from the grid of the other calls, in calls, that moves the grid. */
+const LEAST_START_OFFSET = 0.2;
+
+/**
+ * The distance of the first call from the grid that most calls keep, in calls: the median of the distances of all calls from
+ * a grid that starts with the first one. The first call can come at another time than the ones behind it, because the player
+ * is still starting.
+ */
+function startOffset(calls: FrameIr["calls"], from: number, rowCycles: number): number {
+  const phases = calls.slice(from).map((call) => (call.startCycle - calls[from]!.startCycle) / rowCycles).map((at) => at - Math.floor(at));
+  // The phases lie on a circle, so they are measured from the place where most of them are.
+  const bins = new Array<number>(20).fill(0);
+  for (const phase of phases) bins[Math.min(19, Math.floor(phase * 20))]! += 1;
+  const centre = (bins.indexOf(Math.max(...bins)) + 0.5) / 20;
+  const near = phases.map((phase) => phase - centre - Math.round(phase - centre)).sort((a, b) => a - b);
+  const offset = centre + (near[near.length >> 1] ?? 0);
+  const signed = offset - Math.round(offset);
+  return Math.abs(signed) < LEAST_START_OFFSET ? 0 : signed;
 }
 
 /** A spacing of at least this many median periods counts as that many player calls when the gaps are counted. */
@@ -618,7 +644,9 @@ export function unevenSpacing(rows: Int32Array): number[] | undefined {
     const used = hits.flatMap((n, i) => n > rows.length / size / 4 ? [i] : []);
     const outside = hits.reduce((sum, n, i) => used.includes(i) ? sum : sum + n, 0);
     if (used[0] !== 0 || used.length < 2 || used.length === size || outside > 0.01 * rows.length) continue;
-    return used.map((at, i) => (used[i + 1] ?? size) - at);
+    const gaps = used.map((at, i) => (used[i + 1] ?? size) - at);
+    // Equal distances are a slower steady rate.
+    return gaps.every((gap) => gap === gaps[0]) ? undefined : gaps;
   }
   return undefined;
 }
@@ -652,14 +680,16 @@ function onSpacing(rows: Int32Array, spacing: number[]): Int32Array {
 export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number, exactRate = false): CallGrid {
   const calls = ir.calls;
   const n = Math.max(0, calls.length - from);
-  const period = playPeriodCycles ?? measuredPeriod(ir, from, exactRate);
+  const measured = playPeriodCycles ?? measuredPeriod(ir, from, exactRate);
+  // A tune whose registers change less than once per frame has several player calls between two changes.
+  const period = exactRate ? measured / Math.ceil(measured / ir.frameCycles * 0.99) : measured;
   const rate = ir.frameCycles / period;
   const nearest = Math.max(1, Math.round(rate));
   const offGrid = n >= 2 && Math.abs(rate - nearest) > CALL_RATE_TOLERANCE * nearest;
   // A player that never writes on two calls in a row needs a row for each call that writes, not for each player call: the
   // speed of a retimed grid then follows the shortest spacing of those calls (all but COMMON_SPACING_OUTLIERS of them).
   const written = writtenSpacing(ir, from);
-  const sparse = offGrid && written >= GAP_COUNT_MIN_PERIODS * period;
+  const sparse = offGrid && period === measured && written >= GAP_COUNT_MIN_PERIODS * period;
   // With `call_rate` the score calls the player at the tune's own rate.
   const retimed = offGrid && (!exactRate || sparse);
   const speed = retimed ? Math.max(1, Math.ceil(ir.frameCycles / (sparse ? written : period))) : nearest;
@@ -667,8 +697,9 @@ export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number, e
   const rows = new Int32Array(n);
   let maxOffsetCycles = 0;
   let joined = 0;
+  const offset = exactRate && !retimed && n > 1 ? startOffset(calls, from, rowCycles) : 0;
   for (let k = 1; k < n; k++) {
-    const at = (calls[from + k]!.startCycle - calls[from]!.startCycle) / rowCycles;
+    const at = (calls[from + k]!.startCycle - calls[from]!.startCycle) / rowCycles - offset;
     const next = rows[k - 1]! + 1;
     // A player call whose writes form two groups makes two IR calls, and all rows after it would stay one too late. With
     // the exact rate such a call joins the row before it, unless a gate changes there.
@@ -685,13 +716,13 @@ export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number, e
     return {
       speed, callsPerFrame: rate * spacing.length / ticks, playPeriodCycles: period, periodSource: playPeriodCycles === undefined ? "measured" : "header",
       rows: uneven, rowCount, retimed, sparse, rowCycles: rowCycles * ticks / spacing.length, maxOffsetCycles: Math.round(maxOffsetCycles),
-      filledRows: rowCount - (n - joined), spacing, ...(joined ? { joined } : {}),
+      filledRows: rowCount - (n - joined), spacing, ...(joined ? { joined } : {}), ...(offset ? { startOffset: offset * rowCycles } : {}),
     };
   }
   const rowCount = n ? rows[n - 1]! + 1 : 0;
   return {
     speed, callsPerFrame: rate, playPeriodCycles: period, periodSource: playPeriodCycles === undefined ? "measured" : "header",
-    rows, rowCount, retimed, sparse, rowCycles, maxOffsetCycles: Math.round(maxOffsetCycles), filledRows: rowCount - (n - joined), ...(joined ? { joined } : {}),
+    rows, rowCount, retimed, sparse, rowCycles, maxOffsetCycles: Math.round(maxOffsetCycles), filledRows: rowCount - (n - joined), ...(joined ? { joined } : {}), ...(offset ? { startOffset: offset * rowCycles } : {}),
   };
 }
 
@@ -703,7 +734,7 @@ export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number, e
 export function onCallGrid(ir: FrameIr, from: number, grid: CallGrid): FrameIr {
   if (grid.rowCount === grid.rows.length && !grid.joined) return ir;
   const calls = ir.calls.slice(0, from);
-  const base = ir.calls[from]!.startCycle;
+  const base = ir.calls[from]!.startCycle + Math.round(grid.startOffset ?? 0);
   let k = 0;
   for (let row = 0; row < grid.rowCount; row++) {
     const startCycle = base + Math.round(row * grid.rowCycles);
@@ -906,8 +937,8 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
         const silent = track.ctl.subarray(r, start).every((c) => (c & 0xf0) === 0) && (track.ctl[prev.start]! & 0xf0) !== 0;
         if (start - r <= HARD_RESTART_MAX_FRAMES * restartUnit) restart = { ...restart, calls: start - r, ad: rAd, sr: rSr, test, ...(silent ? { silent } : {}) };
       } else if (audible && start - 1 >= tailStart && mute(start - 1)) {
-        // A restart can silence the oscillator and leave the envelope as it is.
-        while (r - 1 >= tailStart && mute(r - 1)) r--;
+        // A restart can silence the oscillator and leave the envelope as it is. One whose envelope changes on the way does not.
+        while (r - 1 >= tailStart && mute(r - 1) && track.ad[r - 1] === rAd && track.sr[r - 1] === rSr) r--;
         const sounded = !mute(Math.max(prev.start, r - 1));
         const bare = track.ctl.subarray(r, start).every((c) => (c & 0xf0) === 0);
         if (sounded && start - r <= HARD_RESTART_MAX_FRAMES * restartUnit) restart = { ...restart, calls: start - r, ad: rAd, sr: rSr, test: (track.ctl[start - 1]! & 8) !== 0, ...(bare ? { silent: true } : {}) };
@@ -2761,7 +2792,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   let patternCount = 0;
   for (const v of (document.voices as Array<{ patterns: object }>)) patternCount += Object.keys(v.patterns).length;
   return {
-    document, text, speed, tempo, callsPerBeat, firstCall, rowStart, rows, tuningCents: tuning.cents,
+    document, text, speed, tempo, callsPerBeat, firstCall, rowStart, startOffset: grid.startOffset ?? 0, rowOfCall: grid.rows, rows, tuningCents: tuning.cents,
     callGrid: {
       speed, callsPerFrame: grid.callsPerFrame, playPeriodCycles: grid.playPeriodCycles, periodSource: grid.periodSource, retimed: grid.retimed, sparse: grid.sparse,
       maxOffsetCycles: grid.maxOffsetCycles, filledRows: grid.filledRows,

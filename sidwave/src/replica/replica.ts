@@ -163,8 +163,9 @@ export function findStart(a: Onset[][], b: Onset[][]): number | undefined {
 
 /** The time of the first sample in the volume register, for tunes whose notes do not give a lag; 0 without one. */
 function firstSample({ chips, steps }: Timeline): number {
-  // One or two steps are the volume writes of the program's start, not a sound.
-  for (let t = 0; t + 3 < steps; t += 1) if (chips.some((chip) => chip.stream.subarray(t, t + 4).every(Boolean))) return t * STEP_SECONDS;
+  // A few milliseconds are the volume writes of the program's start, not a sound.
+  const least = stepsIn(0.01);
+  for (let t = 0; t + least <= steps; t += 1) if (chips.some((chip) => chip.stream.subarray(t, t + least).every(Boolean))) return t * STEP_SECONDS;
   return 0;
 }
 
