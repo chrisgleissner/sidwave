@@ -353,3 +353,19 @@ test("a tune with more sounds than a score can define loses its shortest ones", 
   assert.ok(Math.abs(recovered.dropped - 45 * size * period / hz) < 0.01, `${recovered.dropped} s`);
   assert.ok(recovered.block.triggers.every(({ sample }) => recovered.block.defs[sample]));
 });
+
+test("samples that the envelope of their voice turns down are recovered with that level", () => {
+  // The same sound three times: at sustain 15, at sustain 9 after a fast decay, and at sustain 9 during a slow decay.
+  const hz = 985_248, period = 126, sound = (i) => Math.round(128 + 90 * Math.sin(2 * Math.PI * i / 26)), writes = [], from = [];
+  let cycle = 10_000;
+  for (const [ad, sr] of [[0x00, 0xf0], [0x00, 0x90], [0x0f, 0x90]]) {
+    writes.push(0, 5, ad, cycle - 60, 0, 6, sr, cycle - 50);
+    from.push(cycle);
+    for (let i = 0; i < 6000; i += 1, cycle += period) writes.push(0, 1, sound(i), cycle);
+  }
+  const { values, cycles } = findSampleStream({ records: Float64Array.from(writes), count: writes.length / 4, clock: "PAL", originCycle: 0, horizonCycles: cycle }, hz);
+  const range = (start) => { const part = [...values].filter((_, i) => cycles[i] >= start + 1000 && cycles[i] < start + 700_000); return Math.max(...part) - Math.min(...part); };
+  const [full, low, slow] = from.map(range);
+  assert.ok(Math.abs(low / full - 9 / 15) < 0.02, `${low} of ${full}`);
+  assert.equal(slow, full);
+});

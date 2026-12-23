@@ -104,7 +104,10 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
     if (!changing) list = withoutExtraWrites(records, list, period);
     const found = { sid: Math.floor(key / 32), voice: Math.floor((key % 32) / 7), period };
     const spans = sampleSpans(trace, list, firstSid + found.sid, found.voice, found.period);
-    if (!spans) return { ...found, ...(changing ?? onSampleGrid(records, list, found.period, trace.originCycle)) };
+    if (!spans) {
+      const grid = changing ?? onSampleGrid(records, list, found.period, trace.originCycle);
+      return { ...found, ...grid, values: atSustainLevel(trace, firstSid + found.sid, found.voice, found.period, grid) };
+    }
     const own = list.filter((i) => spans.some(([from, to]) => records[4 * i + 3]! >= from && records[4 * i + 3]! <= to));
     const grid = changing ? voiceOnOneRate(records, own, least, trace.originCycle) : { period, ...onSampleGrid(records, own, period, trace.originCycle) };
     if (!grid) continue;
@@ -112,7 +115,7 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
     // The voice goes back to its notes, so a pause follows the last sound, which can end within a call.
     const end = grid.values.length, pause = Math.ceil(clockHz / 25 / found.period);
     const values = new Uint8Array(end + pause).fill(grid.values[end - 1] ?? 0), cycles = new Float64Array(end + pause);
-    values.set(grid.values);
+    values.set(atSustainLevel(trace, firstSid + found.sid, found.voice, found.period, grid));
     cycles.set(grid.cycles);
     for (let k = end; k < cycles.length; k += 1) cycles[k] = cycles[end - 1]! + (k - end + 1) * found.period;
     return { ...found, spans, values, cycles };
@@ -199,6 +202,30 @@ function sampleSpans({ records, count }: TraceResult, list: number[], sid: numbe
     gate = sounds;
   }
   return attacks >= LEAST_ATTACKS || sounding >= LEAST_SOUNDING ? spans : undefined;
+}
+
+/** The decay rates that reach the sustain level within a twentieth of a second, and the lowest sustain level that is looked at. */
+const FAST_DECAY = 4;
+const LEAST_SUSTAIN = 4;
+
+/**
+ * The samples of a voice with the level of its envelope. A tune can turn a sample down with a short decay to a sustain level
+ * below 15. The player of the score keeps the envelope at its highest level, so the values move less instead, around the one
+ * that gives the middle of the triangle. During a slow decay the level hardly falls and is left as it is.
+ */
+function atSustainLevel({ records, count, originCycle }: TraceResult, sid: number, voice: number, period: number, { values, cycles }: Pick<SampleStream, "values" | "cycles">): Uint8Array {
+  const middle = Math.min(255, 2 ** 14 / runCycles(period)), levels = values.slice();
+  let decay = 15, sustain = 15, next = 0;
+  for (let i = 0; i <= count; i += 1) {
+    if (i < count && (records[4 * i] !== sid || records[4 * i + 1] !== voice * 7 + 5 && records[4 * i + 1] !== voice * 7 + 6)) continue;
+    const until = i < count ? records[4 * i + 3]! - originCycle : Infinity;
+    const gain = decay <= FAST_DECAY && sustain >= LEAST_SUSTAIN ? sustain / 15 : 1;
+    for (; next < levels.length && cycles[next]! < until; next += 1) if (gain < 1) levels[next] = Math.round(middle + (values[next]! - middle) * gain);
+    if (i === count) break;
+    if (records[4 * i + 1] === voice * 7 + 5) decay = records[4 * i + 2]! & 15;
+    else sustain = records[4 * i + 2]! >> 4;
+  }
+  return levels;
 }
 
 /**
