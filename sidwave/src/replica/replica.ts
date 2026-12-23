@@ -234,6 +234,22 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   let phaseHops = 0;
   for (let i = 0; i < perceived.length; i += 1) if (loud[i] && !explained[i] && perceived[i]! <= AUDIBLE_PHASE_DIFFERENCE) { loud[i] = 0; phaseHops += 1; }
   const unexplained = () => perceived.some((_, i) => loud[i] && !explained[i]);
+  // Two chips that play the same high note cancel or add up in one channel, and 0.2 ms between their attacks decide which. With
+  // the chips on two channels a listener does not hear that, and a fault of the replica is still there.
+  if (a.chips.length > 1 && unexplained()) {
+    const stereo = async (input: ReplicaInput) => (await options.audioEngine.render({ ...request(input), sampleRate: HEARING_RATE, model, channels: 2 })).samples;
+    const both = await stereo(original), other = await stereo(replica);
+    // The engine plays the other chip at half the level on each side, which the difference of the two sides removes.
+    const sides = [0, 1].map((side) => {
+      const [m, n] = [both, other].map((samples) => Int16Array.from({ length: samples.length >> 1 }, (_, i) => (samples[2 * i + side]! - samples[2 * i + 1 - side]! / 2) / 1.5)) as [Int16Array, Int16Array];
+      return perceivedDifference(loudness(m, startA, length), loudness(n, startB, length));
+    });
+    for (let i = 0; i < perceived.length; i += 1) {
+      if (!loud[i] || explained[i]) continue;
+      const apart = Math.max(...sides.flatMap((side) => [...side.subarray(Math.max(0, i - 1), i + 2)]));
+      if (apart <= AUDIBLE_PHASE_DIFFERENCE) { loud[i] = 0; phaseHops += 1; }
+    }
+  }
   for (const powerOnDelay of CONTROL_DELAYS) {
     if (!unexplained()) break;
     // The shorter delay moves the whole tune forward; what is left of the shift is less than one sample.

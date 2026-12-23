@@ -595,3 +595,30 @@ test("two slow attacks that pass the silent levels a moment apart sound the same
   none.count -= 1;
   assert.ok(compareTimelines(a, buildTimeline(none, 1), ["8580"]).length > 0);
 });
+
+test("the same high note on two chips is not a difference when only the time between the chips differs", { timeout: 120_000 }, async () => {
+  // Every 32 calls both chips play a triangle of 2.6 kHz, whose period is 374 cycles. The second attack comes 346 cycles and
+  // `turns` of five cycles after the first: two periods with 80 turns, so that the chips add up in one channel, and one and a
+  // half with 43, so that they cancel. With `late` the envelope of the second chip rises 33 ms late.
+  const program = (turns, high = 0xaf, late = false) => {
+    const code = [0xa9, 0x0f, 0x8d, 0x18, 0xd4, 0x8d, 0x18, 0xd5, 0x60];
+    const put = (register, value, page) => [0xa9, value, 0x8d, register, page];
+    const wait = (n) => [0xa2, n, 0xca, 0xd0, 0xfd];
+    const attack = (page, pitch, slow) => [...put(0, 0x74, page), ...put(1, pitch, page), ...(slow ? [...put(6, 0xac, page), ...wait(0x40), ...put(4, 0x11, page)] : [...put(4, 0x11, page), ...wait(0x40), ...put(6, 0xac, page)])];
+    const release = [0xd4, 0xd5].flatMap((page) => [...put(4, 0x10, page), ...put(6, 0xa0, page)]);
+    const start = [...attack(0xd4, 0xaf, false), ...wait(turns), ...attack(0xd5, high, late), 0x60];
+    const play = [0xee, 0x00, 0x20, 0xad, 0x00, 0x20, 0x29, 0x1f, 0xc9, 0x01, 0xd0, start.length, ...start, 0xc9, 0x18, 0xd0, release.length, ...release, 0x60];
+    const header = new Uint8Array(0x7e), view = new DataView(header.buffer);
+    header.set([0x50, 0x53, 0x49, 0x44]);
+    [[4, 3], [6, 0x7c], [10, 0x1000], [12, 0x1000 + code.length], [14, 1], [16, 1], [0x76, 0xa4]].forEach(([at, value]) => view.setUint16(at, value));
+    header[0x7a] = 0x50;
+    header.set([0x00, 0x10], 0x7c);
+    return { bytes: Uint8Array.from([...header, ...code, ...play]) };
+  };
+  const engine = sharedEngine(), run = async (original, replica) => (await judgeReplica(original, replica, { seconds: 4, engine, audioEngine: engine })).report;
+  const shifted = await run(program(80), program(43));
+  assert.equal(shifted.score, 100, JSON.stringify(shifted.groups));
+  const late = await run(program(80, 0x20), program(80, 0x20, true));
+  assert.ok(late.score < 100);
+  assert.equal(late.groups[0].voice, 4);
+});

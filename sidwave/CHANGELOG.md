@@ -21,6 +21,7 @@ SIDWave 1.8 adds the constructs that current SID players use and shorter ways to
 - Audible recovery keeps the full call rate of fast tunes where it can: only the voices that change in most calls change every second call. It also writes the registers directly when `steady_writes` would make more calls late.
 - `hard_restart.start_level` takes effect at once after a note with a slow release. The player wrote the sustain/release of the new note before the gate went on, and the envelope chip then began the attack 33 ms late.
 - Audible recovery tells about 800 player calls per second apart when some of them end shortly before the next one. It took the whole tune for one call before.
+- `replica` compares tunes for several SIDs also with the chips on separate channels. The same high note on two chips cancels or adds up in one channel, depending on 0.2 ms between their attacks, and was reported as a difference.
 - `replica` measures a level difference from the level that counts as silent. Two slow attacks that passed this level a moment apart were reported as a difference of more than 20 dB.
 - `replica` names the voice when an attack begins late although all registers agree, with the time from the gate to the rise of the envelope in both tunes.
 - `hard_restart.wave` accepts every waveform of a wavetable step in 1.8, for example `noise+saw` with `test: true`, which changes the sound of the noise after the attack. Audible recovery writes it when the restart calls of a tune have a waveform of their own.
