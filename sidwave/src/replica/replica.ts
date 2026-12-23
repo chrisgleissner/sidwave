@@ -5,7 +5,7 @@
 // differs, grouped by cause and ordered by how much of it is heard. The report is made for a refinement loop: change
 // the score (or the language), run again, compare `score` and `groups`.
 
-import { attacksOf, lateAttack, type Attack } from "./attacks.js";
+import { envelopeStarts, lateAttack, type Attack } from "./attacks.js";
 import { fasterVoice, stepsOf } from "./changes.js";
 import type { SidEngine, TraceResult } from "../engine/types.js";
 import type { SidClock } from "../engine/types.js";
@@ -273,19 +273,21 @@ export async function judgeReplica(original: ReplicaInput, replica: ReplicaInput
   // What is heard but not seen in the registers is a difference of its own. An attack that begins late is a cause that the
   // order of the writes explains.
   const aligned = unexplained() ? [shift(ta, Math.max(0, -lag)), shift(tb, Math.max(0, lag))] : [];
-  const [attacksA = [], attacksB = []] = aligned.map(attacksOf), [stepsA, stepsB] = aligned.map(stepsOf);
-  const waits = (attack?: Attack): string => attack ? `attack begins ${round(1000 * attack.wait / CLOCK[clock], 1)} ms after the gate` : "";
+  const [startsA, startsB] = aligned.map(envelopeStarts), [stepsA, stepsB] = aligned.map(stepsOf);
+  const waits = (start: Attack | undefined, release: boolean): string => start ? `${release ? "release" : "attack"} begins ${round(1000 * start.wait / CLOCK[clock], 1)} ms after the gate${release ? " goes off" : ""}` : "";
   for (let from = 0; from < perceived.length; from += 1) {
     if (!loud[from] || explained[from]) continue;
     let to = from, peak = from;
     while (to < perceived.length && loud[to] && !explained[to]) { if (perceived[to]! > perceived[peak]!) peak = to; to += 1; }
-    const moment = lateAttack(attacksA, attacksB, (from * hop - ATTACK_BEFORE_SOUND) * CLOCK[clock], to * hop * CLOCK[clock]);
-    // Without a late attack, a voice that one of the tunes changes more often is the cause.
+    const [first, last] = [(from * hop - ATTACK_BEFORE_SOUND) * CLOCK[clock], to * hop * CLOCK[clock]];
+    const attack = lateAttack(startsA!.attacks, startsB!.attacks, first, last);
+    const moment = attack ?? lateAttack(startsA!.releases, startsB!.releases, first, last);
+    // Without a late attack or release, a voice that one of the tunes changes more often is the cause.
     const [begin, end] = [Math.max(0, from * hop - STEPS_AROUND_SOUND), to * hop + STEPS_AROUND_SOUND];
     const faster = moment ? undefined : fasterVoice(stepsA!, stepsB!, begin * CLOCK[clock], end * CLOCK[clock]);
     const voice = moment ? 3 * moment.original.chip + moment.original.voice : faster?.voice;
     const changes = (steps?: number): string => steps === undefined ? "" : `pitch or waveform changes ${Math.round(steps / (end - begin))} times per second`;
-    differences.push({ class: "sound", sid: Math.floor((voice ?? 0) / 3) + 1, ...(voice === undefined ? {} : { voice: voice + 1 }), start: from * hop, end: to * hop, amount: Math.round(perceived[peak]! * 1000) / 1000, unit: "loudness", times: perceived[peak]! / AUDIBLE_PHASE_DIFFERENCE, original: waits(moment?.original) || changes(faster?.original), replica: waits(moment?.replica) || changes(faster?.replica) });
+    differences.push({ class: "sound", sid: Math.floor((voice ?? 0) / 3) + 1, ...(voice === undefined ? {} : { voice: voice + 1 }), start: from * hop, end: to * hop, amount: Math.round(perceived[peak]! * 1000) / 1000, unit: "loudness", times: perceived[peak]! / AUDIBLE_PHASE_DIFFERENCE, original: waits(moment?.original, !attack) || changes(faster?.original), replica: waits(moment?.replica, !attack) || changes(faster?.replica) });
     from = to;
   }
   differences.sort((x, y) => x.start - y.start);

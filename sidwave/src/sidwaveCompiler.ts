@@ -28,9 +28,9 @@ import { buildPulseDictionary, pulseDictionaryCode } from "./sidwave18/pulseDict
 import { gateFirst, HURRIED_CALLS, steadyWrites, steadyWritesCycles } from "./sidwave18/steadyWrites.js";
 import { buildTimedWaveDictionary, buildWaveDictionary, MAX_DICTIONARY_TABLE_PAGES, timedDictionaryCode, WAVE_DICTIONARY_CYCLES, waveDictionaryCode } from "./sidwave18/waveDictionary.js";
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidwave16/instruments.js";
-import { LATE_TURNS, REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, addRegate, regateTurns, regatexCycles } from "./sidwave18/regate.js";
+import { LATE_TURNS, REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, RELATE_OPCODE, LATE_RELEASE_RATES, addRegate, releaseTurns, sustainAfter, regateTurns, regatexCycles } from "./sidwave18/regate.js";
 import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, setWithoutInstrument, tableIdentities } from "./sidwave18/instrumentRecords.js";
-import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_OPCODE, setCycles, type SetContext, type SetEvent } from "./sidwave16/player.js";
+import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_BIT, SET_OPCODE, setCycles, type SetContext, type SetEvent } from "./sidwave16/player.js";
 import { Cpu6502 } from "./sidwaveEmulator.js";
 import { SIDWAVE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidwaveEffects.js";
 import { SongSelect, hasSongSelect, lintSongs, mergeSampleCommands, psidSpeedBits, songDoc } from "./sidwaveSongs.js";
@@ -1397,6 +1397,7 @@ export interface Instrument {
   waveloop?: number;
   pulsetable?: SidwaveRegisterTable;
   filtertable?: SidwaveRegisterTable;
+  releaseStart?: "late" | "at_once";
   restart?: { frames: number; ad: number; sr: number; test: boolean; silent?: boolean; wave?: number; regate?: boolean; adsr?: boolean; off?: number; level?: number; late?: boolean };
 }
 
@@ -1894,7 +1895,7 @@ function arrangeDoubles(
     const target = voices[slot]!;
     if (voice.follow) {
       target.notes = followNotes(doc, voice, voice.follow, voices[sourceSlot]!.notes, pool, timing, { path, slot, cents, sameChip, sid, channels, hasEnv: !!env });
-      target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes, doc.version === "1.8"));
+      target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes, doc.version === "1.8", timing.fps));
       visiting.delete(voice.id);
       resolved.add(voice.id);
       return;
@@ -1921,7 +1922,7 @@ function arrangeDoubles(
         inst: pool.instVariant(inst, envelope ? envelope[0] << 4 | envelope[1] : undefined,
           (sustain << 4) | (envelope?.[3] ?? (inst.sr & 15)), filter) }];
     });
-    target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes, doc.version === "1.8"));
+    target.events.push(...buildVoiceEvents(target.notes, pool.instruments, timing.totalFrames, timing.framesPerBeat, [], cents, timing.clock?.loopFrame, doc.end ? timing.totalFrames : undefined, doc.tuning?.classes, doc.version === "1.8", timing.fps));
     visiting.delete(voice.id);
     resolved.add(voice.id);
   };
@@ -2510,7 +2511,7 @@ function arrangeChip(
   }
   const voices = notes.map((list, v) => ({
     notes: list,
-    events: buildVoiceEvents(list, instruments, totalFrames, framesPerBeat, v === 0 ? globals : [], voicesById.get(v + 1)?.detune, clock?.loopFrame, end ? musicFrames : undefined, doc.tuning?.classes, doc.version === "1.8"),
+    events: buildVoiceEvents(list, instruments, totalFrames, framesPerBeat, v === 0 ? globals : [], voicesById.get(v + 1)?.detune, clock?.loopFrame, end ? musicFrames : undefined, doc.tuning?.classes, doc.version === "1.8", fps),
   }));
 
   if (fenv && typeof fenv.cutoff_base === "string" && !sid?.model) {
@@ -2706,6 +2707,7 @@ function buildInstrument(voice: SidwaveVoice, fx: Record<string, any>, arp: numb
     pulsetable: scaleRegisterTable(fx.pulsetable, factor),
     filtertable: scaleRegisterTable(fx.filtertable, factor, model),
     ...(fx.source_note ? { sourceNote: String(fx.source_note) } : {}),
+    ...(fx.release_start ? { releaseStart: fx.release_start } : {}),
     restart: (fx.hard_restart || speed !== 1) ? {
       frames: (fx.hard_restart?.frames ?? SIDWAVE_HARD_RESTART_FRAMES) * factor,
       ad: ((fx.hard_restart?.adsr?.[0] ?? 0) << 4) | (fx.hard_restart?.adsr?.[1] ?? 0),
@@ -2771,6 +2773,7 @@ export const OP = {
   NOTEX: NOTEX_OPCODE, // index of a pitch behind the 96 semitones
   REGATE: REGATE_OPCODE, // the attack of this call switches the gate off first (1.8)
   REGATEX: REGATEX_OPCODE, // the same with an envelope and a time for the gap, and a start level (1.8)
+  RELATE: RELATE_OPCODE, // the release of this call begins late (1.8)
   INSTF: INSTF_OPCODE, // number of an instrument record, for the instruments behind the direct ones (1.8)
   FILTEROFFSET: 0xeb, // section cutoff offset (signed 24-bit, cutoff x 32), resonance + 1 (0 = table value)
 } as const;
@@ -2778,7 +2781,16 @@ export const OP = {
 // `set` follows the note command of its frame (a legato pitch change) and precedes the sustain writes.
 const ORDER = { gate: 0, filterReset: 1, inst: 2, note: 3, set: 3.5, sustain: 4, filterStart: 5, volume: 6, sample: 7 } as const;
 
-function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], total: number, framesPerBeat: number, globals: GlobalEvent[], cents = 0, loopFrame?: number, gateFrame?: number, classes?: readonly number[], records = false): StreamEvent[] {
+/** Time in which the counter of the envelope surely comes round once: 32768 cycles. */
+const RELEASE_SETTLE_SECONDS = 0.034;
+
+/** Calls from the start of a note to the first step of its wavetable that switches the gate off. */
+function gateStep({ wavetable }: Instrument): number | undefined {
+  const step = wavetable?.findIndex(({ gate }) => gate === false) ?? -1;
+  return step < 1 ? undefined : wavetable!.slice(0, step).reduce((calls, { frames }) => calls + Number(frames ?? 1), 0);
+}
+
+function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], total: number, framesPerBeat: number, globals: GlobalEvent[], cents = 0, loopFrame?: number, gateFrame?: number, classes?: readonly number[], records = false, fps = 50): StreamEvent[] {
   const events: StreamEvent[] = [];
   const wrap = (f: number) => (f >= total && gateFrame === undefined ? f - total + (loopFrame ?? 0) : f);
   let currentInst = -1;
@@ -2803,6 +2815,23 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     } else if (attack?.regate || attack?.level) {
       const { ad, sr } = attack.adsr ? attack : { ad: inst.ad, sr: inst.sr };
       events.push({ frame: n.start, order: ORDER.gate, bytes: attack.adsr || attack.off || attack.level ? [OP.REGATEX, ad, sr, attack.off ?? 0, attack.level ? Math.max(1, attack.level - 2) : 0] : [OP.REGATE] });
+    }
+    if (inst.releaseStart) {
+      // The gate goes off at the end of the note, or before that in the wavetable.
+      const tabled = n.legato || n.sets?.some(({ inst: other }) => other !== undefined) ? undefined : gateStep(inst);
+      const inTable = tabled !== undefined && n.start + tabled < gateOff;
+      const off = inTable ? n.start + tabled : gateOff;
+      const restarts = !inTable && gateOff === hr;
+      if (inTable || (!continues && (nextNote || gateFrame !== undefined || loopNote) && !(restarts && restart?.regate))) {
+        const release = restarts && restart?.frames ? restart.sr & 15 : inst.sr & 15, decay = inst.ad & 15, settle = Math.ceil(RELEASE_SETTLE_SECONDS * fps);
+        if (inst.releaseStart === "late") {
+          if (release <= LATE_RELEASE_RATES) events.push({ frame: wrap(off), order: ORDER.gate - 0.5, bytes: [OP.RELATE, releaseTurns(release)] });
+        } else if (decay > release && !n.sets?.some(({ envelope }) => envelope) && off - settle > n.start + Math.ceil(sustainAfter(inst.ad, inst.sr) / 985_248 * fps)) {
+          // The level stays at the sustain, whatever the decay is. With a decay as fast as the release, the counter is never
+          // past the period of the release when the gate goes off.
+          events.push({ frame: wrap(off - settle), order: ORDER.set, bytes: [SET_OPCODE, SET_BIT.adsr, (inst.ad & 0xf0) | release, inst.sr] });
+        }
+      }
     }
     if (!continues && (nextNote || (gateFrame === undefined && !!loopNote))) {
       if ((restart?.frames || (records && !restart)) && next - n.start <= restartFrames) {
@@ -3173,6 +3202,8 @@ function estimatePlayerCycles(arr: Arrangement, loop: boolean): number {
         if (args[0]! & 1) currentInst = args[1]!;
       } else if (op === OP.REGATEX) {
         add(frame, regatexCycles(args[2]!, args[3]!));
+      } else if (op === OP.RELATE) {
+        add(frame, regatexCycles(args[0]!, 0));
       } else if (op === OP.REGATE) {
         add(frame, REGATE_CYCLES);
       } else if (op === OP.GATEOFF || op === OP.HARDRESTART) {
@@ -4456,7 +4487,7 @@ function buildPlayerAsm(arr: Arrangement, streams: StreamByte[][], loop: boolean
   const filterVars = hasFilterTable ? ["ftpos", "ftleft", "cutlo", "cuthi", "ftres", "fttype", "ftnewer", ...(filterCadence ? ["ftclock"] : []), ...(filterReset ? ["ftinst"] : [] ), ...filterStepVariables(filterSteps)] : [];
   const hasInstx = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTX));
   const hasInstf = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.INSTF));
-  const hasRegate = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.REGATE || bytes[0] === OP.REGATEX));
+  const hasRegate = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.REGATE || bytes[0] === OP.REGATEX || bytes[0] === OP.RELATE));
   const hasNotex = arr.voices.some(({ events }) => events.some(({ bytes }) => bytes[0] === OP.NOTEX));
   const stateBytes = channels * (voiceVars.length + pulseVars.length + filterVars.length) + GLOBAL_VARS.length + Number(hasFilterTable)
     + Number(hasFilterTable && !!arr.chips?.some((chip) => chip.owner !== undefined)) + (arr.chips?.some((chip) => chip.hasOffset) ? 4 : 0);
@@ -4908,7 +4939,7 @@ c_ret:
   }
   if (hasRegate) {
     while (commands.length < OP.REGATE - 0xe0) commands.push("c_loop");
-    commands.push("c_regate", "c_regatex");
+    commands.push("c_regate", "c_regatex", "c_relate");
   }
   for (const name of commands) L.push(`  .byte <(${name}-1), >(${name}-1)`);
 

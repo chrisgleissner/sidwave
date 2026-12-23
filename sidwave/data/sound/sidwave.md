@@ -296,6 +296,7 @@ selects a [built-in instrument](#built-in-instruments).
 | `ring`, `sync` | boolean | false | Ring modulation or hard sync from the [source channel](#several-sids). |
 | `source_note` | note, or `+N` / `-N` | none | Drives the source channel to that pitch while the note sounds. |
 | `hard_restart` | `{ frames, adsr, test, wave, regate, start_level, late_start }` | `{ frames: 2 }` | [Hard restart](#hard-restart). |
+| `release_start` | `at_once`, `late` | none | Since 1.8: when the release begins after the gate goes off. [Release start](#release-start). |
 | `legato`, `portamento` | as in [note objects](#note-objects) | none | Defaults for the instrument's notes; a note's own value wins. |
 | `vibrato`, `slide` | as in [pattern effects](#pattern-effects) | none | Modulation of every note. |
 | `wavetable` | list of steps, or `{ use, step }` | none | [Wavetable](#wavetable). |
@@ -335,6 +336,30 @@ voices:
   - { id: 2, instrument: swell, patterns: { a: { length: 2, groove: "G4" } } }
   - { id: 3, instrument: hat, patterns: { a: { length: 0.5, groove: "C6 C6 G5 C6" } } }
 timeline: [{ bars: 2, layers: { v1: a, v2: a, v3: a } }]
+```
+
+### Release start
+
+The SID counts cycles up to the period of the present envelope rate. A decay is mostly slower than the release behind it, so when the gate goes off the counter is often already past the period of the release. It then counts to 32768 first, and the note holds its level for 33 ms more. Without `release_start`, equal notes end in either way by chance.
+
+| Value | Meaning |
+|---|---|
+| `at_once` | The release begins with the gate. 34 ms before, the player sets a decay as fast as the release, which is not heard because the level stays at the sustain. Notes that have not reached their sustain by then, and notes that change their envelope with `set`, end as without the field. |
+| `late` | The release begins about 33 ms after the gate goes off, which sounds like a slightly longer note. Needs a release of 0 to 8; notes with a slower release end as without the field. |
+
+Both also apply to a gate that the wavetable switches off with `gate: false`.
+
+```yaml
+sidwave: 1.8
+title: Dependable note ends
+tempo: 125
+instruments:
+  crisp: { waveform: pulse, adsr: [1, 8, 10, 4], release_start: at_once }
+  held: { waveform: saw, adsr: [1, 8, 10, 4], release_start: late }
+voices:
+  - { id: 1, instrument: crisp, patterns: { a: { length: 0.5, groove: "C4 . E4 . G4 . C5 ." } } }
+  - { id: 2, instrument: held, patterns: { a: { length: 0.5, groove: "C3 . G3 . C3 . G3 ." } } }
+timeline: [{ bars: 2, layers: { v1: a, v2: a } }]
 ```
 
 ### Wavetable

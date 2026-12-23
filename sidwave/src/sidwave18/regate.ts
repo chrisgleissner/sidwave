@@ -12,6 +12,8 @@
 export const REGATE_OPCODE = 0xf3;
 /** The same with attack/decay and sustain/release for the gap, its length and the start level. */
 export const REGATEX_OPCODE = 0xf4;
+/** The release of this call begins late: turns of the waiting loop with the slowest release before the real one is written. */
+export const RELATE_OPCODE = 0xf5;
 export const REGATE_CYCLES = 130;
 /** Cycles of one turn of a waiting loop, which is also a level of the fastest attack. */
 export const REGATE_LOOP_CYCLES = 9;
@@ -29,6 +31,21 @@ export const regatexCycles = (off: number, level: number): number => 420 + REGAT
 
 /** Turns of the waiting loop between the slowest release and the gate of an attack that begins late. */
 export const LATE_TURNS = 4;
+
+/** Cycles per envelope step for each rate of an attack, a decay and a release. */
+const PERIODS = [9, 32, 63, 95, 149, 220, 267, 313, 392, 977, 1954, 3126, 3907, 11_720, 19_532, 31_251];
+/** Release rates that a decay can make late: the counter has to pass their period while the player waits. */
+export const LATE_RELEASE_RATES = 8;
+
+/** Turns of the waiting loop until the counter of the envelope is past the period of a release. */
+export const releaseTurns = (release: number): number => Math.ceil(PERIODS[release]! / REGATE_LOOP_CYCLES) + 1;
+
+/** Cycles from the gate to the sustain level. */
+export function sustainAfter(ad: number, sr: number): number {
+  let cycles = 255 * PERIODS[ad >> 4]!;
+  for (let level = 255; level > (sr >> 4) * 17; level -= 1) cycles += PERIODS[ad & 15]! * (level > 93 ? 1 : level > 54 ? 2 : level > 26 ? 4 : level > 14 ? 8 : level > 6 ? 16 : 30);
+  return cycles;
+}
 
 const hex = (value: number): string => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
 
@@ -106,7 +123,7 @@ ${name}_joined:
 const routine = (name: string, value: (register: number) => string, store: (register: number) => string, join = false): string => `
 ${name}:
 ${value(4)}  lsr a
-  bcc ${name}_end
+  bcc ${name}_off_now
   asl a
 ${store(4)}  lda v_regate,x
   bpl ${name}_end
@@ -125,6 +142,13 @@ ${wait(`${name}_on`)}${value(5)}${store(5)}${value(6)}${store(6)}${name}_end:
   lda #0
   sta v_regate,x
   rts
+${name}_off_now:
+  lda v_regate,x
+  cmp #2
+  bne ${name}_end
+${value(6)}  ora #$0F
+${store(6)}${value(4)}${store(4)}  lda v_rgoff,x
+${wait(`${name}_late`)}${value(6)}${store(6)}  jmp ${name}_end
 `;
 
 /**
@@ -156,6 +180,11 @@ export function addRegate(code: string, channels: number, chips?: readonly numbe
   jsr fetch
   sta v_rgon,x
   lda #$80
+  bne rg_mark
+c_relate:
+  jsr fetch
+  sta v_rgoff,x
+  lda #2
   bne rg_mark
 c_regate:
   lda v_ctrl,x

@@ -142,6 +142,8 @@ interface Track {
   again: Uint8Array;
   /** What shapes the attack of a call within the call. */
   attacks: Map<number, IrAttack>;
+  /** Calls in which the gate goes off, with whether the release begins late. */
+  releases: Map<number, boolean>;
   freq: Uint16Array;
   pw: Uint16Array;
   ad: Uint8Array;
@@ -177,6 +179,8 @@ interface NoteSegment {
   continues?: true;
   /** Envelope changes inside the note that leave its tables running, at calls from its start: written as ties with `set.adsr`. */
   envelope?: Array<{ at: number; ad: number; sr: number }>;
+  /** Whether the release begins 33 ms after the gate goes off or at once (SIDWave 1.8 `release_start`). */
+  release?: "late" | "at_once";
   /** The ADSR changes where this segment begins. */
   setsAdsr?: true;
   start: number;
@@ -236,6 +240,7 @@ interface InstrumentDef {
   restart: RestartInfo;
   /** The change of the pulse width from the last call of the note before, for a program whose widths are relative. */
   carry?: number;
+  release?: "late" | "at_once";
   yaml: Record<string, unknown>;
 }
 
@@ -901,14 +906,16 @@ function extractTracks(ir: FrameIr, first: number): Track[] {
     for (let voice = 0; voice < 3; voice++) {
       const t: Track = {
         sid, voice,
-        ctl: new Uint8Array(n), again: new Uint8Array(n), attacks: new Map(), freq: new Uint16Array(n), pw: new Uint16Array(n), ad: new Uint8Array(n), sr: new Uint8Array(n),
+        ctl: new Uint8Array(n), again: new Uint8Array(n), attacks: new Map(), releases: new Map(), freq: new Uint16Array(n), pw: new Uint16Array(n), ad: new Uint8Array(n), sr: new Uint8Array(n),
         cutoff: new Uint16Array(n), route: new Uint8Array(n), mode: new Uint8Array(n),
       };
       const o = voice * 7;
       for (let k = 0; k < n; k++) {
-        const { regs: r, control, attacks } = ir.calls[first + k]!.sids[sid]!;
+        const { regs: r, control, attacks, releases } = ir.calls[first + k]!.sids[sid]!;
         const attack = attacks?.[voice as 0 | 1 | 2];
         if (attack) t.attacks.set(k, attack);
+        const release = releases?.[voice as 0 | 1 | 2];
+        if (release !== undefined) t.releases.set(k, release);
         const off = control[voice]!.findIndex((value) => !(value & 1));
         if (off >= 0 && r[o + 4]! & 1 && k && t.ctl[k - 1]! & 1) t.again[k] = 1;
         t.ctl[k] = r[o + 4]!;
@@ -953,9 +960,10 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
       const slow = track.ad[start]!;
       for (let k = start; k < n && track.ad[k] === slow && track.ctl[k]! & 1 && (k === start || !starts.includes(k)); k++) track.ad[k] = shaped.rate! << 4 | (slow & 15);
     } else if (shaped?.level) restart.level = Math.min(MAX_START_LEVEL, Math.max(4, 4 * Math.round(shaped.level / 4)));
-    // A gate that goes on before the envelope is written starts its attack at once, whatever the counter of the envelope says.
+    // A gate that goes on with the fastest attack, before the envelope is written, starts at once when the counter of the
+    // envelope is below 9. It is after the fastest release. After a slower one, the fastest attack would miss it more often.
     if (shaped?.late) restart.late = true;
-    else if (shaped?.late === false && !shaped.level && track.ad[start]! >> 4 <= FASTEST_RATES) restart.level = 1;
+    else if (shaped?.late === false && !shaped.level && track.ad[start]! >> 4 <= FASTEST_RATES && start > 0 && !(track.sr[start - 1]! & 15)) restart.level = 1;
     if (i > 0 && audible && track.again[start]) {
       restart.regate = true;
       if (shaped?.off && !shaped.late) Object.assign(restart, { off: Math.min(MAX_REGATE_CYCLES, 100 * Math.round(shaped.off.cycles / 100)), ad: shaped.off.ad, sr: shaped.off.sr });
@@ -987,6 +995,8 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
       start, gateOff, entryEnd: n, restart, length: 0, midi: 60, ad: track.ad[start]!, sr: track.sr[start]!,
       program: [], pitchApprox: false, instrument: -1, freqs: [], modulated: false, ...(lead && i === 0 ? { lead: true } : {}),
     };
+    const release = audible ? track.releases.get(gateOff) : undefined;
+    if (release !== undefined) seg.release = release ? "late" : "at_once";
     segs.push(seg);
   }
   // A hard restart that is already running at the end of the trace belongs to a note after the horizon. The note is
@@ -1418,7 +1428,7 @@ function carryPulseWidths(segsByTrack: NoteSegment[][], tracks: Track[]): void {
     const first = seg.program[0];
     if (!first) return;
     const { restart: r } = seg;
-    const base = [seg.ad, seg.sr, r.calls, r.ad, r.sr, r.test, r.silent, r.wave, r.regate, r.off, r.level, r.late, seg.continues];
+    const base = [seg.ad, seg.sr, r.calls, r.ad, r.sr, r.test, r.silent, r.wave, r.regate, r.off, r.level, r.late, seg.release, seg.continues];
     const calls = seg.program.map(({ pw, reg, ...call }) => [Object.values(call), reg, relative(pw, first.pw)]);
     const key = JSON.stringify([base, calls]);
     programs.add(`${first.pw}:${key}`);
@@ -1686,7 +1696,7 @@ const FRACTION_STEPS = 6;
 const PULSE_WIDTH_ONE = 0.00025;
 
 function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, restart: RestartInfo, speed: number,
-  gap: { unsupported: Array<{ kind: string; detail: string }>; filterRecovered?: boolean }, vibrato?: VibratoFit, regSteps = false, carry?: number): Record<string, unknown> {
+  gap: { unsupported: Array<{ kind: string; detail: string }>; filterRecovered?: boolean }, vibrato?: VibratoFit, regSteps = false, carry?: number, release?: "late" | "at_once"): Record<string, unknown> {
   const first = program[0]!;
   const inst: Record<string, unknown> = {};
   const name = waveName(first.wave);
@@ -1776,6 +1786,7 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
     else if (restart.level) hr.start_level = restart.level;
     inst.hard_restart = hr;
   }
+  if (release) inst.release_start = release;
   // A step without `ring` or `sync` takes the setting of the instrument, so a step that turns one off has to say so.
   for (const step of (inst.wavetable ?? []) as Array<Record<string, unknown>>) {
     if (inst.ring && !step.ring) step.ring = false;
@@ -2641,7 +2652,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const groups = new Map<string, NoteSegment[]>();
   for (const seg of allSegs) {
     const r = seg.restart;
-    const key = `${seg.ad}:${seg.sr}:${r.calls}:${r.ad}:${r.sr}:${r.test}:${r.silent ?? false}:${r.wave ?? 0}:${r.regate ?? false}:${r.off ?? 0}:${r.level ?? 0}:${r.late ?? false}:${seg.program[0]?.wave}:${seg.continues ?? false}:${seg.carry ?? ""}`;
+    const key = `${seg.ad}:${seg.sr}:${r.calls}:${r.ad}:${r.sr}:${r.test}:${r.silent ?? false}:${r.wave ?? 0}:${r.regate ?? false}:${r.off ?? 0}:${r.level ?? 0}:${r.late ?? false}:${seg.release ?? ""}:${seg.program[0]?.wave}:${seg.continues ?? false}:${seg.carry ?? ""}`;
     const list = groups.get(key);
     if (list) list.push(seg);
     else groups.set(key, [seg]);
@@ -2661,7 +2672,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
       let rep = bucket.find((r) => isPrefix(seg.program, r.program) && (r.program.length === seg.program.length || !options.audible || (reaches(r.program) && holdsAfter(seg, r.program, speed))));
       if (!rep) {
         rep = { program: seg.program, defIndex: defs.length };
-        defs.push({ name: "", program: seg.program, ad: seg.ad, sr: seg.sr, restart: seg.restart, ...(seg.carry === undefined ? {} : { carry: seg.carry }), yaml: {} });
+        defs.push({ name: "", program: seg.program, ad: seg.ad, sr: seg.sr, restart: seg.restart, ...(seg.carry === undefined ? {} : { carry: seg.carry }), ...(seg.release ? { release: seg.release } : {}), yaml: {} });
         bucket.push(rep);
       }
       seg.instrument = rep.defIndex;
@@ -2687,7 +2698,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   // instruments and the simplification level (3 levels); objective: most notes fully kept; deterministic, no work budget needed (linear in the instruments).
   const budgetGap = { unsupported: [] as Array<{ kind: string; detail: string }>, filterRecovered: false };
   // An instrument with notes whose pitch no equal-temperament note explains gets exact `reg` pitch steps; a vibrato fit that succeeds later replaces them.
-  const fullYaml = renamed.map((def, i) => buildInstrumentYaml(def.program, def.ad, def.sr, def.restart, speed, budgetGap, undefined, usesRegSteps(def, membersOf[i]!), def.carry));
+  const fullYaml = renamed.map((def, i) => buildInstrumentYaml(def.program, def.ad, def.sr, def.restart, speed, budgetGap, undefined, usesRegSteps(def, membersOf[i]!), def.carry, def.release));
   const sizes = fullYaml.map((y) => ({
     wave: Array.isArray(y.wavetable) ? (y.wavetable as unknown[]).length : 0,
     pulse: y.pulsetable ? ((y.pulsetable as { steps: unknown[] }).steps.length) : 0,
@@ -2761,7 +2772,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     const vibrato = fitVibrato(members, tune, ir.clockHz, speed, frameRate * speed);
     if (vibrato) {
       const def = renamed[i]!;
-      finalYaml[fi] = buildInstrumentYaml(def.program, def.ad, def.sr, def.restart, speed, budgetGap, vibrato, false, def.carry);
+      finalYaml[fi] = buildInstrumentYaml(def.program, def.ad, def.sr, def.restart, speed, budgetGap, vibrato, false, def.carry, def.release);
       finalDefs[fi]!.yaml = finalYaml[fi]!;
     } else {
       const track = used[segsByTrack.findIndex((list) => list.includes(modulated))]!;

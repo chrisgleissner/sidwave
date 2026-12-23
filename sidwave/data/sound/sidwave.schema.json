@@ -751,6 +751,7 @@
         "wave": { "type": "string", "enum": ["pulse", "saw", "sawtooth", "tri", "triangle", "noise", "tri+pulse", "saw+pulse", "tri+saw", "tri+saw+pulse"], "description": "Alias of waveform." },
         "detune": { "type": "number", "minimum": -100, "maximum": 100, "description": "Since 1.8: cents added to every note." },
         "gate_off": { "$ref": "#/$defs/gateOff" },
+        "release_start": { "enum": ["at_once", "late"], "description": "Since 1.8: the release begins with the gate, or about 33 ms after the gate goes off." },
         "ring": { "type": "boolean", "description": "Ring modulation bit in every note of the instrument." },
         "sync": { "type": "boolean", "description": "Hard sync bit in every note of the instrument." },
         "adsr": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 15 }, "minItems": 4, "maxItems": 4 },

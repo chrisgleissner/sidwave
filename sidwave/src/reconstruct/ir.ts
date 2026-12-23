@@ -33,6 +33,8 @@ export interface IrSidState {
   control: [number[], number[], number[]];
   /** What the call did to the envelope of a voice around its attack; only for voices where the order of the writes matters. */
   attacks?: Partial<Record<0 | 1 | 2, IrAttack>>;
+  /** For each voice whose gate goes off in the call: whether the envelope began to fall 33 ms later or at once, where the player has to be told. */
+  releases?: Partial<Record<0 | 1 | 2, boolean>>;
 }
 
 /** An attack that is shaped within its call. */

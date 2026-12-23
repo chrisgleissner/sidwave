@@ -26,12 +26,22 @@ export interface Attack {
   late: boolean;
 }
 
+/** A release counts when the note is above this level, and when its rate takes less than this many cycles for a step. */
+const HEARD_LEVEL = 20, SLOW_RELEASE = 4_000;
+
 /** All attacks of a trace in the order of their gates. An attack whose gate goes off before the envelope rises is left out. */
-export function attacksOf(trace: Pick<TraceResult, "records" | "count" | "originCycle">): Attack[] {
+export const attacksOf = (trace: Pick<TraceResult, "records" | "count" | "originCycle">): Attack[] => envelopeStarts(trace).attacks;
+
+/**
+ * The attacks of a trace, and its releases, which have the same fields: `cycle` is when the gate goes off and `wait` the time
+ * until the envelope begins to fall. A decay is mostly slower than the release behind it, so its counter is often past the
+ * period of the release, and the note then holds its level for 33 ms more.
+ */
+export function envelopeStarts(trace: Pick<TraceResult, "records" | "count" | "originCycle">): { attacks: Attack[]; releases: Attack[] } {
   const { records, count, originCycle } = trace;
   const voices = new Map<number, ReturnType<typeof fresh>>();
-  const fresh = (chip: number, voice: number) => ({ chip, voice, ctrl: 0, ad: 0, sr: 0, attack: false, level: 0, counter: 0, slow: 0, at: originCycle, on: -1, from: 0 });
-  const attacks: Attack[] = [];
+  const fresh = (chip: number, voice: number) => ({ chip, voice, ctrl: 0, ad: 0, sr: 0, attack: false, level: 0, counter: 0, slow: 0, at: originCycle, on: -1, off: -1, from: 0 });
+  const attacks: Attack[] = [], releases: Attack[] = [];
   const chips: number[] = [];
   const advance = (v: ReturnType<typeof fresh>, cycle: number): void => {
     const gate = v.ctrl & 1;
@@ -41,6 +51,10 @@ export function attacksOf(trace: Pick<TraceResult, "records" | "count" | "origin
       if (v.at + wait > cycle) { v.counter += cycle - v.at; v.at = cycle; return; }
       v.at += wait;
       v.counter = 0;
+      if (!gate && v.off >= 0) {
+        if (period < SLOW_RELEASE) releases.push({ chip: v.chip, voice: v.voice, cycle: v.off - originCycle, wait: v.at - v.off, late: v.at - v.off > COUNTER_CYCLES / 2 });
+        v.off = -1;
+      }
       if (gate && v.attack) {
         v.slow = 0;
         v.level = Math.min(255, v.level + 1);
@@ -65,18 +79,20 @@ export function attacksOf(trace: Pick<TraceResult, "records" | "count" | "origin
     if (register % 7 === 5) v.ad = value;
     else if (register % 7 === 6) v.sr = value;
     else {
-      if (value & 1 && !(v.ctrl & 1)) { v.attack = true; v.on = v.at; v.from = v.level; } else if (!(value & 1)) v.on = -1;
+      if (value & 1 && !(v.ctrl & 1)) { v.attack = true; v.on = v.at; v.from = v.level; v.off = -1; }
+      else if (!(value & 1)) { v.on = -1; if (v.ctrl & 1 && v.level > HEARD_LEVEL) v.off = v.at; }
       v.ctrl = value;
     }
   }
   chips.sort((x, y) => x - y);
-  return attacks.map((attack) => ({ ...attack, chip: chips.indexOf(attack.chip) })).sort((x, y) => x.cycle - y.cycle);
+  const ordered = (starts: Attack[]): Attack[] => starts.map((start) => ({ ...start, chip: chips.indexOf(start.chip) })).sort((x, y) => x.cycle - y.cycle);
+  return { attacks: ordered(attacks), releases: ordered(releases) };
 }
 
 /** Gates of one note in two tunes are at most this far apart, and attacks that differ by less sound the same (cycles). */
 const SAME_NOTE = 8_000, LATE_ATTACK = 5_000;
 
-/** The attack from cycle `from` to `to` that begins at the most different time in the two tunes. */
+/** The attack or release from cycle `from` to `to` that begins at the most different time in the two tunes. */
 export function lateAttack(a: readonly Attack[], b: readonly Attack[], from: number, to: number): { original: Attack; replica: Attack } | undefined {
   let worst: { original: Attack; replica: Attack } | undefined;
   for (const original of a) {

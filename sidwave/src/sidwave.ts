@@ -638,7 +638,7 @@ export const tickShare = (spacing: number[] | undefined): number => spacing ? sp
 
 const TOP_LEVEL_KEYS = new Set(["tables", "tracks", "call_spacing", "player", "tuning", "global_table", "sidwave", "title", "author", "tempo", "mode", "length_bars", "global_fx", "voices", "timeline", "instruments", "speed", "call_rate", "meter", "sids", "cpu", "samples", "kit", "sections", "loop_to", "accent", "end", "swing", "swing_unit", "songs", "effects", "sampler"]);
 const VOICE_KEYS = new Set(["id", "sid", "channel", "name", "waveform", "pulse_width", "adsr", "patterns", "instrument", "echo", "unison", "detune", "level", "role", "center", "follow"]);
-const INSTRUMENT_KEYS = new Set(["waveform", "wave", "adsr", "pulse_width", "hard_restart", "wavetable", "loop", "pulsetable", "filtertable", "vibrato", "slide", "portamento", "legato", "ring", "sync", "source_note", "detune", "gate_off"]);
+const INSTRUMENT_KEYS = new Set(["waveform", "wave", "adsr", "pulse_width", "hard_restart", "wavetable", "loop", "pulsetable", "filtertable", "vibrato", "slide", "portamento", "legato", "ring", "sync", "source_note", "detune", "gate_off", "release_start"]);
 
 /**
  * The keys that the parser accepts at the top level of a score, in a SID voice and in an instrument. A voice with `digi`
@@ -1173,6 +1173,8 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
     const inst = { ...(value as Record<string, any>) };
     if (inst.source_note !== undefined && !validTablePitch(inst.source_note)) throw new SidwaveValidationError(path + "." + name + ".source_note", "expected a note or signed semitone offset");
     if (inst.detune !== undefined) inst.detune = requireNumber(inst.detune, `${path}.${name}.detune`, { min: -100, max: 100 });
+    if (inst.release_start !== undefined && currentVersion !== "1.8") throw new SidwaveValidationError(`${path}.${name}.release_start`, "needs sidwave: 1.8");
+    if (inst.release_start !== undefined && inst.release_start !== "at_once" && inst.release_start !== "late") throw new SidwaveValidationError(`${path}.${name}.release_start`, "expected at_once or late");
     if (inst.gate_off !== undefined) inst.gate_off = requireNumber(inst.gate_off, `${path}.${name}.gate_off`, { min: 0, max: 255, integer: true });
     if (inst.legato !== undefined && typeof inst.legato !== "boolean") throw new SidwaveValidationError(`${path}.${name}.legato`, "expected a boolean");
     if (inst.portamento !== undefined) inst.portamento = parsePortamento(inst.portamento, `${path}.${name}.portamento`);

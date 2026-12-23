@@ -6,7 +6,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
-import { reconstructSid } from "../src/reconstruct/reconstruct.js";
+import { differentStarts, reconstructSid } from "../src/reconstruct/reconstruct.js";
 import { judgeReplica } from "../src/replica/replica.js";
 import { attacksOf } from "../src/replica/attacks.js";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
@@ -218,4 +218,27 @@ test("the start of each attack is recovered from a tune with samples", { timeout
   const [own, again] = [late(await waits(sid)), late(await waits(bytesOf(yaml)))];
   assert.ok(own.includes(true) && own.includes(false));
   assert.deepEqual(again.slice(0, own.length - 1), own.slice(0, again.length).slice(0, own.length - 1));
+});
+
+test("attacks of the score that begin on the other side than in the tune are found at any lag", () => {
+  const attack = (cycle, late, voice = 0) => ({ chip: 0, voice, cycle, wait: late ? 33_000 : 300, late });
+  const own = [attack(1_000, false), attack(41_000, true), attack(90_000, false), attack(90_000, true, 1), attack(200_000, true)];
+  const others = own.map((each, i) => ({ ...each, cycle: each.cycle + 25_000 + 40 * i, late: i === 1 || i === 3 ? !each.late : each.late })).slice(0, 4);
+  assert.deepEqual(differentStarts(own, others), [own[1], own[3]]);
+  assert.deepEqual(differentStarts(own, []), []);
+});
+
+test("a tune without samples whose attacks begin late is recovered with late attacks", { timeout: 120_000 }, async () => {
+  // Every second note begins late. The registers alone do not say so, and the score starts at another state of the counter.
+  const text = score({ frames: 2 }, { length: 0.5, adsr: [2, 9, 8, 6] });
+  const doc = YAML.parse(text), [name] = Object.keys(doc.instruments);
+  doc.instruments.late = { ...doc.instruments[name], waveform: "tri", hard_restart: { frames: 2, late_start: true } };
+  doc.voices = [{ id: 1, instrument: name, patterns: { a: { length: 0.5, groove: "C4 E4@late G4 C5@late" } } }];
+  doc.timeline = [{ bars: 3, layers: { v1: "a" } }];
+  const sid = bytesOf(YAML.stringify(doc)), late = (list) => list.map((wait) => wait > 20);
+  const { score: yaml } = await reconstructSid(sid, { engine: sharedEngine(), seconds: 4, audible: true });
+  const [own, again] = [late(await waits(sid)), late(await waits(bytesOf(yaml)))], n = Math.min(own.length, again.length) - 1;
+  assert.ok(n > 6 && own.includes(true));
+  assert.match(yaml, /late_start: true/);
+  assert.deepEqual(again.slice(0, n), own.slice(0, n));
 });

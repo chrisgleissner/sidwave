@@ -5,7 +5,7 @@
 // reconstructSid: trace a SID tune, recover a SIDWave score, compile it, trace it again and compare the two
 // traces call by call (F-diff).
 
-import { attacksOf, type Attack } from "../replica/attacks.js";
+import { attacksOf, envelopeStarts, type Attack } from "../replica/attacks.js";
 import { WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import YAML from "yaml";
 import { formatSidwave } from "../format/sidwaveFormat.js";
@@ -16,7 +16,7 @@ import { compileSidwaveBytes } from "../sidwaveOps.js";
 import { checkSidwaveCompiles, lateCallShare } from "../sidwaveCompiler.js";
 import { psidClock, type SidEngine, type TraceResult } from "../engine/libsidplayfp.js";
 import { fdiff, REGISTER_CLASSES, type FDiffResult, type RegisterClass } from "./fdiff.js";
-import { buildIr, joinBusyVoices, joinCalls, type FrameIr, type IrOptions, type IrClock } from "./ir.js";
+import { buildIr, joinBusyVoices, joinCalls, type FrameIr, type IrCall, type IrOptions, type IrClock } from "./ir.js";
 import { CALL_RATE_TOLERANCE, callGrid, leadingCalls, recoverScore, turned, withGlobalTable, type LanguageExtension, type RecoveredScore, type RecoverOptions, type UnsupportedFeature } from "./recover.js";
 
 /** What a user needs to know about a recovered score that does not fit one call period at 1 MHz. */
@@ -452,16 +452,67 @@ function usualOrder({ records, count }: Pick<TraceResult, "records" | "count">, 
   return 2 * found[1].filterFirst > found[1].times ? ["filter", ...voices] : [...voices, "filter"];
 }
 
-/** The calls, where each attack says whether it began at once or 33 ms late. */
-export function withAttackStarts(ir: FrameIr, attacks: readonly Attack[], originCycle: number): FrameIr {
+/** The calls, where each of the attacks and releases says whether it began at once or 33 ms late. */
+export function withEnvelopeStarts(ir: FrameIr, attacks: readonly Attack[], releases: readonly Attack[], originCycle: number): FrameIr {
   const calls = ir.calls.map((call) => ({ ...call, sids: call.sids.map((sid) => ({ ...sid })) }));
-  let at = 0;
-  for (const { chip, voice, cycle, late } of [...attacks].sort((a, b) => a.cycle - b.cycle)) {
-    while (at + 1 < calls.length && calls[at + 1]!.startCycle <= cycle + originCycle) at += 1;
-    const sid = calls[at]?.sids[chip];
-    if (sid) sid.attacks = { ...sid.attacks, [voice]: { ...sid.attacks?.[voice as 0 | 1 | 2], late } };
-  }
+  const each = (starts: readonly Attack[], tell: (sid: IrCall["sids"][number], voice: 0 | 1 | 2, late: boolean) => void): void => {
+    let at = 0;
+    for (const { chip, voice, cycle, late } of [...starts].sort((a, b) => a.cycle - b.cycle)) {
+      while (at + 1 < calls.length && calls[at + 1]!.startCycle <= cycle + originCycle) at += 1;
+      const sid = calls[at]?.sids[chip];
+      if (sid) tell(sid, voice as 0 | 1 | 2, late);
+    }
+  };
+  each(attacks, (sid, voice, late) => { sid.attacks = { ...sid.attacks, [voice]: { ...sid.attacks?.[voice], late } }; });
+  each(releases, (sid, voice, late) => { sid.releases = { ...sid.releases, [voice]: late }; });
   return { ...ir, calls };
+}
+
+/** Attacks and releases on the wrong side that are worth a second recovery. */
+const LEAST_WRONG_STARTS = 4;
+/** Recoveries that correct them. */
+const START_ROUNDS = 4;
+/** Cycles that an attack of the score can be away from the one of the tune, and attacks whose distances are tried as the lag. */
+const SAME_ATTACK_CYCLES = 6_000;
+const LAG_ATTACKS = 6;
+
+/**
+ * The attacks and releases of a tune that begin at once where those of its score begin 33 ms late, or the other way round.
+ * Undefined for a score that does not compile.
+ */
+async function wrongStarts(text: string, tune: TraceResult, engine: ReconstructOptions["engine"], request: { seconds: number; clock: IrClock }): Promise<{ attacks: Attack[]; releases: Attack[] } | undefined> {
+  let sid: Uint8Array;
+  try {
+    sid = new Uint8Array(compileSidwaveBytes(parseSidwave(text), { format: "sid", loop: true }).bytes);
+  } catch (error) {
+    // It is reported where the score is compared with the tune.
+    if (!(error instanceof SidwaveValidationError)) throw error;
+    return undefined;
+  }
+  const own = envelopeStarts(tune), others = envelopeStarts(await engine.trace({ sid, ...request, maxRecords: WHOLE_TUNE_RECORDS }));
+  return { attacks: differentStarts(own.attacks, others.attacks), releases: differentStarts(own.releases, others.releases) };
+}
+
+/** The attacks of `own` whose counterpart in `others` begins on the other side. The two lists can be shifted against each other. */
+export function differentStarts(own: readonly Attack[], others: readonly Attack[]): Attack[] {
+  const byVoice = new Map<string, Attack[]>();
+  for (const attack of others) {
+    const key = `${attack.chip}:${attack.voice}`, list = byVoice.get(key);
+    if (list) list.push(attack); else byVoice.set(key, [attack]);
+  }
+  const pairs = (lag: number): Array<[Attack, Attack]> => own.flatMap((attack): Array<[Attack, Attack]> => {
+    const list = byVoice.get(`${attack.chip}:${attack.voice}`) ?? [];
+    let low = 0, high = list.length;
+    while (low < high) { const mid = (low + high) >> 1; if (list[mid]!.cycle < attack.cycle + lag - SAME_ATTACK_CYCLES) low = mid + 1; else high = mid; }
+    const found = list[low];
+    return found && found.cycle <= attack.cycle + lag + SAME_ATTACK_CYCLES ? [[attack, found]] : [];
+  });
+  let best: Array<[Attack, Attack]> = [];
+  for (const attack of own.slice(0, LAG_ATTACKS)) for (const other of others.filter(({ chip, voice }) => chip === attack.chip && voice === attack.voice).slice(0, LAG_ATTACKS)) {
+    const found = pairs(other.cycle - attack.cycle);
+    if (found.length > best.length) best = found;
+  }
+  return best.filter(([attack, other]) => attack.late !== other.late).map(([attack]) => attack);
 }
 
 /** Cycles that a gate has to follow the sustain/release to be written last: an attack that counts to 32 is missed then. */
@@ -531,7 +582,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   // copies that change nothing, the calls show.
   if (options.audible && !stream && music.count > 1000 * traced && (original.calls.length < 10 * traced || ((writesPerRegister(original) > JOINED_CALLS || original.unsupported.writes > music.count / 2) && mostlyRepeats(music)))) original = irOfTrace(withoutRepeats(music), { splitRepeats: true });
   // The interrupt that plays samples falls between the envelope and the gate or not, so the player cannot keep a time between them.
-  if (stream) original = withAttackStarts(original, attacksOf(trace), trace.originCycle);
+  if (stream) original = withEnvelopeStarts(original, attacksOf(trace), [], trace.originCycle);
   const voices = options.audible ? voiceOrder(trace) : undefined;
   const gateFirst = options.audible && gateOrder(trace), order = { ...(gateFirst ? { gateFirst } : {}), ...(options.audible && gateFirst !== true && gateFollows(trace) ? { gateLast: true } : {}), ...(voices ? { writeOrder: voices } : {}) };
   const sampleStart = stream ? withSampleStart(original, stream, trace.originCycle) : undefined;
@@ -571,8 +622,28 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     }
   }
   // One filter serves all voices of a tune, so an audible recovery writes it as one table instead of once per instrument.
-  if (options.audible) recovered = withGlobalTable(original, recovered) ?? recovered;
-  if (options.audible && !stream) recovered = withFewerLateCalls(recovered);
+  const finished = (score: RecoveredScore): RecoveredScore => {
+    const whole = withGlobalTable(original, score) ?? score;
+    return stream ? whole : withFewerLateCalls(whole);
+  };
+  if (options.audible) recovered = finished(recovered);
+  if (options.audible && !stream) {
+    // The score is told how those attacks and releases begin that are on the other side than in the tune. That moves the
+    // counters of the ones behind them, so it is repeated with all that were found, and the best score is kept.
+    const request = { seconds, clock }, told = { attacks: new Map<string, Attack>(), releases: new Map<string, Attack>() };
+    const all = (starts: { attacks: Attack[]; releases: Attack[] }): number => starts.attacks.length + starts.releases.length;
+    let wrong = await wrongStarts(recovered.text, trace, options.engine, request);
+    let least = wrong ? all(wrong) : 0;
+    for (let round = 0; round < START_ROUNDS && wrong && all(wrong) >= LEAST_WRONG_STARTS; round += 1) {
+      const known = told.attacks.size + told.releases.size;
+      for (const kind of ["attacks", "releases"] as const) for (const start of wrong[kind]) told[kind].set(`${start.chip}:${start.voice}:${start.cycle}`, start);
+      if (told.attacks.size + told.releases.size === known) break;
+      const calls = withEnvelopeStarts(original, [...told.attacks.values()], [...told.releases.values()], trace.originCycle);
+      const other = finished(recoverScore(calls, { title: options.title, audible: true, sids, ...order }));
+      wrong = await wrongStarts(other.text, trace, options.engine, request);
+      if (wrong && all(wrong) < least) { least = all(wrong); recovered = other; }
+    }
+  }
   if (stream) {
     const tick = recovered.callGrid.playPeriodCycles, spacing = recovered.document.call_spacing as number[] | undefined;
     const ticks = spacing?.reduce((sum, gap) => sum + gap, 0) ?? 1;
