@@ -28,7 +28,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Instrument 0: macro steps count Furnace ticks; SIDWave counts player calls (a different rate), and arpeggio and waveform macros of different lengths are held at their last value."
+    "message": "Instrument 0: macro steps are rounded from module ticks to player calls (a different rate)."
    }
   ]
  },
@@ -40,7 +40,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Instrument 0: macro steps count Furnace ticks; SIDWave counts player calls (a different rate), and arpeggio and waveform macros of different lengths are held at their last value."
+    "message": "Instrument 0: macro steps are rounded from module ticks to player calls (a different rate)."
    }
   ]
  },
@@ -73,7 +73,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Instrument 0: macro steps count Furnace ticks; SIDWave counts player calls (a different rate), and arpeggio and waveform macros of different lengths are held at their last value."
+    "message": "Instrument 0: macro steps are rounded from module ticks to player calls (a different rate)."
    },
    {
     "stage": "write",
@@ -127,7 +127,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Instrument 0: macro steps count Furnace ticks; SIDWave counts player calls (a different rate), and arpeggio and waveform macros of different lengths are held at their last value."
+    "message": "Instrument 0: macro steps are rounded from module ticks to player calls (a different rate)."
    },
    {
     "stage": "write",
@@ -188,7 +188,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Instrument 0: macro steps count Furnace ticks; SIDWave counts player calls (a different rate), and arpeggio and waveform macros of different lengths are held at their last value."
+    "message": "Instrument 0: macro steps are rounded from module ticks to player calls (a different rate)."
    },
    {
     "stage": "write",
@@ -235,7 +235,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Instrument 0: macro steps count Furnace ticks; SIDWave counts player calls (a different rate), and arpeggio and waveform macros of different lengths are held at their last value."
+    "message": "Instrument 0: macro steps are rounded from module ticks to player calls (a different rate)."
    },
    {
     "stage": "write",
@@ -275,7 +275,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Instrument 0: macro steps count Furnace ticks; SIDWave counts player calls (a different rate), and arpeggio and waveform macros of different lengths are held at their last value."
+    "message": "Instrument 0: macro steps are rounded from module ticks to player calls (a different rate)."
    },
    {
     "stage": "plan",
@@ -294,7 +294,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Instrument 0: macro steps count Furnace ticks; SIDWave counts player calls (a different rate), and arpeggio and waveform macros of different lengths are held at their last value."
+    "message": "Instrument 0: macro steps are rounded from module ticks to player calls (a different rate)."
    },
    {
     "stage": "write",
@@ -313,7 +313,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Instrument 0: macro steps count Furnace ticks; SIDWave counts player calls (a different rate), and arpeggio and waveform macros of different lengths are held at their last value."
+    "message": "Instrument 0: macro steps are rounded from module ticks to player calls (a different rate)."
    },
    {
     "stage": "plan",
@@ -374,7 +374,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Instrument 0: macro steps count Furnace ticks; SIDWave counts player calls (a different rate), and arpeggio and waveform macros of different lengths are held at their last value."
+    "message": "Instrument 0: macro steps are rounded from module ticks to player calls (a different rate)."
    },
    {
     "stage": "write",
@@ -428,7 +428,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Instrument 0: macro steps count Furnace ticks; SIDWave counts player calls (a different rate), and arpeggio and waveform macros of different lengths are held at their last value."
+    "message": "Instrument 0: macro steps are rounded from module ticks to player calls (a different rate)."
    },
    {
     "stage": "plan",
@@ -489,7 +489,7 @@
     "code": "instrument.simplified",
     "severity": "approx",
     "count": 1,
-    "message": "Instrument 0: macro steps count Furnace ticks; SIDWave counts player calls (a different rate), and arpeggio and waveform macros of different lengths are held at their last value."
+    "message": "Instrument 0: macro steps are rounded from module ticks to player calls (a different rate)."
    },
    {
     "stage": "write",

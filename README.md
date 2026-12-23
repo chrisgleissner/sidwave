@@ -292,7 +292,7 @@ SIDWave was extracted from [c64bridge](https://github.com/chrisgleissner/c64brid
 
 - SID Factory II import covers drivers 11 to 16 and export driver 11; NP20 is refused. Playback fidelity is partial for driver 11: over its 54 example songs, the median note agreement with the original driver is 0.709 for import and 0.756 for export.
 - JCH NewPlayer 20.G import is approximate: the filter and most commands are not imported.
-- CheeseCutter stereo songs are not supported. CheeseCutter and SID Factory II export need a driver file that you supply.
+- CheeseCutter and SID Factory II export need a driver file that you supply.
 - The Furnace export has not been loaded by Furnace itself.
 
 **Playback and development tools**

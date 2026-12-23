@@ -14,6 +14,7 @@ export const FALLBACK = {
   GT2RELOC: path.join(LOCAL, "tools/goattracker2-upstream-2.77/linux/gt2reloc"),
   SIDWAVE_GT_EXAMPLES: path.join(LOCAL, "tools/goattracker2-upstream-2.77/examples"),
   SIDWAVE_CHEESECUTTER_DIR: path.join(LOCAL, "research-src/theyamo_CheeseCutter"),
+  SIDWAVE_CHEESECUTTER_STEREO_DIR: path.join(LOCAL, "research-src/theyamo_CheeseCutter-stereo"),
   SIDWAVE_SF2_DIR: path.join(LOCAL, "research-src/Chordian_sidfactory2"),
   SIDWAVE_SIDWIZARD_DIR: path.join(LOCAL, "research-src/anarkiwi_sid-wizard"),
   SIDWAVE_HVSC_DIR: path.join(homeDirectory(), "dev/c64/C64Music"),

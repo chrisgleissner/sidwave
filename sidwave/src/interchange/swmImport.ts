@@ -146,11 +146,12 @@ export function convertInstrument(ins: SwmInstrument, id: string, mode: "PAL" | 
   const timer = ctrl & 3;
   out.hard_restart = timer === 0 ? { frames: 0 } : { frames: timer, adsr: [d[1]! >> 4, d[1]! & 15, d[2]! >> 4, d[2]! & 15], ...(ctrl & 8 ? { test: true } : {}) };
   // Vibrato (player.asm, SETVIBR and SETFMOD): the high nibble of byte 5 is the amplitude, the low nibble the rate (a period of 2 x rate calls);
-  // byte 6 is the delay in calls. Each call adds the frequency of the note `4 x amplitude - 96` semitones from the played note, for half a
-  // period, so the swing is `2^((4 x amplitude - 96) / 12) x rate / 2` of the note frequency on each side, whatever the note.
+  // byte 6 is the delay in calls. Each call adds the frequency of the note `4 x amplitude - 108` semitones from the played note, for half a
+  // period, so the swing is `2^((4 x amplitude - 108) / 12) x rate / 2` of the note frequency on each side, whatever the note. Checked
+  // against the frequencies that the player writes (test/interchangeSwmPlayer.test.mjs).
   const vibRate = d[5]! & 15, vibAmp = d[5]! >> 4;
   if (vibRate !== 0 && vibAmp !== 0) {
-    const swing = 2 ** ((4 * vibAmp - 96) / 12) * vibRate / 2;
+    const swing = 2 ** ((4 * vibAmp - 108) / 12) * vibRate / 2;
     const depth = Math.max(0.03, Math.min(6, Math.round(12 * Math.log2(1 + swing) * 1000) / 1000));
     const rate = Math.max(0.2, Math.min(12, Math.round((callRate / (2 * vibRate)) * 1000) / 1000));
     out.vibrato = { depth, rate, ...((d[6]! & 0x7f) > 0 ? { delay: d[6]! & 0x7f } : {}) };
@@ -181,15 +182,18 @@ function instrumentFits(instrument: Record<string, unknown>, pitch: number, mode
 /** A tempo program as row lengths in player calls. */
 const callsOf = (entries: number[]): number[] => entries.map((e) => Math.max(1, e & 0x7f));
 
+/** The two SIDs of an SWS module: tracks 1 to 3 play the first, tracks 4 to 6 the second. */
+const STEREO_SIDS = [{ id: "sid1", address: "$D400" }, { id: "sid2", address: "$D420" }];
+
 /**
  * Imports the subtune as per-track order lists of shared patterns (`trackerSongToScore`): the order lists, their
  * transposition and loops, the tempo programs and the note-level effects stay in the score. Returns undefined when the
  * subtune needs the played-on-paper form: a tempo command in the middle of a pattern (a main tempo command changes all
- * tracks at once), a forward jump, an SWS module, or rows that are not a whole number of video frames.
+ * tracks at once), a forward jump, or rows that are not a whole number of video frames.
  */
 function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, options: SwmImportOptions): SwmImportResult | undefined {
-  if (m.kind === "sws" || m.speed > 8) return undefined;
-  const per = 3;
+  if (m.speed > 8) return undefined;
+  const per = m.kind === "sws" ? 6 : 3;
   const mode = options.mode ?? "PAL";
   const maxMidi = maxSidwaveMidi(mode);
   const speed = m.speed;
@@ -275,6 +279,7 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
   const rb = [0.25, 0.125, 0.0625, 0.03125, 0.5, 1, 2].find((c) => { const bpm = (60 * callRateFps * c) / meanFrames; return bpm >= 60 && bpm <= 200; }) ?? 0.25;
   const row16 = { framesPerRow: framesOf(base), rowBeats: rb };
   let shiftedTotal = 0, effectRows = 0;
+  const changesTempo = lists.some((l) => l.entries.some((e) => e.tempo));
   for (const [t, list] of lists.entries()) {
     const order: TrackerVoice["order"] = [];
     let inst = 0, sounding = false, pitch: number | undefined, notes = 0, gateOffs = 0, idx = 0, program = base, running = row16.framesPerRow;
@@ -282,7 +287,10 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
       const rows = patternOf(entry.ptn);
       if (entry.tempo) { program = entry.tempo; idx = 0; }
       const n = program.length;
-      const rotated = framesOf(program.map((_, i) => program[(i + idx) % n]!));
+      // A section of a timeline starts its row lengths again, so a song with tempo changes lists the row lengths of the whole
+      // pattern when the program does not end with it.
+      const listed = changesTempo && rows.length % n !== 0 ? rows : program;
+      const rotated = framesOf(listed.map((_, i) => program[(i + idx) % n]!));
       const tempo: TrackerTempo | undefined = rotated.join() === running.join() ? undefined : { framesPerRow: rotated, rowBeats: rb };
       if (tempo) running = rotated;
       idx = (idx + rows.length) % n;
@@ -404,7 +412,7 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
   let out: ReturnType<typeof trackerSongToScore>;
   try {
     out = trackerSongToScore({ tempo: row16, voices, patterns, ...(speed > 1 ? { speed } : {}) }, {
-      title, ...(author ? { author } : {}), mode, validate: true,
+      title, ...(author ? { author } : {}), mode, validate: true, ...(m.kind === "sws" ? { extra: { sids: STEREO_SIDS } } : {}),
       header: [`Imported from a SID-Wizard ${m.kind.toUpperCase()} module (subtune ${subtune} of ${subtunes}) by SIDWave.`, `One pattern row is ${rb} beats on a frame grid; see the import report for what was approximated or dropped.`],
       instrumentDefs: defs,
     });
@@ -412,6 +420,8 @@ function importSwmStructure(m: SwmModule, subtune: number, subtunes: number, opt
     if (error instanceof GridScoreError || error instanceof SidwaveValidationError) return undefined;
     throw error;
   }
+  // Tracks of unlike patterns have no timeline entry that could hold a tempo change of the order lists: the played-out form keeps it.
+  if (out.losses.some((loss) => /\.order\[\d+\]\.tempo$/.test(loss.field))) return undefined;
   for (const loss of out.losses) if (!loss.field.startsWith("instruments.")) lose(loss.message);
   if (effectRows === 0) void effectRows;
   const callRate = m.speed * (mode === "PAL" ? 985_248 / 19_656 : 1_022_727 / 17_095);
@@ -657,7 +667,7 @@ function convertModule(m: SwmModule, options: SwmImportOptions): SwmImportResult
   const doc: Record<string, unknown> = {
     sidwave: SIDWAVE_VERSION, title: title.slice(0, 80), ...(author ? { author: author.slice(0, 80) } : {}), tempo: Math.round(bpm * 1e6) / 1e6, mode,
     ...(m.speed > 1 ? { speed: m.speed } : {}),
-    ...(m.kind === "sws" ? { sids: [{ id: "sid1", address: "$D400" }, { id: "sid2", address: "$D420" }] } : {}),
+    ...(m.kind === "sws" ? { sids: STEREO_SIDS } : {}),
     ...(Object.keys(instruments).length ? { instruments } : {}), voices: voiceDefs, timeline,
   };
   const document = new yaml.Document(doc);

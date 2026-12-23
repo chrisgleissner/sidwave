@@ -177,8 +177,8 @@ export const GOATTRACKER: FormatDefinition = {
   songs: true, id: "goattracker", name: "GoatTracker song", extensions: [".sng"], aliases: ["gt", "gt2", "goat", "sng"],
   magic: (bytes) => (["GTS!", "GTS2", "GTS3", "GTS4", "GTS5"].includes(head(bytes, 4)) ? 1 : 0),
   detection: "the magic GTS!, GTS2, GTS3, GTS4 or GTS5",
-  caps: { kind: "tracker", maxVoices: 3, tempo: "grid", instruments: "native", expression: "partial", loop: false, metadata: true },
-  lossSummary: "three channels; export writes wave, pulse and filter tables, vibrato and hard restart, with row lengths that keep the beat; levels, volume, portamento and the static filter are not written; the speed multiplier and hard-restart ADSR are player settings outside the file; import maps commands it knows and reports the rest",
+  caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "partial", loop: false, metadata: true },
+  lossSummary: "three channels, or six on two SIDs for GoatTracker Stereo and GTUltra when more than three voices are written; export writes wave, pulse and filter tables, vibrato and hard restart, with row lengths that keep the beat; levels, volume, portamento and the static filter are not written; the speed multiplier and hard-restart ADSR are player settings outside the file; import maps commands it knows and reports the rest",
   read: (bytes, ctx) => fromImport(rangeToUsage(() => importGoatTracker(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }), ...(ctx.speed === undefined ? {} : { speed: ctx.speed }), ...(ctx.hardRestartAdsr === undefined ? {} : { hardRestartAdsr: ctx.hardRestartAdsr }), ...(ctx.rowsPerBeat === undefined ? {} : { rowsPerBeat: ctx.rowsPerBeat }), ...(ctx.drumHits === false ? { drumHits: false } : {}) }))),
   write: ({ doc, plan }) => {
     const result = rangeToUsage(() => exportGoatTracker(doc, plan.exportOptions));

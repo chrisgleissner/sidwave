@@ -69,16 +69,26 @@ SIDWave 1.8 adds the constructs that current SID players use and shorter ways to
 - `sidwave replica <original.sid> <score>` judges whether a score, played as a SID program, can be told apart from a tune: identical, transparent or audible, a score of 0 to 100, and the differences by class, voice, instrument and place. `--abx` writes a blind listening test. `--corpus` with `--reconstruct` and `--ledger` measures a list of tunes and the change since the last run. `doc/analysis.md` describes the measure and a refinement loop.
 - `sidwave reconstruct --audible` recovers a 1.8 score that aims at the sound of a tune instead of the same player calls, including samples that a voice or the volume register plays.
 - SID Factory II import of songs for drivers 12 to 16. Each driver has a module in `src/interchange/sf2Drivers/`; instruments go through the shared instrument model and the order lists through `trackerSongToScore`. Losses are typed. NP20 and unknown drivers are still refused, and the error now carries a typed loss (`Sf2Error.loss`, code `driver.unsupported`) (#64).
+- SID Factory II and CheeseCutter export: a score with `tracks` is written with an order list per voice (own length, loop entry and transpositions; passages that differ only in transposition share a sequence). Before, all voices were flat sequences of one length. The event export has `voices[].loop` for such a score.
+- SID-Wizard export and import: tempo changes at section starts, as orderlist tempo commands or tempo programs on every track. Before, the export folded them into one tempo (`tempo.folded`).
+- Slides of instruments with a wave program of their own are exported by the CheeseCutter, SID Factory II, SID-Wizard, Furnace and GoatTracker exporters where the format holds the steps, and slides in register units as slide commands in CheeseCutter, SID Factory II and GoatTracker. The GoatTracker importer reads the last form as `slide`.
+- Furnace import: cutoff, resonance, filter mode and their macros become a filter table, and the vibrato effect `04xy` a vibrato.
+- Six voices on two SIDs: export and import of GoatTracker Stereo and GTUltra songs (`.sng` with six order lists), SID-Wizard `.sws` modules and CheeseCutter stereo songs (revision 129, with a driver of the stereo editor). `sidwave convert` writes a six-channel file for a score with more than three voices; `--voices 3` keeps a song for one SID. Before, the exporters wrote the first three voices of the first SID, and stereo CheeseCutter files were refused.
 
 ### Changed
 
 - A score with `samples` can be written as a SID file. The file is an RSID, because samples need the interrupts of a real C64. Before, `compile -o tune.sid` refused such a score, and the local engine played it without its samples.
 - An unknown language version is refused with the advice to use 1.8.
 - `Sf2ImportReport.losses` holds typed losses next to sentences (`Array<string | TypedLoss>`).
+- For a target without drums (`sidwave convert` to CheeseCutter, SID-Wizard, SID Factory II and Furnace), a drum voice is kept only when no pitched voice needs its place.
 
 ### Fixed
 
 - In 1.8, `hard_restart.wave: none` also drops the waveform when a wavetable step with `gate: false` ended the note before the restart. A 1.7 score keeps its bytes and with them the waveform.
+- SID-Wizard vibrato depth: the export wrote and the import read about twice the depth that the SID-Wizard player plays.
+- SID-Wizard export: a track without a voice had only an end mark, and the player read patterns from memory outside the module. It has empty patterns now.
+- Furnace export: high pass and band pass were exchanged in the instrument flags; filter type and resonance changes inside a filter table are written as macros.
+- Furnace import: macro steps are converted from module ticks to player calls when the two rates differ.
 
 ## 0.13.0 - 2026-12-12
 

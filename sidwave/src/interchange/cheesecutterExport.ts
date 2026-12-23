@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// CheeseCutter 2.x export: the first three voices of a score as a .ct song file. SIDWave does not contain
+// CheeseCutter 2.x export: three voices of a score, or six with a driver of the stereo editor, as a .ct song file. SIDWave does not contain
 // CheeseCutter's player. The caller supplies it as `driver`: either a .ct file (its player and memory layout are reused and
 // its song data is cleared) or the raw player binary of CheeseCutter (a PRG with load address $0E00). The output embeds that
 // driver, so it is the driver file's licence (GPL-2.0) that applies to the .ct file, as for any song saved by CheeseCutter.
@@ -9,11 +9,13 @@
 import type { ParsedSidwave } from "../sidwave.js";
 import { exportEvents, type EventExportOptions, type ExportedInstrument, type ExportedNote, type ExportedWaveStep } from "./events.js";
 import { InterchangeLimitError } from "./errors.js";
+import { trackerVoices } from "./trackerVoices.js";
 import { LossCode, loss } from "./loss.js";
-import { filterTable, perCall, programOf, pulseTable, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
+import { filterTable, perCall, programOf, pulseTable, slideCommand, uniqueLosses, vibratoInSemitones, waveSteps, type ExportLoss, type FlatTable, type FlatWave } from "./exportPrograms.js";
 import { gridFromFrames, planRowGrid } from "./rowGrid.js";
+import { REST_ROWS, packOrders, silentOrder, voiceOrder, type PackedList } from "./trackOrder.js";
 import type { FilterStep, InstrumentProgram, ProgramVibrato, PulseStep } from "./program/model.js";
-import { CT, CheeseCutterError, emptyOrderList, parseCheeseCutter, tableAt, writeCheeseCutter, type CtSong } from "./cheesecutter.js";
+import { CT, CheeseCutterError, emptyOrderList, isStereoCt, parseCheeseCutter, tableAt, writeCheeseCutter, type CtSong } from "./cheesecutter.js";
 
 export interface CheeseCutterExportOptions extends EventExportOptions {
   /** Bytes of a CheeseCutter .ct file or of the raw player binary. Required. */
@@ -222,7 +224,8 @@ function checkWritableTables(song: CtSong): void {
   const O = CT.OFS;
   for (const [index, length, what] of [[O.sequenceLow, 128, "sequence low byte"], [O.sequenceHigh, 128, "sequence high byte"], [O.arpeggioFirst, 512, "wave"], [O.instrumentTable, 512, "instrument"], [O.commandTable, 256, "command"],
     [O.pulseProgram, 256, "pulse"], [O.filterProgram, 256, "filter"], [O.chordNotes, 128, "chord"], [O.chordStarts, 32, "chord index"], [O.songTable, 256, "song"],
-    [O.orderListVoice1, 1024, "track 1"], [O.orderListVoice2, 1024, "track 2"], [O.orderListVoice3, 1024, "track 3"], [O.editorActive, 1, "editor flag"]] as Array<[number, number, string]>) tableAt(song, index, length, what);
+    [O.orderListVoice1, 1024, "track 1"], [O.orderListVoice2, 1024, "track 2"], [O.orderListVoice3, 1024, "track 3"], [O.editorActive, 1, "editor flag"],
+    ...(isStereoCt(song) ? [0, 1, 2].map((v) => [O.orderListVoice4 + v, 1024, `track ${v + 4}`]) : [])] as Array<[number, number, string]>) tableAt(song, index, length, what);
 }
 
 /** Turns the driver bytes into a song template: a parsed .ct file, or a memory image built around the raw player. */
@@ -239,8 +242,10 @@ export function driverTemplate(driver: Uint8Array): { song: CtSong; kind: "ct-fi
   image.set(driver.subarray(2), 0x0e00);
   const pointers: number[] = [];
   for (let i = 0; i < CT.PTR_COUNT; i++) pointers.push(image[CT.PTR_TABLE + i * 2]! | (image[CT.PTR_TABLE + i * 2 + 1]! << 8));
+  // The player of the stereo editor names itself in its version text ("cc4.07s"); the mono player has no "s".
+  const stereo = /cc\d+\.\d+s/.test(String.fromCharCode(...driver.subarray(2, 0x1000)).toLowerCase());
   const song: CtSong = {
-    version: 12, clock: 0, multiplier: 1, sidModel: 1, fppres: 0, speeds: new Uint8Array(32).fill(5), highlight: 4, highlightOffset: 0,
+    version: stereo ? 129 : 12, ...(stereo ? { second: { sidModel: 1, fppres: 0 } } : {}), clock: 0, multiplier: 1, sidModel: 1, fppres: 0, speeds: new Uint8Array(32).fill(5), highlight: 4, highlightOffset: 0,
     title: "", author: "", release: "", message: "", instrumentNames: [], image, pointers,
     orderLists: Array.from({ length: CT.SUBTUNES }, () => [emptyOrderList(), emptyOrderList(), emptyOrderList()]), trailer: new Uint8Array(0),
   };
@@ -299,9 +304,14 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
   const frameRate = score.mode === "PAL" ? 985248 / 19656 : 1022727 / 17030;
   const multiplier = Math.max(1, Math.round(score.callRate / frameRate));
   if (multiplier > 4) throw new InterchangeLimitError(`the score runs the player ${multiplier} times per frame; CheeseCutter export supports up to 4`);
-  const voices = score.voices.filter((v) => v.sid === 0).slice(0, 3);
-  if (score.voices.length > voices.length) losses.push(`Only the first three voices of the first SID are exported (the score has ${score.voices.length} voices).`);
-  if (voices.length === 0) throw new RangeError("the score has no voice on the first SID");
+  const stereo = isStereoCt(song);
+  const selected = trackerVoices(score.voices, { chosen: options.voiceIds !== undefined, capacity: stereo ? 6 : 3, mono: "the player of the driver has three voices; a driver of the stereo editor (CheeseCutter 2.9-2SID) has six.", drumsLast: true });
+  const { voices } = selected;
+  // The player of the stereo editor always has six voices; those without notes rest.
+  const channels = stereo ? 6 : 3;
+  const slotOf = (v: number): number => selected.slots[v]!;
+  losses.push(...selected.losses);
+  if (voices.length === 0) throw new RangeError("the score has no voice to export");
   const frameOf = (seconds: number): number => Math.round(seconds * frameRate);
   const frames: number[] = [];
   for (const v of voices) for (const n of v.notes) frames.push(frameOf(n.on.time), frameOf(n.off.time));
@@ -314,6 +324,10 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
   if (best > 1) warnings.push(`No row length from 3 to 12 frames fits every note start and end; ${grid.chain[0]} frames per row leaves an error of up to ${best} frames.`);
   const totalRows0 = grid.totalRows;
   const rowOf = (frame: number): number => grid.rowOf(frame);
+  // A score with `tracks` has an order list per voice; the voices of any other score share one length and one cut.
+  const frameAt = (row: number): number => grid.starts?.[row] ?? row * grid.chain[0]!;
+  const tracked = new Map(voices.map((voice, v) => [slotOf(v), voiceOrder(doc, voice, { song: options.song, rowOf, frameAt, frameRate })] as const));
+  const ownOrders = [...tracked.values()].some(Boolean) ? Array.from({ length: channels }, (_, slot) => tracked.get(slot) ?? silentOrder()) : undefined;
 
   // Instruments: one CheeseCutter instrument per score instrument (and drum kit entry).
   const exported = new Map(score.instruments.map((i) => [i.index, i]));
@@ -322,31 +336,35 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
   const instTable = im.subarray(p[O.instrumentTable]!, p[O.instrumentTable]! + 512);
   // Voices that play each instrument: the filter program routes them (its second byte holds the voice mask).
   const voiceMask = new Map<number, number>();
-  voices.forEach((voice, v) => { for (const n of voice.notes) voiceMask.set(n.instrument, (voiceMask.get(n.instrument) ?? 0) | (1 << v)); });
+  voices.forEach((voice, v) => { for (const n of voice.notes) voiceMask.set(n.instrument, (voiceMask.get(n.instrument) ?? 0) | (1 << slotOf(v) % 3)); });
   const pulseTab = im.subarray(p[O.pulseProgram]!, p[O.pulseProgram]! + 256), filterTab = im.subarray(p[O.filterProgram]!, p[O.filterProgram]! + 256);
   const pulseStarts = new Map<string, number>(), filterStarts = new Map<string, number>();
   let pulseUsed = 1, filterUsed = 1;
   const putEntries = (table: Uint8Array, entries: number[][], at: number): void => { entries.forEach((e, k) => table.set(e, (at + k) * 4)); };
   let wlen = 1;
   let usedFilter = 0, vibratoNotes = 0, usedSlide = 0, pulseDropped = 0, filterDropped = 0, wavetableDropped = 0, negativeOffsets = 0, approximatedSteps = 0, droppedJumps = 0, wavePitchApprox = 0;
-  const vibratoCommands = new Map<string, number>();
+  const commandIds = new Map<string, number>();
   let commandRows = 1;
   const callRate = frameRate * multiplier;
+  /** The row of the command table that holds a command, shared by equal commands; undefined when the table is full. */
+  const commandRow = (type: number, hi: number, lo: number): number | undefined => {
+    const key = `${type}:${hi}:${lo}`;
+    let id = commandIds.get(key);
+    if (id !== undefined) return id;
+    if (commandRows >= 64) return undefined;
+    id = commandRows++;
+    commandIds.set(key, id);
+    const table = im.subarray(p[O.commandTable]!, p[O.commandTable]! + 256);
+    table[id] = type; table[0x40 + id] = hi; table[0x80 + id] = lo;
+    return id;
+  };
   /** Command table row of a vibrato (type 2): the second byte has the feel (0), the third the frequency in its high nibble (calls per half period - 1) and the depth divider in its low nibble. */
   const vibratoCommand = (source: ProgramVibrato, midi: number): number | undefined => {
     const vibrato = vibratoInSemitones(source, callRate, midi);
     const frq = Math.max(1, Math.min(16, Math.round(callRate / (2 * Math.max(0.05, vibrato.rateHz)))));
     const amp = Math.max(0, Math.min(15, Math.round(Math.log2(frq / Math.max(0.01, vibrato.depth))) - 1));
     const lo = ((frq - 1) << 4) | amp;
-    const key = `${lo}`;
-    let id = vibratoCommands.get(key);
-    if (id !== undefined) return id;
-    if (commandRows >= 64) return undefined;
-    id = commandRows++;
-    vibratoCommands.set(key, id);
-    const table = im.subarray(p[O.commandTable]!, p[O.commandTable]! + 256);
-    table[id] = 2; table[0x40 + id] = 0; table[0x80 + id] = lo;
-    return id;
+    return commandRow(2, 0, lo);
   };
   const names: string[] = [];
   const instrumentFor = (note: ExportedNote): number => {
@@ -364,11 +382,15 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
     const arp = program?.arpeggio && program.arpeggio.offsets.length > 1 ? program.arpeggio : undefined;
     // Wave program. A wavetable of the instrument becomes wave rows (a step that holds for several calls is a row followed by a
     // delay row); otherwise one row per arpeggio tone with a jump back to the first, or a stop row after a single row.
-    const flatWave = program && !arp ? waveSteps(program) : undefined;
-    let wprogram = flatWave ? waveProgram(program!, flatWave, wave) : undefined;
     // In the second attempt: the instruments after this one need at least a waveform row and a stop row each.
     const reserved = reserveWaveRows ? 2 * Math.max(0, exported.size - id - 1) : 0;
-    if (wprogram && wlen + wprogram.rows.length + 1 + reserved > 255) wprogram = undefined;
+    const fitted = (flat: FlatWave | undefined) => {
+      const written = flat ? waveProgram(program!, flat, wave) : undefined;
+      return { flat, written: written && wlen + written.rows.length + 1 + reserved > 255 ? undefined : written };
+    };
+    let { flat: flatWave, written: wprogram } = fitted(program && !arp ? waveSteps(program, { slide: slideCommand(program) === undefined }) : undefined);
+    // A slide that moves steps below the note, or that makes the program too long, is left out of the program of the instrument.
+    if (program?.wave && flatWave?.slide && (!wprogram || wprogram.lowered)) ({ flat: flatWave, written: wprogram } = fitted(waveSteps(program, { slide: false })));
     if (flatWave && !wprogram) wavetableDropped++;
     if (flatWave && wprogram) wavePitchApprox += flatWave.approximated;
     const rows: Array<[number, number]> = wprogram ? wprogram.rows : [];
@@ -437,7 +459,7 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
     instTable[6 * CT.INSTRUMENTS + id] = 0;
     instTable[7 * CT.INSTRUMENTS + id] = start;
     names[id] = (inst?.name ?? `inst ${note.instrument}`).replace(/^lib:/, "").slice(0, 31);
-    if (program?.slide && !(flatWave?.slide && wprogram && !flatWave.steps.some((step) => (step.offset ?? 0) < 0))) usedSlide++;
+    if (program && slideCommand(program) !== undefined) { /* written on the rows of its notes */ } else if (program?.slide && !(flatWave?.slide && wprogram && !flatWave.steps.some((step) => (step.offset ?? 0) < 0))) usedSlide++;
     else if (program?.slide) slidesWritten++;
     return id;
   };
@@ -447,12 +469,14 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
   interface Row { note: number; instrument: number; tied?: boolean; command?: number }
   const grids: Row[][] = [];
   let shifted = 0, glides = 0, dropped = 0, vibratoDelayed = 0, vibratoUnwritten = 0, vibratoRegister = 0, slidesWritten = 0;
-  for (const voice of voices) {
-    const rows: Row[] = Array.from({ length: totalRows0 }, () => ({ note: 0, instrument: -1 }));
+  for (const [index, voice] of voices.entries()) {
+    const v = slotOf(index);
+    const voiceRows = ownOrders?.[v]!.rows ?? totalRows0;
+    const rows: Row[] = Array.from({ length: voiceRows }, () => ({ note: 0, instrument: -1 }));
     const notes = [...voice.notes].sort((a, b) => a.on.tick - b.on.tick || a.id - b.id);
     let previous = -1;
     for (const [ni, note] of notes.entries()) {
-      const row = Math.min(totalRows0 - 1, rowOf(frameOf(note.on.time)));
+      const row = Math.min(voiceRows - 1, rowOf(frameOf(note.on.time)));
       let pitch = note.pitch;
       const original = pitch;
       while (pitch < 15) pitch += 12;
@@ -467,21 +491,31 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
       previous = pitch - 12;
       const next = notes[ni + 1];
       const offRow = Math.max(row + 1, rowOf(frameOf(note.off.time)));
-      const nextRow = next ? rowOf(frameOf(next.on.time)) : totalRows0;
-      if (offRow < nextRow && offRow < totalRows0 && rows[offRow]!.note === 0) rows[offRow] = { note: 1, instrument: -1 };
+      const nextRow = next ? rowOf(frameOf(next.on.time)) : voiceRows;
+      if (offRow < nextRow && offRow < voiceRows && rows[offRow]!.note === 0) rows[offRow] = { note: 1, instrument: -1 };
       // Vibrato: a command on the note's row. A command on a later row would make the importer read a second, legato note, so the
       // start delay of the vibrato is not kept.
       const source = exported.get(note.instrument);
       const vibrato = source ? programOf(source).vibrato : undefined;
+      const slide = source ? slideCommand(programOf(source)) : undefined;
+      if (slide !== undefined) {
+        const command = commandRow(slide > 0 ? 0 : 1, Math.abs(slide) >> 8, Math.abs(slide) & 255);
+        if (command === undefined) usedSlide++; else rows[row]!.command = command;
+      }
       if (vibrato) {
         const command = vibratoCommand(vibrato, original);
         if (command === undefined) vibratoUnwritten++;
         else { rows[row]!.command = command; vibratoNotes++; if (vibrato.delayCalls > 0) vibratoDelayed++; if (vibrato.kind === "register") vibratoRegister++; }
       }
     }
-    grids.push(rows);
+    // A row without an event keeps the state of the row before it. At the loop point that can be the last note of the song, so
+    // a voice that is silent there releases it.
+    const loopRow = ownOrders?.[v]!.loopRow ?? 0;
+    const before = rows.slice(0, loopRow).reverse().find((x) => x.note !== 0);
+    if (ownOrders && loopRow < voiceRows && rows[loopRow]!.note === 0 && (!before || before.note === 1)) rows[loopRow] = { note: 1, instrument: -1 };
+    grids[v] = rows;
   }
-  while (grids.length < 3) grids.push(Array.from({ length: totalRows0 }, () => ({ note: 0, instrument: -1 })));
+  for (let v = 0; v < channels; v++) grids[v] ??= Array.from({ length: ownOrders?.[v]!.rows ?? totalRows0 }, () => ({ note: 0, instrument: -1 }));
   if (dropped) warnings.push(`${dropped} note(s) fall on a row that already holds a note and are dropped.`);
   if (shifted) losses.push(loss(LossCode.PITCH_OCTAVE, "approx", `${shifted} notes are outside the CheeseCutter range D#0 to A#7 and were moved by octaves.`, { count: shifted }));
   if (glides) losses.push(loss(LossCode.GLIDE_DROPPED, "lost", `${glides} glides and portamento notes are exported as plain notes.`, { count: glides }));
@@ -492,7 +526,7 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
   if (vibratoRegister) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${vibratoRegister} vibrato(s) in register units (SIDWave depth_reg) are converted to semitones at the pitch of each note.`, { count: vibratoRegister }));
   if (vibratoNotes) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", "Vibrato fade is not kept; a vibrato is one command per note with the depth and rate rounded to the steps of the command table.", { count: vibratoNotes }));
   if (slidesWritten) losses.push(loss(LossCode.BEND_APPROXIMATED, "approx", `${slidesWritten} slide(s) are written as wave table steps of whole semitones.`, { count: slidesWritten }));
-  if (usedSlide) losses.push(loss(LossCode.SLIDE_DROPPED, "lost", "Instrument slides are not exported (a CheeseCutter wave table adds semitones only upwards, so only a slide that starts above the note, or a slide in register units, is written as wave steps).", { count: usedSlide }));
+  if (usedSlide) losses.push(loss(LossCode.SLIDE_DROPPED, "lost", "Instrument slides are not exported (a CheeseCutter wave table adds semitones only upwards, so a slide that starts below the note cannot be written as wave steps, and a slide in register units needs a free row of the command table).", { count: usedSlide }));
   if (wavetableDropped) losses.push(loss(LossCode.WAVETABLE_DROPPED, "lost", `${wavetableDropped} wavetable program(s) do not fit the wave table and are exported as their waveform.`, { count: wavetableDropped }));
   if (wavePitchApprox) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${wavePitchApprox} wavetable step(s) use a register pitch, a hold or a glide that the wave table cannot hold and play the note's pitch.`, { count: wavePitchApprox }));
   if (negativeOffsets) losses.push(loss(LossCode.WAVETABLE_DROPPED, "approx", `${negativeOffsets} instrument(s) with wavetable or arpeggio offsets below the note: a CheeseCutter wave table adds only upwards, so those steps play the note itself.`, { count: negativeOffsets }));
@@ -501,36 +535,49 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
   if (droppedJumps) losses.push(loss(LossCode.PULSE_MODULATION, "lost", `${droppedJumps} jump step(s) inside a pulse or filter table are not exported; only a jump at the end (a loop) is.`, { count: droppedJumps }));
   losses.push(loss(LossCode.INSTRUMENT_SIMPLIFIED, "approx", "Hard restart settings, level and chip volume changes are not exported; every instrument uses a two-call hard restart with zero ADSR."));
   losses.push(loss(LossCode.TIMING_ROW_GRID, "approx", "Rows are whole multiples of the row length; note starts and ends are moved to the nearest row."));
+  const offGrid = ownOrders?.filter((order) => order.error > 0) ?? [];
+  if (offGrid.length) losses.push(loss(LossCode.TIMING_ROW_GRID, "approx", `The length or the loop point of ${offGrid.length} voice(s) is not on a row line; they are moved by up to ${Math.max(...offGrid.map((order) => order.error))} frame(s), so these voices drift against the others at every repeat.`, { count: offGrid.length }));
   if (grid.chain.length > 1) losses.push(loss(LossCode.TEMPO_QUANTISED, "info", `The beat is not a whole number of rows of whole frames: the song uses a speed list of ${grid.chain.length} row lengths (${grid.chain.join(", ")} frames) with the mean ${Math.round(grid.rowFrames * 1000) / 1000} frames per row.`, { count: grid.chain.length }));
 
   // Sequences: identical chunks share one sequence. The chunk length grows until the order lists and the 128 sequences suffice.
-  let chosen: { chunk: number; sequences: Uint8Array[]; lists: number[][] } | undefined;
-  for (const chunk of [16, 32, 64]) {
+  let chosen: { chunk: number; sequences: Uint8Array[]; lists: PackedList[] } | undefined;
+  /** Sequence bytes of `cells`: four per row, and an end mark when the sequence is shorter than 64 rows. */
+  const encode = (cells: Row[], transpose = 0): Uint8Array => {
+    const raw = new Uint8Array(cells.length * 4 + (cells.length < 64 ? 1 : 0));
+    cells.forEach((cell, r) => {
+      raw[r * 4] = cell.instrument >= 0 ? 0xc0 + cell.instrument : 0xf0;
+      raw[r * 4 + 1] = cell.tied ? CT.TIE_MARK : 0xf0;
+      raw[r * 4 + 2] = 0x60 + (cell.note >= 3 ? cell.note - transpose : cell.note);
+      raw[r * 4 + 3] = cell.command ?? 0;
+    });
+    if (cells.length < 64) raw[cells.length * 4] = CT.END_MARK;
+    return raw;
+  };
+  if (ownOrders) {
+    const packed = packOrders(ownOrders, {
+      longest: 64, sequences: CT.SEQUENCES,
+      encode: (v, from, to, transpose) => encode(grids[v]!.slice(from, to), transpose),
+      inRange: (v, from, to, transpose) => transpose > -0x20 && transpose < 0x50 && grids[v]!.slice(from, to).every((x) => x.note < 3 || (x.note - transpose >= 3 && x.note - transpose <= 0x5e)),
+      rest: () => encode(Array.from({ length: REST_ROWS }, () => ({ note: 1, instrument: -1 }))),
+    });
+    if (packed && packed.lists.every((list) => list.entries.length <= 511)) chosen = { chunk: 64, ...packed };
+  } else for (const chunk of [16, 32, 64]) {
     const chunks = Math.ceil(totalRows0 / chunk);
     const sequences: Uint8Array[] = [];
     const seen = new Map<string, number>();
-    const lists: number[][] = [];
+    const lists: PackedList[] = [];
     let ok = chunks <= 511;
     for (const rows of grids) {
-      const order: number[] = [];
+      const entries: PackedList["entries"] = [];
       for (let k = 0; ok && k < chunks; k++) {
         // The last sequence ends with the song, so the last note keeps its length without a release row.
-        const length = Math.min(chunk, totalRows0 - k * chunk);
-        const raw = new Uint8Array(length * 4 + (length < 64 ? 1 : 0));
-        for (let r = 0; r < length; r++) {
-          const cell = rows[k * chunk + r] ?? { note: 0, instrument: -1 };
-          raw[r * 4] = cell.instrument >= 0 ? 0xc0 + cell.instrument : 0xf0;
-          raw[r * 4 + 1] = cell.tied ? CT.TIE_MARK : 0xf0;
-          raw[r * 4 + 2] = 0x60 + cell.note;
-          raw[r * 4 + 3] = cell.command ?? 0;
-        }
-        if (length < 64) raw[length * 4] = CT.END_MARK;
+        const raw = encode(rows.slice(k * chunk, Math.min((k + 1) * chunk, totalRows0)));
         const key = Buffer.from(raw).toString("latin1");
         let id = seen.get(key);
         if (id === undefined) { id = sequences.length; if (id >= CT.SEQUENCES) { ok = false; break; } sequences.push(raw); seen.set(key, id); }
-        order.push(id);
+        entries.push({ sequence: id, transpose: 0 });
       }
-      lists.push(order);
+      lists.push({ entries, loop: 0 });
     }
     if (ok) { chosen = { chunk, sequences, lists }; break; }
   }
@@ -540,15 +587,18 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
     im.set(raw, at);
   }
   const songTable = p[O.songTable]!;
-  for (let v = 0; v < 3; v++) {
+  for (let v = 0; v < channels; v++) {
     const list = emptyOrderList();
-    const entries = chosen.lists[v]!;
-    entries.forEach((seq, i) => { list[i * 2] = 0xa0; list[i * 2 + 1] = seq; });
-    list[entries.length * 2] = 0xf0; list[entries.length * 2 + 1] = 0x00;
-    song.orderLists[0]![v] = list;
-    im.set(list, p[O.orderListVoice1 + v]!);
-    im[songTable + v * 2] = p[O.orderListVoice1 + v]! & 255;
-    im[songTable + v * 2 + 1] = p[O.orderListVoice1 + v]! >> 8;
+    const { entries, loop } = chosen.lists[v]!;
+    entries.forEach((entry, i) => { list[i * 2] = 0xa0 + entry.transpose; list[i * 2 + 1] = entry.sequence; });
+    // The end marker holds the loop point as a byte position in the list.
+    list[entries.length * 2] = 0xf0 | ((loop * 2) >> 8); list[entries.length * 2 + 1] = (loop * 2) & 255;
+    // A stereo song has its second SID in the next subtune and in the next eight bytes of the song table.
+    const chip = Math.floor(v / 3), at = p[(chip ? O.orderListVoice4 : O.orderListVoice1) + v % 3]!;
+    song.orderLists[chip]![v % 3] = list;
+    im.set(list, at);
+    im[songTable + chip * 8 + v % 3 * 2] = at & 255;
+    im[songTable + chip * 8 + v % 3 * 2 + 1] = at >> 8;
   }
   // A constant row length is the song speed (frames per row minus one). A speed below 2 makes the player take the row lengths from
   // a list at the start of the chord table instead, ended by a value of $80 or more, which wraps to its first entry.
@@ -558,10 +608,10 @@ function writeSong(doc: ParsedSidwave, options: CheeseCutterExportOptions, reser
     grid.chain.forEach((rowLength, k) => { chord[k] = rowLength - 1; });
     chord[grid.chain.length] = 0x80;
   }
-  im[songTable + 6] = speed; im[songTable + 7] = 7;
+  for (let chip = 0; chip < channels / 3; chip++) { im[songTable + chip * 8 + 6] = speed; im[songTable + chip * 8 + 7] = 7; }
   im[p[O.speedTable]!] = speed;
   im[p[O.speedSettings]!] = speed;
-  song.speeds[0] = speed;
+  song.speeds.fill(speed, 0, channels / 3);
   song.multiplier = multiplier;
   song.clock = score.mode === "PAL" ? 0 : 1;
   song.title = score.title.slice(0, 32);

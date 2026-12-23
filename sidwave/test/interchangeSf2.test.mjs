@@ -435,6 +435,21 @@ test("differential: the exported song in the driver against the compiled score",
   assert.ok(diff.agree.pitch[0] >= 0.9 && diff.agree.pitch[1] >= 0.9, fmt(diff.agree.pitch));
 });
 
+/** Slides in register units, up and down, which the player executes as a command on the row of each note. */
+const SLIDE_SCORE = yaml.stringify({
+  sidwave: 1.7, title: "Slide", tempo: 125.3114,
+  instruments: { up: { waveform: "pulse", adsr: [0, 4, 12, 3], pulse_width: 0.5, slide: { add: 24 } }, down: { waveform: "sawtooth", adsr: [0, 5, 12, 3], slide: { add: -60 } } },
+  voices: [{ id: 1, instrument: "up", patterns: { a: { length: 1, bars: 1, groove: "C4 E4 G4 E4" } } }, { id: 2, instrument: "down", patterns: { r: { length: 2, bars: 1, groove: "C5 G5" } } }],
+  timeline: [{ section: "one", bars: 4, layers: { v1: "a", v2: "r" } }],
+});
+
+test("differential: a slide in register units moves the frequency in the driver as in the compiled score", { skip: reason }, async () => {
+  const result = exportSf2(parseSidwave(SLIDE_SCORE), { driver: fs.readFileSync(path.join(MUSIC, "Driver 11 Test - Tie Notes.sf2")) });
+  const diff = await compareSids(compileScoreToSid(SLIDE_SCORE), psidFromSf2(result.bytes, 0), 6, STARTUP_CALLS);
+  console.log(`# slide export: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)}, best shift ${diff.agree.bestShift}`);
+  assert.ok(diff.agree.pitch[0] >= 0.9 && diff.agree.pitch[1] >= 0.9, fmt(diff.agree.pitch));
+});
+
 test("differential: each driver 11 example song exported with itself as driver, in its driver, against the imported score", { skip: reason }, async () => {
   const rows = [];
   for (const file of listSf2(MUSIC).sort()) {

@@ -178,17 +178,69 @@ test("SID-Wizard: wave steps with pitch and gate, long steps as delay rows, and 
   assert.equal(imported.loop, 1);
 });
 
-test("SID-Wizard: a tempo change is folded into one tempo and reported, because the importer reads one mean tempo", () => {
+/** Two bars at the first tempo, two at the second and two at the first again, on two voices. */
+const tempoChange = (first, second) => parseSidwave(yaml.stringify({
+  sidwave: 1.7, title: "Change", tempo: first,
+  instruments: { a: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 2048 } },
+  voices: [{ id: 1, instrument: "a", patterns: { p: { length: 0.25, bars: 1, groove: "C4 ~ E4 ~ G4 ~ C5 ~ C4 ~ E4 ~ G4 ~ C5 ~" } } }, { id: 2, instrument: "a", patterns: { p: { length: 1, bars: 1, groove: "C3 G3 C3 G3" } } }],
+  timeline: [{ section: "one", bars: 2, layers: { v1: "p", v2: "p" } }, { section: "two", bars: 2, tempo: second, layers: { v1: "p", v2: "p" } }, { section: "three", bars: 2, layers: { v1: "p", v2: "p" } }],
+}));
+
+test("SID-Wizard: tempo changes are written on every track at the start of a pattern and read back as section tempos", () => {
+  for (const [first, second] of [[125.3114, 150.3737], [140, 100], [100, 180]]) {
+    const doc = tempoChange(first, second);
+    const result = exportSwm(doc);
+    const losses = result.report.losses.filter(isTypedLoss);
+    assert.ok(!losses.some((l) => l.code === "tempo.folded"), `${first} to ${second}`);
+    assert.deepEqual(result.report.tempo.map((t) => t.row), [0, 32, 64]);
+    const back = importSwm(result.bytes);
+    assert.deepEqual(back.report.losses, []);
+    const score = exportEvents(doc), read = exportEvents(parseSidwave(back.yaml));
+    for (const v of [0, 1]) {
+      const on = (s) => s.voices[v].notes.map((n) => Math.round(n.on.time * s.callRate));
+      assert.equal(on(read).length, on(score).length);
+      on(score).forEach((call, i) => assert.ok(Math.abs(call - on(read)[i]) <= 1, `${first} to ${second}: note ${i} of voice ${v + 1} at call ${on(read)[i]} instead of ${call}`));
+    }
+    assert.ok(Math.abs(read.durationSeconds - score.durationSeconds) < 0.05, `${read.durationSeconds} s instead of ${score.durationSeconds} s`);
+  }
+});
+
+test("SID-Wizard: a tempo change in the middle of a bar reads back as sections with metres of their own", () => {
+  const { bytes } = exportSwm(parseSidwave(yaml.stringify({
+    sidwave: 1.7, title: "Change", tempo: 125.3114, meter: "2/4",
+    instruments: { a: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 2048 } },
+    voices: [1, 2].map((id) => ({ id, instrument: "a", patterns: { p: { length: 0.5, bars: 1, groove: "C4 E4 G4 C5" }, q: { length: 0.5, bars: 1, groove: "C4 E4 G4 C5 E5 G5 C5 G4 E4 C4" } } })),
+    timeline: [{ section: "one", bars: 4, layers: { v1: "p", v2: "p" } }, { section: "two", bars: 1, tempo: 187.967, layers: { v1: "p", v2: "p" } }, { section: "three", bars: 1, meter: "5/4", layers: { v1: "q", v2: "q" } }],
+  })));
+  assert.deepEqual(parseSwm(bytes).patterns.map((p) => p.rows.length), [32, 8, 20, 32, 8, 20]);
+  const back = importSwm(bytes);
+  assert.deepEqual(back.report.losses, []);
+  const starts = exportEvents(parseSidwave(back.yaml)).voices.map((v) => v.notes.map((n) => Math.round(n.on.time * 50.124542)));
+  // Eighth notes of 12 calls, of 8 calls in the four notes after the tempo change, and of 12 calls again.
+  const calls = [...Array.from({ length: 16 }, (_, i) => i * 12), ...[0, 1, 2, 3].map((i) => 192 + i * 8), ...Array.from({ length: 10 }, (_, i) => 224 + i * 12)];
+  assert.deepEqual(starts, [calls, calls, []], "the third track of the module is empty");
+});
+
+test("SID-Wizard: the tempo of a row of whole calls is an orderlist command, another tempo is a tempo program; the tracks without a voice hold them too", () => {
+  const whole = parseSwm(exportSwm(tempoChange(125.3114, 150.3737)).bytes);
+  assert.equal(whole.tempoTable.length, 0);
+  for (const track of whole.sequences) assert.deepEqual([...track].filter((v) => v >= 0xb0 && v < 0xf0), [0xb6, 0xb5, 0xb6]);
+  const programs = parseSwm(exportSwm(tempoChange(140, 125.3114)).bytes);
+  assert.ok(programs.tempoTable.length > 1 && programs.tempoTable.length <= 32);
+  const first = programs.patterns[programs.sequences[0][0] - 1].rows[0];
+  assert.deepEqual([first.fx, first.value], [0x15, 1], "effect $15: tempo program 1 on this track");
+  const silent = [...programs.sequences[2]].filter((v) => v > 0 && v < 0x80).map((n) => programs.patterns[n - 1]);
+  assert.ok(silent.every((p) => p.rows.every((row) => row.note === 0)), "the third track has empty patterns, not an end mark at the start");
+});
+
+test("SID-Wizard: a tempo change that no row grid holds is folded into one tempo and reported", () => {
   const text = yaml.stringify({
     sidwave: 1.7, title: "Change", tempo: 125.3114,
     instruments: { a: { waveform: "pulse", adsr: [0, 4, 8, 3], pulse_width: 2048 } },
-    voices: [{ id: 1, instrument: "a", patterns: { p: { length: 0.25, bars: 1, groove: "C4 ~ E4 ~ G4 ~ C5 ~ C4 ~ E4 ~ G4 ~ C5 ~" } } }],
+    voices: [{ id: 1, instrument: "a", patterns: { p: { length: 1 / 3, bars: 1, groove: "C4 E4 G4 C5 C4 E4 G4 C5 C4 E4 G4 C5" } } }],
     timeline: [{ section: "one", bars: 2, layers: { v1: "p" } }, { section: "two", bars: 2, tempo: 150.3737, layers: { v1: "p" } }],
   });
-  const result = exportSwm(parseSidwave(text));
-  const module = parseSwm(result.bytes);
-  assert.equal(module.patterns.flatMap((p) => p.rows.filter((r) => r.fx === 0x10)).length, 0);
-  assert.ok(result.report.losses.some((l) => isTypedLoss(l) && l.code === "tempo.folded"));
+  assert.ok(exportSwm(parseSidwave(text)).report.losses.some((l) => isTypedLoss(l) && l.code === "tempo.folded"));
 });
 
 test("SID-Wizard: a beat of 21.48 frames is written as a tempo program that the importer averages", () => {
@@ -260,10 +312,10 @@ test("the program of an instrument is read with a fallback and tables are flatte
   assert.equal(flatTable({ steps: [{ jump: 0 }], reset: true }), undefined);
   assert.equal(perCall({ add: 6, cadence: 3 }), 2);
   assert.equal(perCall({ add: 6 }), 6);
-  const steps = waveSteps({ ...minimal, wave: { steps: [{ gate: true, calls: 2, pitch: { reg: 100 } }, { gate: true, calls: 1, pitch: "hold", slideTo: { rel: 3 } }, { gate: true, calls: 1, pitch: { abs: 60 }, ring: true, sync: true, test: true, waveform: "noise" }], loop: 1, reset: true } });
+  const steps = waveSteps({ ...minimal, slide: undefined, wave: { steps: [{ gate: true, calls: 2, pitch: { reg: 100 } }, { gate: true, calls: 1, pitch: "hold", slideTo: { rel: 3 } }, { gate: true, calls: 1, pitch: { abs: 60 }, ring: true, sync: true, test: true, waveform: "noise" }], loop: 1, reset: true } });
   assert.equal(steps.approximated, 3);
   assert.equal(steps.steps[2].absolute, 60);
-  assert.equal(waveSteps({ ...minimal, ring: false, wave: { steps: [{ gate: true, calls: 1 }], reset: true } }), undefined, "a single step that restates the instrument is not a table");
+  assert.equal(waveSteps({ ...minimal, slide: undefined, ring: false, wave: { steps: [{ gate: true, calls: 1 }], reset: true } }), undefined, "a single step that restates the instrument is not a table");
   const losses = uniqueLosses(["a", "a", "b"]);
   assert.deepEqual(losses.map(lossText), ["a", "b"]);
 });
