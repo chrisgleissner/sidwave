@@ -236,17 +236,25 @@ test("typed losses of the song structure: moved notes, gate rows, commands on re
 });
 
 test("a song that exceeds the table limits of SIDWave is imported without the parts that do not fit", () => {
-  // Each arpeggio start of a period of 128 frames is an instrument of its own.
-  const arpeggio = imported(driverFile(13, {
-    tables: { 1: { 0: [0x09, 0x07, 0x41, 0x08, 0, 0x8c, 0x55] } }, tempo: [4], sequences: { 1: Array.from({ length: 64 }, (_, k) => [k ? null : 0, 0x30]) },
+  // Each arpeggio start of a period of 128 frames is an instrument of its own. One such instrument fits, eight do not.
+  const arpeggio = (count) => imported(driverFile(13, {
+    tables: { 1: Object.fromEntries(Array.from({ length: count }, (_, i) => [i, [0x09, 0x07, 0x41, 0x08, 0, 0x8c, 0x55 + i]])) }, tempo: [4],
+    sequences: Object.fromEntries(Array.from({ length: count }, (_, i) => [i + 1, Array.from({ length: 64 }, (_, k) => [k ? null : i, 0x30])])),
+    tracks: [Array.from({ length: count }, (_, i) => [0, i + 1])],
   }));
-  assert.match(arpeggio.losses[0], /wavetable\.approximated: The arpeggios start at the same point/);
+  assert.deepEqual(arpeggio(1).losses, []);
+  assert.match(arpeggio(8).losses[0], /wavetable\.approximated: The arpeggios start at the same point/);
   const long = (id) => Object.fromEntries(Array.from({ length: 256 }, (_, r) => [r, id === 3 ? [r % 2 ? 0 : 0x88, r, 1] : [r % 2 ? 0 : 0x90, r, 1]]));
-  const tables = { ...D14, 1: { 0: [0x1f, 0x00, 0xc0, 0, 0, 0], 1: [0x1e, 0x00, 0xc0, 1, 1, 2] }, 2: { 0: [0x41, 0], 1: [0x7f, 0], 2: [0x41, 0], 3: [0x7f, 2] }, 3: long(3), 4: long(4) };
-  const { doc, losses } = imported(driverFile(14, { tables, sequences: { 1: [[0, 0x30], ...hold(3), [1, 0x30], ...hold(3)] } }));
+  // Each instrument starts at another row, so its pulse and filter programs are its own.
+  const programs = (count) => imported(driverFile(14, {
+    tables: { ...D14, 1: Object.fromEntries(Array.from({ length: count }, (_, i) => [i, [0x1f, 0x00, 0xc0, 0, i, i]])), 2: { 0: [0x41, 0], 1: [0x7f, 0] }, 3: long(3), 4: long(4) },
+    sequences: { 1: Array.from({ length: count }, (_, i) => [[i, 0x30], ...hold(3)]).flat() },
+  }));
+  const { doc, losses } = programs(32);
   assert.match(losses.join("\n"), /pulse\.approximated: Pulse programs are not imported/);
-  assert.match(losses.join("\n"), /filter\.dropped: Filter programs are not imported/);
-  assert.equal(doc.instruments.i00.pulsetable ?? doc.instruments.i00.filtertable, undefined);
+  assert.equal(doc.instruments.i00.pulsetable, undefined);
+  assert.ok(doc.instruments.i00.filtertable, "the filter programs still fit");
+  assert.ok(programs(2).doc.instruments.i00.pulsetable, "two such programs fit");
   const fast = imported(driverFile(12, { tables: { 1: { 0: [0x07, 0x58, 0x21, 0] } }, tempo: [1], sequences: { 1: [[0, 0x30], [null, 0x32], [null, 0x34], [null, 0x35]] } }));
   assert.match(fast.losses.join("\n"), /hard-restart\.approximated/);
   assert.deepEqual(fast.doc.instruments.i00.hard_restart, { frames: 0 });

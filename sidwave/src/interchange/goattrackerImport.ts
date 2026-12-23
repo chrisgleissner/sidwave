@@ -326,7 +326,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   // the transposition when a note would leave the playable range); channels share the variants.
   const outerCommands = commands, outerLosses = losses;
   // A per-note vibrato gives the instrument a compiled variant for each depth and rate, and every variant carries its own
-  // copy of the wavetable. A song whose variants exceed the 255 wavetable steps of the compiler is imported again without them.
+  // copy of the wavetable. A song whose variants exceed the wavetable steps of the compiler is imported again without them.
   const attempt = (noteVibrato: boolean, setAdsr: boolean): GoatTrackerImportResult => {
   const commands = new Map(outerCommands);
   const losses = [...outerLosses];
@@ -475,19 +475,19 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
     },
   };
   };
-  const tooMany = (error: unknown): boolean => error instanceof GridScoreError && /data exceeds \d+ steps/.test(error.message);
+  const tooMany = (error: unknown): boolean => error instanceof GridScoreError && /data exceeds \d+ steps|more than \d+ distinct voice/.test(error.message);
   try { return attempt(true, true); } catch (error) {
     if (!tooMany(error)) throw error;
   }
   try {
     const result = attempt(true, false);
-    result.report.losses.push("The AD and SR commands (5xx, 6xx) are not imported: each distinct envelope is a compiled variant of the instrument with its own copy of the wavetable, and together they would exceed the 255 wavetable steps that SIDWave allows.");
+    result.report.losses.push("The AD and SR commands (5xx, 6xx) are not imported: each distinct envelope is a compiled variant of the instrument with its own copy of the wavetable, and together they would exceed the wavetable steps or instruments that SIDWave allows.");
     return result;
   } catch (error) {
     if (!tooMany(error)) throw error;
   }
   const result = attempt(false, false);
-  result.report.losses.push("The AD, SR and vibrato commands (4xy, 5xx, 6xx) are not imported: the compiled variants of the instruments would exceed the 255 wavetable steps that SIDWave allows.");
+  result.report.losses.push("The AD, SR and vibrato commands (4xy, 5xx, 6xx) are not imported: the compiled variants of the instruments would exceed the wavetable steps or instruments that SIDWave allows.");
   return result;
 }
 

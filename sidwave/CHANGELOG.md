@@ -87,6 +87,7 @@ SIDWave 1.8 adds the constructs that current SID players use and shorter ways to
 
 ### Fixed
 
+- Import of GoatTracker, CheeseCutter and SID Factory II songs: a song whose effect variants need more than 255 instruments is imported with fewer variants. The larger wavetables of this release would have let such a song pass the first limit and fail at this one.
 - In 1.8, `hard_restart.wave: none` also drops the waveform when a wavetable step with `gate: false` ended the note before the restart. A 1.7 score keeps its bytes and with them the waveform.
 - SID-Wizard vibrato depth: the export wrote and the import read about twice the depth that the SID-Wizard player plays.
 - SID-Wizard export: a track without a voice had only an end mark, and the player read patterns from memory outside the module. It has empty patterns now.

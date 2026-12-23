@@ -72,15 +72,15 @@ export function importDriverSong(song: Sf2Song, driver: Sf2DriverDescription, op
       return result;
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
-      if (/wavetable data exceeds/.test(message) && budget.phases && driver.framePeriod) {
+      if (/wavetable data exceeds|more than \d+ distinct voice/.test(message) && budget.phases && driver.framePeriod) {
         budget.phases = false;
-        reduced.push(loss(LossCode.WAVETABLE_APPROXIMATED, "approx", "The arpeggios start at the same point in every note: with their exact starts the song needs more than the 255 wavetable steps SIDWave allows in one score."));
+        reduced.push(loss(LossCode.WAVETABLE_APPROXIMATED, "approx", "The arpeggios start at the same point in every note: with their exact starts the song needs more wavetable steps or instruments than SIDWave allows in one score."));
       } else if (/pulsetable data exceeds/.test(message) && budget.pulse) {
         budget.pulse = false;
-        reduced.push(loss(LossCode.PULSE_APPROXIMATED, "lost", "Pulse programs are not imported (only the initial pulse width): their steps exceed the 255 pulse steps SIDWave allows in one score."));
+        reduced.push(loss(LossCode.PULSE_APPROXIMATED, "lost", "Pulse programs are not imported (only the initial pulse width): their steps exceed the pulse steps SIDWave allows in one score."));
       } else if (/filtertable data exceeds/.test(message) && budget.filter) {
         budget.filter = false;
-        reduced.push(loss(LossCode.FILTER_DROPPED, "lost", "Filter programs are not imported: their steps exceed the 255 filter steps SIDWave allows in one score."));
+        reduced.push(loss(LossCode.FILTER_DROPPED, "lost", "Filter programs are not imported: their steps exceed the filter steps SIDWave allows in one score."));
       } else if (/hard restart/.test(message) && budget.restart) {
         budget.restart = false;
         reduced.push(loss(LossCode.HARD_RESTART_APPROXIMATED, "approx", "The rows are too short for the hard restart in SIDWave; every instrument is imported with a restart of zero frames."));

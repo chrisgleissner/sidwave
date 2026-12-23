@@ -493,19 +493,19 @@ function importDriver11(bytes: Uint8Array, song: Sf2Song, options: Sf2ImportOpti
     yaml = built.yaml;
     for (const loss of built.losses) losses.push(loss.message);
   } catch (error) {
-    if (error instanceof Error && /data exceeds \d+ steps/.test(error.message) && options.arpeggios !== false && [...variants.values()].some((x) => x.arp)) {
+    if (error instanceof Error && /data exceeds \d+ steps|more than \d+ distinct voice/.test(error.message) && options.arpeggios !== false && [...variants.values()].some((x) => x.arp)) {
       const again = importSf2(bytes, { ...options, arpeggios: false });
-      again.report.losses.unshift("Arpeggio commands are not imported: the arpeggio variants of the instruments exceed the 255 wavetable steps SIDWave allows in one score.");
+      again.report.losses.unshift("Arpeggio commands are not imported: the arpeggio variants of the instruments exceed the wavetable steps SIDWave allows in one score.");
       return again;
     }
     if (error instanceof Error && /pulsetable data exceeds/.test(error.message) && options.pulseTables !== false) {
       const again = importSf2(bytes, { ...options, pulseTables: false });
-      again.report.losses.unshift("Pulse programs are not imported (only the initial pulse width): their steps exceed the 255 pulse steps SIDWave allows in one score.");
+      again.report.losses.unshift("Pulse programs are not imported (only the initial pulse width): their steps exceed the pulse steps SIDWave allows in one score.");
       return again;
     }
     if (error instanceof Error && /filtertable data exceeds/.test(error.message) && options.filterTables !== false) {
       const again = importSf2(bytes, { ...options, filterTables: false });
-      again.report.losses.unshift("Filter programs are not imported: their steps exceed the 255 filter steps SIDWave allows in one score.");
+      again.report.losses.unshift("Filter programs are not imported: their steps exceed the filter steps SIDWave allows in one score.");
       return again;
     }
     if (error instanceof Error && /hard restart/.test(error.message) && options.softRestart !== true) {
