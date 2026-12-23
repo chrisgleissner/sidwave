@@ -276,5 +276,6 @@ timeline:
   const result = await reconstructSid(header, { engine, seconds: 10 });
   assert.equal(result.report.compile.ok, true, result.report.compile.error);
   assert.doesNotMatch(result.score, /^sids:/m);
-  assert.ok(result.report.unsupported.some((u) => u.kind === "multi_sid"));
+  // The report names the limit that the score for all SIDs exceeds.
+  assert.match(result.report.unsupported.find((u) => u.kind === "multi_sid")?.detail ?? "", /only SID 1 is recovered; the score for all SIDs does not compile: Invalid SIDWAVE at /);
 });

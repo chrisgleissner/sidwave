@@ -589,6 +589,9 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       // The voices of several SIDs can exceed a limit of one score (instrument variants, table steps, memory). The first SID alone is then recovered.
       if (!(error instanceof SidwaveValidationError) || !recovered.document.sids) throw error;
       recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), ...(playPeriodCycles ? { playPeriodCycles } : {}) });
+      // Without the reason nobody can tell a limit of the language from a fault of the recovery.
+      const reason = `the score for all SIDs does not compile: ${error.message}`;
+      recovered = { ...recovered, unsupported: recovered.unsupported.map((entry) => entry.kind === "multi_sid" ? { ...entry, detail: `${entry.detail}; ${reason}` } : entry) };
       scoreText = recovered.text;
       best = await attempt(recovered);
     }
