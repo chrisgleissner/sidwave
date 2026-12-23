@@ -81,6 +81,23 @@ test("small movements during a hard restart are held, large ones are kept", () =
   assert.deepEqual([...track.pw], [1000, 1000, 1000, 1000, 1400, 1800]);
 });
 
+test("a sweep of small steps with the gate off and a release of 0 keeps every step", () => {
+  const played = (freq, silent = 0) => {
+    const n = freq.length, track = { ctl: new Uint8Array(n).fill(0x10), freq: Uint16Array.from(freq), pw: new Uint16Array(n).fill(0x800), sr: new Uint8Array(n) };
+    track.ctl[0] = 0x11;
+    track.ctl.fill(0, 1, 1 + silent);
+    settleInaudible(track);
+    return [...track.freq];
+  };
+  // Each step is less than a seventeenth of the pitch.
+  const sweep = [32000, 30300, 28700, 27200, 25800, 24500];
+  assert.deepEqual(played(sweep), sweep);
+  // The sweep can also begin when the gate has been off for a while, here after two calls without a waveform.
+  assert.deepEqual(played([32000, 32000, 32000, ...sweep], 2), [32000, 32000, 32000, ...sweep]);
+  // Steps that stay near the first pitch are still held.
+  assert.deepEqual(played([32000, 31000, 32000, 33000, 32000, 31000]), Array(6).fill(32000));
+});
+
 test("when nothing else is left, instruments with different hard restarts merge, never into a longer one", () => {
   const doc = overfull();
   for (const [n, name] of Object.keys(doc.instruments).entries()) doc.instruments[name].hard_restart = { frames: 1 + (n % 2), adsr: [n >> 8, (n >> 4) & 15, n & 15, 0] };

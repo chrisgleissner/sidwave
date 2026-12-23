@@ -846,6 +846,9 @@ function estimateTuning(tracks: Track[], clockHz: number, audible = false): { ce
   return { cents: bestCents, distinct: counts.size, matched: bestMatched / Math.max(1, total), mode, counts };
 }
 
+/** The calls in which the pitch has to leave the range of small movements to count as a sweep. */
+const SWEEP_CALLS = 64;
+
 /**
  * Replaces register values that nobody can hear: the frequency while the test bit holds the oscillator or no waveform is
  * selected, and the pulse width while no pulse sounds. A player leaves the values of the note before in them, and equal notes would then become
@@ -856,11 +859,19 @@ export function settleInaudible(track: Pick<Track, "ctl" | "freq" | "pw" | "sr">
   const { ctl, sr } = track;
   // With the gate off and a release of 0 (the usual hard restart) the envelope falls to zero within the call, but the rate
   // counter of the SID can delay that by up to 33 ms. So only small movements are held: a large one can still be heard.
+  // Small steps of the pitch that together leave this range are a sweep, and holding would leave out some of its steps.
   const falls = (k: number): boolean => !(ctl[k]! & 1) && (sr[k]! & 15) === 0;
-  const settle = (values: Uint16Array, sounds: (control: number) => boolean, small: (value: number, held: number) => boolean, unused?: number): void => {
-    let last: number | undefined;
+  const settle = (values: Uint16Array, sounds: (control: number) => boolean, small: (value: number, held: number) => boolean, unused?: number, sweeps = false): void => {
+    let last: number | undefined, sweep = false;
     for (let k = 0; k < ctl.length; k++) {
-      if (falls(k) && last !== undefined && small(values[k]!, last)) { values[k] = last; continue; }
+      if (!falls(k)) sweep = false;
+      else if (sweeps && !sweep && last !== undefined && values[k] !== last) {
+        for (let i = k, before = last; !sweep && i < Math.min(ctl.length, k + SWEEP_CALLS) && falls(i) && sounds(ctl[i]!) && small(values[i]!, before); i++) {
+          before = values[i]!;
+          sweep = !small(before, last);
+        }
+      }
+      if (falls(k) && !sweep && last !== undefined && small(values[k]!, last)) { values[k] = last; continue; }
       if (sounds(ctl[k]!)) { last = values[k]!; continue; }
       let next = k;
       if (ctl[k]! & 1) while (next < ctl.length && ctl[next]! & 1 && !sounds(ctl[next]!)) next++;
@@ -869,7 +880,7 @@ export function settleInaudible(track: Pick<Track, "ctl" | "freq" | "pw" | "sr">
       if (value !== undefined) values[k] = last = value;
     }
   };
-  settle(track.freq, (control) => !(control & 0x08) && (control & 0xf0) !== 0, (value, held) => Math.abs(value - held) * 17 < held);
+  settle(track.freq, (control) => !(control & 0x08) && (control & 0xf0) !== 0, (value, held) => Math.abs(value - held) * 17 < held, undefined, true);
   settle(track.pw, (control) => (control & 0x48) === 0x40, (value, held) => Math.abs(value - held) < 200, 0x800);
 }
 
@@ -2822,7 +2833,8 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     tempo,
     mode: system,
     ...(callRate ? { call_rate: callRate } : { speed }),
-    ...(grid.spacing ? { call_spacing: turned(grid.spacing, rowStart - firstCall - (steady ? 1 : 0)) } : {}),
+    // The start-up steps use the distances before the rows do.
+    ...(grid.spacing ? { call_spacing: turned(grid.spacing, rowStart - firstCall - startSteps.length - (steady ? 1 : 0)) } : {}),
     ...(sidMap ? { sids: sidMap.map((sid, i) => {
       // The volume the tune holds shortly after the rows begin: a SID may receive it one or two calls later.
       const volume = (ir.calls[Math.min(ir.calls.length - 1, rowStart + SID_VOLUME_CALLS)]?.sids[i]?.regs[0x18] ?? 15) & 15;

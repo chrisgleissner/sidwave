@@ -60,6 +60,33 @@ test("a tune with uneven calls is recovered with their spacing and sounds the sa
   assert.equal(report.score, 100, JSON.stringify(report.groups[0]));
 });
 
+test("the long distance stays at the same call of a recovered tune that starts with writes of its own", async () => {
+  // The calls before the first note become `player.start`, and they use the distances first. Four lengths of the start, one for each call of the pattern.
+  const engine = sharedEngine();
+  /** The distances between the calls from the first gate on, in fifths of a frame. */
+  const distances = async (sid) => {
+    const { records, count } = await engine.trace({ sid, seconds: 2, clock: "PAL" });
+    const calls = [];
+    let gate = -1;
+    for (let i = 0, last = -1e9; i < count; i += 1) {
+      const [, reg, value, cycle] = records.subarray(4 * i, 4 * i + 4);
+      if (cycle - last > 2500) calls.push(cycle);
+      last = cycle;
+      if (gate < 0 && reg === 4 && value & 1) gate = calls.length - 1;
+    }
+    return calls.slice(gate + 1, gate + 41).map((cycle, i) => Math.round((cycle - calls[gate + i]) / (FRAME / 5)));
+  };
+  for (const steps of [1, 2, 3, 4]) {
+    const start = Array.from({ length: steps }, (_, i) => [{ reg: "$D416", value: 10 + i }, { reg: "$D40B", value: 8 }]);
+    const sid = bytesOf(score({ call_rate: 200.498, call_spacing: [1, 1, 1, 2], player: { soft_start: false, start } }));
+    const { score: text } = await reconstructSid(sid, { engine, seconds: 6, audible: true });
+    assert.ok(YAML.parse(text).player.start?.length, `${steps} steps: the score has start steps`);
+    const played = await distances(sid);
+    assert.deepEqual([...new Set(played)].sort(), [1, 2]);
+    assert.deepEqual(await distances(bytesOf(text)), played, `${steps} steps`);
+  }
+});
+
 test("a SID can lie at $DE00 to $DFE0 since 1.8", () => {
   const sids = (address) => ({ sids: [{ id: "main", address: "$D400" }, { id: "second", address }] });
   for (const address of ["$DE00", "$DF80", "$DFE0"]) assert.equal(parseSidwave(score(sids(address))).sids[1].address, Number.parseInt(address.slice(1), 16));
