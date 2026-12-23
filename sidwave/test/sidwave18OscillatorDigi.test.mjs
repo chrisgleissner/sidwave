@@ -322,3 +322,17 @@ test("samples of a voice whose rate changes are found and brought to one rate", 
   const crossings = (values) => values.filter((value, i) => i && value >= 120 && values[i - 1] < 120).length / values.length;
   assert.ok(Math.abs(crossings([...stream.values.slice(6500, 12500)]) / crossings([...stream.values.slice(0, 6000)]) - 126 / 152) < 0.06);
 });
+
+test("a tune with more sounds than a score can define loses its shortest ones", () => {
+  // 300 different sounds with pauses between them, at 4926 samples per second; the 45 shortest last one call, the others two.
+  const period = 200, hz = 985_248, size = Math.round(hz / 50 / period);
+  let seed = 11;
+  const noise = (blocks) => Array.from({ length: size * blocks }, () => { seed = (seed * 1103515245 + 12345) % 2147483648; return 20 + (seed >> 8) % 160; });
+  const pause = Array(size * 3).fill(129), sounds = Array.from({ length: 300 }, (_, i) => noise(i % 20 < 3 ? 1 : 2));
+  const values = Uint8Array.from([...pause, ...sounds.flatMap((sound) => [...sound, ...pause])]);
+  const recovered = recoverSamples({ sid: 0, voice: 2, period, values, cycles: Float64Array.from(values, (_, i) => i * period) }, hz, size * period, (cycle) => cycle / (size * period), 200_000);
+  assert.equal(Object.keys(recovered.block.defs).length, 255);
+  // The 45 sounds of one call are reported as left out, and no trigger names a sample that is not there.
+  assert.ok(Math.abs(recovered.dropped - 45 * size * period / hz) < 0.01, `${recovered.dropped} s`);
+  assert.ok(recovered.block.triggers.every(({ sample }) => recovered.block.defs[sample]));
+});

@@ -286,6 +286,8 @@ function onOneRate(records: Float64Array, list: number[], mean: number, least: n
   return { period, values: Uint8Array.from(values), cycles: Float64Array.from(cycles) };
 }
 
+/** Samples that one score can define. */
+const MAX_DEFINITIONS = 255;
 /** The same for a voice. The video chip delays its interrupt, so the distances vary more. */
 const VOICE_RATE_SPAN = 64;
 const VOICE_RATE_CHANGE = 0.08;
@@ -520,6 +522,14 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
     // Its many short parts are worth it only for a clear gain.
     if (shared && shared.needed < 0.9 * need()) return shared.samples;
   }
+  // A score holds a limited number of samples. The ones that sound for the shortest time are left out first, before the rate
+  // is chosen, so that the others get their memory.
+  let dropped = 0;
+  const sounds = (piece: { at: number[]; blocks: number }): number => piece.at.length * piece.blocks;
+  for (const [key, piece] of [...pieces].filter(([, { at }]) => at.length).sort(([, a], [, b]) => sounds(b) - sounds(a)).slice(MAX_DEFINITIONS)) {
+    dropped += sounds(piece) * size * period / clockHz;
+    pieces.delete(key);
+  }
   // Before the rate goes down, samples of a voice are stored as steps of 4 bits.
   packed = !volume && need() > room;
   const needed = need();
@@ -527,7 +537,7 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   const rate = Math.max(LEAST_RATE, Math.min(highest, maxRate, needed > room ? Math.floor(full * room / needed * 0.995) : full));
   if (rate < full) for (const piece of pieces.values()) piece.levels = resample(piece.levels, rate / full);
   // What still does not fit is left out: the pieces that sound longest per byte stay.
-  let bytes = 0, dropped = 0;
+  let bytes = 0;
   const kept = [...pieces.values()].filter((piece) => piece.at.length).sort((a, b) => b.at.length - a.at.length || a.at[0]! - b.at[0]!).filter((piece) => {
     if (bytes + stored(piece.levels.length) > room) { dropped += piece.at.length * piece.blocks * size * period / clockHz; return false; }
     bytes += stored(piece.levels.length);
