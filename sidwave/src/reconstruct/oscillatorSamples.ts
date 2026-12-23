@@ -508,7 +508,11 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   for (const value of values) counts[value]! += 1;
   // A stream that never pauses has no such value; its mean takes the place.
   const most = Math.max(...counts), rest = most > values.length / 20 ? counts.indexOf(most) : values.reduce((sum, value) => sum + value, 0) / values.length;
-  const scaled = (levels: Uint8Array): Uint8Array => levels.map((value) => Math.max(1, Math.min(top, Math.round(oscillatorRest(played) + (value - rest) * share))));
+  // A tune can rest at the end of its range. The values then move only as far as they stay in the range of the player: a
+  // sound that is cut off is worse than a step to the resting value. A wider range loses the same at both ends.
+  const used = [...counts.keys()].filter((value) => counts[value]! > 0), low = used[0]! * share, high = used[used.length - 1]! * share;
+  const shift = high - low > top - 1 ? (1 + top - low - high) / 2 : Math.max(1 - low, Math.min(top - high, oscillatorRest(played) - rest * share));
+  const scaled = (levels: Uint8Array): Uint8Array => levels.map((value) => Math.max(1, Math.min(top, Math.round(value * share + shift))));
   return {
     bytes, dropped,
     block: {

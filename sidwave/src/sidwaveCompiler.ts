@@ -653,10 +653,11 @@ function sampleCalls({ samples, fps, totalFrames, clock }: Arrangement): (call: 
 /**
  * The worst call of the assembled player on the bundled 6502 emulator, over init and the calls of
  * measuredCalls (the player has no input, so these calls are the ones it will make), plus the table variation when not
- * every alignment was run. It stops at the first call above `limit`. With `queue` a call may be longer when the calls behind it
- * make up for it: `average` cycles are free per call, less `samples` while a sample plays, and no call may start more than `latest` cycles late. Undefined for what is not measured: several songs, effects, samples, and songs longer than MEASURED_MAX_CALLS.
+ * every alignment was run. A call in which a sample can play takes `samples` cycles more. Undefined when a call needs more than
+ * `limit`. With `queue` a call may be longer when the calls behind it make up for it: `average` cycles are free per call, and no
+ * call may start more than `latest` cycles late. Also undefined for what is not measured: several songs, effects, samples, and songs longer than MEASURED_MAX_CALLS.
  */
-function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, turboOnly }: PreparedPlayer, limit: number, queue?: { average: number; latest: number; samples: number }): number | undefined {
+function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, turboOnly }: PreparedPlayer, limit: number, samples: number, queue?: { average: number; latest: number }): number | undefined {
   if (arrangement.songs || arrangement.effects || (arrangement.samples && !arrangement.samples.oscillator && !arrangement.samples.fast) || arrangement.perVoiceLoops) return undefined;
   const { calls, aligned } = measuredCalls(arrangement, loop);
   if (calls > MEASURED_MAX_CALLS) return undefined;
@@ -667,8 +668,9 @@ function measurePlayerCycles(doc: ParsedSidwave, { arrangement, loop, streams, t
   for (let i = 0, late = 0; i < calls; i++) {
     const cycles = cpu.call(SIDWAVE_PLAY_ADDRESS);
     worst = Math.max(worst, cycles);
-    if (!queue) { if (worst + extra > limit) break; continue; }
-    late = Math.max(0, late + cycles + extra + (sampled(i) ? queue.samples : 0) - queue.average);
+    const total = cycles + extra + (sampled(i) ? samples : 0);
+    if (!queue) { if (total > limit) return undefined; continue; }
+    late = Math.max(0, late + total - queue.average);
     if (late > queue.latest) return undefined;
   }
   return worst + extra;
@@ -713,13 +715,12 @@ function checkCycleBudget(doc: ParsedSidwave, prepared: PreparedPlayer, planned?
   const availableCycles = tightest.available;
   const required = tightest.cycles / availableCycles;
   if (!planned && requiresTurbo(arrangement.system) && !doc.cpu) {
-    const limit = availableCycles - MEASURED_MARGIN_CYCLES - digiCycles;
-    const measured = measurePlayerCycles(doc, prepared, limit);
-    if (measured !== undefined && measured <= limit) return measured;
+    const limit = availableCycles - MEASURED_MARGIN_CYCLES, measured = measurePlayerCycles(doc, prepared, limit, digiCycles);
+    if (measured !== undefined) return measured;
     // A player that catches up needs the time on average only. The video chip takes a twentieth of it.
     if (catchesUp(arrangement)) {
       const period = CLOCK_HZ[arrangement.system] / arrangement.fps;
-      const queued = measurePlayerCycles(doc, prepared, limit, { average: period * (1 - VIDEO_SHARE) - MEASURED_MARGIN_CYCLES, latest: Math.max(period, LATEST_CALL_CYCLES), samples: digiCycles });
+      const queued = measurePlayerCycles(doc, prepared, limit, digiCycles, { average: period * (1 - VIDEO_SHARE) - MEASURED_MARGIN_CYCLES, latest: Math.max(period, LATEST_CALL_CYCLES) });
       if (queued !== undefined) return queued;
     }
     throw new SidwaveValidationError("$.cpu",

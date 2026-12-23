@@ -20,6 +20,8 @@ SIDWave 1.8 adds the constructs that current SID players use and shorter ways to
 - A player call that ends just before the next timer interrupt no longer loses that interrupt. The next call came one distance late.
 - Audible recovery keeps the full call rate of fast tunes where it can: only the voices that change in most calls change every second call. It also writes the registers directly when `steady_writes` would make more calls late.
 - The player for several SIDs with `steady_writes` needs up to 160 cycles less per call. Steps that hold a pitch no longer write it again, a running pulse sweep checks its range faster, the memory is switched once per call, and calls that are due are counted once.
+- The time of samples with `method: oscillator` or `volume_fast` counts only in the calls in which a sample can play, so more scores fit at 1 MHz with a high sample rate.
+- Recovered samples of a tune that rests at the end of its value range are no longer cut off at the highest value.
 - `player.gate_first: release` writes the control register before the envelope only where the gate goes off. With `false`, `steady_writes` now writes the envelope first there too, as documented, and audible recovery takes the order from the tune. A note could sound 33 ms too long before.
 - `hard_restart.start_level` takes effect at once after a note with a slow release. The player wrote the sustain/release of the new note before the gate went on, and the envelope chip then began the attack 33 ms late.
 - Audible recovery tells about 800 player calls per second apart when some of them end shortly before the next one. It took the whole tune for one call before.

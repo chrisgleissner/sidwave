@@ -280,3 +280,31 @@ test("samples that are recovered at a lower rate keep their loudness and rest wh
   const middle = levels.reduce((sum, value) => sum + value, 0) / levels.length;
   assert.ok(Math.abs(middle - oscillatorRest(played)) < 4, `${middle} and ${oscillatorRest(played)}`);
 });
+
+// At 6000 samples per second the values become smaller; at a rate close to the one of the tune the range is a step too wide.
+for (const maxRate of [6000, 7800]) test(`samples of a tune that rests at the end of its range are not cut off at ${maxRate} per second`, () => {
+  const period = 126, hz = 985_248, count = Math.round(3 * hz / period);
+  // A tone over the whole range between pauses at 0, which is the most frequent value.
+  const values = Uint8Array.from({ length: count }, (_, i) => i % 7800 < 3000 ? 0 : Math.round(127.5 + 127.5 * Math.sin(2 * Math.PI * 317 * i * period / hz)));
+  const stream = { sid: 0, voice: 2, period, values, cycles: Float64Array.from(values, (_, i) => i * period) };
+  const recovered = recoverSamples(stream, hz, hz / 50, (cycle) => cycle * 50 / hz, undefined, maxRate);
+  const played = oscillatorPeriod(hz, recovered.block.rate), levels = Object.values(decode(recovered)).flat(), top = Math.max(...levels);
+  // A tone reaches its highest value in few of its samples.
+  const cut = levels.filter((value) => value === top).length / levels.length;
+  assert.ok(cut < 0.05, `${(100 * cut).toFixed(1)} % of the values are the highest one`);
+  const swing = (top - Math.min(...levels)) * runCycles(played), original = 255 * runCycles(period);
+  assert.ok(Math.abs(swing / original - 1) < 0.05, `${swing} and ${original}`);
+});
+
+test("the time of the samples counts only in the calls in which a sample can play", () => {
+  // At 69 calls per second and with two SIDs the interrupt of the samples leaves too little time for the notes of the first bar, which has no
+  // sample when the trigger is in the third one.
+  const rich = (waveform) => ({ waveform, adsr: [0, 6, 9, 2], hard_restart: { frames: 2 }, pulsetable: { steps: [{ set: 700, calls: 1 }, { add: 9, calls: 100 }], loop: 1 },
+    wavetable: [{ wave: "noise", note: "C6", calls: 1 }, { wave: "pulse", calls: 2 }, { wave: "saw", note: "+12", calls: 3 }], loop: 1 });
+  const all = (pattern) => Object.fromEntries([1, 2, 4, 5, 6].map((id) => [`v${id}`, pattern]));
+  const at = (bar) => score({ triggers: [{ sample: "tone", bar, beat: 2 }] },
+    [1, 2, 4, 5, 6].map((id) => ({ id, instrument: "a", patterns: { long: { length: 1, groove: "C4" }, busy: { length: 0.25, groove: "C4@b E4@a G4@b C5@a C4@b E4@a G4@b C5@a C4@b E4@a G4@b C5@a C4@b E4@a G4@b C5@a" } } })),
+    { call_rate: 69, sids: [{ id: "sid1", address: "$D400", model: "8580" }, { id: "sid2", address: "$D420", model: "8580" }], instruments: { a: rich("saw"), b: rich("pulse") }, sections: undefined, timeline: [{ bars: 1, layers: all("busy") }, { bars: 3, layers: all("long") }] });
+  assert.throws(() => sid(at(1)), /\$\.cpu: the player needs up to/);
+  assert.ok(sid(at(3)).length > 1000);
+});
