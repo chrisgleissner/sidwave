@@ -401,38 +401,54 @@ export function gateOrder({ records, count }: Pick<TraceResult, "records" | "cou
 
 /** Cycles without a write that separate two calls of a tune. */
 const CALL_GAP = 1200;
-/** Calls that write all voices of the first SID and show in which order a tune does so. */
+/** Calls that write all voices and show in which order a tune does so. */
 const LEAST_CALLS = 50;
 
 /**
- * The order in which a tune writes the voices of its first SID in most calls, with the filter before or behind them. The
- * oscillators of two voices are that far apart when both start in one call. Undefined for voices 1, 2 and 3: the player
- * writes them in this order, and the place of the filter alone cannot be heard.
+ * The order in which a tune writes its voices in most calls, with the filter before or behind them. The oscillators of two
+ * voices are that far apart when both start in one call. The voices of all SIDs are listed when the tune does not write one
+ * SID after the other. Undefined for the order of the player: the place of the filter alone cannot be heard.
  */
-export function voiceOrder({ records, count }: Pick<TraceResult, "records" | "count">): WriteOrder | undefined {
-  const orders = new Map<string, number>();
-  // The number of the first SID depends on the engine.
-  let first = Infinity, order = "", last = -Infinity, calls = 0;
-  for (let i = 0; i < count; i += 1) first = Math.min(first, records[4 * i]!);
+export function voiceOrder(trace: Pick<TraceResult, "records" | "count">): WriteOrder | undefined {
+  // The numbers of the SIDs depend on the engine.
+  const ids = new Set<number>();
+  for (let i = 0; i < trace.count; i += 1) ids.add(trace.records[4 * i]!);
+  const chips = [...ids].sort((a, b) => a - b), all = chips.length > 1 ? usualOrder(trace, chips) : undefined;
+  if (all) {
+    const voices = all.filter((part) => part !== "filter") as number[];
+    // One SID after the other, each in the same order, is the order of one SID.
+    if (!voices.every((voice, i) => voice === voices[i % 3]! + 3 * Math.floor(i / 3))) return all;
+  }
+  const own = usualOrder(trace, chips.slice(0, 1));
+  return own?.filter((part) => part !== "filter").join() === "1,2,3" ? undefined : own;
+}
+
+/** The order in which more than half of the calls that write all voices of these SIDs write them. */
+function usualOrder({ records, count }: Pick<TraceResult, "records" | "count">, chips: readonly number[]): WriteOrder | undefined {
+  const orders = new Map<string, { times: number; filterFirst: number }>();
+  let order: number[] = [], last = -Infinity, calls = 0;
   const finish = (): void => {
-    if (order.replace("0", "").length === 3) { orders.set(order, (orders.get(order) ?? 0) + 1); calls += 1; }
-    order = "";
+    const voices = order.filter((part) => part !== 0);
+    if (voices.length === 3 * chips.length) {
+      const known = orders.get(voices.join()) ?? { times: 0, filterFirst: 0 };
+      orders.set(voices.join(), { times: known.times + 1, filterFirst: known.filterFirst + Number(order[0] === 0) });
+      calls += 1;
+    }
+    order = [];
   };
   for (let i = 0; i < count; i += 1) {
-    const register = records[4 * i + 1]!, cycle = records[4 * i + 3]!;
-    if (records[4 * i] !== first || register > 24) continue;
+    const chip = chips.indexOf(records[4 * i]!), register = records[4 * i + 1]!, cycle = records[4 * i + 3]!;
+    if (chip < 0 || register > 24) continue;
     if (cycle - last > CALL_GAP) finish();
     last = cycle;
-    const part = register > 20 ? "0" : String(1 + Math.floor(register / 7));
-    if (!order.includes(part)) order += part;
+    const part = register > 20 ? 0 : 3 * chip + 1 + Math.floor(register / 7);
+    if (!order.includes(part)) order.push(part);
   }
   finish();
-  const byVoices = new Map<string, number>();
-  for (const [key, times] of orders) byVoices.set(key.replace("0", ""), (byVoices.get(key.replace("0", "")) ?? 0) + times);
-  const found = [...byVoices].find(([, times]) => 2 * times > calls)?.[0];
-  if (!found || found === "123" || calls < LEAST_CALLS) return undefined;
-  const voices = [...found].map(Number) as (1 | 2 | 3)[];
-  return 2 * (orders.get(`0${found}`) ?? 0) > byVoices.get(found)! ? ["filter", ...voices] : [...voices, "filter"];
+  const found = [...orders].find(([, { times }]) => 2 * times > calls);
+  if (!found || calls < LEAST_CALLS) return undefined;
+  const voices = found[0].split(",").map(Number);
+  return 2 * found[1].filterFirst > found[1].times ? ["filter", ...voices] : [...voices, "filter"];
 }
 
 /** Cycles that a gate has to follow the sustain/release to be written last: an attack that counts to 32 is missed then. */

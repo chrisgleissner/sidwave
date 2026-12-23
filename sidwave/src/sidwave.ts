@@ -880,7 +880,7 @@ export function parseSidwave(input: string | object, options: SidwaveReadOptions
     }));
     checkSamplerBank(sampler);
   }
-  const player = obj.player === undefined ? undefined : parsePlayer(obj.player);
+  const player = obj.player === undefined ? undefined : parsePlayer(obj.player, Array.isArray(obj.sids) ? obj.sids.length : 1);
   const tuning = obj.tuning === undefined ? undefined : parseTuning(obj.tuning);
   for (const [chip, sid] of sids.entries()) {
     const owner = sid.filter?.owner;
@@ -2510,8 +2510,11 @@ function parseGlobalTable(raw: unknown, packable: boolean, at = "$.global_table"
   return { steps, registers: registers.map(({ r }) => 0x15 + r), ...(packable ? { packable } : {}), ...(loop === undefined ? {} : { loop }) };
 }
 
-/** `player.write_order`: the voices of a SID in the order in which a call writes them, with the filter and volume before or behind. */
-export type WriteOrder = readonly (1 | 2 | 3 | "filter")[];
+/**
+ * `player.write_order`: the voices of a SID in the order in which a call writes them, with the filter and volume before or
+ * behind. A list of more than three voices holds those of all SIDs.
+ */
+export type WriteOrder = readonly (number | "filter")[];
 
 /** player options. */
 export interface PlayerOptions {
@@ -2538,7 +2541,7 @@ export const PLAYER_START_MAX_WRITES = 32;
  * Parses `player`, the player options. `soft_start: false` removes the volume ramp that the player runs over its first calls (default true).
  * `steady_writes` (1.8) sends the registers of a call together at the start of the next one. `idle_writes` is true (default), false or "control". `start` lists the register writes ($D400 to $D418 of the first SID) of the first player calls.
  */
-function parsePlayer(raw: unknown): PlayerOptions {
+function parsePlayer(raw: unknown, sids: number): PlayerOptions {
   const value = requireObject(raw, "$.player", ["soft_start", "idle_writes", "start", "init", ...(currentVersion === "1.8" ? ["steady_writes", "gate_first", "gate_last", "write_order"] : [])]);
   if (value.gate_first !== undefined && typeof value.gate_first !== "boolean" && value.gate_first !== "release") throw new SidwaveValidationError("$.player.gate_first", "expected true, false or release");
   if (value.gate_last !== undefined && typeof value.gate_last !== "boolean") throw new SidwaveValidationError("$.player.gate_last", "expected true or false");
@@ -2546,8 +2549,10 @@ function parsePlayer(raw: unknown): PlayerOptions {
   if (value.gate_last && value.gate_first === true) throw new SidwaveValidationError("$.player.gate_last", "cannot be combined with gate_first: true");
   const order = value.write_order as unknown[] | undefined;
   if (order !== undefined) {
-    const parts = [1, 2, 3, "filter"];
-    if (!Array.isArray(order) || order.length !== 4 || parts.some((part) => !order.includes(part)) || (order[0] !== "filter" && order[3] !== "filter")) throw new SidwaveValidationError("$.player.write_order", "expected 1, 2 and 3 in any order, with filter before or behind them");
+    const voices = Array.isArray(order) ? order.length - 1 : 0;
+    if ((voices !== 3 && voices !== 3 * sids) || Array.from({ length: voices }, (_, i) => i + 1).some((voice) => !order.includes(voice)) || (order[0] !== "filter" && order[voices] !== "filter")) {
+      throw new SidwaveValidationError("$.player.write_order", "expected 1, 2 and 3, or the voices of all SIDs, in any order, with filter before or behind them");
+    }
     if (!value.steady_writes) throw new SidwaveValidationError("$.player.write_order", "needs steady_writes: true");
   }
   if (value.gate_first === "release" && !value.steady_writes) throw new SidwaveValidationError("$.player.gate_first", "release needs steady_writes: true");

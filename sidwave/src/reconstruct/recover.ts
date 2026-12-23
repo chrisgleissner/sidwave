@@ -2849,7 +2849,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     ...(steady ? { steady_writes: true } : {}),
     ...(options.gateFirst === "release" ? steady ? { gate_first: "release" } : {} : options.gateFirst ? { gate_first: true } : {}),
     ...(options.gateLast && steady ? { gate_last: true } : {}),
-    ...(options.writeOrder && steady ? { write_order: [...options.writeOrder] } : {}),
+    ...(options.writeOrder && steady && [3, 3 * (sidMap?.length ?? 1)].includes(options.writeOrder.length - 1) ? { write_order: [...options.writeOrder] } : {}),
     ...(idle !== undefined && !steady ? { idle_writes: idle } : {}),
     ...(startSteps.length ? { start: startSteps.map((step) => step.map((w) => ({ reg: registerName(w.reg), value: w.value }))) } : {}),
   };

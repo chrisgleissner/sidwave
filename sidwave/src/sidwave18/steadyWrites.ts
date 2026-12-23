@@ -32,8 +32,11 @@ export function steadyWritesCycles(sids: number): number {
 
 const hex = (value: number): string => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
 
+/** Calls per second above which the player leaves out writes that change nothing. */
+export const HURRIED_CALLS = 200;
+
 /** Rewrites the complete player code; `addresses` are the base addresses of the SIDs in the order of the chip tables. */
-export function steadyWrites(asm: string, addresses: readonly number[], regate = false, gate: boolean | "release" = false, last = false, order: WriteOrder = [1, 2, 3, "filter"]): string {
+export function steadyWrites(asm: string, addresses: readonly number[], regate = false, gate: boolean | "release" = false, last = false, order: WriteOrder = [1, 2, 3, "filter"], hurry = true): string {
   const controlFirst = gate === true;
   const once = (code: string, from: string, to: string): string => {
     if (code.split(from).length !== 2) throw new Error(`SIDWAVE player code changed: the steady write patch point ${JSON.stringify(from)} was not found once`);
@@ -47,8 +50,10 @@ export function steadyWrites(asm: string, addresses: readonly number[], regate =
   const release = (address: number, copy: number, id: string): string => `  lda sid_copy+${copy + 4}\n  lsr\n  bcs gated_${id}\n  asl\n  sta ${hex(address + 4)} ; steady\n  jmp released_${id}\ngated_${id}:\n  nop\n  nop\n  nop\n  nop\nreleased_${id}:\n`;
   const write = (chip: number, register: number): string => `  lda sid_copy+${chip * REGISTERS + register}\n  sta ${hex(addresses[chip]! + register)} ; steady\n`;
   const before = (chip: number, voice: number): string => `${regate ? steadyRegate(chip, voice) : ""}${gate !== "release" ? "" : release(addresses[chip]! + 7 * voice, chip * REGISTERS + 7 * voice, `${chip}_${7 * voice + 6}`)}`;
-  // The code of `flattenVoices` tells which voices had an event. The envelope of the others is already in the SID.
-  const events = asm.includes("\nv_env: "), still = asm.includes("\nv_volume: ");
+  // The code of `flattenVoices` tells which voices had an event. The envelope of the others is already in the SID, and a player
+  // in a hurry leaves it out. Any other one writes every register in every call: two SIDs that play the same noise stay in step
+  // only when the time between their writes is always the same.
+  const events = hurry && asm.includes("\nv_env: "), still = hurry && asm.includes("\nv_volume: ");
   const voiceWrites = (chip: number, voice: number): string => {
     const envelope = `${before(chip, voice)}${(controlFirst ? [4, 5, 6] : [6, 5]).map((register) => write(chip, 7 * voice + register)).join("")}`, id = 3 * chip + voice;
     // With `gate_last` the gate comes about 50 cycles behind the envelope instead of 16. An attack that counts to 32 has then
@@ -57,7 +62,9 @@ export function steadyWrites(asm: string, addresses: readonly number[], regate =
     return `${events ? `  lda v_env+${id}\n  beq env_sent${id}\n  lda #0\n  sta v_env+${id}\n${envelope}env_sent${id}:\n` : envelope}${rest}`;
   };
   const common = (chip: number): string => [21, 22, 23, 24].map((register) => write(chip, register)).join("");
-  const send = addresses.map((_, chip) => order.map((part) => part !== "filter" ? voiceWrites(chip, part - 1) : still ? "" : common(chip)).join("")).join("");
+  const voice = (part: number): string => voiceWrites(Math.floor((part - 1) / 3), (part - 1) % 3);
+  const send = order.length > 4 ? order.map((part) => part !== "filter" ? voice(part) : still ? "" : addresses.map((_, chip) => common(chip)).join("")).join("")
+    : addresses.map((_, chip) => order.map((part) => part !== "filter" ? voice(3 * chip + part) : still ? "" : common(chip)).join("")).join("");
   const shared = still ? `  lda v_volume\n  beq volume_sent\n  lda #0\n  sta v_volume\n${addresses.map((_, chip) => common(chip)).join("")}volume_sent:\n` : "";
 
   const writes = order[0] === "filter" ? shared + send : send + shared;

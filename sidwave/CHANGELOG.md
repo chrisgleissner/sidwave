@@ -24,7 +24,9 @@ SIDWave 1.8 adds the constructs that current SID players use and shorter ways to
 - `replica` names the voice and both rates when a difference in the sound comes from a voice whose pitch or waveform one of the tunes changes more often.
 - Recovery keeps a pitch that alternates between two values after the gate goes off when the step up is more than a seventeenth and the step down is less. It kept only the step up before.
 - A score with more than 255 instruments and many pulse table steps compiles again. It failed with "the pulse table step is no longer read in two places".
-- `player.write_order` sets the order in which a call writes the voices of each SID, with the filter and the volume before or behind them, for example `[filter, 3, 2, 1]`. Recovery sets it when a tune does not write the voices in the order 1, 2, 3.
+- `player.write_order` sets the order in which a call writes the voices of each SID, with the filter and the volume before or behind them, for example `[filter, 3, 2, 1]`. With several SIDs it can list all voices, for example `[3, 6, 2, 5, 1, 4, filter]`. Recovery sets it when a tune does not write the voices in the order 1, 2, 3.
+- A player with `steady_writes` and up to 200 calls per second writes every register in every call, so the time between the writes to two SIDs is always the same. Noise that both SIDs play stays in step.
+- `hard_restart.regate` does nothing when the gate of the voice is already off. It delayed the writes of that call before.
 - `player.gate_last: true` writes the control register of a voice about 50 cycles behind its envelope, as many tunes do. A note with an attack of 1 and a longer release then begins 33 ms late, as it does in those tunes. Recovery sets it when a tune writes in this order.
 - A player with `steady_writes` takes less time for voices whose pulse width moves, most of all in fractions of a register step.
 - A score that does not fit in memory stores the lengths of its wavetable steps in the compact wavetable also when it has more than 255 different steps. Each step then takes one byte instead of two.

@@ -192,3 +192,28 @@ test("pulse sweeps in fractions of a register step take the short way of whole s
   // The fraction is one more addition for each of the four voices, about 17 cycles.
   assert.ok(steady.mean < whole.mean + 50, `${steady.mean} and ${whole.mean} cycles`);
 });
+
+test("the writes of two SIDs are the same time apart in every call, unless the calls follow each other too fast", async () => {
+  const constant = async (rate) => {
+    // The envelopes of the voices change in different calls. The steps of the wavetable repeat, so that they are stored in a
+    // dictionary, which the player needs for its fast form.
+    const { instruments, ...rest } = score({ steady_writes: true }, { rate });
+    const lead = { ...instruments.lead, wavetable: Array.from({ length: 120 }, (_, i) => ({ wave: i % 2 ? "saw" : "pulse", ...(i % 3 ? { add: 30 * (i % 3) - 45 } : { reg: 4000 + 500 * (i % 4) }), calls: 7 })) };
+    const sid = new Uint8Array(compileSidwaveBytes(parseSidwave(YAML.stringify({ ...rest, instruments: { ...instruments, lead } })), { format: "sid", loop: true }).bytes);
+    const { records, count } = await sharedEngine().trace({ sid, seconds: 4, clock: "PAL" });
+    const found = new Set();
+    let first = Infinity, own = 0;
+    for (let i = 0; i < count; i += 1) first = Math.min(first, records[4 * i]);
+    for (let i = 0; i < count; i += 1) {
+      const [chip, register, , cycle] = records.subarray(4 * i, 4 * i + 4);
+      if (register !== 4 || cycle < 500_000) continue;
+      if (chip === first) own = cycle; else if (own) found.add(cycle - own);
+    }
+    // The VIC stops the CPU for 40 to 43 cycles at the start of each line of characters.
+    const least = Math.min(...found);
+    return [...found].every((distance) => distance - least < 2 || distance - least >= 40 && distance - least < 44);
+  };
+  assert.equal(await constant(50), true);
+  assert.equal(await constant(200), true);
+  assert.equal(await constant(300), false);
+});

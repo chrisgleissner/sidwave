@@ -174,6 +174,32 @@ test("write_order holds for a player of several SIDs that writes only what chang
   }
 });
 
+test("write_order can mix the voices of several SIDs, and the recovery keeps that", { timeout: 120_000 }, async () => {
+  const sids = { sids: [{ id: "x", address: "$D400" }, { id: "y", address: "$D420" }] }, engine = sharedEngine();
+  const voicesOf = async (sid) => {
+    const { records, count } = await engine.trace({ sid, seconds: 3, clock: "PAL" });
+    const calls = new Map();
+    let first = Infinity, last = -Infinity, order = [];
+    for (let i = 0; i < count; i += 1) first = Math.min(first, records[4 * i]);
+    for (let i = 0; i < count; i += 1) {
+      const [chip, register, , cycle] = records.subarray(4 * i, 4 * i + 4), voice = 3 * (chip - first) + 1 + Math.floor(register / 7);
+      if (cycle < 500_000 || register > 20) continue;
+      if (cycle - last > 1200) { if (order.length) calls.set(order.join(""), true); order = []; }
+      last = cycle;
+      if (!order.includes(voice)) order.push(voice);
+    }
+    return [...calls.keys()];
+  };
+  for (const [write_order, name] of [[[3, 6, 2, 5, 1, 4, "filter"], "362514"], [["filter", 4, 5, 6, 1, 2, 3], "456123"], [[3, 2, 1, "filter"], "321654"], [undefined, "123456"]]) {
+    const sid = bytesOf(score({ steady_writes: true, ...(write_order ? { write_order } : {}) }, sids));
+    // The first call after the limit can be cut.
+    assert.deepEqual((await voicesOf(sid)).filter((order) => order.length === 6), [name]);
+    const { score: yaml } = await reconstructSid(sid, { engine, seconds: 6, audible: true });
+    assert.deepEqual(YAML.parse(yaml).player.write_order, write_order, name);
+  }
+  assert.throws(() => parseSidwave(score({ steady_writes: true, write_order: [3, 6, 2, 5, 1, 4, "filter"] })), /write_order: expected 1, 2 and 3, or the voices of all SIDs/);
+});
+
 test("write_order needs steady_writes, all voices, and the filter at one end", () => {
   assert.throws(() => parseSidwave(score({ write_order: [3, 2, 1, "filter"] })), /write_order: needs steady_writes/);
   for (const write_order of ["321", [3, 2, 1], [3, 3, 1, "filter"], [1, "filter", 2, 3], [3, 2, 1, "volume"]]) assert.throws(() => parseSidwave(score({ steady_writes: true, write_order })), /write_order: expected 1, 2 and 3/);

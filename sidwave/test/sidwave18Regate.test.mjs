@@ -46,6 +46,13 @@ for (const steady_writes of [false, true]) test(`regate starts a note in every c
   }
 });
 
+for (const steady_writes of [false, true]) test(`regate does nothing when the wavetable has switched off the gate before${steady_writes ? " with steady writes" : ""}`, async () => {
+  const text = (steps) => score({ frames: 0, regate: true }, { player: { steady_writes }, length: 0.125 }).replace("    waveform: saw\n", `    waveform: saw\n    wavetable: ${JSON.stringify(steps)}\n`);
+  const controls = async (steps) => (await calls(text(steps))).slice(4, 40).map((writes) => writes.filter(([register]) => register === 4).length);
+  assert.ok((await controls([{ wave: "saw", calls: 1 }, { gate: false, calls: 1 }])).every((count) => count === 1), "each call writes the control register once");
+  assert.ok((await controls([{ wave: "saw", calls: 1 }])).some((count) => count > 1), "a gate that is still on goes off first");
+});
+
 test("the note before sounds up to the call of the attack", async () => {
   const gates = (list) => list.slice(4, 40).filter((writes) => writes.length && !(writes.at(-1)[1] & 1) && writes.at(-1)[0] === 4).length;
   const long = { length: 0.125 };

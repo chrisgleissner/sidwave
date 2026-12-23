@@ -128,6 +128,8 @@ ${wait(`${name}_on`)}${value(5)}${store(5)}${value(6)}${store(6)}${name}_end:
  * Adds the two commands and the routine. Without `chips` the voice code calls it before it writes the registers of the
  * voice. With them (`steady_writes`) the registers come from a copy that `steadyWrites` sends, so there is one routine per
  * SID, `rg_run0` and so on, that reads the copy.
+ *
+ * A gate that a wavetable has switched off before needs no gap. The writes of the call then keep their usual times.
  */
 export function addRegate(code: string, channels: number, chips?: readonly number[]): string {
   const commands = "c_gateoff:\n", write = "  ldy voff,x\n  lda f_lo\n";
@@ -153,9 +155,13 @@ export function addRegate(code: string, channels: number, chips?: readonly numbe
   lda #$80
   bne rg_mark
 c_regate:
+  lda v_ctrl,x
+  lsr a
   lda #1
+  bcc rg_none
 rg_mark:
   sta v_regate,x
+rg_none:
   jmp v_read
 ${routines}${["v_regate", "v_rgad", "v_rgsr", "v_rgoff", "v_rgon"].map((name) => array(name, each(() => 0))).join("")}${commands}`);
 }

@@ -25,7 +25,7 @@ import { compactInstrumentColumns } from "./sidwave18/compactColumns.js";
 import { flattenVoices } from "./sidwave18/flatVoices.js";
 import { skipStillVoices } from "./sidwave18/stillVoices.js";
 import { buildPulseDictionary, pulseDictionaryCode } from "./sidwave18/pulseDictionary.js";
-import { gateFirst, steadyWrites, steadyWritesCycles } from "./sidwave18/steadyWrites.js";
+import { gateFirst, HURRIED_CALLS, steadyWrites, steadyWritesCycles } from "./sidwave18/steadyWrites.js";
 import { buildTimedWaveDictionary, buildWaveDictionary, MAX_DICTIONARY_TABLE_PAGES, timedDictionaryCode, WAVE_DICTIONARY_CYCLES, waveDictionaryCode } from "./sidwave18/waveDictionary.js";
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidwave16/instruments.js";
 import { REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, addRegate, regateTurns, regatexCycles } from "./sidwave18/regate.js";
@@ -5181,7 +5181,7 @@ c_ret:
   const code = finish(L.join("\n"));
   // Scores before 1.8 keep their bytes.
   const timed = catchesUp(arr) ? withCatchUp(code, arr.callSpacing) : code;
-  return arr.steadyWrites ? steadyWrites(flattenVoices(skipStillVoices(timed, Array.from({ length: channels }, (_, i) => Math.floor(i / 3) * 25 + (i % 3) * 7)), channels), arr.chips!.map((chip) => chip.address), hasRegate, arr.gateFirst, arr.gateLast, arr.writeOrder) : arr.gateFirst ? gateFirst(timed) : timed;
+  return arr.steadyWrites ? steadyWrites(flattenVoices(skipStillVoices(timed, Array.from({ length: channels }, (_, i) => Math.floor(i / 3) * 25 + (i % 3) * 7)), channels), arr.chips!.map((chip) => chip.address), hasRegate, arr.gateFirst, arr.gateLast, arr.writeOrder, arr.fps > HURRIED_CALLS) : arr.gateFirst ? gateFirst(timed) : timed;
 }
 
 /** Above this many calls per second a single slow call can last longer than the time between two calls. */
