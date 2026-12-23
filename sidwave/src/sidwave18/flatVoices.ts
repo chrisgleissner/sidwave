@@ -19,7 +19,7 @@ const VOLUME = "\nc_vol:\n  jsr fetch\n  sta g_vol\n";
 /** Registers of one SID in the copy that the player sends. */
 const REGISTERS = 25;
 
-/** The page of a step that `php` and `plp` keep apart from its place in the page. A table does not cross a page, so there is no carry. */
+/** The page of a step that `php` and `plp` keep apart from its place in the page. A table does not cross a page, so there is no carry. The sum of the page has none either. */
 const PAGED = / {2}lda i_(wt|pt)pg,y\n {2}sta g_\1pg\n {2}lda i_\1st,y\n {2}clc\n {2}adc v_\1pos,x\n {2}tay\n {2}php\n {2}clc\n {2}lda g_\1pg\n {2}adc #>(\w+)\n {2}sta (\w+)\+2\n {2}plp\n/g;
 const PULSE_STEP = /\npt_next:\n {2}sta v_ptpos,x\n {2}pha\n {2}lda #0\n {2}sta v_ptkept,x\n {2}pla\n {2}clc\n {2}pha\n {2}lda i_ptpg,y\n {2}sta g_ptpg\n {2}pla\n {2}adc i_ptst,y\n {2}tay\n {2}php\n {2}clc\n {2}lda g_ptpg\n {2}adc #>(\w+)\n {2}sta (\w+)\+2\n {2}plp\n/;
 /** With several pages of steps a label before the first instruction receives the page, so this is the form with one page. */
@@ -34,17 +34,28 @@ const tableTick = (name: string) => (asm: string): string | undefined => {
   return from.every((text) => asm.split(text).length === 2) ? from.reduce((code, text, i) => code.replace(text, () => to[i]!), asm) : undefined;
 };
 
+const FREQUENCY = "vr_held:\n  lda f_lo\n  sta v_lflo,x\n  lda f_hi\n  sta v_lfhi,x\n  jsr pt_tick\n  ldy v_copy,x\n  lda f_lo\n  sta sid_copy+0,y\n  lda f_hi\n  sta sid_copy+1,y\n";
+
+const CLOCK = /\n {2}lda wt_clock\n {2}bne (\w+)\n((?: {2}[^\n]+\n)+)\1:\n\2/g;
+const HOLD = "\nvr_hold:\n  lda v_lflo,x\n  sta f_lo\n  lda v_lfhi,x\n  sta f_hi\n  jmp vr_held\n";
+
 /** Shorter ways to the same values for a voice whose step changes. */
 function shortenSteps(asm: string): string {
   let code = asm.replace(PAGED, (_, table: string, numbers: string, load: string) =>
-    `  lda i_${table}pg,y\n  clc\n  adc #>${numbers}\n  sta ${load}+2\n  lda i_${table}st,y\n  clc\n  adc v_${table}pos,x\n  tay\n`)
+    `  lda i_${table}pg,y\n  clc\n  adc #>${numbers}\n  sta ${load}+2\n  lda i_${table}st,y\n  adc v_${table}pos,x\n  tay\n`)
     .replace(PULSE_STEP, (_, numbers: string, load: string) =>
-      `\npt_next:\n  sta v_ptpos,x\n  lda #0\n  sta v_ptkept,x\n  lda i_ptpg,y\n  clc\n  adc #>${numbers}\n  sta ${load}+2\n  lda i_ptst,y\n  clc\n  adc v_ptpos,x\n  tay\n`);
+      `\npt_next:\n  sta v_ptpos,x\n  lda #0\n  sta v_ptkept,x\n  lda i_ptpg,y\n  clc\n  adc #>${numbers}\n  sta ${load}+2\n  lda i_ptst,y\n  adc v_ptpos,x\n  tay\n`);
   if ([CONTROL, ACTIVE].every((text) => code.split(text).length === 2)) code = code
     .replace(CONTROL, () => "\nvs_known:\n  lda v_wtleft,x\n  bne vr_wt_active\n  lda wd_ctrl,y\n  and v_rowbits,x\n")
     .replace(ACTIVE, () => "  jmp vr_wt_ctrl\nvr_wt_active:\n  lda wd_ctrl,y\nvr_wt_ctrl:\n");
+  // A score for one video standard has the same frequencies on both sides of the question for the clock.
+  code = code.replace(CLOCK, (all, label: string, body: string) => code.split(label).length === 3 ? `\n${body}` : all);
   // `v_env` is set in the call of an event.
   if (code.split(ENVELOPE).length === 2) code = code.replace(ENVELOPE, () => `  lda v_env,x\n  beq fl_same_envelope\n${ENVELOPE}fl_same_envelope:\n`);
+  // The frequency goes into the copy at once instead of being loaded again behind the pulse table. A step that holds it leaves
+  // the copy as it is. The call of an event writes it, because `player.init` and `player.start` also write to the copy.
+  if (code.split(FREQUENCY).length === 2) code = code.replace(FREQUENCY, () => "vr_held:\n  ldy v_copy,x\n  lda f_lo\n  sta v_lflo,x\n  sta sid_copy+0,y\n  lda f_hi\n  sta v_lfhi,x\n  sta sid_copy+1,y\nvr_same:\n  jsr pt_tick\n  ldy v_copy,x\n")
+    .replace(HOLD, () => `\nvr_hold:\n  lda v_env,x\n  bne vr_hold_event\n  jmp vr_same\nvr_hold_event:\n${HOLD.slice("\nvr_hold:\n".length)}`);
   return code;
 }
 

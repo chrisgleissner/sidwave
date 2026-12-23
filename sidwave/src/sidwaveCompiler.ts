@@ -5171,6 +5171,15 @@ const CATCH_UP_CALL_RATE = 90;
 /** Most player calls in a row. */
 const CATCH_UP_CALLS = 120;
 
+/** Underflows of the timer since the last look, in A with its flags; the places that every call passes have it in line, which saves 12 cycles each. */
+const DUE_TICKS = `  ldy $DC06
+  tya
+  eor #$FF
+  sec
+  adc due_last
+  sty due_last
+`;
+
 /**
  * The host acknowledges the timer after the play call, so the timer interrupts that arrive while a call takes too long
  * become one or are lost, and the song falls behind. Timer B of the same CIA counts the underflows of the player's timer.
@@ -5209,8 +5218,7 @@ ${spacing ? `  lda #${spacing[0]}
  ` : ""}  lda #1
   bne due_play
 due_counted:
-  jsr due_ticks
-  bne ${spacing ? "due_spaced" : "due_play"}
+${DUE_TICKS}  bne ${spacing ? "due_spaced" : "due_play"}
   ; The interrupt of a call that was already made up. Without one, another program calls the player at its own pace.
   lda due_more
   bne due_none
@@ -5228,8 +5236,13 @@ due_again:
   dec due_left
   bne due_again
   lda $DC0D
-  jsr due_ticks
-  beq due_near
+; The host reads $DC0D after the play call. An interrupt that comes just before that would be lost, and its call would come
+; one distance late. Within 256 cycles of the next interrupt the player waits for it. The count ends the wait when the timer stands.
+  lda $DC05
+  beq due_wait_next
+  ; Every underflow until now is in the count, and the next one is far.
+${DUE_TICKS}  bne due_late
+  rts
 due_late:
   sta due_more
 ${spacing ? `  jsr due_calls
@@ -5240,15 +5253,6 @@ due_none:
   lda #0
   sta due_more
 due_done:
-  rts
-; The host reads $DC0D after the play call. An interrupt that comes just before that would be lost, and its call would come
-; one distance late. Within 256 cycles of the next interrupt the player waits for it. The count ends the wait when the timer stands.
-due_near:
-  lda $DC05
-  beq due_wait_next
-  ; An underflow since the last look is in the count now, and the next one is far.
-  jsr due_ticks
-  bne due_late
   rts
 due_wait_next:
   ldx #9
@@ -5291,14 +5295,7 @@ due_next: .res 1
 ` : ""}; Underflows since the last look, in A.
 due_drop:
 due_ticks:
-  ldy $DC06
-  tya
-  eor #$FF
-  sec
-  adc due_last
-  sty due_last
-  cmp #0
-  rts
+${DUE_TICKS}  rts
 due_last: .res 1
 due_left: .res 1
 due_more: .res 1

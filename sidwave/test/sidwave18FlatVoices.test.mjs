@@ -145,3 +145,16 @@ test("steps on several dictionary pages are found again in the calls after their
   const direct = play(score({}, { extra })), steady = play(score({ steady_writes: true }, { extra }));
   assert.deepEqual(steady.calls.slice(4), direct.calls.slice(3, -1));
 });
+
+test("a step that holds the frequency replaces the one that player.init has written", () => {
+  // The first note of voice 1 begins with a held step, so its frequency is 0 until the third call of the note. The table is
+  // long and repeats its steps, so that they are stored in a dictionary.
+  const repeated = Array.from({ length: 120 }, (_, i) => [{ wave: "saw", reg: 4000 + 40 * (i % 8), calls: 2 }, { wave: "pulse", note: "hold", calls: 3 }, { wave: "saw", add: 20, calls: 2 }][i % 3]);
+  const hold = { waveform: "pulse", adsr: [0, 8, 6, 3], hard_restart: { frames: 0 }, pulsetable: { steps: [{ set: 700, calls: 1 }, { add: 9, calls: 200 }] }, wavetable: [{ wave: "pulse", note: "hold", calls: 2 }, ...repeated], loop: 1 };
+  const base = score({}), extra = { instruments: { ...base.instruments, hold }, voices: base.voices.map((voice, i) => i ? voice : { ...voice, instrument: "hold" }) };
+  const init = [{ reg: "$D400", value: 0x34 }, { reg: "$D401", value: 0x12 }];
+  const direct = play(score({ init }, { extra })), steady = play(score({ steady_writes: true, init }, { extra }));
+  assert.equal(steady.calls[0].slice(0, 4), "3412");
+  assert.deepEqual(steady.calls.slice(1, 200), direct.calls.slice(0, 199));
+  assert.ok(steady.mean < direct.mean, `${steady.mean} and ${direct.mean} cycles`);
+});

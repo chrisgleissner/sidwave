@@ -69,7 +69,10 @@ export function steadyWrites(asm: string, addresses: readonly number[], regate =
     const mark = register >= 21 ? still ? "\n  inc v_volume" : "" : events && register % 7 >= 5 ? `\n  inc v_env+${voice}` : "";
     return copy + mark;
   });
-  code = once(code, "\nplay:\n", `\nplay_steady:\n  lda $01\n  pha\n  lda #$36\n  sta $01\n${send}${shared}  pla\n  sta $01\nplay:\n`);
+  // The play routine follows. Where it switches the memory itself, the writes go behind that, which switches once per call.
+  const banked = "\nplay:\n  lda $01\n  pha\n  lda #$36\n  sta $01\n", bank = banked.slice("\nplay:\n".length);
+  code = code.includes(banked) ? once(code, banked, `\nplay_steady:\n${bank}${send}${shared}`)
+    : once(code, "\nplay:\n", `\nplay_steady:\n${bank}${send}${shared}  pla\n  sta $01\nplay:\n`);
 
   // Init and the end of a song that plays once write the SID itself and the copy; everything else writes the copy.
   code = once(code, "ini_chips:\n  jsr chip_base\n", "ini_chips:\n  jsr chip_sid\n");
