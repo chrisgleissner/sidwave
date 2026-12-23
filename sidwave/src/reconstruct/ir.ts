@@ -42,6 +42,8 @@ export interface IrAttack {
   /** Levels that the envelope rose with a faster attack, whose rate is `rate`, before the attack rate of the note was set. */
   level?: number;
   rate?: number;
+  /** Whether the envelope began to rise 33 ms after the gate or at once. Only known where the player has to be told. */
+  late?: boolean;
 }
 
 export interface IrCall {

@@ -186,3 +186,36 @@ test("a note that starts without a gate ends the note before with its own releas
     assert.ok(at(6) < at(4), `${steady_writes}: ${first.map(([r, v]) => `${r}=${v.toString(16)}`).join(" ")}`);
   }
 });
+
+/** The time from the gate to the rise of the envelope for each attack of voice 1, in milliseconds. */
+const waits = async (sid, seconds = 3) => attacksOf(await sharedEngine().trace({ sid, seconds, clock: "PAL" })).filter(({ voice }) => voice === 0).slice(1).map(({ wait }) => 1000 * wait / PAL);
+
+for (const [name, options] of [["the plain player", {}], ["steady writes", { player: { steady_writes: true } }]]) test(`late_start lets every attack begin late with ${name}`, async () => {
+  // Without a restart the gate goes off 20 ms before, or in the same call. The counter can be on its way to 32768 since then.
+  for (const [frames, regate] of [[2], [0], [0, true]]) {
+    const of = async (late_start) => waits(bytesOf(score({ frames, ...(regate ? { regate } : {}), late_start }, { ...options, length: 0.5, adsr: [2, 9, 8, 6] })));
+    const [late, usual] = [await of(true), await of(false)];
+    assert.ok(late.length > 8 && late.every((wait) => wait > (frames ? 32 : 12) && wait < 36), `${frames}: ${late}`);
+    // Without it, the state of the counter decides, and after a hard restart most attacks begin at once.
+    if (frames) assert.ok(usual.length > 8 && 2 * usual.filter((wait) => wait > 12).length < usual.length, `${frames} without: ${usual}`);
+  }
+});
+
+test("late_start refuses what it cannot do", () => {
+  assert.throws(() => parseSidwave(score({ late_start: 1 })), /late_start: expected a boolean/);
+  for (const other of [{ start_level: 40 }, { frames: 0, regate: 1500 }, { frames: 0, regate: true, adsr: [0, 0, 0, 0] }]) assert.throws(() => parseSidwave(score({ late_start: true, ...other })), /late_start: cannot be combined/);
+  assert.throws(() => parseSidwave(score({ late_start: true }, { sidwave: "1.7", call_rate: 0 })), /late_start/);
+});
+
+test("the start of each attack is recovered from a tune with samples", { timeout: 120_000 }, async () => {
+  // Two instruments take turns: one begins at once, the other one late. The samples play on another voice.
+  const text = YAML.stringify({ sidwave: "1.8", tempo: 150, call_rate: 50, player: { soft_start: false },
+    samples: { method: "oscillator", on_voice: 3, rate: 7000, defs: { tone: { synth: { osc: "sine", freq: 440, ms: 400 } } }, triggers: [{ sample: "tone", bar: 1, beat: 1 }, { sample: "tone", bar: 2, beat: 1 }, { sample: "tone", bar: 3, beat: 1 }] },
+    instruments: { now: { waveform: "saw", adsr: [2, 6, 8, 4] }, late: { waveform: "pulse", adsr: [2, 6, 8, 4], hard_restart: { late_start: true } } },
+    voices: [{ id: 1, instrument: "now", patterns: { a: { length: 0.5, groove: "C4 E4@late G4 C5@late" } } }], timeline: [{ bars: 3, layers: { v1: "a" } }] });
+  const sid = bytesOf(text), late = (list) => list.map((wait) => wait > 20);
+  const { score: yaml } = await reconstructSid(sid, { engine: sharedEngine(), seconds: 4, audible: true });
+  const [own, again] = [late(await waits(sid)), late(await waits(bytesOf(yaml)))];
+  assert.ok(own.includes(true) && own.includes(false));
+  assert.deepEqual(again.slice(0, own.length - 1), own.slice(0, again.length).slice(0, own.length - 1));
+});

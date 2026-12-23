@@ -168,6 +168,8 @@ interface RestartInfo {
   off?: number;
   /** Level that the attack starts from (SIDWave 1.8 `hard_restart.start_level`). */
   level?: number;
+  /** The attack begins 33 ms after the gate (SIDWave 1.8 `hard_restart.late_start`). */
+  late?: boolean;
 }
 
 interface NoteSegment {
@@ -924,6 +926,12 @@ function extractTracks(ir: FrameIr, first: number): Track[] {
   return tracks;
 }
 
+/**
+ * Attack rates that the counter of the envelope can have passed before the gate goes on, 220 cycles and less. A slower attack
+ * always begins at once, and a gate in front of its envelope would lift the start of it by a few levels that are heard.
+ */
+const FASTEST_RATES = 5;
+
 function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: number, maxMidi: number, notes: { unsupported: Array<{ call: number; kind: string; detail: string }> },
   lead: boolean, audible = false, restartUnit = speed, ended = false): NoteSegment[] {
   const n = track.ctl.length;
@@ -945,9 +953,12 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
       const slow = track.ad[start]!;
       for (let k = start; k < n && track.ad[k] === slow && track.ctl[k]! & 1 && (k === start || !starts.includes(k)); k++) track.ad[k] = shaped.rate! << 4 | (slow & 15);
     } else if (shaped?.level) restart.level = Math.min(MAX_START_LEVEL, Math.max(4, 4 * Math.round(shaped.level / 4)));
+    // A gate that goes on before the envelope is written starts its attack at once, whatever the counter of the envelope says.
+    if (shaped?.late) restart.late = true;
+    else if (shaped?.late === false && !shaped.level && track.ad[start]! >> 4 <= FASTEST_RATES) restart.level = 1;
     if (i > 0 && audible && track.again[start]) {
       restart.regate = true;
-      if (shaped?.off) Object.assign(restart, { off: Math.min(MAX_REGATE_CYCLES, 100 * Math.round(shaped.off.cycles / 100)), ad: shaped.off.ad, sr: shaped.off.sr });
+      if (shaped?.off && !shaped.late) Object.assign(restart, { off: Math.min(MAX_REGATE_CYCLES, 100 * Math.round(shaped.off.cycles / 100)), ad: shaped.off.ad, sr: shaped.off.sr });
     }
     else if (i > 0) {
       const prev = segs[i - 1]!;
@@ -1011,7 +1022,7 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
         || (!mute(k) && (track.ctl[k]! ^ track.ctl[k - 1]!) & 0xf6))) movesOn.add(next);
     }
     // With `regate` the player sends no gate-off of its own in the call before the attack, which would stop the tables.
-    if (movesOn.has(next)) next.restart = { calls: 0, ad: 0, sr: 0, test: false, regate: true, ...(next.restart.level ? { level: next.restart.level } : {}) };
+    if (movesOn.has(next)) next.restart = { calls: 0, ad: 0, sr: 0, test: false, regate: true, ...(next.restart.level ? { level: next.restart.level } : {}), ...(next.restart.late ? { late: true } : {}) };
   }
   // The window of a note ends where the next note's restart begins.
   for (let i = 0; i < segs.length; i++) {
@@ -1407,7 +1418,7 @@ function carryPulseWidths(segsByTrack: NoteSegment[][], tracks: Track[]): void {
     const first = seg.program[0];
     if (!first) return;
     const { restart: r } = seg;
-    const base = [seg.ad, seg.sr, r.calls, r.ad, r.sr, r.test, r.silent, r.wave, r.regate, r.off, r.level, seg.continues];
+    const base = [seg.ad, seg.sr, r.calls, r.ad, r.sr, r.test, r.silent, r.wave, r.regate, r.off, r.level, r.late, seg.continues];
     const calls = seg.program.map(({ pw, reg, ...call }) => [Object.values(call), reg, relative(pw, first.pw)]);
     const key = JSON.stringify([base, calls]);
     programs.add(`${first.pw}:${key}`);
@@ -1750,7 +1761,7 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
   }
   if (vibrato) inst.vibrato = { depth: vibrato.depth, rate: vibrato.rate, ...(vibrato.delayCalls ? { delay: vibrato.delayCalls / speed } : {}) };
   const frames = restart.calls / speed;
-  const isDefault = restart.calls === 2 * speed && restart.ad === 0 && restart.sr === 0 && !restart.test && !restart.level;
+  const isDefault = restart.calls === 2 * speed && restart.ad === 0 && restart.sr === 0 && !restart.test && !restart.level && !restart.late;
   if (!isDefault) {
     if (!Number.isInteger(frames)) gap.unsupported.push({ kind: "hard_restart", detail: `${restart.calls} restart calls are not a multiple of speed ${speed}` });
     // The language counts a restart in whole frames: 1 to 255, and zero disables it (then it cannot set ADSR or the test bit).
@@ -1761,7 +1772,8 @@ function buildInstrumentYaml(program: ProgramCall[], ad: number, sr: number, res
     if (wholeFrames > 0 && (restart.silent || restart.wave)) hr.wave = stepWaveName(restart.wave ?? 0, true);
     if (!wholeFrames && restart.regate) hr.regate = restart.off ?? true;
     if (!wholeFrames && restart.off) hr.adsr = [restart.ad >> 4, restart.ad & 15, restart.sr >> 4, restart.sr & 15];
-    if (restart.level) hr.start_level = restart.level;
+    if (restart.late) hr.late_start = true;
+    else if (restart.level) hr.start_level = restart.level;
     inst.hard_restart = hr;
   }
   // A step without `ring` or `sync` takes the setting of the instrument, so a step that turns one off has to say so.
@@ -2629,7 +2641,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const groups = new Map<string, NoteSegment[]>();
   for (const seg of allSegs) {
     const r = seg.restart;
-    const key = `${seg.ad}:${seg.sr}:${r.calls}:${r.ad}:${r.sr}:${r.test}:${r.silent ?? false}:${r.wave ?? 0}:${r.regate ?? false}:${r.off ?? 0}:${r.level ?? 0}:${seg.program[0]?.wave}:${seg.continues ?? false}:${seg.carry ?? ""}`;
+    const key = `${seg.ad}:${seg.sr}:${r.calls}:${r.ad}:${r.sr}:${r.test}:${r.silent ?? false}:${r.wave ?? 0}:${r.regate ?? false}:${r.off ?? 0}:${r.level ?? 0}:${r.late ?? false}:${seg.program[0]?.wave}:${seg.continues ?? false}:${seg.carry ?? ""}`;
     const list = groups.get(key);
     if (list) list.push(seg);
     else groups.set(key, [seg]);

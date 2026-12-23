@@ -295,7 +295,7 @@ selects a [built-in instrument](#built-in-instruments).
 | `pulse_width` | fraction 0 < x ≤ 1, or 1..4094 | voice width | Pulse width. |
 | `ring`, `sync` | boolean | false | Ring modulation or hard sync from the [source channel](#several-sids). |
 | `source_note` | note, or `+N` / `-N` | none | Drives the source channel to that pitch while the note sounds. |
-| `hard_restart` | `{ frames, adsr, test, wave, regate, start_level }` | `{ frames: 2 }` | [Hard restart](#hard-restart). |
+| `hard_restart` | `{ frames, adsr, test, wave, regate, start_level, late_start }` | `{ frames: 2 }` | [Hard restart](#hard-restart). |
 | `legato`, `portamento` | as in [note objects](#note-objects) | none | Defaults for the instrument's notes; a note's own value wins. |
 | `vibrato`, `slide` | as in [pattern effects](#pattern-effects) | none | Modulation of every note. |
 | `wavetable` | list of steps, or `{ use, step }` | none | [Wavetable](#wavetable). |
@@ -315,6 +315,7 @@ envelope starts from zero.
 | `wave` | `none`, or a waveform of a wavetable step | the waveform of the note before | `none`: the restart frames hold no waveform bits. Since 1.8 also a waveform, such as `noise+saw`. With `test: true` this changes the noise register, so the noise after the attack sounds different. |
 | `regate` | boolean, or cycles 1..2500 | false | Since 1.8, with `frames: 0`: the gate goes off and on again within the call of the attack. The note before sounds until then, and a new attack can start in every call. A number keeps the gate off for that many cycles. With `steady_writes`, the gaps of voices of one SID that start in the same call pass at the same time. |
 | `start_level` | 1..200 | none | Since 1.8: the envelope jumps to this level of 255 before the attack begins, so a slow attack is heard at once. |
+| `late_start` | boolean | false | Since 1.8: the attack begins about 33 ms after the gate, as it does in many tunes when the envelope counter of the SID misses it. With `frames: 0` or 1 the counter can already be on that way, and the attack then begins 12 to 33 ms after the gate. Cannot be combined with `start_level` or with a number for `regate`. |
 
 `frames: 0` cannot set `test` or `wave`, and `adsr` only with `regate`, where it applies while the gate is off: `{ frames: 0, regate: 1500, adsr: [0, 0, 0, 0] }` lets the level fall before the next attack. A note lasts at least `frames` + 1 frames; in 1.8 this
 is needed of the note before the restart only. A restart shorter than 32768
@@ -327,6 +328,7 @@ tempo: 150
 instruments:
   stab: { waveform: saw, adsr: [0, 6, 4, 2], hard_restart: { frames: 0, regate: 1500, adsr: [0, 0, 0, 0] } }
   swell: { waveform: tri, adsr: [11, 9, 10, 8], hard_restart: { start_level: 60 } }
+  behind: { waveform: pulse, adsr: [0, 6, 4, 2], hard_restart: { late_start: true } }
   hat: { waveform: noise, adsr: [0, 4, 0, 2], hard_restart: { frames: 1, test: true, wave: noise+saw } }
 voices:
   - { id: 1, instrument: stab, patterns: { a: { length: 0.25, groove: "C3 C3 C4 C3 G3 C3 A#3 C4" } } }

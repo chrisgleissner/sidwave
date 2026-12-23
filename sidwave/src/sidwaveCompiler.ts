@@ -28,7 +28,7 @@ import { buildPulseDictionary, pulseDictionaryCode } from "./sidwave18/pulseDict
 import { gateFirst, HURRIED_CALLS, steadyWrites, steadyWritesCycles } from "./sidwave18/steadyWrites.js";
 import { buildTimedWaveDictionary, buildWaveDictionary, MAX_DICTIONARY_TABLE_PAGES, timedDictionaryCode, WAVE_DICTIONARY_CYCLES, waveDictionaryCode } from "./sidwave18/waveDictionary.js";
 import { addInstxCommand, INSTX_CODE, instrumentLimit } from "./sidwave16/instruments.js";
-import { REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, addRegate, regateTurns, regatexCycles } from "./sidwave18/regate.js";
+import { LATE_TURNS, REGATEX_OPCODE, REGATE_CYCLES, REGATE_OPCODE, addRegate, regateTurns, regatexCycles } from "./sidwave18/regate.js";
 import { DIRECT_INSTRUMENTS, INSTF_COLUMN_CYCLES, INSTF_CYCLES, INSTF_MAX_COLUMNS, INSTF_OPCODE, instrumentRecordCode, playerInstrumentKey, playerInstruments, recordColumn, setWithInstrument, setWithoutInstrument, tableIdentities } from "./sidwave18/instrumentRecords.js";
 import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, noteInstruments, playerFeatureColumns, playerFeatureUse, playerFeatureVariables, registerVibrato, SET_OPCODE, setCycles, type SetContext, type SetEvent } from "./sidwave16/player.js";
 import { Cpu6502 } from "./sidwaveEmulator.js";
@@ -1397,7 +1397,7 @@ export interface Instrument {
   waveloop?: number;
   pulsetable?: SidwaveRegisterTable;
   filtertable?: SidwaveRegisterTable;
-  restart?: { frames: number; ad: number; sr: number; test: boolean; silent?: boolean; wave?: number; regate?: boolean; adsr?: boolean; off?: number; level?: number };
+  restart?: { frames: number; ad: number; sr: number; test: boolean; silent?: boolean; wave?: number; regate?: boolean; adsr?: boolean; off?: number; level?: number; late?: boolean };
 }
 
 export interface ArrangedNote {
@@ -2714,6 +2714,7 @@ function buildInstrument(voice: SidwaveVoice, fx: Record<string, any>, arp: numb
       ...(fx.hard_restart?.wave === "none" ? { silent: true } : fx.hard_restart?.wave ? { wave: restartWave(String(fx.hard_restart.wave)) } : {}),
       ...(fx.hard_restart?.regate ? { regate: true, adsr: fx.hard_restart.adsr !== undefined, off: fx.hard_restart.regate === true ? 0 : regateTurns(fx.hard_restart.regate) } : {}),
       ...(fx.hard_restart?.start_level ? { level: fx.hard_restart.start_level } : {}),
+      ...(fx.hard_restart?.late_start ? { late: true } : {}),
     } : undefined,
   };
 }
@@ -2795,7 +2796,11 @@ function buildVoiceEvents(notes: ArrangedNote[], instruments: Instrument[], tota
     const gateOff = continues ? n.end : Math.max(n.start + 1, Math.min(n.end - (n.gateOff ?? 0), hr));
     n.releaseFrame = gateOff;
     const inst = instruments[n.inst]!, attack = n.legato ? undefined : inst.restart;
-    if (attack?.regate || attack?.level) {
+    if (attack?.late) {
+      // Before the gate goes on, the counter of the envelope runs at the slowest release until it is past the 9 cycles at
+      // which the fastest attack looks for it. The chip then counts to 32768 first.
+      events.push({ frame: n.start, order: ORDER.gate, bytes: [OP.REGATEX, 0, (inst.sr & 0xf0) | 15, LATE_TURNS, 1] });
+    } else if (attack?.regate || attack?.level) {
       const { ad, sr } = attack.adsr ? attack : { ad: inst.ad, sr: inst.sr };
       events.push({ frame: n.start, order: ORDER.gate, bytes: attack.adsr || attack.off || attack.level ? [OP.REGATEX, ad, sr, attack.off ?? 0, attack.level ? Math.max(1, attack.level - 2) : 0] : [OP.REGATE] });
     }

@@ -27,6 +27,9 @@ export const regateTurns = (cycles: number): number => Math.min(255, Math.max(0,
 /** Cycles of the command with operands and of its waiting loops. */
 export const regatexCycles = (off: number, level: number): number => 420 + REGATE_LOOP_CYCLES * (off + level);
 
+/** Turns of the waiting loop between the slowest release and the gate of an attack that begins late. */
+export const LATE_TURNS = 4;
+
 const hex = (value: number): string => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
 
 /** Waits as many turns as A says; the flags are those of A. */

@@ -1204,13 +1204,15 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
     }
     if (inst.hard_restart !== undefined) {
       const hp = `${ip}.hard_restart`;
-      const restart = requireObject(inst.hard_restart, hp, ["frames", "adsr", "test", "wave", ...(currentVersion === "1.8" ? ["regate", "start_level"] : [])]);
+      const restart = requireObject(inst.hard_restart, hp, ["frames", "adsr", "test", "wave", ...(currentVersion === "1.8" ? ["regate", "start_level", "late_start"] : [])]);
       if (restart.wave !== undefined && restart.wave !== "none" && !(currentVersion === "1.8" && WAVETABLE_WAVES.has(requireText(restart.wave, `${hp}.wave`)))) throw new SidwaveValidationError(`${hp}.wave`, currentVersion === "1.8" ? "expected none or a waveform of a wavetable step" : "expected none");
       const frames = requireNumber(restart.frames ?? 2, `${hp}.frames`, { min: 0, max: 255, integer: true });
       if (restart.test !== undefined && typeof restart.test !== "boolean") throw new SidwaveValidationError(`${hp}.test`, "expected a boolean");
       if (!frames && (restart.test || (restart.adsr !== undefined && !restart.regate) || restart.wave !== undefined)) throw new SidwaveValidationError(hp, "zero frames disables the restart and cannot set ADSR or TEST");
       if (restart.regate !== undefined && typeof restart.regate !== "boolean") requireNumber(restart.regate, `${hp}.regate`, { min: 1, max: MAX_REGATE_CYCLES, integer: true });
       if (restart.start_level !== undefined) requireNumber(restart.start_level, `${hp}.start_level`, { min: 1, max: MAX_START_LEVEL, integer: true });
+      if (restart.late_start !== undefined && typeof restart.late_start !== "boolean") throw new SidwaveValidationError(`${hp}.late_start`, "expected a boolean");
+      if (restart.late_start && (restart.start_level !== undefined || typeof restart.regate === "number" || (!frames && restart.adsr !== undefined))) throw new SidwaveValidationError(`${hp}.late_start`, "cannot be combined with start_level or with a gap that has a length or an envelope");
       if (restart.regate && frames) throw new SidwaveValidationError(`${hp}.regate`, "needs frames: 0; the gate goes off and on again in the call of the attack");
       let adsr = [0, 0, 0, 0];
       if (restart.adsr !== undefined) {
@@ -1218,7 +1220,7 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
         adsr = restart.adsr.map((value: unknown, i: number) =>
           requireNumber(value, `${hp}.adsr[${i}]`, { min: 0, max: 15, integer: true }));
       }
-      inst.hard_restart = { frames, ...(restart.regate && restart.adsr === undefined ? {} : { adsr }), test: restart.test === true, ...(restart.wave !== undefined ? { wave: restart.wave } : {}), ...(restart.regate ? { regate: restart.regate } : {}), ...(restart.start_level ? { start_level: restart.start_level } : {}) };
+      inst.hard_restart = { frames, ...(restart.regate && restart.adsr === undefined ? {} : { adsr }), test: restart.test === true, ...(restart.wave !== undefined ? { wave: restart.wave } : {}), ...(restart.regate ? { regate: restart.regate } : {}), ...(restart.start_level ? { start_level: restart.start_level } : {}), ...(restart.late_start ? { late_start: true } : {}) };
     }
     if (inst.pulsetable !== undefined && !isTableRef(inst.pulsetable)) inst.pulsetable = normalizeRegisterTable(inst.pulsetable, inst.loop, `${ip}.pulsetable`, "set");
     if (inst.filtertable !== undefined && !isTableRef(inst.filtertable)) inst.filtertable = normalizeRegisterTable(inst.filtertable, inst.loop, `${ip}.filtertable`, "cutoff");

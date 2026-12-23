@@ -5,6 +5,7 @@
 // reconstructSid: trace a SID tune, recover a SIDWave score, compile it, trace it again and compare the two
 // traces call by call (F-diff).
 
+import { attacksOf, type Attack } from "../replica/attacks.js";
 import { WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import YAML from "yaml";
 import { formatSidwave } from "../format/sidwaveFormat.js";
@@ -451,6 +452,18 @@ function usualOrder({ records, count }: Pick<TraceResult, "records" | "count">, 
   return 2 * found[1].filterFirst > found[1].times ? ["filter", ...voices] : [...voices, "filter"];
 }
 
+/** The calls, where each attack says whether it began at once or 33 ms late. */
+export function withAttackStarts(ir: FrameIr, attacks: readonly Attack[], originCycle: number): FrameIr {
+  const calls = ir.calls.map((call) => ({ ...call, sids: call.sids.map((sid) => ({ ...sid })) }));
+  let at = 0;
+  for (const { chip, voice, cycle, late } of [...attacks].sort((a, b) => a.cycle - b.cycle)) {
+    while (at + 1 < calls.length && calls[at + 1]!.startCycle <= cycle + originCycle) at += 1;
+    const sid = calls[at]?.sids[chip];
+    if (sid) sid.attacks = { ...sid.attacks, [voice]: { ...sid.attacks?.[voice as 0 | 1 | 2], late } };
+  }
+  return { ...ir, calls };
+}
+
 /** Cycles that a gate has to follow the sustain/release to be written last: an attack that counts to 32 is missed then. */
 const LATE_GATE = 32;
 
@@ -517,6 +530,8 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   // A program that copies its registers to the SID all the time leaves no pause between two player calls. Without the
   // copies that change nothing, the calls show.
   if (options.audible && !stream && music.count > 1000 * traced && (original.calls.length < 10 * traced || ((writesPerRegister(original) > JOINED_CALLS || original.unsupported.writes > music.count / 2) && mostlyRepeats(music)))) original = irOfTrace(withoutRepeats(music), { splitRepeats: true });
+  // The interrupt that plays samples falls between the envelope and the gate or not, so the player cannot keep a time between them.
+  if (stream) original = withAttackStarts(original, attacksOf(trace), trace.originCycle);
   const voices = options.audible ? voiceOrder(trace) : undefined;
   const gateFirst = options.audible && gateOrder(trace), order = { ...(gateFirst ? { gateFirst } : {}), ...(options.audible && gateFirst !== true && gateFollows(trace) ? { gateLast: true } : {}), ...(voices ? { writeOrder: voices } : {}) };
   const sampleStart = stream ? withSampleStart(original, stream, trace.originCycle) : undefined;

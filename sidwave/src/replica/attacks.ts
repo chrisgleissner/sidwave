@@ -22,6 +22,8 @@ export interface Attack {
   cycle: number;
   /** Cycles until the envelope has risen. */
   wait: number;
+  /** The counter of the envelope had passed the period of the attack, which then began 33 ms late. */
+  late: boolean;
 }
 
 /** All attacks of a trace in the order of their gates. An attack whose gate goes off before the envelope rises is left out. */
@@ -42,7 +44,7 @@ export function attacksOf(trace: Pick<TraceResult, "records" | "count" | "origin
       if (gate && v.attack) {
         v.slow = 0;
         v.level = Math.min(255, v.level + 1);
-        if (v.on >= 0 && v.level >= Math.min(255, v.from + RISE)) { attacks.push({ chip: v.chip, voice: v.voice, cycle: v.on - originCycle, wait: v.at - v.on }); v.on = -1; }
+        if (v.on >= 0 && v.level >= Math.min(255, v.from + RISE)) { attacks.push({ chip: v.chip, voice: v.voice, cycle: v.on - originCycle, wait: v.at - v.on, late: v.at - v.on - RISE * period > COUNTER_CYCLES / 2 }); v.on = -1; }
         if (v.level === 255) v.attack = false;
       } else if (v.level === 0 || (gate && v.level === (v.sr >> 4) * 17)) {
         // The level stays, and only the counter goes on.
