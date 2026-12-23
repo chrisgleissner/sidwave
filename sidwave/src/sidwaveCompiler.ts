@@ -4995,10 +4995,11 @@ c_ret:
   }));
   const rawFrequency = ({ hz, reg }: WaveRow, system: "PAL" | "NTSC") => reg !== undefined ? reg : hz === undefined ? 0 : hzToSidFrequency(hz, system);
   const waveColumns = 4 + (hasRawWavePitch ? 4 : 0) + Number(use16.ctrlOverride);
+  const untimedWaves = arr.compactColumns && hasWavetable
+    ? buildWaveDictionary(waveRows, ({ ctrl, note, mode, hz, reg }) => JSON.stringify([ctrl, note, mode, hz, reg]), waveColumns) : undefined;
   const timedWaves = arr.compactColumns && hasWavetable
-    ? buildTimedWaveDictionary(waveRows, ({ ctrl, note, mode, hz, reg, frames, setsWave }) => JSON.stringify([ctrl, note, mode, hz, reg, frames, use16.ctrlOverride && setsWave]), waveColumns) : undefined;
-  const dictionary = timedWaves ?? (arr.compactColumns && hasWavetable
-    ? buildWaveDictionary(waveRows, ({ ctrl, note, mode, hz, reg }) => JSON.stringify([ctrl, note, mode, hz, reg]), waveColumns) : undefined);
+    ? buildTimedWaveDictionary(waveRows, ({ ctrl, note, mode, hz, reg, frames, setsWave }) => JSON.stringify([ctrl, note, mode, hz, reg, frames, use16.ctrlOverride && setsWave]), waveColumns, arr.tightPages, untimedWaves) : undefined;
+  const dictionary = timedWaves ?? untimedWaves;
   const oneStandard = !waveRows.some((rows) => rows.some((row) => rawFrequency(row, "PAL") !== rawFrequency(row, "NTSC")));
   type StoredRow = Partial<WaveRow> & Pick<WaveRow, "frames" | "setsWave"> & { number?: number; page?: number };
   const storedRows: StoredRow[][] = dictionary
@@ -5022,11 +5023,9 @@ c_ret:
     };
     if (dictionary) wtCol("wt_number", wt.map((s) => s.number!));
     else contents("wt", wt as WaveRow[], wtCol);
-    if (timedWaves) col("wd_frames", timedWaves.pages[0]!.map((s) => s.frames));
-    else wtCol("wt_frames", wt.length ? wt.map((s) => s.frames) : [1]);
+    if (!timedWaves) wtCol("wt_frames", wt.length ? wt.map((s) => s.frames) : [1]);
     // A step that sets `wave` ends the waveform part of a SET override.
-    if (use16.ctrlOverride && timedWaves) col("wd_setw", timedWaves.pages[0]!.map((s) => Number(s.setsWave)));
-    else if (use16.ctrlOverride) wtCol("wt_setw", wt.length ? wt.map((s) => Number(s.setsWave)) : [0]);
+    if (use16.ctrlOverride && !timedWaves) wtCol("wt_setw", wt.length ? wt.map((s) => Number(s.setsWave)) : [0]);
     if (!dictionary) frequencies("wt", wt as WaveRow[], wtCol);
     else {
       const several = dictionary.pages.length > 1;
@@ -5041,6 +5040,10 @@ c_ret:
         col("i_wdst", insts.map(() => 0));
         col("i_wdpg", dictionary.page);
         paged.push(["wd", columns, arr.tightPages || pagesNeedAdd(dictionary.pages.length)]);
+      }
+      if (timedWaves) {
+        contentCol("wd_frames", timedWaves.pages.flat().map((s) => s.frames));
+        if (use16.ctrlOverride) contentCol("wd_setw", timedWaves.pages.flat().map((s) => Number(s.setsWave)));
       }
       contents("wd", dictionary.pages.flat(), contentCol);
       frequencies("wd", dictionary.pages.flat(), contentCol);
@@ -5158,7 +5161,7 @@ c_ret:
     [...arr.samples.defs.keys()].map((_, i) => `digi_data${i}:`).join("\n"));
   const finish = (asm: string) => {
     const steps = pulses ? pulseDictionaryCode(asm) : asm;
-    const read = dictionary ? waveDictionaryCode(timedWaves ? timedDictionaryCode(steps) : steps, dictionary.pages.length > 1, oneStandard) : steps;
+    const read = dictionary ? waveDictionaryCode(timedWaves ? timedDictionaryCode(steps, timedWaves.pages.length > 1) : steps, dictionary.pages.length > 1, oneStandard) : steps;
     const complete = paged.reduce((code, [prefix, columns, add]) => pageTableCode(code, prefix, columns, add), read);
     const gated = hasRegate ? addRegate(complete, channels, arr.steadyWrites ? arr.chips!.map((chip) => chip.address) : undefined) : complete;
     return arr.compactColumns ? compactInstrumentColumns(gated) : gated;

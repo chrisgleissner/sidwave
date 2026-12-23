@@ -109,3 +109,28 @@ test("a score that does not fit because of the gap before its pages is laid out 
   // Memory that is really used up is still an error.
   assert.throws(() => compileSidwaveToPrg(doc(100 + 0xd000 - small.endAddress + 1100)), /past the \$D000 limit/);
 });
+
+for (const override of [false, true]) test(`the lengths of the wavetable steps move into the contents when the memory is short${override ? ", with a waveform from the pattern" : ""}`, () => {
+  // 24 instruments of 200 steps with about 350 different contents, which need two pages, and three lengths.
+  const instruments = Object.fromEntries(Array.from({ length: 24 }, (_, n) => [`w${n}`, { waveform: "saw", adsr: [0, 0, 15, 0],
+    wavetable: Array.from({ length: 200 }, (_, k) => { const s = (n * 37 + k * (1 + n % 3)) % 350; return { ...(override && s % 5 === 0 ? {} : { wave: ["saw", "pulse"][s % 2] }), reg: 2000 + s * 90, frames: 1 + s % 3 }; }) }]));
+  const names = Object.keys(instruments);
+  const doc = (bytes) => parseSidwave(YAML.stringify({ sidwave: "1.8", tempo: 150, cpu: "turbo", instruments,
+    samples: { method: "volume_fast", rate: 4000, defs: { fill: { b64: Buffer.alloc(bytes, 0x7a).toString("base64") } }, triggers: [{ sample: "fill", at_beat: [0] }] },
+    voices: [{ id: 1, patterns: { a: { length: 1, bars: 12, groove: names.flatMap((name) => [`C4@${name}`, override ? { note: "~", set: { wave: "noise" } } : "~"]) } } }], timeline: [{ bars: 12, layers: { v1: "a" } }] }));
+  const registers = ({ prg }) => {
+    const mem = new Uint8Array(0x10000);
+    mem.set(prg.subarray(2), 0x801);
+    mem[1] = 0x37;
+    const cpu = new Cpu6502(mem);
+    cpu.call(SIDWAVE_INIT_ADDRESS);
+    return Array.from({ length: 900 }, () => { cpu.call(SIDWAVE_PLAY_ADDRESS); return [...mem.slice(0xd400, 0xd415)]; });
+  };
+  const small = compileSidwaveToPrg(doc(100));
+  // More than the gap before the pages, which is less than their size.
+  const full = compileSidwaveToPrg(doc(100 + 0xd000 - small.endAddress + 4200));
+  assert.ok(full.endAddress <= 0xd000);
+  const [a, b] = [registers(small), registers(full)];
+  assert.ok(new Set(a.map((regs) => regs.slice(0, 5).join())).size > 150, "the notes move");
+  assert.deepEqual(b, a);
+});

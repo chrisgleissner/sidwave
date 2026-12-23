@@ -57,18 +57,28 @@ export function buildWaveDictionary<R>(tables: ReadonlyArray<readonly R[]>, cont
   return steps * (columns - 2) - contents * (columns - 1) >= LEAST_SAVING ? { pages, page, numbers } : undefined;
 }
 
-/** The dictionary with the length of a step as a part of its content, if that fits into one page: then one lookup gives everything. */
-export function buildTimedWaveDictionary<R>(tables: ReadonlyArray<readonly R[]>, content: (row: R) => string, columns: number): WaveDictionary<R> | undefined {
+/**
+ * The dictionary with the length of a step as a part of its content, if that fits into one page: then one lookup gives
+ * everything. With several pages the player has to select the page once more, so they are used only when `short` says that
+ * the memory is short, and when the dictionary takes less memory than `untimed` and the column of lengths.
+ */
+export function buildTimedWaveDictionary<R>(tables: ReadonlyArray<readonly R[]>, content: (row: R) => string, columns: number, short = false, untimed?: WaveDictionary<R>): WaveDictionary<R> | undefined {
   const dictionary = buildWaveDictionary(tables, content, columns + 1);
-  return dictionary && dictionary.pages.length === 1 ? dictionary : undefined;
+  if (!dictionary || dictionary.pages.length === 1) return dictionary;
+  if (!short) return undefined;
+  const size = ({ pages }: WaveDictionary<R>, width: number): number => pages.length * WAVE_DICTIONARY_PAGE * width;
+  const lengths = tables.reduce((sum, table) => sum + table.length, 0);
+  return !untimed || size(dictionary, columns + 1) < size(untimed, columns) + lengths ? dictionary : undefined;
 }
 
 /**
  * For `buildTimedWaveDictionary`: the player takes the length of a step from its content. `ov_step`, which asks whether the
  * step sets the waveform, always runs behind that and finds the number of the content in Y.
  */
-export function timedDictionaryCode(asm: string): string {
-  return asm.replace(/ {2}lda wt_frames,y\n/g, "  lda wt_number,y\n  tay\n  lda wd_frames,y\n").replace("  lda wt_setw,y\n", "  lda wd_setw,y\n");
+export function timedDictionaryCode(asm: string, paged = false): string {
+  // The page of the contents belongs to the instrument, whose number has to go to Y for a moment.
+  const select = paged ? "  pha\n  ldy v_inst,x\n  lda i_wdst,y\n  pla\n" : "";
+  return asm.replace(/ {2}lda wt_frames,y\n/g, `  lda wt_number,y\n${select}  tay\n  lda wd_frames,y\n`).replace("  lda wt_setw,y\n", "  lda wd_setw,y\n");
 }
 
 /**

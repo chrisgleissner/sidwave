@@ -22,6 +22,7 @@ SIDWave 1.8 adds the constructs that current SID players use and shorter ways to
 - The player for several SIDs with `steady_writes` needs up to 160 cycles less per call. Steps that hold a pitch no longer write it again, a running pulse sweep checks its range faster, the memory is switched once per call, and calls that are due are counted once.
 - The time of samples with `method: oscillator` or `volume_fast` counts only in the calls in which a sample can play, so more scores fit at 1 MHz with a high sample rate.
 - `replica` names the voice and both rates when a difference in the sound comes from a voice whose pitch or waveform one of the tunes changes more often.
+- A score that does not fit in memory stores the lengths of its wavetable steps in the compact wavetable also when it has more than 255 different steps. Each step then takes one byte instead of two.
 - `replica` counts a note that starts less than a millisecond behind the last sample of its voice. It reported such a note as missing.
 - Recovery keeps the length and the pitch of samples that a voice plays at rates that are close together, such as 141 and 150 cycles per sample.
 - Recovery separates the player calls of a tune whose samples slow the player down so much that no pause marks the start of a call.
