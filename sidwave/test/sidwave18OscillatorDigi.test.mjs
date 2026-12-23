@@ -323,6 +323,23 @@ test("samples of a voice whose rate changes are found and brought to one rate", 
   assert.ok(Math.abs(crossings([...stream.values.slice(6500, 12500)]) / crossings([...stream.values.slice(0, 6000)]) - 126 / 152) < 0.06);
 });
 
+test("two rates of a voice that are close together keep the length and the pitch of their sounds", () => {
+  // A tune with four rates. 141 and 150 cycles per sample were once both played at 144, which moved the end of a long sound by a tenth of a second.
+  const hz = 985_248, writes = [], ends = [], sound = (i) => Math.round(120 + 90 * Math.sin(2 * Math.PI * i / 26));
+  let cycle = 10_000;
+  for (const [period, count] of [[126, 16_000], [95, 8000], [141, 7000], [150, 7000]]) {
+    for (let i = 0; i < count; i += 1, cycle += period) writes.push(0, 1, sound(i), cycle);
+    ends.push(cycle);
+    cycle += 30_000;
+  }
+  const { values, cycles } = findSampleStream({ records: Float64Array.from(writes), count: writes.length / 4, clock: "PAL", originCycle: 0, horizonCycles: cycle }, hz);
+  const moving = [...values].flatMap((value, i) => i && value !== values[i - 1] ? [cycles[i]] : []);
+  for (const [i, end] of ends.entries()) {
+    const last = moving.filter((at) => at < end + 15_000).at(-1);
+    assert.ok(Math.abs(last - end) < 2000, `sound ${i + 1} ends ${Math.round((last - end) / hz * 1000)} ms off`);
+  }
+});
+
 test("a tune with more sounds than a score can define loses its shortest ones", () => {
   // 300 different sounds with pauses between them, at 4926 samples per second; the 45 shortest last one call, the others two.
   const period = 200, hz = 985_248, size = Math.round(hz / 50 / period);

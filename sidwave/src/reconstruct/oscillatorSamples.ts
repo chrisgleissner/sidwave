@@ -291,11 +291,13 @@ const MAX_DEFINITIONS = 255;
 /** The same for a voice. The video chip delays its interrupt, so the distances vary more. */
 const VOICE_RATE_SPAN = 64;
 const VOICE_RATE_CHANGE = 0.08;
+/** Sections whose rates differ by less than this share play at one rate. A larger share would change their length and pitch. */
+const SAME_VOICE_RATE = 0.01;
 
 /**
  * The samples of a voice at one distance, for a tune that changes the rate of its interrupt. The rate is the one that the tune
- * uses for most of its writes. Sections with nearly the same rate are treated as one rate, so that a sound that comes back
- * has the same values. Undefined when the writes are not at even distances.
+ * uses for most of its writes. Sections whose rates differ only by the jitter of the interrupt are treated as one rate, so that a
+ * sound that comes back has the same values. Undefined when the writes are not at even distances.
  */
 function voiceOnOneRate(records: Float64Array, list: number[], least: number, origin: number): { period: number; values: Uint8Array; cycles: Float64Array } | undefined {
   const at = Float64Array.from(list, (i) => records[4 * i + 3]! - origin), starts = rateSections(at, VOICE_RATE_SPAN, VOICE_RATE_CHANGE);
@@ -306,7 +308,7 @@ function voiceOnOneRate(records: Float64Array, list: number[], least: number, or
   // The rates of the tune, the most used one first.
   const rates: Array<{ distance: number; writes: number }> = [];
   for (const { from, to, distance } of [...sections].sort((a, b) => b.to - b.from - a.to + a.from)) {
-    const known = rates.find((rate) => Math.abs(distance / rate.distance - 1) < VOICE_RATE_CHANGE), writes = to - from;
+    const known = rates.find((rate) => Math.abs(distance / rate.distance - 1) < SAME_VOICE_RATE), writes = to - from;
     if (!known) { rates.push({ distance, writes }); continue; }
     known.distance = (known.distance * known.writes + distance * writes) / (known.writes + writes);
     known.writes += writes;
@@ -317,7 +319,7 @@ function voiceOnOneRate(records: Float64Array, list: number[], least: number, or
   for (const { from, to, distance: measured } of sections) {
     const last = cycles[cycles.length - 1];
     if (last !== undefined) for (let k = 1, missed = Math.round((at[from]! - last) / period) - 1; k <= missed; k += 1) { values.push(values[values.length - 1]!); cycles.push(last + k * period); }
-    const rate = rates.reduce((best, other) => Math.abs(measured / other.distance - 1) < Math.abs(measured / best.distance - 1) ? other : best), ratio = period / rate.distance, same = Math.abs(ratio - 1) < 0.01;
+    const rate = rates.reduce((best, other) => Math.abs(measured / other.distance - 1) < Math.abs(measured / best.distance - 1) ? other : best), ratio = period / rate.distance, same = Math.abs(ratio - 1) < SAME_VOICE_RATE;
     // The output is the value times the cycles that the oscillator runs, which the highest value limits.
     let highest = 1;
     for (let k = from; k < to; k += 1) highest = Math.max(highest, records[4 * list[k]! + 2]!);
