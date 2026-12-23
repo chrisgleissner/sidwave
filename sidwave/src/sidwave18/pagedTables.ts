@@ -57,9 +57,9 @@ export function pagesNeedAdd(pages: number): boolean {
   return (pages & (pages - 1)) !== 0;
 }
 
-/** The columns of a paged kind, one 256-byte page per table page. */
-export function pagedColumn(name: string, values: number[][], push: (name: string, values: number[]) => void, align: (line: string) => void): void {
-  align(`.align ${pagesNeedAdd(values.length) ? 256 : 256 * values.length}`);
+/** The columns of a paged kind, one 256-byte page per table page. `tight` leaves no gap before them and needs ADC for the page. */
+export function pagedColumn(name: string, values: number[][], push: (name: string, values: number[]) => void, align: (line: string) => void, tight = false): void {
+  align(`.align ${tight || pagesNeedAdd(values.length) ? 256 : 256 * values.length}`);
   push(name, values.flatMap((page, i) => i === values.length - 1 ? page : [...page, ...Array(256 - page.length).fill(0)]));
 }
 

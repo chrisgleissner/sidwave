@@ -86,3 +86,26 @@ test("a score whose paged tables and notes exceed the memory is refused with the
     timeline: Array.from({ length: bars }, (_, b) => ({ bars: 1, layers: { v1: `p${b}`, v2: `p${b}`, v3: `p${b}` } })) }));
   assert.throws(() => compileSidwaveToPrg(doc), /past the \$D000 limit/);
 });
+
+test("a score that does not fit because of the gap before its pages is laid out without the gap and plays the same", () => {
+  // Eight instruments fill four pages, whose columns start at a multiple of 1024. A sample fills the rest of the memory.
+  const instruments = Object.fromEntries(Array.from({ length: 8 }, (_, n) => [`w${n}`, { waveform: "saw", adsr: [0, 0, 15, 0],
+    wavetable: Array.from({ length: 120 }, (_, k) => ({ wave: ["saw", "pulse"][k % 2], reg: 2000 + n * 300 + k * 2, frames: 1 })) }]));
+  const doc = (bytes) => parseSidwave(YAML.stringify({ sidwave: "1.8", tempo: 120, cpu: "turbo", instruments,
+    samples: { method: "volume_fast", rate: 4000, defs: { fill: { b64: Buffer.alloc(bytes, 0x7a).toString("base64") } }, triggers: [{ sample: "fill", at_beat: [0] }] },
+    voices: [{ id: 1, patterns: { a: { length: 1, groove: Object.keys(instruments).map((name) => `C4@${name}`) } } }], timeline: [{ bars: 2, layers: { v1: "a" } }] }));
+  const registers = ({ prg }) => {
+    const mem = new Uint8Array(0x10000);
+    mem.set(prg.subarray(2), 0x801);
+    mem[1] = 0x37;
+    const cpu = new Cpu6502(mem);
+    cpu.call(SIDWAVE_INIT_ADDRESS);
+    return Array.from({ length: 150 }, () => { cpu.call(SIDWAVE_PLAY_ADDRESS); return [...mem.slice(0xd400, 0xd415)]; });
+  };
+  const small = compileSidwaveToPrg(doc(100));
+  const past = 40, full = compileSidwaveToPrg(doc(100 + 0xd000 - small.endAddress + past));
+  assert.ok(full.endAddress <= 0xd000, "the score fits");
+  assert.deepEqual(registers(full), registers(small));
+  // Memory that is really used up is still an error.
+  assert.throws(() => compileSidwaveToPrg(doc(100 + 0xd000 - small.endAddress + 1100)), /past the \$D000 limit/);
+});

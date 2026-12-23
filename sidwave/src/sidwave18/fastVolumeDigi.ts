@@ -12,6 +12,7 @@
 
 import { SidwaveValidationError, type SidwaveSamples } from "../sidwave.js";
 import { ownMachine, ZERO_PAGE } from "./oscillatorDigi.js";
+import { startsFromTable, startTable } from "./sampleStarts.js";
 
 /**
  * Highest and lowest rate. At the highest one an NMI still ends before the next one when the video chip takes 40 cycles
@@ -88,7 +89,8 @@ export function addFastVolumeDigi(code: string, samples: SidwaveSamples, sids: A
   const store = "$" + volume.toString(16).toUpperCase();
   const nmi = nmiRoutine(volume), mask = fastVolumeMask(samples);
   const names = [...samples.defs.keys()];
-  const starts = samples.commands.map(({ name }, i) => {
+  const tabled = startsFromTable(samples);
+  const starts = tabled ? "" : samples.commands.map(({ name }, i) => {
     if (name === undefined) return `
 digi_start${i}:
   jsr digi_halt
@@ -175,11 +177,25 @@ digi_halt:
 c_sample:
   jsr fetch
   tay
+${tabled ? `  lda digi_start_hi,y
+  beq fast_silence
+  jsr fast_hold
+  lda digi_start_lo,y
+  sta fast_fetch+1
   lda digi_start_hi,y
+  sta fast_fetch+2
+  lda #<fast_end
+  sta fast_finish+1
+  lda #>fast_end
+  sta fast_finish+2
+  jmp digi_enable
+fast_silence:
+  jsr digi_halt
+  jmp v_read` : `  lda digi_start_hi,y
   pha
   lda digi_start_lo,y
   pha
-  rts
+  rts`}
 ; Holds the NMI back while its addresses change. The timer keeps running, and an NMI that falls due in between comes when
 ; digi_enable allows it again, so a sample can follow another one without a gap.
 fast_hold:
@@ -225,8 +241,7 @@ digi_volume_done:
 ${starts}
 digi_latch_lo: .byte ${latches.map((n) => n & 255).join(",")}
 digi_latch_hi: .byte ${latches.map((n) => n >> 8).join(",")}
-digi_start_lo: .byte ${samples.commands.map((_, i) => `<(digi_start${i}-1)`).join(",")}
-digi_start_hi: .byte ${samples.commands.map((_, i) => `>(digi_start${i}-1)`).join(",")}
+${startTable(samples, tabled)}
 digi_clock: .res 1
 digi_save_x: .res 1
 digi_active: .res ${sids.length}

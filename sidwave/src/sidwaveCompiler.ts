@@ -752,7 +752,14 @@ function checkPlayerFits(prepared: PreparedPlayer): void {
     throw new SidwaveValidationError("$.effects",
       `the compiled player would end past the $D000 limit (about 50 KB); the sound effect steps alone take ${bytes} bytes; use fewer or shorter effects`);
   }
-  checkMemoryFit(prepared, layout.symbols.get("stream0")!);
+  try {
+    checkMemoryFit(prepared, layout.symbols.get("stream0")!);
+  } catch (error) {
+    // A gap of up to several kilobytes can lie before the table pages. Without it the score may fit.
+    if (arrangement.tightPages || !arrangement.compactColumns) throw error;
+    arrangement.tightPages = true;
+    checkPlayerFits(prepared);
+  }
 }
 
 /**
@@ -1485,6 +1492,8 @@ export interface Arrangement {
   idleControl?: boolean;
   /** SIDWave 1.8: leave out the instrument columns that no code needs. */
   compactColumns?: boolean;
+  /** The table pages start at the next page instead of a multiple of their size: a few cycles more, but no gap in memory. */
+  tightPages?: boolean;
   /** `player.start`: the register writes of the first player calls. */
   startSteps?: Array<Array<{ reg: number; value: number }>>;
   /** `player.init`: register writes at the end of init. */
@@ -4960,13 +4969,13 @@ c_ret:
       throw new SidwaveValidationError("$.instruments", `${name} data exceeds ${maxPages * TABLE_PAGE_STEPS} steps: the instruments need ${pages.reduce((sum, rows) => sum + rows.length, 0)} different steps`);
     }
     const columns = new Set<string>();
-    paged.push([prefix, columns, pagesNeedAdd(pages.length)]);
+    paged.push([prefix, columns, arr.tightPages || pagesNeedAdd(pages.length)]);
     col(`i_${prefix}pg`, page);
     const wraps = pages.flatMap((rows, p) => rows.map((_, i) => Number(tables.some((table, t) => groups[t] === "wrap" && page[t] === p && i >= starts[t]! && i < starts[t]! + table.length))));
     const tabCol = (label: string, values: number[]) => {
       let from = 0;
       columns.add(label);
-      pagedColumn(label, pages.map((rows) => values.slice(from, from += rows.length)), (name, bytes) => pushByteRows(pagedRows, name, bytes.map((v) => `$${hex2(v)}`)), (line) => pagedRows.push(line));
+      pagedColumn(label, pages.map((rows) => values.slice(from, from += rows.length)), (name, bytes) => pushByteRows(pagedRows, name, bytes.map((v) => `$${hex2(v)}`)), (line) => pagedRows.push(line), arr.tightPages);
     };
     return { rows: pages.flat(), starts, wraps, tabCol };
   };
@@ -5025,12 +5034,12 @@ c_ret:
         if (!several) { col(label, values); return; }
         let from = 0;
         columns.add(label);
-        pagedColumn(label, dictionary.pages.map((rows) => values.slice(from, from += rows.length)), (name, bytes) => pushByteRows(pagedRows, name, bytes.map((v) => `$${hex2(v)}`)), (line) => pagedRows.push(line));
+        pagedColumn(label, dictionary.pages.map((rows) => values.slice(from, from += rows.length)), (name, bytes) => pushByteRows(pagedRows, name, bytes.map((v) => `$${hex2(v)}`)), (line) => pagedRows.push(line), arr.tightPages);
       };
       if (several) {
         col("i_wdst", insts.map(() => 0));
         col("i_wdpg", dictionary.page);
-        paged.push(["wd", columns, pagesNeedAdd(dictionary.pages.length)]);
+        paged.push(["wd", columns, arr.tightPages || pagesNeedAdd(dictionary.pages.length)]);
       }
       contents("wd", dictionary.pages.flat(), contentCol);
       frequencies("wd", dictionary.pages.flat(), contentCol);

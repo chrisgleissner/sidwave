@@ -17,6 +17,7 @@
 import { SidwaveValidationError, type SidwaveSamples } from "../sidwave.js";
 import type { RenderedSample } from "../sidwavePcm.js";
 import { packedStep, packedTablesAsm, packSamples, PACKED_COMMON_EXTRA_CYCLES, PACKED_EXTRA_CYCLES } from "./packedSamples.js";
+import { startsFromTable, startTable } from "./sampleStarts.js";
 
 /** How the samples of a score reach the output. Absent for the 4-bit volume register method. */
 export interface OscillatorDigi {
@@ -228,7 +229,8 @@ export function addOscillatorDigi(code: string, samples: SidwaveSamples, sids: A
   lda #${first}
   sta osc_next
 `;
-  const starts = samples.commands.map(({ name }, i) => {
+  const tabled = startsFromTable(samples);
+  const starts = tabled ? "" : samples.commands.map(({ name }, i) => {
     if (name === undefined) return `
 digi_start${i}:
   jsr digi_halt
@@ -352,11 +354,29 @@ osc_wait:
 c_sample:
   jsr fetch
   tay
+${tabled ? `  lda digi_start_hi,y
+  beq osc_silence
+  jsr osc_free
+${o.shared ? "  jsr osc_take\n" : ""}  lda digi_start_lo,y
+  sta osc_fetch+1
   lda digi_start_hi,y
+  sta osc_fetch+2
+  lda #<osc_end
+  sta osc_finish+1
+  lda #>osc_end
+  sta osc_finish+2
+${steps ? `  lda #osc_fetch
+  sta osc_half
+  lda digi_first,y
+  sta osc_next
+` : ""}  jmp digi_enable
+osc_silence:
+  jsr digi_halt
+  jmp v_read` : `  lda digi_start_hi,y
   pha
   lda digi_start_lo,y
   pha
-  rts
+  rts`}
 ; Returns with enough cycles left before the next NMI to change its addresses. A sample that follows another one takes
 ; over at the next NMI, so a recording cut into pieces plays without a gap.
 osc_free:
@@ -378,9 +398,8 @@ digi_enable:
 osc_running:
   jmp v_read
 ${starts}
-digi_start_lo: .byte ${samples.commands.map((_, i) => `<(digi_start${i}-1)`).join(",")}
-digi_start_hi: .byte ${samples.commands.map((_, i) => `>(digi_start${i}-1)`).join(",")}
-osc_nmi: .byte ${nmi.bytes.join(",")}
+${startTable(samples, tabled)}
+${tabled && steps ? `digi_first: .byte ${samples.commands.map(({ name }) => name === undefined ? 0 : steps.samples[names.indexOf(name)]!.first).join(",")}\n` : ""}osc_nmi: .byte ${nmi.bytes.join(",")}
 ${steps ? `osc_steps: .byte ${steps.steps.map((step) => step & 255).join(",")}\n` : ""}osc_end:
   jsr digi_halt
   jmp osc_done

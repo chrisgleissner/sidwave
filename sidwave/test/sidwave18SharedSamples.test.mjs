@@ -5,6 +5,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
+import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 import { recoverSamples } from "../src/reconstruct/oscillatorSamples.js";
 import { shareSamples } from "../src/reconstruct/sharedSamples.js";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
@@ -83,4 +84,16 @@ test("a recovered stream shares its memory only when it would not fit otherwise"
   assert.ok(Object.values(tight.block.defs).some((def) => def.of), "the recordings are shared");
   assert.ok(tight.block.rate > 9000 && !tight.dropped, `${tight.block.rate} Hz`);
   assert.ok(Object.values(wide.block.defs).every((def) => !def.of));
+});
+
+for (const [method, data, most] of [["volume_fast", { b64: Buffer.alloc(8, 0x5a).toString("base64") }, 16], ["oscillator", { levels: Buffer.alloc(8, 90).toString("base64") }, 16]]) test(`${method}: a further sample costs little more than its data`, () => {
+  // Each start once had its own routine of 26 bytes and more.
+  const size = (count) => {
+    const names = Array.from({ length: count }, (_, i) => `s${i}`);
+    return compileSidwaveToPrg(parseSidwave(YAML.stringify({ sidwave: "1.8", tempo: 120, cpu: "turbo",
+      samples: { method, rate: 5000, ...(method === "oscillator" ? { on_voice: 3 } : {}), defs: Object.fromEntries(names.map((name) => [name, data])), triggers: names.map((sample, i) => ({ sample, at_beat: [i / 8] })) },
+      voices: [], timeline: [{ bars: 4 }] }))).prg.length;
+  };
+  const each = (size(100) - size(20)) / 80;
+  assert.ok(each <= most, `${each} bytes for each sample of 8 bytes`);
 });
