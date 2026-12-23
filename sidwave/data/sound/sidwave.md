@@ -745,7 +745,7 @@ already running the same effect; else the request is rejected. The first step pl
 
 ## Player options
 
-`player` accepts only `soft_start`, `idle_writes`, `steady_writes` (1.8), `gate_first` (1.8), `start` and `init`.
+`player` accepts only `soft_start`, `idle_writes`, `steady_writes` (1.8), `gate_first` (1.8), `gate_last` (1.8), `start` and `init`.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -753,6 +753,7 @@ already running the same effect; else the request is rejected. The first step pl
 | `idle_writes` | `true`, `false`, `control` | true | What the player writes for a voice that has not played a note yet: all its registers, none, or only its control register. |
 | `steady_writes` | boolean (1.8) | false | `true` collects the register values of a player call and writes them together at the start of the next call. Each register is then written at the same time in every call, so that an attack about as long as its note always reaches the same level. The sound starts one call later. It costs about 200 cycles per SID and call, and cannot be combined with `samples` or with `idle_writes: false` or `control`. |
 | `gate_first` | boolean or `release` (1.8) | false | `true` writes the control register of a voice before its envelope, `false` after it. `release` writes it first only when the gate goes off, and needs `steady_writes`; which order keeps a release from beginning up to 33 ms late depends on the envelopes before and after. With `false`, a note whose release is slower than the one before can start up to 33 ms late, because the envelope counter of the SID then misses its attack. A hard restart avoids that too. With `true`, the attack starts with the envelope of the note before for a few cycles. |
+| `gate_last` | boolean (1.8) | false | Needs `steady_writes`, and cannot be combined with `gate_first: true`. `true` writes the control register of a voice after its frequency and pulse width, about 50 cycles behind its envelope instead of 16. Until the gate comes, the envelope counter of the SID runs at the new release rate. In 50 cycles it passes the 32 cycles of an attack of 1, so a note with that attack and a release of 2 or more begins about 33 ms late, also after a hard restart. Many tunes write their registers in this order, and their notes sound so. |
 | `init` | 1 to 32 `{ reg, value }` | none | Writes that `init` makes after clearing the SID. |
 | `start` | 1 to 8 lists of 0 to 32 `{ reg, value }` | none | The first player calls write only these registers (an empty list writes nothing); the song starts in the next call. |
 
@@ -788,7 +789,7 @@ The table of the score supports one SID. In a 1.8 score with several SIDs, each 
 sidwave: 1.8
 title: One filter sweep per SID
 tempo: 120
-player: { soft_start: false, steady_writes: true, gate_first: release }
+player: { soft_start: false, steady_writes: true, gate_first: release, gate_last: true }
 sids:
   - id: left
     address: $D400
@@ -1955,7 +1956,7 @@ tempo: 125.31
 speed: 8                                   # player calls per video frame, 1 to 8
 player:
   soft_start: false                        # no volume ramp at the start
-  idle_writes: control                     # true (default), false, or control; 1.8 also has steady_writes and gate_first
+  idle_writes: control                     # true (default), false, or control; 1.8 also has steady_writes, gate_first and gate_last
   init: [{ reg: $D405, value: 0 }]         # written by init, after it clears the SID
   start:                                   # the first player calls, before the song starts
     - [{ reg: $D404, value: 8 }]

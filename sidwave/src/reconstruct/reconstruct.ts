@@ -328,7 +328,7 @@ function withoutRepeats(trace: TraceResult): TraceResult {
 
 /** The document of a recovered score whose player writes each register as soon as it knows the value. */
 function withoutSteadyWrites(recovered: RecoveredScore): Record<string, unknown> {
-  const { steady_writes: steady, gate_first: gateFirst, ...rest18 } = (recovered.document.player ?? {}) as Record<string, unknown>;
+  const { steady_writes: steady, gate_first: gateFirst, gate_last: _last, ...rest18 } = (recovered.document.player ?? {}) as Record<string, unknown>;
   // Only the copy of `steady_writes` can order the end of a note on its own.
   const others = { ...rest18, ...(gateFirst === true ? { gate_first: true } : {}) };
   const player = { ...others, ...(steady && recovered.idleWrites !== undefined ? { idle_writes: recovered.idleWrites } : {}) };
@@ -399,6 +399,31 @@ export function gateOrder({ records, count }: Pick<TraceResult, "records" | "cou
   return releasedAfter > releasedBefore ? "release" : false;
 }
 
+/** Cycles that a gate has to follow the sustain/release to be written last: an attack that counts to 32 is missed then. */
+const LATE_GATE = 32;
+
+/** Whether at least half of the gates that go on with a new sustain/release follow it by `LATE_GATE` cycles or more. */
+export function gateFollows({ records, count }: Pick<TraceResult, "records" | "count">): boolean {
+  const voices = new Map<number, { release: number; gate: number; changed: number }>();
+  let near = 0, far = 0;
+  for (let i = 0; i < count; i += 1) {
+    const register = records[4 * i + 1]!, value = records[4 * i + 2]!, cycle = records[4 * i + 3]!;
+    if (register > 20 || (register % 7 !== 4 && register % 7 !== 6)) continue;
+    const key = records[4 * i]! * 3 + Math.floor(register / 7);
+    let voice = voices.get(key);
+    if (!voice) voices.set(key, voice = { release: 0, gate: 0, changed: -Infinity });
+    if (register % 7 === 6) {
+      if (value !== voice.release) voice.changed = cycle;
+      voice.release = value;
+    } else {
+      const gap = cycle - voice.changed;
+      if (value & 1 && !voice.gate && gap < SAME_VOICE_CYCLES) { if (gap < LATE_GATE) near += 1; else far += 1; }
+      voice.gate = value & 1;
+    }
+  }
+  return far >= LEAST_ATTACKS && far >= near;
+}
+
 /** Changes within `SOUND_SAMPLES` samples that make a stream a sound; a single one is a volume that the tune sets. */
 const SOUND_CHANGES = 8;
 const SOUND_SAMPLES = 64;
@@ -440,7 +465,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   // A program that copies its registers to the SID all the time leaves no pause between two player calls. Without the
   // copies that change nothing, the calls show.
   if (options.audible && !stream && music.count > 1000 * traced && (original.calls.length < 10 * traced || ((writesPerRegister(original) > JOINED_CALLS || original.unsupported.writes > music.count / 2) && mostlyRepeats(music)))) original = irOfTrace(withoutRepeats(music), { splitRepeats: true });
-  const gateFirst = options.audible && gateOrder(trace);
+  const gateFirst = options.audible && gateOrder(trace), order = { ...(gateFirst ? { gateFirst } : {}), ...(options.audible && gateFirst !== true && gateFollows(trace) ? { gateLast: true } : {}) };
   const sampleStart = stream ? withSampleStart(original, stream, trace.originCycle) : undefined;
   if (sampleStart) original = sampleStart.ir;
   const t2 = performance.now();
@@ -457,20 +482,20 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   const ownRate = slow && original.calls.length > 0.8 * frames
     && Math.abs(callGrid(original, 0, undefined, true).playPeriodCycles / original.frameCycles - 1) <= CALL_RATE_TOLERANCE;
   const playPeriodCycles = vbiPlayPeriod(file, song, original) ?? (slow && !ownRate ? original.frameCycles : undefined);
-  let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}), ...(sampleStart?.firstCall === undefined ? {} : { firstCall: sampleStart.firstCall }), ...(gateFirst ? { gateFirst } : {}) });
+  let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}), ...(sampleStart?.firstCall === undefined ? {} : { firstCall: sampleStart.firstCall }), ...order });
   // A player that is called more often than 1 MHz allows for this one: two to four of its calls become one.
   const tick = recovered.callGrid.playPeriodCycles;
   if (options.audible && original.clockHz / tick > JOINED_RATE && !recovered.document.call_spacing && (original.clockHz / tick > MOST_CALLS || needsTurbo(recovered.text))) {
     // The voices that change in most calls are the first to change less often.
     const calmer = original.clockHz / tick <= MOST_CALLS ? joinBusyVoices(original, tick) : undefined;
-    const same = calmer ? recoverScore(calmer, { title: options.title, audible: true, sids, ...(gateFirst ? { gateFirst } : {}) }) : undefined;
+    const same = calmer ? recoverScore(calmer, { title: options.title, audible: true, sids, ...order }) : undefined;
     if (calmer && same && !needsTurbo(same.text)) {
       original = calmer;
       recovered = same;
     } else for (const size of [2, 3, 4]) {
       if (original.clockHz / tick / size > MOST_CALLS) continue;
       const joined = joinCalls(original, size, tick);
-      const slower = recoverScore(joined, { title: options.title, audible: true, sids, ...(gateFirst ? { gateFirst } : {}) });
+      const slower = recoverScore(joined, { title: options.title, audible: true, sids, ...order });
       if (needsTurbo(slower.text)) continue;
       original = joined;
       recovered = slower;

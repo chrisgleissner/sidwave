@@ -32,7 +32,7 @@ export function steadyWritesCycles(sids: number): number {
 const hex = (value: number): string => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
 
 /** Rewrites the complete player code; `addresses` are the base addresses of the SIDs in the order of the chip tables. */
-export function steadyWrites(asm: string, addresses: readonly number[], regate = false, gate: boolean | "release" = false): string {
+export function steadyWrites(asm: string, addresses: readonly number[], regate = false, gate: boolean | "release" = false, last = false): string {
   const controlFirst = gate === true;
   const once = (code: string, from: string, to: string): string => {
     if (code.split(from).length !== 2) throw new Error(`SIDWAVE player code changed: the steady write patch point ${JSON.stringify(from)} was not found once`);
@@ -50,7 +50,9 @@ export function steadyWrites(asm: string, addresses: readonly number[], regate =
   const events = asm.includes("\nv_env: "), still = asm.includes("\nv_volume: ");
   const voiceWrites = (chip: number, voice: number): string => {
     const envelope = `${before(chip, voice)}${(controlFirst ? [4, 5, 6] : [6, 5]).map((register) => write(chip, 7 * voice + register)).join("")}`, id = 3 * chip + voice;
-    const rest = (events || !controlFirst ? [4, 3, 2, 1, 0] : [3, 2, 1, 0]).map((register) => write(chip, 7 * voice + register)).join("");
+    // With `gate_last` the gate comes about 50 cycles behind the envelope instead of 16. An attack that counts to 32 has then
+    // been missed by the counter of the envelope and begins 33 ms late, as in tunes that write their registers in this order.
+    const rest = (last ? [3, 2, 1, 0, 4] : events || !controlFirst ? [4, 3, 2, 1, 0] : [3, 2, 1, 0]).map((register) => write(chip, 7 * voice + register)).join("");
     return `${events ? `  lda v_env+${id}\n  beq env_sent${id}\n  lda #0\n  sta v_env+${id}\n${envelope}env_sent${id}:\n` : envelope}${rest}`;
   };
   const common = (chip: number): string => [21, 22, 23, 24].map((register) => write(chip, register)).join("");
