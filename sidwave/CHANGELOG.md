@@ -4,6 +4,14 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 0.14.1 - 2026-12-23
+
+### Fixed
+
+- `reconstruct --audible`: samples that a tune plays in the volume register of a second or later SID are recovered on that SID. They were written without a SID and played on the first one, and the report did not mention it.
+- `reconstruct --audible`: the report names samples that the score leaves out, because the tune also plays samples in another place or because a score for all SIDs does not compile.
+- The warning about the master volume and the finding `DIGI-SHARED` no longer appear for `samples.method: oscillator`, which does not use the volume register.
+
 ## 0.14.0 - 2026-12-23
 
 SIDWave 1.8 adds the constructs that current SID players use and shorter ways to write them. A 1.7 score compiles to the same PRG as before; a 1.8 score starts with `sidwave: 1.8`.

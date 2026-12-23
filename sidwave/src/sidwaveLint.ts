@@ -430,8 +430,8 @@ export function lintArrangement(doc: ParsedSidwave, full: Arrangement, findings:
     const subject = role ? ["drums", "bass", "lead"].includes(role) : slot === lowest;
     if (subject) findings.add("ONE-SIDE", `v${docVoice?.id ?? slot + 1}`, "Use center: true or an opposite-pan unison copy so the part sounds on both sides");
   });
-  // DIGI-SHARED: samples and pitched voices on one SID.
-  const digiChips = new Set([...(doc.samples?.triggers.map((t) => t.chip) ?? []), ...(doc.digiVoices?.map((d) => d.chip) ?? [])]);
+  // DIGI-SHARED: samples in the volume register and pitched voices on one SID. Samples of a voice leave the volume alone.
+  const digiChips = new Set(doc.samples?.oscillator ? [] : [...(doc.samples?.triggers.map((t) => t.chip) ?? []), ...(doc.digiVoices?.map((d) => d.chip) ?? [])]);
   for (const chip of digiChips) {
     if ([0, 1, 2].some((k) => arr.voices[chip * 3 + k]?.notes.length)) findings.add("DIGI-SHARED", doc.sids[chip]?.id ?? `sid${chip + 1}`, "Give samples a SID of their own");
   }
