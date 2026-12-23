@@ -4,6 +4,8 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 0.14.0 - 2026-12-23
+
 SIDWave 1.8 adds the constructs that current SID players use and shorter ways to write them. A 1.7 score compiles to the same PRG as before; a 1.8 score starts with `sidwave: 1.8`.
 
 ### Added

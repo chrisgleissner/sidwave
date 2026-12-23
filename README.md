@@ -74,19 +74,21 @@ Each voice has an instrument (waveform and ADSR envelope) and named patterns. A 
 | Output | Contents | Limits |
 | --- | --- | --- |
 | **PRG** | A program loaded at `$0801` and started with `SYS 2061`. It detects PAL or NTSC, programs CIA 1 timer A for the song's play rate, installs an IRQ handler and returns to BASIC while the music plays. | Up to 10 SIDs and 30 voices. Must end below `$D000`. CIA2 volume digis (sampled sound) are available here. |
-| **PSID** | A PSID v2, v3 or v4 file with the same player (init `$0810`, play `$0813`) for SID players. | Up to 3 SIDs. No CIA2 digis. |
+| **PSID** | A PSID v2, v3 or v4 file with the same player (init `$0810`, play `$0813`) for SID players. | Up to 3 SIDs. A score with samples becomes an RSID file, because samples need the interrupts of a real C64. |
 
-Language features of SIDWave 1.7, the version this release reads (every score starts with `sidwave: 1.7`; release 0.12.1 reads the retired versions 1.0 to 1.6):
+Language features of SIDWave 1.8 and 1.7, the versions this release reads (a score starts with `sidwave: 1.8` or `sidwave: 1.7`; release 0.12.1 reads the retired versions 1.0 to 1.6):
 
 - Wave, pulse and filter tables per instrument, also as named tables that instruments share and chain; hard restart; sync and ring modulation.
 - Vibrato (with delay and fade-in), slide, portamento, legato, chord arpeggios, pitch bends, and modulation in register units.
 - Echo, unison and follower voices.
 - Multispeed (1 to 8 player calls per frame), a metre per section, sections, sequences, per-voice order lists (`tracks`), an exact frame-grid tempo and dynamics.
 - Mid-note changes (`set` on a tie) of envelope, waveform, pulse width, vibrato and filter.
-- Several SIDs with model, pan and filter ownership per chip; CIA2 volume digis (PRG only).
+- Several SIDs with model, pan and filter ownership per chip; CIA2 volume digis (PRG or RSID).
 - Several songs in one score that share one player, sound effects that play over the music, and asset libraries of instruments, patterns and effects.
 - Player start options, exact note registers and a per-call table for the filter and volume registers.
 - The Ultimate Audio sampler of the C64 Ultimate and the Ultimate 64 family: 7 voices of 8- or 16-bit samples from the REU, with a SID-only fallback (PRG and game build).
+- New in 1.8: 4-bit samples at up to 10 kHz and 8-bit samples through the oscillator of a voice, next to notes; chord notes (`C4:m7`), ramps and fractional steps in tables, instruments that extend others; 481 instruments; and control of the time at which registers are written and envelopes start.
+- `sidwave replica` measures whether a score sounds like a given SID file, and `sidwave reconstruct --audible` recovers a score from one.
 - Lint checks that report problems such as notes shorter than the hard-restart minimum or a tempo that does not fit the frame grid.
 
 The compiler measures the player's cost and reports it. `worstCaseCyclesPerCall` in the compile result is a conservative cycle estimate. Typical songs use roughly 20 to 65 raster lines per frame. The full definition is in the [language specification](sidwave/data/sound/sidwave.md).
@@ -151,7 +153,7 @@ The package ships 15 example scores in [`sidwave/data/sound/examples`](sidwave/d
 | `acid_line` | Filter accents. |
 | `arp_ballad` | Chord arpeggios and pulse-width modulation. |
 | `drum_and_bass` | Multispeed breakbeats. |
-| `digi_groove` | CIA2 volume samples (PRG only). |
+| `digi_groove` | CIA2 volume samples (PRG or RSID). |
 | `metal_sync` | Sync, ring modulation and pitch bends. |
 | `chamber_waltz` | 3/4 time and counterpoint. |
 | `title_fanfare` | Two SIDs, filtered brass, a held cadence. |
@@ -266,7 +268,7 @@ git push origin sidwave@0.9.0
 
 `.github/workflows/release.yaml` runs only for these tags. It builds, runs the Node and Bun tests and the consumer checks, and publishes the package with `npm publish --provenance --access public` through npm trusted publishing (OIDC): no npm token is stored in the repository. Each package (`sidwave`, `6502-toolkit`) needs a trusted publisher on npmjs.com for this repository and the workflow file `release.yaml`. Pushes to branches and pull requests do not start it. Before tagging, move the "Unreleased" changelog entries under the new version.
 
-A `sidwave` release reads one SIDWave language version, declared by every score as `sidwave: <version>`. A new language version adds fields without changing the output of scores of the previous version; a test that compiles the previous version's examples to the same bytes shows this. Retiring a language version is a breaking release of the package, whose release notes name the last release that reads it. Release 0.13.0 retired SIDWave 1.0 to 1.6; `sidwave@0.12.1` reads them.
+A `sidwave` release reads the current SIDWave language version, and can read the one before it (0.14.0 reads 1.8 and 1.7). Every score declares its version as `sidwave: <version>`. A new language version adds fields without changing the output of scores of the previous version; a test that compiles the previous version's examples to the same bytes shows this. Retiring a language version is a breaking release of the package, whose release notes name the last release that reads it. Release 0.13.0 retired SIDWave 1.0 to 1.6; `sidwave@0.12.1` reads them.
 
 ## Repository layout
 
