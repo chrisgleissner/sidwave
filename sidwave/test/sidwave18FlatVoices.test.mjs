@@ -170,3 +170,25 @@ test("a pulse width that reaches the end of its range stops there with steady_wr
   assert.deepEqual(steady.calls.slice(4), direct.calls.slice(3, -1));
   assert.ok(steady.mean < direct.mean, `${steady.mean} and ${direct.mean} cycles`);
 });
+
+test("pulse sweeps in fractions of a register step take the short way of whole steps", () => {
+  // Steps of one call and of several, both ends of the range, and notes that change to an instrument without a wavetable in between.
+  const document = (player, add) => {
+    const { instruments: others, voices: [, bass, drum], ...rest } = score(player);
+    const instruments = { ...others,
+      sweep: { waveform: "pulse", adsr: [0, 4, 12, 4], pulsetable: { steps: [{ set: 900, calls: 1 }, { add, calls: 40 }, { add: -add, calls: 1 }, { add: 3 * add, calls: 1 }, { add: -add, calls: 40 }], loop: 1 },
+        // The steps repeat, so that they are stored in a dictionary.
+        wavetable: Array.from({ length: 120 }, (_, i) => ({ wave: i % 2 ? "saw" : "pulse", ...(i % 3 ? { add: 30 * (i % 3) - 45 } : { reg: 4000 + 500 * (i % 4) }), calls: 7 })) },
+      top: { waveform: "pulse", adsr: [0, 4, 12, 4], hard_restart: { frames: 0 }, pulsetable: { steps: [{ set: 3900, calls: 1 }, { add: 2 * add, calls: 30 }, { add: -6 * add, calls: 90 }], loop: 1 } },
+    };
+    const voices = Array.from({ length: 6 }, (_, i) => i === 1 ? bass : i === 2 ? drum : ({ id: i + 1, sid: `s${1 + Math.floor(i / 3)}`, channel: 1 + i % 3, instrument: "sweep",
+      patterns: { a: { length: 1, groove: i % 2 ? "C4 - - G3" : "C4@sweep C4@top E4@sweep G4@top" } } }));
+    return { ...rest, instruments, voices };
+  };
+  const direct = play(document({}, 23.625)), steady = play(document({ steady_writes: true }, 23.625)), whole = play(document({ steady_writes: true }, 24));
+  assert.deepEqual(steady.calls.slice(4), direct.calls.slice(3, -1));
+  const widths = new Set(steady.calls.map((call) => call.slice(4, 8)));
+  assert.ok(widths.size > 50 && widths.has("fe0f"), "the pulse width moves and reaches the end of its range");
+  // The fraction is one more addition for each of the four voices, about 17 cycles.
+  assert.ok(steady.mean < whole.mean + 50, `${steady.mean} and ${whole.mean} cycles`);
+});

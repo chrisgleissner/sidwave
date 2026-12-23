@@ -37,7 +37,11 @@ const tableTick = (name: string) => (asm: string): string | undefined => {
 const FREQUENCY = "vr_held:\n  lda f_lo\n  sta v_lflo,x\n  lda f_hi\n  sta v_lfhi,x\n  jsr pt_tick\n  ldy v_copy,x\n  lda f_lo\n  sta sid_copy+0,y\n  lda f_hi\n  sta sid_copy+1,y\n";
 
 const CLOCK = /\n {2}lda wt_clock\n {2}bne (\w+)\n((?: {2}[^\n]+\n)+)\1:\n\2/g;
-const PULSE_KEPT = "\npt_kept:\n  clc\n  lda v_pwlo,x\n  adc v_ptaddlo,x\n  sta t_lo\n  lda v_pwhi,x\n  adc v_ptaddhi,x\n  jmp pt_range\n";
+const PULSE_KEPT = "  adc v_ptaddlo,x\n  sta t_lo\n  lda v_pwhi,x\n  adc v_ptaddhi,x\n  jmp pt_range\n";
+/** The first call of a step of the pulse table. An instruction can have a label that receives the page of the table. */
+const PULSE_FIRST = /( {2}adc pt_lo,y\n) {2}sta t_lo\n( {2}lda v_pwhi,x\n(?:ptpg_\d+:\n)? {2}adc pt_hi,y\n) {2}pha\n {2}lda #1\n {2}jsr pt_keep\n {2}pla\npt_range:\n/;
+/** A voice of which only the pulse table moves. */
+const PULSE_ONLY = "\nvs_pulse:\n  jsr pt_tick\n", PULSE_LEFT = "  lda v_ptleft,x\n  bne vs_still\n  sta v_busy,x\nvs_still:\n";
 const HOLD = "\nvr_hold:\n  lda v_lflo,x\n  sta f_lo\n  lda v_lfhi,x\n  sta f_hi\n  jmp vr_held\n";
 
 /** Shorter ways to the same values for a voice whose step changes. */
@@ -52,7 +56,8 @@ function shortenSteps(asm: string): string {
   // A score for one video standard has the same frequencies on both sides of the question for the clock.
   code = code.replace(CLOCK, (all, label: string, body: string) => code.split(label).length === 3 ? `\n${body}` : all);
   // A pulse width with a high byte of 1 to 14 is in the range, whatever its low byte is. The others take the long way.
-  if (code.split(PULSE_KEPT).length === 2) code = code.replace(PULSE_KEPT, () => `${PULSE_KEPT.slice(0, PULSE_KEPT.indexOf("  sta t_lo\n"))}  sta v_pwlo,x
+  if (code.split(PULSE_KEPT).length === 2) code = code.replace(PULSE_KEPT, () => `  adc v_ptaddlo,x
+  sta v_pwlo,x
   lda v_pwhi,x
   adc v_ptaddhi,x
   beq pt_kept_edge
@@ -66,6 +71,40 @@ pt_kept_edge:
   sta t_lo
   pla
   jmp pt_range
+`).replace(PULSE_FIRST, (_, low: string, high: string) => `${low}  sta v_pwlo,x
+${high}  sta v_pwhi,x
+  lda v_ptleft,x
+  cmp #2
+  bcc pt_first_only
+  lda #1
+  jsr pt_keep
+pt_first_only:
+  lda v_pwhi,x
+  beq pt_kept_edge
+  cmp #$0F
+  bcs pt_kept_edge
+  rts
+pt_range:
+`);
+  // A voice whose pulse table moves has calls left in its step. The calls that are left in a step of the wavetable can come
+  // from the instrument before, so the length of the table is checked when they have passed.
+  if ([PULSE_ONLY, PULSE_LEFT, "\nfl_table:\n"].every((text) => code.split(text).length === 2)) code = code
+    .replace(PULSE_ONLY, () => "\nvs_pulse:\n  jsr pt_running\n")
+    .replace(PULSE_LEFT, () => `  lda v_ptleft,x
+  bne vs_count
+  sta v_busy,x
+vs_count:
+  lda v_wtleft,x
+  beq vs_counted
+  dec v_wtleft,x
+  bne vs_counted
+  ldy v_inst,x
+  lda i_wtlen,y
+  beq vs_counted
+  jmp fl_step
+vs_counted:
+  rts
+vs_still:
 `);
   // `v_env` is set in the call of an event.
   if (code.split(ENVELOPE).length === 2) code = code.replace(ENVELOPE, () => `  lda v_env,x\n  beq fl_same_envelope\n${ENVELOPE}fl_same_envelope:\n`);
