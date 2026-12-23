@@ -253,25 +253,53 @@ export function splitMergedCalls(groups: TraceWrite[][]): TraceWrite[][] {
 
 /** Fewest registers that a burst sets again when it is a player call of its own. */
 const REPEATED_REGISTERS = 6;
+/** Registers that are looked at from a burst on when a slow player makes a burst of each voice. */
+const AHEAD_REGISTERS = 12;
+/** Pause in cycles between the bursts of a slow player, and the writes per register from which its group is looked at. */
+const SLOW_PLAYER_GAP = 500;
+const CROWDED_WRITES = 1.8;
 
 /**
  * Splits groups that hold several player calls of one frame. The call grouping joins writes that are less than half a
  * median period apart, because a slow call can pause. A tune that calls its player once per frame in most places and
  * twice, at uneven distances, in others would lose every second call there. A burst after a pause of more than `gap`
- * cycles is a call of its own when most of its registers were set in the call before it.
+ * cycles is a call of its own when most of its registers were set in the call before it. An interrupt for samples slows a
+ * player down so much that each voice becomes a burst of its own and no pause between two calls is longer than the ones
+ * within them. In a group that still sets its registers about twice, the bursts that follow count too, and a call begins
+ * at the burst from which the most registers repeat.
  */
 export function splitRepeatedCalls(groups: TraceWrite[][], gap: number): TraceWrite[][] {
+  return splitAtRepeats(groups, gap, false).flatMap((group) => {
+    const registers = new Set(group.map((w) => w.sid * 32 + w.reg)).size;
+    return registers >= AHEAD_REGISTERS && group.length >= CROWDED_WRITES * registers ? splitAtRepeats([group], Math.min(gap, SLOW_PLAYER_GAP), true) : [group];
+  });
+}
+
+function splitAtRepeats(groups: TraceWrite[][], gap: number, slow: boolean): TraceWrite[][] {
   return groups.flatMap((group) => {
     const parts: TraceWrite[][] = [];
     let part: TraceWrite[] = [];
-    for (let from = 0; from < group.length;) {
+    const endOf = (from: number): number => {
       let to = from + 1;
       while (to < group.length && group[to]!.cycle - group[to - 1]!.cycle <= gap) to++;
+      return to;
+    };
+    const keyOf = (w: TraceWrite): number => w.sid * 32 + w.reg;
+    /** How many of the registers that are set from `from` on were set before, or 0 when they are not the most of them. */
+    const repeated = (from: number, before: ReadonlySet<number>): number => {
+      const ahead = new Set<number>();
+      for (let i = from; i < Math.min(group.length, from + 4 * AHEAD_REGISTERS) && ahead.size < AHEAD_REGISTERS; i++) ahead.add(keyOf(group[i]!));
+      const again = [...ahead].filter((key) => before.has(key)).length;
+      return ahead.size === AHEAD_REGISTERS && again > AHEAD_REGISTERS / 2 ? again : 0;
+    };
+    for (let from = 0; from < group.length;) {
+      const to = endOf(from);
       const burst = group.slice(from, to);
-      const before = new Set(part.map((w) => w.sid * 32 + w.reg));
-      const own = new Set(burst.map((w) => w.sid * 32 + w.reg));
+      const before = new Set(part.map(keyOf));
+      const own = new Set(burst.map(keyOf));
       const again = [...own].filter((key) => before.has(key)).length;
-      if (again >= REPEATED_REGISTERS && again > own.size / 2) {
+      const ahead = slow ? repeated(from, before) : 0;
+      if (slow ? ahead && ahead >= repeated(to, new Set([...before, ...own])) : again >= REPEATED_REGISTERS && again > own.size / 2) {
         parts.push(part);
         part = [];
       }

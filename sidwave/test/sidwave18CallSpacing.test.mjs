@@ -189,3 +189,17 @@ test("noise and a pulse that take turns in every call both stay when calls are j
   const controls = joinCalls(buildIr(Float64Array.from(pairs), { clock: "PAL", originCycle: 0, horizonCycles: 8 * FRAME, burstGapCycles: 1000 }), 2, step).calls.map(({ sids }) => sids[0].regs[4]).slice(2, 30);
   assert.ok(controls.every((value, i) => i === 0 || value !== controls[i - 1]), controls.join(","));
 });
+
+test("calls of a player that a sample interrupt slows down are separated although each voice is a burst of its own", () => {
+  // Six voices on two SIDs, each written in a burst after a pause that is as long as the one between two calls.
+  const call = (start, value, envelope) => Array.from({ length: 6 }, (_, k) => {
+    const first = 7 * (k % 3);
+    return [0, 1, 2, 3, 4, ...(envelope ? [5, 6] : [])].map((reg, i) => ({ sid: k < 3 ? 0 : 1, reg: first + reg, value: value + k, cycle: start + 1400 * k + 8 * i }));
+  }).flat();
+  const three = [...call(0, 10), ...call(8400, 20, true), ...call(16_800, 30)];
+  assert.deepEqual(splitRepeatedCalls([three], 2000).map((group) => [group[0].cycle, group.length]), [[0, 30], [8400, 42], [16_800, 30]]);
+  // One call that pauses between its voices stays one call, also when it writes a voice twice.
+  const one = call(0, 10, true);
+  assert.equal(splitRepeatedCalls([one], 2000).length, 1);
+  assert.equal(splitRepeatedCalls([[...one, ...one.slice(0, 7).map((write) => ({ ...write, cycle: write.cycle + 8400 }))]], 2000).length, 1);
+});
