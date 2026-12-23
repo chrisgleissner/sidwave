@@ -68,6 +68,7 @@ SIDWave 1.8 adds the constructs that current SID players use and shorter ways to
 - `samples.on_voice` accepts the first voice of a SID.
 - `player.gate_first` writes the control register of a voice before its envelope. Many tunes do, and a short note after one with a fast release then starts at once.
 - A sample definition `{ of: name, skip: n }` with `volume_fast` plays another sample from sample `n` on and shares its memory.
+- The package subpath `sidwave/replica` exports `judgeReplica`, `formatReplica` and `abxPage`, the functions behind `sidwave replica`.
 - `sidwave replica <original.sid> <score>` judges whether a score, played as a SID program, can be told apart from a tune: identical, transparent or audible, a score of 0 to 100, and the differences by class, voice, instrument and place. `--abx` writes a blind listening test. `--corpus` with `--reconstruct` and `--ledger` measures a list of tunes and the change since the last run. `doc/analysis.md` describes the measure and a refinement loop.
 - `sidwave reconstruct --audible` recovers a 1.8 score that aims at the sound of a tune instead of the same player calls, including samples that a voice or the volume register plays.
 - SID Factory II import of songs for drivers 12 to 16. Each driver has a module in `src/interchange/sf2Drivers/`; instruments go through the shared instrument model and the order lists through `trackerSongToScore`. Losses are typed. NP20 and unknown drivers are still refused, and the error now carries a typed loss (`Sf2Error.loss`, code `driver.unsupported`) (#64).

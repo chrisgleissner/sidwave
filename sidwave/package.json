@@ -121,6 +121,10 @@
       "types": "./dist/analyze/index.d.ts",
       "default": "./dist/analyze/index.js"
     },
+    "./replica": {
+      "types": "./dist/replica/index.d.ts",
+      "default": "./dist/replica/index.js"
+    },
     "./data/*": "./data/*",
     "./package.json": "./package.json"
   },
