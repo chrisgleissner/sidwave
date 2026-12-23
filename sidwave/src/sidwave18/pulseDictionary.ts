@@ -30,6 +30,7 @@ export function buildPulseDictionary<R>(tables: ReadonlyArray<readonly R[]>, col
 /** Lets the player go from the step to its content. The columns of the contents keep the names of the columns of the steps. */
 export function pulseDictionaryCode(asm: string): string {
   const next = "  adc i_ptst,y\n  tay\n", current = "  lda i_ptst,y\n  clc\n  adc v_ptpos,x\n  tay\n", read = "  lda pt_number,y\n  tay\n";
-  if (asm.split(next).length !== 2 || asm.split(current).length !== 2 || asm.split("i_ptst,y").length !== 3) throw new Error("SIDWAVE player code changed: the pulse table step is no longer read in two places");
+  // The space tells the column from `xi_ptst`, which init copies when a score has more instruments than the player has columns for.
+  if (asm.split(next).length !== 2 || asm.split(current).length !== 2 || asm.split(" i_ptst,y").length !== 3) throw new Error("SIDWAVE player code changed: the pulse table step is no longer read in two places");
   return asm.replace(next, next + read).replace(current, current + read);
 }

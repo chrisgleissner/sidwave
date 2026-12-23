@@ -41,6 +41,20 @@ for (const [name, options] of [["one page of steps", { count: 3 }], ["several pa
   });
 }
 
+test("the dictionary of pulse steps also serves a score with more instruments than the player has columns for", async () => {
+  // Init copies the columns of the further instruments, which reads the first step of each pulse table once more.
+  // 1.7 cannot hold that many: it has 250, and 1.8 has 38 more whose notes follow the compared part.
+  const many = (sidwave, count) => YAML.stringify({ sidwave, title: "Many", tempo: 300, player: { soft_start: false },
+    instruments: Object.fromEntries(Array.from({ length: count }, (_, n) => [`i${n}`, { waveform: "pulse", adsr: [0, n % 16, (n >> 4) % 16, 3 + (n >> 8)], hard_restart: { frames: 0 },
+      pulsetable: { steps: Array.from({ length: 40 }, (_, k) => ({ ...((n + k) % 5 ? { add: 40 * ((n + k) % 5) - 90 } : { set: 1500 }), frames: 1 + (n + k) % 3 })), loop: n % 4 } }])),
+    voices: [{ id: 1, instrument: "i0", patterns: { a: { length: 0.25, groove: Array.from({ length: 240 }, (_, n) => `C4@i${n}`) }, b: { length: 0.25, groove: Array.from({ length: 48 }, (_, n) => `C4@i${(240 + n) % count}`) } } }],
+    timeline: [{ bars: 15, layers: { v1: "a" } }, { bars: 3, layers: { v1: "b" } }] });
+  const [a, b] = await Promise.all([writes(many("1.7", 250), 12), writes(many("1.8", 288), 12)]);
+  const n = Math.min(a.length, b.length);
+  assert.ok(n > 4500, `${n} writes`);
+  assert.equal(a.findIndex((write, i) => i < n && write !== b[i]), -1);
+});
+
 test("steady writes send the values that the plain player sends, one call later", async () => {
   const last = (list) => { const state = new Map(), calls = []; for (const write of list) { const [register, value] = write.split("="); state.set(register, value); if (register === "24") calls.push([...state].sort().join()); } return calls; };
   const [plain, steady] = [last(await writes(score("1.8"))), last(await writes(score("1.8", { player: { steady_writes: true } })))];
