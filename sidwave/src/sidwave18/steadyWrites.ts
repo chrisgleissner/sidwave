@@ -25,18 +25,31 @@ export function gateFirst(code: string): string {
     .replace(base, "  lda v_ctrl,x\n  sta (sid_io),y\n  iny\n  lda v_ad,x\n  sta (sid_io),y\n  iny\n  lda v_sr,x\n  sta (sid_io),y");
 }
 
-/** Cycles per call for `sids` chips. */
-export function steadyWritesCycles(sids: number): number {
-  return 20 + sids * (REGISTERS * 8 + 3 * 17);
+/** Cycles per call for `sids` chips, with `gap` cycles from one voice to the next. */
+export function steadyWritesCycles(sids: number, gap = 0): number {
+  return 20 + sids * (REGISTERS * 8 + 3 * 17) + Math.max(0, gap - VOICE_CYCLES) * (3 * sids - 1);
 }
 
 const hex = (value: number): string => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
+
+/** Cycles that the writes of a voice take at least. */
+const VOICE_CYCLES = 47;
+
+/** Code that takes `cycles` cycles, from 2 on, and leaves A and Y alone; `label` is its own. */
+export function delay(cycles: number, label: string): string {
+  if (cycles < 2) return "";
+  let turns = Math.min(255, Math.floor((cycles - 1) / 5)), left = cycles - 5 * turns - 1;
+  if (turns < 2) { turns = 0; left = cycles; } else if (left === 1) { turns -= 1; left += 5; }
+  const loop = turns ? `  ldx #${turns}\n${label}:\n  dex\n  bne ${label}\n` : "";
+  if (left > 255) return loop + delay(left, `${label}_more`);
+  return `${loop}${left % 2 ? "  bit $24\n" : ""}${"  nop\n".repeat((left - 3 * (left % 2)) / 2)}`;
+}
 
 /** Calls per second above which the player leaves out writes that change nothing. */
 export const HURRIED_CALLS = 200;
 
 /** Rewrites the complete player code; `addresses` are the base addresses of the SIDs in the order of the chip tables. */
-export function steadyWrites(asm: string, addresses: readonly number[], regate = false, gate: boolean | "release" = false, last = false, order: WriteOrder = [1, 2, 3, "filter"], hurry = true): string {
+export function steadyWrites(asm: string, addresses: readonly number[], regate = false, gate: boolean | "release" = false, last = false, order: WriteOrder = [1, 2, 3, "filter"], hurry = true, gap = 0): string {
   const controlFirst = gate === true;
   const once = (code: string, from: string, to: string): string => {
     if (code.split(from).length !== 2) throw new Error(`SIDWAVE player code changed: the steady write patch point ${JSON.stringify(from)} was not found once`);
@@ -63,8 +76,16 @@ export function steadyWrites(asm: string, addresses: readonly number[], regate =
   };
   const common = (chip: number): string => [21, 22, 23, 24].map((register) => write(chip, register)).join("");
   const voice = (part: number): string => voiceWrites(Math.floor((part - 1) / 3), (part - 1) % 3);
-  const send = order.length > 4 ? order.map((part) => part !== "filter" ? voice(part) : still ? "" : addresses.map((_, chip) => common(chip)).join("")).join("")
-    : addresses.map((_, chip) => order.map((part) => part !== "filter" ? voice(3 * chip + part) : still ? "" : common(chip)).join("")).join("");
+  const parts = order.length > 4 ? order.flatMap((part) => part !== "filter" ? [part] : still ? [] : addresses.map((_, chip) => -chip))
+    : addresses.flatMap((_, chip) => order.flatMap((part) => part !== "filter" ? [3 * chip + part] : still ? [] : [-chip]));
+  // Numbers from 1 are voices, the others are the filter and the volume of a SID. With `write_gap` the player waits behind a
+  // voice, for less when a filter is written before the next voice.
+  const voiceCycles = 40 + (events ? 7 : 16 + (regate ? 7 : 0) + (gate === "release" ? 17 : 0));
+  const send = parts.map((part, i) => {
+    if (part < 1) return common(-part);
+    const next = parts.findIndex((other, k) => k > i && other > 0);
+    return voice(part) + (gap && next > 0 ? delay(gap - voiceCycles - 32 * (next - i - 1), `voice_gap${part}`) : "");
+  }).join("");
   const shared = still ? `  lda v_volume\n  beq volume_sent\n  lda #0\n  sta v_volume\n${addresses.map((_, chip) => common(chip)).join("")}volume_sent:\n` : "";
 
   const writes = order[0] === "filter" ? shared + send : send + shared;

@@ -217,3 +217,36 @@ test("the order of the voices is only taken from enough calls that agree", () =>
   assert.equal(voiceOrder(trace(...Array(40).fill("321"), ...Array(40).fill("213"))), undefined);
   assert.equal(voiceOrder(trace(...Array(60).fill("0123"))), undefined);
 });
+
+test("write_gap sets the time between the voices, and the recovery takes it from a tune with several SIDs", { timeout: 180_000 }, async () => {
+  const engine = sharedEngine();
+  /** The times from the pitch of one voice to that of the next, over all SIDs. */
+  const distances = async (sid) => {
+    const { records, count } = await engine.trace({ sid, seconds: 3, clock: "PAL" }), list = [];
+    for (let i = 0, last = -Infinity; i < count; i += 1) {
+      const [, register, , cycle] = records.subarray(4 * i, 4 * i + 4);
+      if (cycle < 500_000 || register > 20 || register % 7 !== 1) continue;
+      if (cycle - last < 1200) list.push(cycle - last);
+      last = cycle;
+    }
+    return list.sort((a, b) => a - b);
+  };
+  const middle = (list) => list[list.length >> 1], two = { sids: [{ id: "x", address: "$D400" }, { id: "y", address: "$D420" }] };
+  // Every way to lay out the writes: with gates that go off on their own, with a restart inside the call and with the filter first.
+  for (const others of [{}, two]) for (const player of [{}, { gate_first: "release" }, { gate_last: true }, { write_order: ["filter", 3, 2, 1] }]) for (const write_gap of [80, 137, 206, 600]) {
+    const list = await distances(bytesOf(score({ steady_writes: true, write_gap, ...player }, others)));
+    assert.ok(list.length > 100 && Math.abs(middle(list) - write_gap) <= 2, `${JSON.stringify(player)} ${write_gap}: ${middle(list)}`);
+  }
+  assert.ok(middle(await distances(bytesOf(score({ steady_writes: true }, two)))) < 80);
+  // Both SIDs start the same notes.
+  const tune = { ...YAML.parse(score({ steady_writes: true, write_gap: 230 }, two)), instruments: { a: { waveform: "tri", adsr: [0, 6, 4, 3] } },
+    voices: [3, 4].map((id) => ({ id, instrument: "a", patterns: { a: { length: 0.5, groove: "C6 G5 C6 E5" } } })), timeline: [{ bars: 4, layers: { v3: "a", v4: "a" } }] };
+  const { score: yaml } = await reconstructSid(bytesOf(YAML.stringify(tune)), { engine, seconds: 6, audible: true });
+  const found = YAML.parse(yaml).player.write_gap;
+  assert.ok(Math.abs(found - 230) < 45, `write_gap ${found}`);
+});
+
+test("write_gap needs steady_writes and a time that a call can hold", () => {
+  assert.throws(() => parseSidwave(score({ write_gap: 200 })), /write_gap: needs steady_writes/);
+  for (const write_gap of [79, 601, 100.5, "wide"]) assert.throws(() => parseSidwave(score({ steady_writes: true, write_gap })), /write_gap/);
+});

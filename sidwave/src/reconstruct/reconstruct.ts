@@ -329,7 +329,7 @@ function withoutRepeats(trace: TraceResult): TraceResult {
 
 /** The document of a recovered score whose player writes each register as soon as it knows the value. */
 function withoutSteadyWrites(recovered: RecoveredScore): Record<string, unknown> {
-  const { steady_writes: steady, gate_first: gateFirst, gate_last: _last, write_order: _order, ...rest18 } = (recovered.document.player ?? {}) as Record<string, unknown>;
+  const { steady_writes: steady, gate_first: gateFirst, gate_last: _last, write_order: _order, write_gap: _gap, ...rest18 } = (recovered.document.player ?? {}) as Record<string, unknown>;
   // Only the copy of `steady_writes` can order the end of a note on its own.
   const others = { ...rest18, ...(gateFirst === true ? { gate_first: true } : {}) };
   const player = { ...others, ...(steady && recovered.idleWrites !== undefined ? { idle_writes: recovered.idleWrites } : {}) };
@@ -422,6 +422,54 @@ export function voiceOrder(trace: Pick<TraceResult, "records" | "count">): Write
   }
   const own = usualOrder(trace, chips.slice(0, 1));
   return own?.filter((part) => part !== "filter").join() === "1,2,3" ? undefined : own;
+}
+
+/** Limits of `player.write_gap`. */
+const LEAST_GAP = 80, MOST_GAP = 600;
+/** Pairs of voices that start a note in one call and show the time between them. */
+const LEAST_STARTS = 8;
+
+/**
+ * The usual time from one voice to the next in the calls of a tune with several SIDs, where both voices start a note. Two SIDs
+ * often play the same note, and this time then decides which of its overtones they cancel. A player often takes longer for a
+ * voice that starts a note than for one that goes on, so the other calls do not count. Undefined for a tune with one SID and
+ * for one whose voices rarely start together.
+ */
+export function voiceGap({ records, count }: Pick<TraceResult, "records" | "count">, order: WriteOrder = [1, 2, 3]): number | undefined {
+  const ids = new Set<number>();
+  for (let i = 0; i < count; i += 1) ids.add(records[4 * i]!);
+  const chips = [...ids].sort((a, b) => a - b), voices = order.filter((part) => part !== "filter") as number[];
+  // Where a voice comes in the calls of the player.
+  const place = (chip: number, voice: number): number => voices.length > 3 ? voices.indexOf(3 * chip + voice + 1) : 3 * chip + voices.indexOf(voice + 1);
+  const gaps: number[] = [], control = new Map<number, number>();
+  let call = new Map<number, { cycle: number; starts: boolean; at: number }>(), last = -Infinity;
+  const finish = (): void => {
+    // A tune can leave out the voices between them, so the time counts per place.
+    const started = [...call.values()].filter(({ starts }) => starts);
+    for (let i = 1; i < started.length; i += 1) {
+      const places = started[i]!.at - started[i - 1]!.at;
+      if (places > 0) gaps.push(Math.round((started[i]!.cycle - started[i - 1]!.cycle) / places));
+    }
+    call = new Map();
+  };
+  for (let i = 0; i < count; i += 1) {
+    const id = records[4 * i]!, register = records[4 * i + 1]!, value = records[4 * i + 2]!, cycle = records[4 * i + 3]!;
+    if (register > 24) continue;
+    if (cycle - last > CALL_GAP) finish();
+    last = cycle;
+    if (register > 20 || register % 7 !== 4) continue;
+    // The oscillator runs from the moment in which the test bit goes off, or a note starts with the gate.
+    const key = 32 * id + register, before = control.get(key) ?? 0;
+    const starts = (before & 8) > (value & 8) || (value & 9) > (before & 9);
+    const known = call.get(key);
+    // A voice counts with its last start in the call.
+    if (!known || starts) { call.delete(key); call.set(key, { cycle, starts, at: place(chips.indexOf(id), (register - 4) / 7) }); }
+    control.set(key, value);
+  }
+  finish();
+  if (chips.length < 2 || gaps.length < LEAST_STARTS) return undefined;
+  const usual = gaps.sort((a, b) => a - b)[gaps.length >> 1]!;
+  return usual < LEAST_GAP ? undefined : Math.min(MOST_GAP, usual);
 }
 
 /** The order in which more than half of the calls that write all voices of these SIDs write them. */
@@ -584,7 +632,8 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   // The interrupt that plays samples falls between the envelope and the gate or not, so the player cannot keep a time between them.
   if (stream) original = withEnvelopeStarts(original, attacksOf(trace), [], trace.originCycle);
   const voices = options.audible ? voiceOrder(trace) : undefined;
-  const gateFirst = options.audible && gateOrder(trace), order = { ...(gateFirst ? { gateFirst } : {}), ...(options.audible && gateFirst !== true && gateFollows(trace) ? { gateLast: true } : {}), ...(voices ? { writeOrder: voices } : {}) };
+  const gap = options.audible && !stream ? voiceGap(trace, voices) : undefined;
+  const gateFirst = options.audible && gateOrder(trace), order: Partial<Pick<RecoverOptions, "gateFirst" | "gateLast" | "writeOrder" | "writeGap">> = { ...(gap ? { writeGap: gap } : {}), ...(gateFirst ? { gateFirst } : {}), ...(options.audible && gateFirst !== true && gateFollows(trace) ? { gateLast: true } : {}), ...(voices ? { writeOrder: voices } : {}) };
   const sampleStart = stream ? withSampleStart(original, stream, trace.originCycle) : undefined;
   if (sampleStart) original = sampleStart.ir;
   const t2 = performance.now();
@@ -602,6 +651,11 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
     && Math.abs(callGrid(original, 0, undefined, true).playPeriodCycles / original.frameCycles - 1) <= CALL_RATE_TOLERANCE;
   const playPeriodCycles = vbiPlayPeriod(file, song, original) ?? (slow && !ownRate ? original.frameCycles : undefined);
   let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}), ...(sampleStart?.firstCall === undefined ? {} : { firstCall: sampleStart.firstCall }), ...order });
+  if (order.writeGap && needsTurbo(recovered.text)) {
+    // The time between the voices is left out where the calls need it.
+    delete order.writeGap;
+    recovered = recoverScore(original, { title: options.title, audible: true, sids, ...(playPeriodCycles ? { playPeriodCycles } : {}), ...order });
+  }
   // A player that is called more often than 1 MHz allows for this one: two to four of its calls become one.
   const tick = recovered.callGrid.playPeriodCycles;
   if (options.audible && original.clockHz / tick > JOINED_RATE && !recovered.document.call_spacing && (original.clockHz / tick > MOST_CALLS || needsTurbo(recovered.text))) {

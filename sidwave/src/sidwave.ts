@@ -2532,6 +2532,7 @@ export interface PlayerOptions {
   gateFirst?: boolean | "release";
   gateLast?: boolean;
   writeOrder?: WriteOrder;
+  writeGap?: number;
   /** Register writes of the first player calls, in order; one entry per call. The song starts after the last one. */
   start?: Array<Array<{ reg: number; value: number }>>;
   /** Register writes that init makes after clearing the SID. */
@@ -2546,7 +2547,7 @@ export const PLAYER_START_MAX_WRITES = 32;
  * `steady_writes` (1.8) sends the registers of a call together at the start of the next one. `idle_writes` is true (default), false or "control". `start` lists the register writes ($D400 to $D418 of the first SID) of the first player calls.
  */
 function parsePlayer(raw: unknown, sids: number): PlayerOptions {
-  const value = requireObject(raw, "$.player", ["soft_start", "idle_writes", "start", "init", ...(currentVersion === "1.8" ? ["steady_writes", "gate_first", "gate_last", "write_order"] : [])]);
+  const value = requireObject(raw, "$.player", ["soft_start", "idle_writes", "start", "init", ...(currentVersion === "1.8" ? ["steady_writes", "gate_first", "gate_last", "write_order", "write_gap"] : [])]);
   if (value.gate_first !== undefined && typeof value.gate_first !== "boolean" && value.gate_first !== "release") throw new SidwaveValidationError("$.player.gate_first", "expected true, false or release");
   if (value.gate_last !== undefined && typeof value.gate_last !== "boolean") throw new SidwaveValidationError("$.player.gate_last", "expected true or false");
   if (value.gate_last && !value.steady_writes) throw new SidwaveValidationError("$.player.gate_last", "needs steady_writes: true");
@@ -2559,6 +2560,8 @@ function parsePlayer(raw: unknown, sids: number): PlayerOptions {
     }
     if (!value.steady_writes) throw new SidwaveValidationError("$.player.write_order", "needs steady_writes: true");
   }
+  if (value.write_gap !== undefined) value.write_gap = requireNumber(value.write_gap, "$.player.write_gap", { min: 80, max: 600, integer: true });
+  if (value.write_gap && !value.steady_writes) throw new SidwaveValidationError("$.player.write_gap", "needs steady_writes: true");
   if (value.gate_first === "release" && !value.steady_writes) throw new SidwaveValidationError("$.player.gate_first", "release needs steady_writes: true");
   if (value.steady_writes !== undefined && typeof value.steady_writes !== "boolean") throw new SidwaveValidationError("$.player.steady_writes", "expected true or false");
   if (value.steady_writes && value.idle_writes !== undefined && value.idle_writes !== true) throw new SidwaveValidationError("$.player.steady_writes", "steady_writes sends every register in every call and cannot be combined with idle_writes: false or control");
@@ -2582,7 +2585,7 @@ function parsePlayer(raw: unknown, sids: number): PlayerOptions {
     start = value.start.map((step: unknown, i: number) => writes(step, `${path}[${i}]`, 0));
   }
   const init = value.init === undefined ? undefined : writes(value.init, "$.player.init", 1);
-  return { softStart: value.soft_start !== false, idleWrites: value.idle_writes === "control" ? "control" : value.idle_writes !== false, ...(value.steady_writes ? { steadyWrites: true } : {}), ...(value.gate_last ? { gateLast: true } : {}), ...(order ? { writeOrder: order as WriteOrder } : {}), ...(value.gate_first ? { gateFirst: value.gate_first === "release" ? "release" : true } : {}), ...(start ? { start } : {}), ...(init ? { init } : {}) };
+  return { ...(value.write_gap ? { writeGap: value.write_gap as number } : {}), softStart: value.soft_start !== false, idleWrites: value.idle_writes === "control" ? "control" : value.idle_writes !== false, ...(value.steady_writes ? { steadyWrites: true } : {}), ...(value.gate_last ? { gateLast: true } : {}), ...(order ? { writeOrder: order as WriteOrder } : {}), ...(value.gate_first ? { gateFirst: value.gate_first === "release" ? "release" : true } : {}), ...(start ? { start } : {}), ...(init ? { init } : {}) };
 }
 
 /**
