@@ -8,7 +8,7 @@
 import { shareSamples } from "./sharedSamples.js";
 import type { TraceResult } from "../engine/types.js";
 import { FAST_VOLUME_MAX_RATE, FAST_VOLUME_MIN_RATE } from "../sidwave18/fastVolumeDigi.js";
-import { oscillatorPeriod, oscillatorRest, oscillatorTop, runCycles } from "../sidwave18/oscillatorDigi.js";
+import { OSCILLATOR_MAX_RATE, oscillatorPeriod, oscillatorRest, oscillatorTop, runCycles } from "../sidwave18/oscillatorDigi.js";
 import { packedBytes } from "../sidwave18/packedSamples.js";
 
 /** Shortest and longest sample period, share of the writes that must have it, and least writes per second of a stream. */
@@ -96,16 +96,19 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
       if (Math.abs(gap - common[0]) <= 8) near += n;
       if (Math.abs(gap - common[0]) <= 0.2 * common[0]) { wide += n; total += gap * n; }
     }
-    if (wide < PERIOD_SHARE * list.length) continue;
     // A program that copies its registers to the SID all the time also writes at even distances.
     if (!movesLikeSamples(records, list)) continue;
-    const period = near < PERIOD_SHARE * list.length ? total / wide : common[0];
-    list = withoutExtraWrites(records, list, period);
+    const least = clockHz / OSCILLATOR_MAX_RATE, changing = wide < PERIOD_SHARE * list.length ? voiceOnOneRate(records, list, least, trace.originCycle) : undefined;
+    if (wide < PERIOD_SHARE * list.length && !changing) continue;
+    const period = changing?.period ?? (near < PERIOD_SHARE * list.length ? total / wide : common[0]);
+    if (!changing) list = withoutExtraWrites(records, list, period);
     const found = { sid: Math.floor(key / 32), voice: Math.floor((key % 32) / 7), period };
     const spans = sampleSpans(trace, list, firstSid + found.sid, found.voice, found.period);
-    if (!spans) return { ...found, ...onSampleGrid(records, list, found.period, trace.originCycle) };
+    if (!spans) return { ...found, ...(changing ?? onSampleGrid(records, list, found.period, trace.originCycle)) };
     const own = list.filter((i) => spans.some(([from, to]) => records[4 * i + 3]! >= from && records[4 * i + 3]! <= to));
-    const grid = onSampleGrid(records, own, found.period, trace.originCycle);
+    const grid = changing ? voiceOnOneRate(records, own, least, trace.originCycle) : { period, ...onSampleGrid(records, own, period, trace.originCycle) };
+    if (!grid) continue;
+    found.period = grid.period;
     // The voice goes back to its notes, so a pause follows the last sound, which can end within a call.
     const end = grid.values.length, pause = Math.ceil(clockHz / 25 / found.period);
     const values = new Uint8Array(end + pause).fill(grid.values[end - 1] ?? 0), cycles = new Float64Array(end + pause);
@@ -223,20 +226,20 @@ const RATE_SPAN = 16;
 const RATE_CHANGE = 0.025;
 
 /** The sections of a stream with a constant distance between the samples, as the index of their first write. */
-function rateSections(at: Float64Array): number[] {
+function rateSections(at: Float64Array, span = RATE_SPAN, change = RATE_CHANGE): number[] {
   const starts = [0];
   const mean = (from: number, to: number): number => (at[to]! - at[from]!) / (to - from);
   for (let k = 1; k < at.length; k += 1) {
     const start = starts[starts.length - 1]!;
     if (at[k]! - at[k - 1]! > MAX_VOLUME_GAP) { starts.push(k); continue; }
-    if (k - start < RATE_SPAN || k + 2 * RATE_SPAN >= at.length || at[k + 2 * RATE_SPAN]! - at[k]! > 2 * RATE_SPAN * MAX_PERIOD) continue;
-    const old = mean(start, k), next = mean(k + RATE_SPAN, k + 2 * RATE_SPAN);
-    if (Math.abs(mean(k, k + RATE_SPAN) / old - 1) < RATE_CHANGE || Math.abs(next / old - 1) < RATE_CHANGE) continue;
+    if (k - start < span || k + 2 * span >= at.length || at[k + 2 * span]! - at[k]! > 2 * span * MAX_PERIOD) continue;
+    const old = mean(start, k), next = mean(k + span, k + 2 * span);
+    if (Math.abs(mean(k, k + span) / old - 1) < change || Math.abs(next / old - 1) < change) continue;
     // The change lies where the distances before it fit the old value best and those behind it the new one.
     let best = k, least = Infinity;
-    for (let j = k; j <= k + RATE_SPAN; j += 1) {
+    for (let j = k; j <= k + span; j += 1) {
       let error = 0;
-      for (let i = k; i < k + 2 * RATE_SPAN; i += 1) error += Math.abs(at[i + 1]! - at[i]! - (i < j ? old : next));
+      for (let i = k; i < k + 2 * span; i += 1) error += Math.abs(at[i + 1]! - at[i]! - (i < j ? old : next));
       if (error < least) { least = error; best = j; }
     }
     starts.push(best);
@@ -277,6 +280,49 @@ function onOneRate(records: Float64Array, list: number[], mean: number, least: n
       // The last value stays through a pause behind the section.
       const i = same ? from + k : k === n - 1 ? to - 1 : Math.min(to - 1, from + Math.floor((k + 0.5) * period / distance));
       values.push(records[4 * list[i]! + 2]!);
+      cycles.push(same ? at[i]! : at[from]! + k * period);
+    }
+  }
+  return { period, values: Uint8Array.from(values), cycles: Float64Array.from(cycles) };
+}
+
+/** The same for a voice. The video chip delays its interrupt, so the distances vary more. */
+const VOICE_RATE_SPAN = 64;
+const VOICE_RATE_CHANGE = 0.08;
+
+/**
+ * The samples of a voice at one distance, for a tune that changes the rate of its interrupt. The rate is the one that the tune
+ * uses for most of its writes. Sections with nearly the same rate are treated as one rate, so that a sound that comes back
+ * has the same values. Undefined when the writes are not at even distances.
+ */
+function voiceOnOneRate(records: Float64Array, list: number[], least: number, origin: number): { period: number; values: Uint8Array; cycles: Float64Array } | undefined {
+  const at = Float64Array.from(list, (i) => records[4 * i + 3]! - origin), starts = rateSections(at, VOICE_RATE_SPAN, VOICE_RATE_CHANGE);
+  const sections = starts.map((from, i) => { const to = starts[i + 1] ?? at.length; return { from, to, distance: to - from > 1 ? (at[to - 1]! - at[from]!) / (to - from - 1) : 0 }; });
+  let near = 0;
+  for (const { from, to, distance } of sections) for (let k = from + 1; k < to; k += 1) if (Math.abs(at[k]! - at[k - 1]! - distance) <= 0.2 * distance) near += 1;
+  if (near < PERIOD_SHARE * list.length) return undefined;
+  // The rates of the tune, the most used one first.
+  const rates: Array<{ distance: number; writes: number }> = [];
+  for (const { from, to, distance } of [...sections].sort((a, b) => b.to - b.from - a.to + a.from)) {
+    const known = rates.find((rate) => Math.abs(distance / rate.distance - 1) < VOICE_RATE_CHANGE), writes = to - from;
+    if (!known) { rates.push({ distance, writes }); continue; }
+    known.distance = (known.distance * known.writes + distance * writes) / (known.writes + writes);
+    known.writes += writes;
+  }
+  rates.sort((a, b) => b.writes - a.writes);
+  if (rates[0]!.distance < MIN_PERIOD || rates[0]!.distance > MAX_PERIOD) return undefined;
+  const period = Math.max(least, rates[0]!.distance), values: number[] = [], cycles: number[] = [];
+  for (const { from, to, distance: measured } of sections) {
+    const last = cycles[cycles.length - 1];
+    if (last !== undefined) for (let k = 1, missed = Math.round((at[from]! - last) / period) - 1; k <= missed; k += 1) { values.push(values[values.length - 1]!); cycles.push(last + k * period); }
+    const rate = rates.reduce((best, other) => Math.abs(measured / other.distance - 1) < Math.abs(measured / best.distance - 1) ? other : best), ratio = period / rate.distance, same = Math.abs(ratio - 1) < 0.01;
+    // The output is the value times the cycles that the oscillator runs, which the highest value limits.
+    let highest = 1;
+    for (let k = from; k < to; k += 1) highest = Math.max(highest, records[4 * list[k]! + 2]!);
+    const gain = same ? 1 : Math.min(255 / highest, runCycles(rate.distance) / runCycles(period));
+    for (let k = 0, n = same ? to - from : Math.max(1, Math.round((to - from) / ratio)); k < n; k += 1) {
+      const i = same ? from + k : Math.min(to - 1, from + Math.floor((k + 0.5) * ratio));
+      values.push(Math.round(records[4 * list[i]! + 2]! * gain));
       cycles.push(same ? at[i]! : at[from]! + k * period);
     }
   }

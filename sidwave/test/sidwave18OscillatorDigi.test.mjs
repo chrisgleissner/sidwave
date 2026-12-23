@@ -11,7 +11,7 @@ import { oscillatorNmiCycles, oscillatorPeriod, oscillatorRest, oscillatorTop, r
 import { packedBytes, packSamples } from "../src/sidwave18/packedSamples.js";
 import { parseSidFile } from "../src/sidFile.js";
 import { reconstructSid } from "../src/reconstruct/reconstruct.js";
-import { recoverSamples } from "../src/reconstruct/oscillatorSamples.js";
+import { findSampleStream, recoverSamples } from "../src/reconstruct/oscillatorSamples.js";
 import { judgeReplica } from "../src/replica/replica.js";
 
 const bass = { waveform: "saw", adsr: [0, 6, 9, 2] };
@@ -307,4 +307,18 @@ test("the time of the samples counts only in the calls in which a sample can pla
     { call_rate: 69, sids: [{ id: "sid1", address: "$D400", model: "8580" }, { id: "sid2", address: "$D420", model: "8580" }], instruments: { a: rich("saw"), b: rich("pulse") }, sections: undefined, timeline: [{ bars: 1, layers: all("busy") }, { bars: 3, layers: all("long") }] });
   assert.throws(() => sid(at(1)), /\$\.cpu: the player needs up to/);
   assert.ok(sid(at(3)).length > 1000);
+});
+
+test("samples of a voice whose rate changes are found and brought to one rate", () => {
+  // The tune plays a sound of 0.8 s at 126 cycles per sample, then at 152, and again at 126. Every fifth interrupt comes late.
+  const hz = 985_248, writes = [], sound = (i) => Math.round(120 + 70 * Math.sin(2 * Math.PI * i / 26) + 30 * Math.sin(2 * Math.PI * i / 7.3));
+  let cycle = 10_000;
+  for (const period of [126, 152, 126]) for (let i = 0; i < 6000; i += 1, cycle += period) writes.push(0, 1, sound(i), cycle + (i % 5 ? 0 : 15));
+  const stream = findSampleStream({ records: Float64Array.from(writes), count: writes.length / 4, clock: "PAL", originCycle: 0, horizonCycles: cycle }, hz);
+  assert.ok(Math.abs(stream.period - 126) < 1, `${stream.period} cycles`);
+  assert.ok(Math.abs(stream.values.length * stream.period / (cycle - 10_000) - 1) < 0.01, `${stream.values.length} samples`);
+  // The first and the last sound have the same values. The one in between is slower, so it has a longer wave in the stream.
+  assert.ok(stream.values.slice(0, 6010).join().includes(stream.values.slice(-5500, -20).join()), "the sound comes back with the same values");
+  const crossings = (values) => values.filter((value, i) => i && value >= 120 && values[i - 1] < 120).length / values.length;
+  assert.ok(Math.abs(crossings([...stream.values.slice(6500, 12500)]) / crossings([...stream.values.slice(0, 6000)]) - 126 / 152) < 0.06);
 });
