@@ -37,6 +37,7 @@ const tableTick = (name: string) => (asm: string): string | undefined => {
 const FREQUENCY = "vr_held:\n  lda f_lo\n  sta v_lflo,x\n  lda f_hi\n  sta v_lfhi,x\n  jsr pt_tick\n  ldy v_copy,x\n  lda f_lo\n  sta sid_copy+0,y\n  lda f_hi\n  sta sid_copy+1,y\n";
 
 const CLOCK = /\n {2}lda wt_clock\n {2}bne (\w+)\n((?: {2}[^\n]+\n)+)\1:\n\2/g;
+const PULSE_KEPT = "\npt_kept:\n  clc\n  lda v_pwlo,x\n  adc v_ptaddlo,x\n  sta t_lo\n  lda v_pwhi,x\n  adc v_ptaddhi,x\n  jmp pt_range\n";
 const HOLD = "\nvr_hold:\n  lda v_lflo,x\n  sta f_lo\n  lda v_lfhi,x\n  sta f_hi\n  jmp vr_held\n";
 
 /** Shorter ways to the same values for a voice whose step changes. */
@@ -50,6 +51,22 @@ function shortenSteps(asm: string): string {
     .replace(ACTIVE, () => "  jmp vr_wt_ctrl\nvr_wt_active:\n  lda wd_ctrl,y\nvr_wt_ctrl:\n");
   // A score for one video standard has the same frequencies on both sides of the question for the clock.
   code = code.replace(CLOCK, (all, label: string, body: string) => code.split(label).length === 3 ? `\n${body}` : all);
+  // A pulse width with a high byte of 1 to 14 is in the range, whatever its low byte is. The others take the long way.
+  if (code.split(PULSE_KEPT).length === 2) code = code.replace(PULSE_KEPT, () => `${PULSE_KEPT.slice(0, PULSE_KEPT.indexOf("  sta t_lo\n"))}  sta v_pwlo,x
+  lda v_pwhi,x
+  adc v_ptaddhi,x
+  beq pt_kept_edge
+  cmp #$0F
+  bcs pt_kept_edge
+  sta v_pwhi,x
+  rts
+pt_kept_edge:
+  pha
+  lda v_pwlo,x
+  sta t_lo
+  pla
+  jmp pt_range
+`);
   // `v_env` is set in the call of an event.
   if (code.split(ENVELOPE).length === 2) code = code.replace(ENVELOPE, () => `  lda v_env,x\n  beq fl_same_envelope\n${ENVELOPE}fl_same_envelope:\n`);
   // The frequency goes into the copy at once instead of being loaded again behind the pulse table. A step that holds it leaves

@@ -158,3 +158,15 @@ test("a step that holds the frequency replaces the one that player.init has writ
   assert.deepEqual(steady.calls.slice(1, 200), direct.calls.slice(0, 199));
   assert.ok(steady.mean < direct.mean, `${steady.mean} and ${direct.mean} cycles`);
 });
+
+test("a pulse width that reaches the end of its range stops there with steady_writes", () => {
+  // The first sweep of voice 1 comes to exactly 0, which becomes 1, and the second one passes 4094.
+  const sweep = { waveform: "pulse", adsr: [0, 8, 6, 3], pulsetable: { steps: [{ set: 299, calls: 1 }, { add: -23, calls: 16 }, { add: 401, calls: 14 }, { add: -90, calls: 60 }], loop: 1 },
+    wavetable: Array.from({ length: 120 }, (_, i) => [{ wave: "saw", reg: 4000 + 40 * (i % 8), calls: 2 }, { wave: "pulse", note: "hold", calls: 3 }, { wave: "saw", add: 20, calls: 2 }][i % 3]), loop: 0 };
+  const base = score({}), extra = { instruments: { ...base.instruments, sweep }, voices: base.voices.map((voice, i) => i ? voice : { ...voice, instrument: "sweep", patterns: { a: { length: 1, groove: "C4" } } }) };
+  const direct = play(score({}, { extra })), steady = play(score({ steady_writes: true }, { extra }));
+  const widths = new Set(direct.calls.map((call) => call.slice(4, 8)));
+  for (const width of ["0100", "fe0f"]) assert.ok(widths.has(width), `no pulse width ${width}`);
+  assert.deepEqual(steady.calls.slice(4), direct.calls.slice(3, -1));
+  assert.ok(steady.mean < direct.mean, `${steady.mean} and ${direct.mean} cycles`);
+});
