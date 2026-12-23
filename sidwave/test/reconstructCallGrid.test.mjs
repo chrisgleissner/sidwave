@@ -1,10 +1,11 @@
 // Rows at absolute call positions: the pattern block grid, write-less player calls, late calls, uneven multispeed spacing,
 // call rates that are not a whole multiple of the frame rate, the VBI play period of a PSID and the start-up steps on the
 // call grid. The inputs are hand-built register traces; no HVSC tune is used.
+import YAML from "yaml";
 import test from "#test/runner";
 import assert from "#test/assert";
-import { blockEntries, callGrid, onCallGrid, recoverScore } from "../src/reconstruct/recover.ts";
-import { vbiPlayPeriod } from "../src/reconstruct/reconstruct.ts";
+import { blockEntries, callGrid, framePartSpacing, onCallGrid, recoverScore, unevenSpacing } from "../src/reconstruct/recover.ts";
+import { reconstructSid, vbiPlayPeriod } from "../src/reconstruct/reconstruct.ts";
 import { buildIr } from "../src/reconstruct/ir.ts";
 import { parseSidwave } from "../src/sidwave.ts";
 import { compileSidwaveBytes } from "../src/sidwaveOps.ts";
@@ -48,6 +49,45 @@ function onsets(recovered, v = 0) {
   }
   return out;
 }
+
+/** Player calls once per frame for `once` frames, then twice per frame, at the start and a third into it, for `twice` frames. */
+const onceThenTwice = (once, twice) => Array.from({ length: once + twice }, (_, frame) => frame < once ? [frame * FRAME] : [frame * FRAME, frame * FRAME + 6600]).flat();
+
+test("a tune that changes from one to two player calls per frame gets a rate that holds both", () => {
+  const starts = onceThenTwice(200, 80);
+  const spacings = starts.slice(1).map((cycle, i) => cycle - starts[i]);
+  assert.equal(framePartSpacing(spacings, FRAME), FRAME / 3);
+  // One call per frame throughout, and a rate that has nothing to do with the frame, are left to the other rules.
+  assert.equal(framePartSpacing(Array(200).fill(FRAME), FRAME), undefined);
+  assert.equal(framePartSpacing(Array(200).fill(9000), FRAME), undefined);
+  // Spacings that no part of a frame explains.
+  assert.equal(framePartSpacing([...Array(150).fill(FRAME), ...Array.from({ length: 50 }, (_, i) => 3000 + 211 * i)], FRAME), undefined);
+});
+
+test("the second player call of a frame is not joined to the first", () => {
+  const starts = onceThenTwice(200, 80);
+  const writes = starts.flatMap((cycle, k) => [k & 255, 0x10, 0, 8, 0x41, 9, 0xa0].flatMap((value, reg) => [0, reg, value, cycle + 10 * reg]));
+  const build = (options) => buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: starts.at(-1) + FRAME, ...options });
+  assert.equal(build({ splitRepeats: true }).calls.length, starts.length);
+  assert.equal(build({}).calls.length, 280);
+  const grid = callGrid(build({ splitRepeats: true }), 0, undefined, true);
+  // Two calls per frame, one and two thirds of a frame apart; the first part of the tune uses every second one.
+  assert.equal(grid.speed, 3);
+  assert.deepEqual(grid.spacing, [1, 2]);
+  assert.deepEqual([...grid.rows.slice(198, 205)], [396, 398, 400, 401, 402, 403, 404]);
+  // A call that pauses and then writes other registers stays one call.
+  const paused = Array.from({ length: 21 }, (_, k) => [[0, 1], [1, 16], [4, 0x41], [7, 1], [8, 16], [11, 0x41]].flatMap(([reg, value], i) => [0, reg, value + (reg ? 0 : k), k * FRAME + (i < 3 || k % 3 ? 0 : 4000) + 10 * i])).flat();
+  assert.equal(buildIr(Float64Array.from(paused), { clock: "PAL", originCycle: 0, horizonCycles: 21 * FRAME, splitRepeats: true }).calls.length, 21);
+});
+
+test("writes that are several frames apart are calls of their own in a tune that writes rarely", () => {
+  // One write per second, and at the end five writes that are two frames apart.
+  const cycles = [...Array.from({ length: 12 }, (_, k) => k * 50 * FRAME), ...Array.from({ length: 5 }, (_, k) => (600 + 2 * k) * FRAME)];
+  const writes = cycles.flatMap((cycle, k) => [0, 1, 16 + k, cycle]);
+  const build = (splitRepeats) => buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: 620 * FRAME, splitRepeats }).calls.length;
+  assert.equal(build(true), cycles.length);
+  assert.ok(build(false) < cycles.length);
+});
 
 const note = (len) => ({ kind: "note", seg: { midi: 60 }, len });
 const rest = (len) => ({ kind: "rest", len });
@@ -212,3 +252,159 @@ test("the start-up steps use the call grid: a write-less player call before the 
   assert.equal(recovered.rows, 31);
 });
 
+test("a player that silences its voices and then stops writing: the silencing belongs to the last note, not to a coming one", () => {
+  const writes = [];
+  for (let k = 0; k < 60; k++) {
+    // Gate on, a long release from call 40 on, and everything off in the last two calls.
+    const regs = k < 40 ? [0, 16, 0, 8, 0x21, 0x09, 0xaf] : k < 58 ? [0, 16, 0, 8, 0x20, 0x09, 0xaf] : [0, 16, 0, 8, 0x00, 0x00, 0x00];
+    regs.forEach((value, reg) => writes.push(0, reg, value, k * FRAME + 10 * reg));
+    writes.push(0, 24, 15, k * FRAME + 80);
+  }
+  const ir = buildIr(Float64Array.from(writes), { clock: "PAL", originCycle: 0, horizonCycles: 60 * FRAME + 5 * 985_248 });
+  const score = JSON.stringify(recoverScore(ir, { audible: true, playPeriodCycles: FRAME }).document);
+  assert.match(score, /"set":\{"adsr":\[0,0,0,0\]/);
+});
+
+test("a tune whose registers change less than once per frame gets at least one player call per frame", () => {
+  const starts = Array.from({ length: 80 }, (_, k) => 5000 + k * 60_221);
+  const audible = recoverScore(trace(starts, { note: (k) => k }), { audible: true });
+  const rate = audible.document.call_rate;
+  assert.ok(rate >= 50, `${rate} calls per second`);
+  // Whole numbers of player calls lie between two changes.
+  const calls = 60_221 / (985_248 / rate);
+  assert.ok(Math.abs(calls - Math.round(calls)) < 0.01, `${calls} calls between two changes`);
+});
+
+/** A valid SID file for a trace that an engine of the test makes up. */
+function anySid() {
+  return compileSidwaveBytes(parseSidwave(`sidwave: "1.7"
+title: T
+tempo: 125
+instruments: { a: { waveform: saw } }
+voices: [{ id: 1, instrument: a, patterns: { p: { length: 1, groove: "C4 C4 C4 C4" } } }]
+timeline: [{ section: A, bars: 1, layers: { v1: p } }]
+`), { format: "sid", loop: true }).bytes;
+}
+
+test("player calls that lie closer together than the usual pause are separated, and joined again above 480 per second", { timeout: 120_000 }, async () => {
+  // 820 calls per second: the writes of each take 454 cycles, which leaves a pause of about 750 cycles. Every call repeats the
+  // volume and moves the pitch.
+  const records = [];
+  for (let k = 0; k < 820 * 3; k += 1) {
+    const at = 5000 + Math.round(k * 1229.3), freq = 0x1000 + (k % 400) * 8;
+    [[0, freq & 255], [1, freq >> 8], [2, 0], [3, 8], [5, 9], [6, 0xa0], [4, k % 400 === 0 ? 0x40 : 0x41], [24, 15]].forEach(([reg, value], i) => records.push(0, reg, value, at + i * 65));
+  }
+  const engine = { trace: async () => ({ records: Float64Array.from(records), count: records.length / 4, clock: "PAL", horizonCycles: 3 * 985_248, originCycle: 0 }) };
+  const file = anySid();
+  const { score } = await reconstructSid(new Uint8Array(file), { engine, seconds: 3, audible: true });
+  const rate = Number(/^call_rate: ([\d.]+)/m.exec(score)?.[1]);
+  assert.ok(Math.abs(rate - 985_248 / 1229.3 / 2) < 2, `${rate} calls per second`);
+});
+
+test("a first call that lies off the grid of the other calls does not move their rows", () => {
+  // The first call comes half a call early, and the others wander a little around their grid.
+  const starts = Array.from({ length: 200 }, (_, k) => 20_000 + (k + (k ? 0.03 * Math.sin(k) : -0.52)) * FRAME);
+  const grid = callGrid(trace(starts.filter((_, k) => k % 10 !== 5)), 0, undefined, true);
+  // A missing call leaves its row free, whichever way the calls around it wander.
+  assert.deepEqual([...grid.rows].slice(1).map((row) => row - grid.rows[1]), starts.map((_, k) => k).filter((k) => k && k % 10 !== 5).map((k) => k - 1));
+  assert.ok(Math.abs(grid.startOffset) > 0.4 * FRAME && Math.abs(grid.startOffset) < 0.6 * FRAME, `${grid.startOffset}`);
+});
+
+test("a tune with samples that is called a little more often than once per frame keeps its own rate", { timeout: 120_000 }, async () => {
+  const PERIOD = 19_457, writes = [];
+  for (let k = 0; k < 250; k += 1) {
+    const freq = 0x1000 + 64 * (k >> 3);
+    [freq & 255, freq >> 8, 0, 8, k % 8 < 6 ? 0x41 : 0x40, 9, 0].forEach((value, reg) => writes.push([0, reg, value, 5000 + k * PERIOD + 10 * reg]));
+  }
+  for (let i = 0; i < 250 * PERIOD / 125; i += 1) writes.push([0, 24, (i * 7 + (i >> 4)) % 16, 5060 + i * 125]);
+  writes.sort((a, b) => a[3] - b[3]);
+  const engine = { trace: async () => ({ records: Float64Array.from(writes.flat()), count: writes.length, clock: "PAL", horizonCycles: 251 * PERIOD, originCycle: 0 }) };
+  const sid = new Uint8Array(anySid());
+  // The header says that the tune sets its own timer.
+  sid.set([0, 0, 0, 1], 18);
+  const { score } = await reconstructSid(sid, { engine, seconds: 4.9, audible: true });
+  const rate = Number(/^call_rate: ([\d.]+)/m.exec(score)?.[1]);
+  assert.ok(Math.abs(rate - 985_248 / PERIOD) < 0.05, `${rate} calls per second`);
+});
+
+test("calls that seldom write do not count as uneven calls when they miss one row of a repetition by chance", () => {
+  // One call in ten writes, and none of them falls on the second of 23 rows.
+  const seldom = Int32Array.from({ length: 1400 }, (_, row) => row).filter((row) => row % 23 !== 1 && (row * 7) % 10 === 0);
+  assert.equal(unevenSpacing(seldom), undefined);
+  // A tune that writes in all its calls and never on that row does call its player at uneven distances.
+  assert.equal(unevenSpacing(Int32Array.from({ length: 1400 }, (_, row) => row).filter((row) => row % 5 < 2))?.join(), "1,4");
+});
+
+test("a player that runs once per frame and does not write in some calls keeps the frame as its call distance", () => {
+  // Rows 1 and 7 of twelve are free, as when a tune changes no register in these calls of a row pair.
+  const free = (period) => callGrid(trace(Array.from({ length: 600 }, (_, k) => k).filter((k) => k % 12 !== 1 && k % 12 !== 7).map((k) => 20_000 + k * period)), 0, undefined, true);
+  const grid = free(FRAME);
+  assert.equal(grid.spacing, undefined);
+  assert.equal(grid.rows.at(-1), 599);
+  assert.ok(Math.abs(grid.rowCycles - FRAME) < 1, `${grid.rowCycles} cycles`);
+  // At seven calls in five frames the same pattern is a player that is called at uneven distances.
+  assert.equal(free(FRAME * 5 / 7).spacing?.length, 5);
+});
+
+test("samples that start long before the first call of the player are recovered from their first sound", { timeout: 120_000 }, async () => {
+  const writes = [];
+  // The start-up writes every register. The player writes its first note 0.6 seconds later, and the samples start in between.
+  for (let reg = 0; reg < 25; reg += 1) writes.push([0, reg, 0, 5000 + 10 * reg]);
+  let state = 5;
+  const levels = Array.from({ length: 12_000 }, () => { state = (state * 1103515245 + 12345) & 0x7fffffff; return 1 + (state >> 16) % 14; });
+  for (let i = 0; i < 12_000; i += 1) writes.push([0, 24, levels[i], 100_000 + i * 200]);
+  for (let k = 0; k < 90; k += 1) [k & 255, 16, 0, 8, k % 8 < 6 ? 0x41 : 0x40, 9, 0].forEach((value, reg) => writes.push([0, reg, value, 700_000 + k * FRAME + 10 * reg]));
+  writes.sort((a, b) => a[3] - b[3]);
+  const engine = { trace: async () => ({ records: Float64Array.from(writes.flat()), count: writes.length, clock: "PAL", horizonCycles: 2_500_000, originCycle: 0 }) };
+  const { score } = await reconstructSid(new Uint8Array(anySid()), { engine, seconds: 2.5, audible: true });
+  const { defs, triggers } = YAML.parse(score).samples, first = triggers.find(({ at }) => at.includes(0)).sample;
+  const text = Buffer.from(defs[first].b64, "base64").toString("hex"), start = levels.slice(2, 62).map((level) => level.toString(16)).join("");
+  assert.ok(text.slice(0, 80).length === 80 && text.slice(0, 200).includes(start), text.slice(0, 80));
+});
+
+test("samples of a tune that keeps the CPU busy play at a lower rate instead of needing cpu: turbo", { timeout: 120_000 }, async () => {
+  // Three moving voices, 281 calls per second, and samples at 9,383 Hz, whose interrupt alone takes half of the time.
+  const PERIOD = 3500, writes = [];
+  for (let k = 0; k < 400; k += 1) for (let v = 0; v < 3; v += 1) {
+    const freq = 0x1000 + 64 * (k % (5 + v)), width = 0x400 + 16 * (k % 64);
+    [freq & 255, freq >> 8, width & 255, width >> 8, k % 40 < 30 ? 0x41 : 0x40, 9, 0xa0].forEach((value, reg) => writes.push([0, 7 * v + reg, value, 5000 + k * PERIOD + 10 * (7 * v + reg)]));
+  }
+  for (let i = 0; i < 6000; i += 1) writes.push([0, 24, (i * 7 + (i >> 4)) % 16, 5305 + i * 105]);
+  writes.sort((a, b) => a[3] - b[3]);
+  const engine = { trace: async () => ({ records: Float64Array.from(writes.flat()), count: writes.length, clock: "PAL", horizonCycles: 401 * PERIOD, originCycle: 0 }) };
+  const { score } = await reconstructSid(new Uint8Array(anySid()), { engine, seconds: 2, audible: true });
+  const { samples, cpu } = YAML.parse(score);
+  assert.equal(cpu, undefined);
+  assert.ok(samples.rate >= 4000 && samples.rate <= 9000, `${samples.rate} Hz`);
+});
+
+/** A voice with a new note every eight calls, called at the cycles `starts`; `more` adds writes. */
+const noteWrites = (starts) => starts.flatMap((at, k) => [(64 * (k >> 3)) & 255, 0x10 + ((64 * (k >> 3)) >> 8), 0, 8, k % 8 < 6 ? 0x41 : 0x40, 9, 0xa0].map((value, reg) => [0, reg, value, at + 10 * reg]));
+const engineOf = (writes, horizonCycles) => ({ trace: async () => ({ records: Float64Array.from(writes.sort((a, b) => a[3] - b[3]).flat()), count: writes.length, clock: "PAL", horizonCycles, originCycle: 0 }) });
+
+test("a program that copies its registers to the SID all the time is recovered from the writes that change something", { timeout: 120_000 }, async () => {
+  // The program sends eight registers every 400 cycles; the player changes them once per frame.
+  const state = new Array(25).fill(0), changes = noteWrites(Array.from({ length: 150 }, (_, k) => 5000 + k * FRAME)), writes = [];
+  state[24] = 15;
+  for (let at = 1000, next = 0; at < 150 * FRAME; at += 400) {
+    for (; next < changes.length && changes[next][3] <= at; next += 1) state[changes[next][1]] = changes[next][2];
+    [0, 1, 2, 3, 4, 5, 6, 24].forEach((reg, i) => writes.push([0, reg, state[reg], at + 40 * i]));
+  }
+  const { score } = await reconstructSid(new Uint8Array(anySid()), { engine: engineOf(writes, 151 * FRAME), seconds: 2.9, audible: true });
+  const document = YAML.parse(score);
+  assert.ok(document.call_rate === undefined || Math.abs(document.call_rate - 50.125) < 0.1, `${document.call_rate} calls per second`);
+  // One note every eight frames, and no note between them.
+  const rows = onsets({ document, callsPerBeat: 60 * 985_248 / FRAME / document.tempo });
+  assert.deepEqual(rows.map((row) => row - rows[0]), Array.from({ length: 19 }, (_, k) => 8 * k));
+});
+
+test("samples start at their time in a tune whose player is called at uneven distances", { timeout: 120_000 }, async () => {
+  // Two calls per frame, the second one after 30 % of the frame. The samples begin with the call of the 41st frame.
+  const starts = Array.from({ length: 300 }, (_, k) => 5000 + (k >> 1) * FRAME + (k & 1) * Math.round(0.3 * FRAME)), writes = noteWrites(starts);
+  let state = 5;
+  for (let i = 0; i < 6000; i += 1) { state = (state * 1103515245 + 12345) & 0x7fffffff; writes.push([0, 24, 1 + (state >> 16) % 14, 5100 + 40 * FRAME + i * 200]); }
+  const { score } = await reconstructSid(new Uint8Array(anySid()), { engine: engineOf(writes, 151 * FRAME), seconds: 2.9, audible: true });
+  const { call_spacing: spacing, samples } = YAML.parse(score);
+  assert.equal(spacing?.length, 2);
+  assert.equal(Math.min(...samples.triggers.flatMap(({ at }) => at)), 80);
+});

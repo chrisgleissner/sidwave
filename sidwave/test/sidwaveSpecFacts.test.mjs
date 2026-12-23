@@ -67,8 +67,8 @@ test("specification: the chord quality table matches the parser, and the digit r
   assert.throws(() => parseMotif("C9", "C3", "$.motif"), /outside the supported range/);
 });
 
-test("specification: player accepts only its four keys, and a score accepts imports", () => {
-  must(/accepts only `soft_start`, `idle_writes`, `start` and `init`/, "the player keys");
+test("specification: player accepts only its keys, and a score accepts imports", () => {
+  must(/accepts only `soft_start`, `idle_writes`, `steady_writes` \(1\.8\), `gate_first` \(1\.8\), `gate_last` \(1\.8\), `write_order` \(1\.8\), `write_gap` \(1\.8\), `start` and `init`/, "the player keys");
   assert.doesNotThrow(() => parseSidwave(score('player: { init: [{ reg: "$D40C", value: 15 }] }\n')));
   assert.throws(() => parseSidwave(score("player: { bogus: 1 }\n")), /bogus/);
   const imports = "imports:\n  - { as: x, from: ./x.yaml }\n";

@@ -115,7 +115,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   const units: Unit[][] = [];
   const loops: GoatTrackerImportReport["loop"] = [];
   const loopUnits: number[] = [];
-  for (let c = 0; c < GT.MAX_CHN; c++) {
+  for (let c = 0; c < song.channels; c++) {
     const list = lists[c]!;
     const rows: Row[] = [];
     const channelUnits: Unit[] = [];
@@ -164,7 +164,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   const rowTicks: number[] = [];
   let funkRows = 0, perChannel = 0;
   for (let r = 0; r < totalRows; r++) {
-    for (let c = 0; c < GT.MAX_CHN; c++) {
+    for (let c = 0; c < song.channels; c++) {
       const row = channels[c]![r];
       if (!row) continue;
       if (row.cmd === GT.CMD_SETTEMPO) {
@@ -326,7 +326,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   // the transposition when a note would leave the playable range); channels share the variants.
   const outerCommands = commands, outerLosses = losses;
   // A per-note vibrato gives the instrument a compiled variant for each depth and rate, and every variant carries its own
-  // copy of the wavetable. A song whose variants exceed the 255 wavetable steps of the compiler is imported again without them.
+  // copy of the wavetable. A song whose variants exceed the wavetable steps of the compiler is imported again without them.
   const attempt = (noteVibrato: boolean, setAdsr: boolean): GoatTrackerImportResult => {
   const commands = new Map(outerCommands);
   const losses = [...outerLosses];
@@ -343,7 +343,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
   const bump = (key: string, n = 1): void => { events.set(key, (events.get(key) ?? 0) + n); };
   const voiceReports: GoatTrackerImportReport["voices"] = [];
   const trackerVoices: TrackerVoice[] = [];
-  for (let c = 0; c < GT.MAX_CHN; c++) {
+  for (let c = 0; c < song.channels; c++) {
     let state: ChannelState = { inst: 1, sounding: false, lastPitch: undefined, slide: false, vibrato: false };
     let notes = 0, shifted = 0, toneporta = 0;
     const order: TrackerOrderEntry[] = [];
@@ -457,6 +457,7 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
     title, ...(song.author ? { author: song.author } : {}), mode, instrumentDefs: defs,
     header: [`Imported from a ${song.family} song file (${song.magic}) by SIDWave.`, `One pattern row is ${rowsPerBeat === 1 ? "one beat" : `1/${rowsPerBeat} of a beat`}; see the import report for what was approximated or dropped.`,
       ...(song.copyright ? [`Copyright text of the source: ${song.copyright.replace(/[\r\n]/g, " ")}`] : [])],
+    ...(song.channels === 6 ? { extra: { sids: [{ id: "sid1", address: "$D400" }, { id: "sid2", address: "$D420" }] } } : {}),
     validate: options.validate !== false,
   });
   for (const loss of built.losses) losses.push(loss.message);
@@ -474,19 +475,19 @@ function importWith(bytes: Uint8Array, options: GoatTrackerImportOptions, single
     },
   };
   };
-  const tooMany = (error: unknown): boolean => error instanceof GridScoreError && /exceeds 255 steps/.test(error.message);
+  const tooMany = (error: unknown): boolean => error instanceof GridScoreError && /data exceeds \d+ steps|more than \d+ distinct voice/.test(error.message);
   try { return attempt(true, true); } catch (error) {
     if (!tooMany(error)) throw error;
   }
   try {
     const result = attempt(true, false);
-    result.report.losses.push("The AD and SR commands (5xx, 6xx) are not imported: each distinct envelope is a compiled variant of the instrument with its own copy of the wavetable, and together they would exceed the 255 wavetable steps that SIDWave allows.");
+    result.report.losses.push("The AD and SR commands (5xx, 6xx) are not imported: each distinct envelope is a compiled variant of the instrument with its own copy of the wavetable, and together they would exceed the wavetable steps or instruments that SIDWave allows.");
     return result;
   } catch (error) {
     if (!tooMany(error)) throw error;
   }
   const result = attempt(false, false);
-  result.report.losses.push("The AD, SR and vibrato commands (4xy, 5xx, 6xx) are not imported: the compiled variants of the instruments would exceed the 255 wavetable steps that SIDWave allows.");
+  result.report.losses.push("The AD, SR and vibrato commands (4xy, 5xx, 6xx) are not imported: the compiled variants of the instruments would exceed the wavetable steps or instruments that SIDWave allows.");
   return result;
 }
 
@@ -840,6 +841,9 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
         indexOf.set(k, k === jumpTarget ? target : steps.length);
         steps.push({ ...(noteSpec ? { note: noteSpec } : {}), frames: 1 });
         lastNote = noteSpec;
+      } else if ((left === (0xf0 | GT.CMD_PORTAUP) || left === (0xf0 | GT.CMD_PORTADOWN)) && steps.length && k === seg.end - 1 && k === jumpTarget && tableSpeed(song, right, Math.round((range.low + range.high) / 2)) > 0) {
+        // A portamento command that jumps to itself moves the frequency on every call: the slide of the instrument.
+        def.slide = { add: tableSpeed(song, right, Math.round((range.low + range.high) / 2)) * (left === (0xf0 | GT.CMD_PORTAUP) ? 1 : -1) };
       } else if (left >= 0xf0 && left <= 0xfe) {
         commandSteps++;
         indexOf.set(k, steps.length);
@@ -867,7 +871,7 @@ function convertInstrument(song: GtSong, number: number, player: { fps: number; 
       if (seg.hasJump && wr[seg.end]) {
         const target = wr[seg.end]! - 1;
         if (target >= seg.first && target < seg.end && indexOf.has(target)) def.loop = indexOf.get(target)!;
-        else outside++;
+        else if (def.slide === undefined) outside++;
       }
       if (outside) notes.push("the wavetable jumps outside its own steps; the jump is not imported and the last step holds.");
     }

@@ -16,7 +16,7 @@ test("the lock pins every entry by https URL, SHA-256, version and licence on an
   const lock = loadLock();
   const hosts = new Set(["sourceforge.net", "codeload.github.com", "hvsc.c64.org", "ftp.acc.umu.se"]);
   const ids = Object.keys(lock.entries);
-  for (const id of ["goattracker", "sidfactory2", "cheesecutter", "sid-wizard", "cgsc"]) assert.ok(ids.includes(id), id);
+  for (const id of ["goattracker", "sidfactory2", "cheesecutter", "cheesecutter-stereo", "sid-wizard", "cgsc"]) assert.ok(ids.includes(id), id);
   assert.equal(ids.filter((id) => id.startsWith("hvsc-")).length, 3);
   for (const [id, e] of Object.entries(lock.entries)) {
     const url = new URL(e.url);
@@ -31,7 +31,7 @@ test("the lock pins every entry by https URL, SHA-256, version and licence on an
     assert.ok(Array.isArray(e.provides) && e.provides.length > 0, id);
   }
   // Branches and floating tags are not allowed: a GitHub archive is a commit SHA or a version tag.
-  for (const id of ["sidfactory2", "cheesecutter", "sid-wizard"]) assert.match(lock.entries[id].url, /\/tar\.gz\/(refs\/tags\/v[\d.]+|[0-9a-f]{40})$/, id);
+  for (const id of ["sidfactory2", "cheesecutter", "cheesecutter-stereo", "sid-wizard"]) assert.match(lock.entries[id].url, /\/tar\.gz\/(refs\/tags\/v[\d.]+|[0-9a-f]{40})$/, id);
 });
 
 test("an unsupported lock schema is refused", () => {

@@ -177,18 +177,17 @@ test("--song selects a song of a score with songs", () => {
   assert.throws(() => selectScore(example("chiptune_drive"), { song: 2 }), /one song/);
 });
 
-test("sample triggers move with --from-bar, and the local engine plays a score with samples without them", () => {
+test("sample triggers move with --from-bar, and the local engine plays a score with its samples", () => {
   const doc = example("digi_groove");
   const bars = doc.song.length_bars;
   for (const fromBar of [2, bars]) {
     const tune = buildPlayTune({ kind: "score", format: "sidwave", doc, notes: [] }, { target: "local", fromBar });
     assert.ok(tune.prg.length > 0);
-    assert.ok(tune.sid, "a PSID without the samples");
-    assert.match(tune.notes.join("\n"), /does not play digi samples/);
+    assert.ok(tune.sid, "an RSID with the samples");
+    assert.doesNotMatch(tune.notes.join("\n"), /does not play/);
   }
   const vice = buildPlayTune({ kind: "score", format: "sidwave", doc, notes: [] }, { target: "vice" });
-  assert.equal(vice.sid, undefined);
-  assert.match(vice.sidUnavailable, /digi samples|PSID/);
+  assert.equal(new TextDecoder().decode(vice.sid.subarray(0, 4)), "RSID");
 });
 
 test("positional sample triggers move with --from-bar and --loop-section", () => {

@@ -269,6 +269,8 @@ export interface PlayerFeatureUse {
   regVibrato: boolean;
   slideAdd: boolean;
   hold: boolean;
+  /** Wavetable steps with `add`. */
+  pitchAdd: boolean;
   /** Union of the SET masks of all streams (0 without SET). */
   setMask: number;
   setFilterMask: number;
@@ -289,7 +291,8 @@ export function playerFeatureUse(instruments: Instrument[], streams: ReadonlyArr
   return {
     regVibrato: instruments.some((inst) => inst.vibRegQuarter),
     slideAdd: instruments.some((inst) => inst.slideAdd !== undefined),
-    hold: instruments.some((inst) => inst.wavetable?.some((step) => step.note === "hold")),
+    pitchAdd: instruments.some((inst) => inst.wavetable?.some((step) => step.add)),
+    hold: instruments.some((inst) => inst.wavetable?.some((step) => step.note === "hold" || step.add)),
     setMask, setFilterMask,
     ctrlOverride: hasWavetable && !!(setMask & SET_BIT.ctrl),
   };
@@ -600,6 +603,32 @@ vr_wt_mode:
 vr_not_hold:
 `;
 
+/** Wavetable mode 5 (`add`): add the step's register units to the frequency of the previous call. */
+const PITCH_ADD = `  beq vr_hold
+  cmp #5
+  bne vr_not_hold
+  lda wt_clock
+  bne vr_add_ntsc
+  clc
+  lda v_lflo,x
+  adc wt_raw_pal_lo,y
+  sta f_lo
+  lda v_lfhi,x
+  adc wt_raw_pal_hi,y
+  sta f_hi
+  jmp vr_held
+vr_add_ntsc:
+  clc
+  lda v_lflo,x
+  adc wt_raw_ntsc_lo,y
+  sta f_lo
+  lda v_lfhi,x
+  adc wt_raw_ntsc_hi,y
+  sta f_hi
+  jmp vr_held
+vr_hold:
+`;
+
 const OVERRIDE_STEP = `
 ; Y = the new wavetable step. A step that sets the waveform ends the waveform and flag part of a SET override; the
 ; gate part lasts for the note.
@@ -634,7 +663,7 @@ export function addPlayerFeatureCode(code: string, use: PlayerFeatureUse, has: {
     code = patch(code, "  lda i_wtlen,y\n  beq vr_plain_note\n", "  lda i_wtlen,y\n  bne vr_wt_on\n  jmp vr_plain_note\nvr_wt_on:\n");
   }
   if (use.hold) {
-    code = patch(code, "  lda wt_mode,y\n  beq vr_plain_note\n", HOLD_TEST);
+    code = patch(code, "  lda wt_mode,y\n  beq vr_plain_note\n", use.pitchAdd ? HOLD_TEST.replace("  bne vr_not_hold\n", PITCH_ADD) : HOLD_TEST);
   }
   if (use.slideAdd || use.hold) {
     code = patch(code, "vr_write:\n", "vr_write:\n" + (use.slideAdd ? FREE_SLIDE : "") + (use.hold ? HOLD_STORE : ""));

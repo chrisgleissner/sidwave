@@ -145,6 +145,7 @@ export async function fetchAll({ lock = loadLock(), cacheDir, only, download = h
     if (id === "goattracker") { env.GT2RELOC = path.join(root, "linux", "gt2reloc"); env.SIDWAVE_GT_EXAMPLES = path.join(root, "examples"); }
     else if (id === "sidfactory2") env.SIDWAVE_SF2_DIR = root;
     else if (id === "cheesecutter") env.SIDWAVE_CHEESECUTTER_DIR = root;
+    else if (id === "cheesecutter-stereo") env.SIDWAVE_CHEESECUTTER_STEREO_DIR = root;
     else if (id === "sid-wizard") env.SIDWAVE_SIDWIZARD_DIR = root;
   }
   return env;

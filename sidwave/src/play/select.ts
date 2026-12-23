@@ -5,7 +5,7 @@
 // an ordinary score that the production compiler compiles, so every target plays the same thing.
 
 import { sectionBarBeats, type ParsedSidwave, type SidwaveTimelineSection } from "../sidwave.js";
-import { sidwaveFrameRate } from "../sidwaveCompiler.js";
+import { playerCallRate } from "../sidwaveCompiler.js";
 import { makeTimelineClock } from "../sidwaveForm.js";
 import { songDoc } from "../sidwaveSongs.js";
 import { SidwaveOperationError, UsageError } from "../cliCore.js";
@@ -122,7 +122,7 @@ interface Entry {
 
 /** The sections of the song as they are played: the timeline repeated or cut to the length of the song. */
 function playedSections(doc: ParsedSidwave): { entries: Entry[]; clock: ReturnType<typeof makeTimelineClock> } {
-  const clock = makeTimelineClock(doc, sidwaveFrameRate(doc.song.mode) * doc.speed);
+  const clock = makeTimelineClock(doc, playerCallRate(doc));
   let bar = 1;
   const entries = clock.sections.map((item) => {
     const bars = Math.round((item.endBeat - item.startBeat) / sectionBarBeats(item.section, doc.song.meter));

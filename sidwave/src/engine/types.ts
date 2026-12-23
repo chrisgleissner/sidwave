@@ -11,6 +11,8 @@ export interface SystemRoms {
   chargen?: Uint8Array;
 }
 
+export const DEFAULT_POWER_ON_DELAY = 8191;
+
 export interface RenderRequest {
   sid: Uint8Array;
   song?: number;
@@ -24,6 +26,11 @@ export interface RenderRequest {
   signal?: AbortSignal;
   onProgress?: (fraction: number) => void;
   maxSeconds?: number;
+  /**
+   * Cycles between the reset of the C64 and the start of the tune, 0 to 8191; 8191 when absent. The oscillators of the SID run
+   * from the reset on, so another delay gives another of the renderings that a real machine can produce.
+   */
+  powerOnDelay?: number;
   /**
    * Streaming: receives the PCM in order, in slices of about 20 ms, as it is rendered. The engine waits for a returned
    * promise before it renders on, so a slow consumer paces the render. When set, the samples are not accumulated and
@@ -142,3 +149,6 @@ export class TraceOverflowError extends SidEngineError {
     super(message, "trace_overflow");
   }
 }
+
+/** Record limit for the analysis of whole tunes: a player that plays samples writes more than 20,000 registers per second. */
+export const WHOLE_TUNE_RECORDS = 16_777_216;

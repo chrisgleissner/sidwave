@@ -13,11 +13,13 @@ import { parseSidFile } from "./sidFile.js";
 import { readInput } from "./sidwaveTools.js";
 import { DEFAULT_HORIZON_SECONDS, reconstructSid, type ReconstructReport } from "./reconstruct/reconstruct.js";
 
-export const RECONSTRUCT_USAGE = "  sidwave reconstruct <file.sid> [--song <n>] [--seconds <s>] [-o <score.yaml>] [--json]\n";
+export const RECONSTRUCT_USAGE = "  sidwave reconstruct <file.sid> [--song <n>] [--seconds <s>] [--audible] [-o <score.yaml>] [--json]\n";
 export const RECONSTRUCT_COMMAND_HELP = `  reconstruct Recover a score from a SID tune: trace it, recover notes, instruments and patterns, recompile the score,
              trace it again and compare call by call (F-diff). --song is the 1-based PSID subtune, --seconds the
              horizon (default ${DEFAULT_HORIZON_SECONDS}, always reported). The score goes to -o or standard output. Exit 0 when the strict F-diff
              shows no difference (report.strictExact), 1 otherwise (--json then has ok:false and the result).
+             --audible writes a SIDWave 1.8 score that aims at the same sound instead of the same calls: exact call rate,
+             one filter table, notes continued with new tables, and samples of a voice. Judge it with \`sidwave replica\`.
 `;
 
 /** The part of the parsed command line this command reads. */
@@ -25,7 +27,7 @@ interface ReconstructOptions {
   positional: string[];
   output?: string;
   json: boolean;
-  run: { song?: number; seconds?: number };
+  run: { song?: number; seconds?: number; audible?: boolean };
 }
 
 /** The strict verdict: see ReconstructReport.strictExact. registerStateExact is secondary and does not decide the exit code. */
@@ -131,7 +133,7 @@ export async function reconstructCommand(io: CliIo, options: ReconstructOptions)
     throw new SidwaveOperationError("input", `--song ${options.run.song} is outside 1..${header.songs}, the subtunes of ${file}`, { file });
   }
   const engine = io.createEngine ? io.createEngine("sidlite") : createLibsidplayfpEngine({ emulation: "sidlite" });
-  const { score, report } = await reconstructSid(bytes, { engine, song: options.run.song, seconds: options.run.seconds });
+  const { score, report } = await reconstructSid(bytes, { engine, song: options.run.song, seconds: options.run.seconds, ...(options.run.audible ? { audible: true } : {}) });
   const target = options.output === undefined || options.output === "-" ? undefined : resolve(io.cwd, options.output);
   if (target) {
     try {

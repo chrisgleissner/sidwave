@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025-2026 Christian Gleissner
 // See LICENSE-EXCEPTION.md for the SIDWave Player Exception.
-// SID Factory II import (driver 11.xx): an .sf2 song becomes a SIDWave score plus a report. The file layout is in sf2.ts. The
+// SID Factory II import (dispatch by driver, and driver 11.xx): an .sf2 song becomes a SIDWave score plus a report. Drivers 12 to 16 are in sf2Drivers/. The file layout is in sf2.ts. The
 // table semantics follow the driver notes of SID Factory II (dist/documentation/notes_driver11.txt, GPL-2.0) and
 // were checked against the driver stored in each file (see doc/interchange.md). No code is copied.
 
 import { midiToNoteName } from "../sidwave.js";
 import { maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { SF2, Sf2Error, cell, sf2FrequencyTable, parseSf2, readOrderList, readSequence, requireDriver11Layout, songCount, tableOf, type Sf2Event, type Sf2Song } from "./sf2.js";
+import { LossCode, loss, type TypedLoss } from "./loss.js";
+import { driverDescription, importDriverSong } from "./sf2Drivers/index.js";
+import { ROWS_PER_BEAT, readRowClock } from "./sf2Drivers/rowClock.js";
 import { ignoredInstrumentChanges, needsCompile, resolveMotion, type GridCell, type GridVoice } from "./gridScore.js";
-import { bestFrameGrid, trackerSongToScore, type TrackerOrderEntry, type TrackerRow, type TrackerTempo, type TrackerVoice } from "./trackerScore.js";
+import { trackerSongToScore, type TrackerOrderEntry, type TrackerRow, type TrackerVoice } from "./trackerScore.js";
 
 export interface Sf2ImportOptions {
   title?: string;
@@ -46,7 +49,7 @@ export interface Sf2ImportReport {
   tempo: { values: number[]; framesPerTickRange: [number, number]; alternating: boolean; clamped: number };
   loop: Array<{ voice: number; entry: number }>;
   commands: Record<string, number>;
-  losses: string[];
+  losses: Array<string | TypedLoss>;
   warnings: string[];
 }
 export interface Sf2ImportResult { yaml: string; report: Sf2ImportReport }
@@ -227,12 +230,20 @@ export function sf2Vibrato(xx: number, yy: number, fps: number): { depth: number
 /** The `sids` list of a multi-SID score: $D400, $D420, ... in the order of the driver's tracks, three per SID. */
 const sidList = (count: number): Array<{ id: string; address: string }> => Array.from({ length: count }, (_, n) => ({ id: `sid${n + 1}`, address: `$D${(0x400 + n * 0x20).toString(16).toUpperCase()}` }));
 
-/** Imports one song of a driver 11 .sf2 file as SIDWave text. See doc/interchange.md for the mapping and losses. */
+/** Imports one song of an .sf2 file as SIDWave text, by the driver in the file. See doc/interchange.md for the mapping and losses. */
 export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf2ImportResult {
   const song = parseSf2(bytes);
-  if (song.driver.major !== 11 || song.driver.minor > 5) {
-    throw new Sf2Error(`the song uses SID Factory II driver ${song.driver.major}.${String(song.driver.minor).padStart(2, "0")}; only drivers 11.00 to 11.05 (the default driver and its multi-SID variants) are supported so far. Drivers 12 to 16 and NP20 have other table layouts that are not decoded yet. To use the song now, export a .sid from SID Factory II and run "sidwave reconstruct song.sid".`);
-  }
+  const { major, minor, name } = song.driver;
+  if (major === 11 && minor <= 5) return importDriver11(bytes, song, options);
+  const driver = driverDescription(major);
+  if (driver) return importDriverSong(song, driver, options);
+  const used = /^NP20/i.test(name) ? "the NP20 driver" : `SID Factory II driver ${major}.${String(minor).padStart(2, "0")}`;
+  const message = `the song uses ${used}; only drivers 11.00 to 11.05 (the default driver and its multi-SID variants) and 12 to 16 are supported. To use the song now, export a .sid from SID Factory II and run "sidwave reconstruct song.sid".`;
+  throw new Sf2Error(message, loss(LossCode.DRIVER_UNSUPPORTED, "lost", message));
+}
+
+/** Imports one song of a driver 11 file. */
+function importDriver11(bytes: Uint8Array, song: Sf2Song, options: Sf2ImportOptions): Sf2ImportResult {
   const mode = options.mode ?? "PAL";
   const fps = sidwaveFrameRate(mode);
   const maxRows = options.maxRows ?? 100_000;
@@ -253,22 +264,17 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
   const count = (name: string): void => { commands.set(name, (commands.get(name) ?? 0) + 1); };
 
   // Tempo chain: the init table points to a tempo row; values run until 0x7F, then the chain repeats.
-  const tempoRow = cell(song, t.init, songNumber - 1, 0);
-  const chain: number[] = [];
-  for (let r = tempoRow; r < t.tempo.rows && chain.length < 64; r++) { const v = cell(song, t.tempo, r, 0); if (v === 0x7f) break; chain.push(v); }
-  if (chain.length === 0) throw new Sf2Error(`the init table points to tempo row ${tempoRow}, which holds no tempo value`);
+  const clock = readRowClock(song, t.tempo, cell(song, t.init, songNumber - 1, 0));
+  const chain = clock.values;
 
   // The row clock: the tempo chain as exact frame counts, one row a quarter beat. Every order list entry becomes an entry of
   // the tracker song (a shared pattern per distinct sequence and entry state); the builder keeps the structure.
-  const rowsPerBeat = 4;
-  // The tempo chain repeats; up to 16 values it is the frame grid, a longer one is approximated over four of its periods.
-  const chainFrames = chain.map((v) => v + 1);
-  const grid = chainFrames.length <= 16 ? { frames: chainFrames, mismatches: 0 } : bestFrameGrid(Array.from({ length: chainFrames.length * 4 }, (_, k) => chainFrames[k % chainFrames.length]!));
-  const rowTempo: TrackerTempo = { framesPerRow: grid.frames, rowBeats: 1 / rowsPerBeat };
-  if (grid.mismatches) losses.push(`The tempo table has ${chain.length} values; the frame grid keeps at most 16, and ${grid.mismatches} of the ${chain.length} values differ from the grid of ${grid.frames.join(", ")}.`);
-  const minT = Math.min(...rowTempo.framesPerRow), maxT = Math.max(...rowTempo.framesPerRow);
+  const rowsPerBeat = ROWS_PER_BEAT;
+  const rowTempo = clock.tempo;
+  if (clock.mismatches) losses.push(`The tempo table has ${chain.length} values; the frame grid keeps at most 16, and ${clock.mismatches} of the ${chain.length} values differ from the grid of ${rowTempo.framesPerRow.join(", ")}.`);
+  const [minT, maxT] = clock.range;
   const alternating = chain.length > 1 && minT !== maxT;
-  const framesOfRow = (k: number): number => rowTempo.framesPerRow[k % rowTempo.framesPerRow.length]!;
+  const framesOfRow = clock.framesOfRow;
 
   const maxMidi = maxSidwaveMidi(mode);
   interface Variant extends Sf2Variant { uses: number; name: string; low: number; high: number; key: string; slides?: boolean }
@@ -487,19 +493,19 @@ export function importSf2(bytes: Uint8Array, options: Sf2ImportOptions = {}): Sf
     yaml = built.yaml;
     for (const loss of built.losses) losses.push(loss.message);
   } catch (error) {
-    if (error instanceof Error && /exceeds 255 steps/.test(error.message) && options.arpeggios !== false && [...variants.values()].some((x) => x.arp)) {
+    if (error instanceof Error && /data exceeds \d+ steps|more than \d+ distinct voice/.test(error.message) && options.arpeggios !== false && [...variants.values()].some((x) => x.arp)) {
       const again = importSf2(bytes, { ...options, arpeggios: false });
-      again.report.losses.unshift("Arpeggio commands are not imported: the arpeggio variants of the instruments exceed the 255 wavetable steps SIDWave allows in one score.");
+      again.report.losses.unshift("Arpeggio commands are not imported: the arpeggio variants of the instruments exceed the wavetable steps SIDWave allows in one score.");
       return again;
     }
     if (error instanceof Error && /pulsetable data exceeds/.test(error.message) && options.pulseTables !== false) {
       const again = importSf2(bytes, { ...options, pulseTables: false });
-      again.report.losses.unshift("Pulse programs are not imported (only the initial pulse width): their steps exceed the 255 pulse steps SIDWave allows in one score.");
+      again.report.losses.unshift("Pulse programs are not imported (only the initial pulse width): their steps exceed the pulse steps SIDWave allows in one score.");
       return again;
     }
     if (error instanceof Error && /filtertable data exceeds/.test(error.message) && options.filterTables !== false) {
       const again = importSf2(bytes, { ...options, filterTables: false });
-      again.report.losses.unshift("Filter programs are not imported: their steps exceed the 255 filter steps SIDWave allows in one score.");
+      again.report.losses.unshift("Filter programs are not imported: their steps exceed the filter steps SIDWave allows in one score.");
       return again;
     }
     if (error instanceof Error && /hard restart/.test(error.message) && options.softRestart !== true) {

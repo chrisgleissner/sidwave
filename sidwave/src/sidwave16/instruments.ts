@@ -4,14 +4,16 @@
 // SIDWave 1.6 compile: more than 63 instruments (spec "More than 63 instruments").
 
 import type { ParsedSidwave } from "../sidwave.js";
+import { DIRECT_INSTRUMENTS } from "../sidwave18/instrumentRecords.js";
 
 /**
  * The highest index of the compiled instrument table: 255. Index 0 is the player's neutral placeholder. The INST opcode
  * ($60 + index) carries indices up to 63 in six bits; the indices 64 to 255 are selected by the two-byte INSTX opcode
- * ($EF nn), which the player includes only when a stream uses it.
+ * ($EF nn), which the player includes only when a stream uses it. Since 1.8 the highest index is 481, see
+ * `sidwave18/instrumentRecords.ts`.
  */
-export function instrumentLimit(_doc?: Pick<ParsedSidwave, "version">): number {
-  return 255;
+export function instrumentLimit(doc?: Pick<ParsedSidwave, "version">): number {
+  return doc?.version === "1.8" ? DIRECT_INSTRUMENTS + 255 : 255;
 }
 
 /** The INSTX opcode's position in the player's command table (`cmd_tab`, indexed by opcode - $E0). */

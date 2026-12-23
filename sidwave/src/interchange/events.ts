@@ -102,6 +102,11 @@ export interface ExportedVoice {
   channel: number;
   kind: "pitched" | "drums";
   notes: ExportedNote[];
+  /**
+   * Only for a score with `tracks`, where every voice repeats on its own: the times, in seconds, of the end of the first pass
+   * and of the point where the voice continues. With `once` the voice stays silent from `start`, which equals `end`.
+   */
+  loop?: { start: number; end: number; once?: true };
 }
 
 export interface ExportedScore {
@@ -270,7 +275,7 @@ function buildEvents(doc: ParsedSidwave, options: EventExportOptions): ExportedS
     return Math.round(snap(beat, halfFrame) * ppq);
   };
   const losses: string[] = [];
-  if (arr.globalTable) losses.push("The global_table (per-call values of the filter and volume registers) is not exported.");
+  if (arr.globalTables) losses.push("The global_table (per-call values of the filter and volume registers) is not exported.");
   if (arr.instruments.some((inst) => inst.wavetable?.some((step) => step.wave === "none"))) {
     losses.push("Tracker formats do not write wavetable steps without a waveform (wave: none); such a step uses the instrument's waveform there.");
   }
@@ -372,6 +377,9 @@ function buildEvents(doc: ParsedSidwave, options: EventExportOptions): ExportedS
     voices.push({
       index: voices.length, id: voice.id, ...(voice.name ? { name: voice.name } : {}), ...(voice.role ? { role: voice.role } : {}),
       sid: Math.floor(slot / 3), channel: slot % 3 + 1, kind, notes: entries,
+      ...(arr.perVoiceLoops && arranged.loop ? { loop: arranged.loop.once
+        ? { start: round6(arranged.loop.frame / fps), end: round6(arranged.loop.frame / fps), once: true as const }
+        : { start: round6(arranged.loop.frame / fps), end: round6(arranged.loop.total / fps) } } : {}),
     });
     notesOut.push(...entries);
   }

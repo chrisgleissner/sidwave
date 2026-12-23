@@ -2,12 +2,12 @@
 // bytes are committed. Tables sit at the addresses CheeseCutter's own player uses.
 import { deflateSync } from "node:zlib";
 
-export const A = { songsets: 0x2000, track1: 0x2200, track2: 0x2600, track3: 0x2a00, seqlo: 0x2e00, seqhi: 0x2e80, seq0: 0x2f00, arp1: 0xaf00, arp2: 0xb000, filt: 0xb400, puls: 0xb500, inst: 0xb100, cmd1: 0xb300, chord: 0xb600, chordIndex: 0xb680, editor: 0x0e02 };
+export const A = { songsets: 0x2000, track1: 0x2200, track2: 0x2600, track3: 0x2a00, seqlo: 0x2e00, seqhi: 0x2e80, seq0: 0x2f00, arp1: 0xaf00, arp2: 0xb000, filt: 0xb400, puls: 0xb500, inst: 0xb100, cmd1: 0xb300, chord: 0xb600, chordIndex: 0xb680, track4: 0xb700, track5: 0xbb00, track6: 0xbf00, editor: 0x0e02 };
 
 /** Pointer table order (the 96 words at $0FA0), only the entries the importer reads are meaningful. */
 function pointers() {
   const p = new Array(96).fill(0x1862);
-  Object.assign(p, { 0: 0xe00, 2: A.editor, 3: A.songsets, 14: A.arp1, 15: A.arp2, 16: A.filt, 17: A.puls, 18: A.inst, 19: A.track1, 20: A.track2, 21: A.track3, 22: A.seqlo, 23: A.seqhi, 24: A.cmd1, 26: 0x193c, 30: A.chord, 32: A.chordIndex });
+  Object.assign(p, { 0: 0xe00, 2: A.editor, 3: A.songsets, 14: A.arp1, 15: A.arp2, 16: A.filt, 17: A.puls, 18: A.inst, 19: A.track1, 20: A.track2, 21: A.track3, 22: A.seqlo, 23: A.seqhi, 24: A.cmd1, 26: 0x193c, 30: A.chord, 32: A.chordIndex, 34: A.track4, 35: A.track5, 36: A.track6 });
   return p;
 }
 
@@ -54,6 +54,7 @@ export function ctInflated({ sequences = {}, orders, instruments = {}, wave = []
   d[o++] = version; d[o++] = clock; d[o++] = multiplier; d[o++] = 1; d[o++] = 0;
   for (let i = 0; i < 32; i++) d[o++] = speed;
   d[o++] = 4; d[o++] = 0;
+  if (version > 128) { d[o++] = 1; d[o++] = 0; }
   const text = (s, at) => { for (let i = 0; i < 32; i++) d[at + i] = i < s.length ? s.charCodeAt(i) : 0x20; };
   text(title, 65536 + 261); text(author, 65536 + 261 + 32); text("2026", 65536 + 261 + 64);
   const subs = subtunes ?? [orders];

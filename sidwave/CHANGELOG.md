@@ -4,6 +4,96 @@ All notable changes to `sidwave` are listed here. The format follows [Keep a Cha
 
 ## Unreleased
 
+## 0.14.0 - 2026-12-23
+
+SIDWave 1.8 adds the constructs that current SID players use and shorter ways to write them. A 1.7 score compiles to the same PRG as before; a 1.8 score starts with `sidwave: 1.8`.
+
+### Added
+
+- Language 1.8, for writing: instrument `extends`; ramps `{ to, frames, curve }` and `every` in pulse and filter tables; `note: chord`, `cents` and `add` in wavetables; chord notes (`C4:m7`); drum attacks in front of a note (`k&C2`, `hit`); fields for one note (`with`); tuplets, feel, ornaments, free metres and fermatas. `data/sound/sidwave.md` has an example for each.
+- Language 1.8, for the player: wavetables of up to 8,160 steps in total, whose equal steps are stored once (4,080 in 1.7), and up to 481 instruments (255 in 1.7); instruments that differ only in the hard restart count once, and the player leaves out instrument data that the song does not use; `player.steady_writes`, which writes each SID register at the same time in every player call; `call_rate`, a player call rate in Hz that is not a multiple of the frame rate; `tuning` in scores with `tracks`; noise combined with other waveforms in wavetable steps (`wave: noise+tri`); a pulse width that runs on across notes (`pulsetable: { continue: true }`); a `global_table` of up to 8,192 steps (2,048 in 1.7), whose repeated passages the player stores once; a `global_table` for each entry of `sids`; notes that are shorter than their own hard restart, as long as the note before leaves room for it; samples in the volume register together with a `global_table` that sets `d418`.
+- A 1.8 song with more than 90 player calls per second keeps its tempo when player calls take longer than the time between two calls, as long as they are fast enough on average.
+- `hard_restart.regate` switches the gate off and on again within the call of an attack, for notes that start in every player call or without a gap; it can hold the gate off for a time in cycles, with its own envelope. `hard_restart.start_level` starts a slow attack at a raised level.
+- With `player.steady_writes` the player skips the calculation for voices whose tables stand still, and it keeps the current step of the wavetable and the pulse table. Scores with two or three SIDs need up to a third less CPU time.
+- `call_spacing` runs the player at uneven distances that repeat, for tunes that call it twice per frame a quarter of a frame apart, for example. SIDs can lie at `$DE00` to `$DFE0`.
+- `samples.method: oscillator` plays 8-bit samples at up to 8 kHz through the oscillator of one voice, next to the notes of the other voices and through the filter if wanted. The voice can also play notes: a sample then takes it from its start to its end. Samples can be played in slices, in part, reversed, and one directly after another. `levels` gives the sample values as they are.
+- Pulse table steps take fractions, such as `add: 64.5`, so a sweep between two whole speeds needs one step instead of one step per call.
+- The player for several SIDs with `player.steady_writes` checks each voice with its own code and sends envelopes, filters and volumes only when they change. It takes about 20 % less time per call, so scores with 400 calls per second for two SIDs fit at 1 MHz more often.
+- A player call that ends just before the next timer interrupt no longer loses that interrupt. The next call came one distance late.
+- Audible recovery keeps the full call rate of fast tunes where it can: only the voices that change in most calls change every second call. It also writes the registers directly when `steady_writes` would make more calls late.
+- The player for several SIDs with `steady_writes` needs up to 160 cycles less per call. Steps that hold a pitch no longer write it again, a running pulse sweep checks its range faster, the memory is switched once per call, and calls that are due are counted once.
+- The time of samples with `method: oscillator` or `volume_fast` counts only in the calls in which a sample can play, so more scores fit at 1 MHz with a high sample rate.
+- `replica` names the voice and both rates when a difference in the sound comes from a voice whose pitch or waveform one of the tunes changes more often.
+- Recovery keeps a pitch that alternates between two values after the gate goes off when the step up is more than a seventeenth and the step down is less. It kept only the step up before.
+- A score with more than 255 instruments and many pulse table steps compiles again. It failed with "the pulse table step is no longer read in two places".
+- `hard_restart.late_start: true` lets the attack of a note begin about 33 ms after the gate, as it does in tunes where the envelope counter of the SID misses it. Recovery takes from the original whether each attack begins at once or late.
+- `release_start: at_once` or `late` on an instrument decides whether the release begins with the gate or about 33 ms after it. Without it, the state of the envelope counter decides, and equal notes end in either way. Recovery sets it where the score would differ from the tune, and the judge names a release that begins at another time.
+- `player.write_order` sets the order in which a call writes the voices of each SID, with the filter and the volume before or behind them, for example `[filter, 3, 2, 1]`. With several SIDs it can list all voices, for example `[3, 6, 2, 5, 1, 4, filter]`. Recovery sets it when a tune does not write the voices in the order 1, 2, 3.
+- `player.write_gap` sets the cycles from the writes of one voice to those of the next in a call. It decides which overtones cancel when two SIDs play the same note. Recovery takes it from a tune with several SIDs.
+- Recovery turns samples of a voice down to its sustain level also where that is below 4; they played at full level before. It also measures in the finished score when each sample sounds, and cuts its start so that it begins when the one of the tune does.
+- Recovery keeps the pitches of a tune that plays its samples at a few rates close to each other. It used the mean of them for all.
+- Recovery finds the call rate of a player that the interrupts for samples delay to less than one call per frame. The score left out calls before, which moved notes and left gaps in samples.
+- Recovery places the pieces of a recording in the order of time, so that a piece no longer starts one call late behind another one.
+- A player with `steady_writes` and up to 200 calls per second writes every register in every call, so the time between the writes to two SIDs is always the same. Noise that both SIDs play stays in step.
+- `hard_restart.regate` does nothing when the gate of the voice is already off. It delayed the writes of that call before.
+- `player.gate_last: true` writes the control register of a voice about 50 cycles behind its envelope, as many tunes do. A note with an attack of 1 and a longer release then begins 33 ms late, as it does in those tunes. Recovery sets it when a tune writes in this order.
+- A player with `steady_writes` takes less time for voices whose pulse width moves, most of all in fractions of a register step.
+- A score that does not fit in memory stores the lengths of its wavetable steps in the compact wavetable also when it has more than 255 different steps. Each step then takes one byte instead of two.
+- Recovery keeps the level of samples that a tune turns down with the envelope of their voice.
+- Recovery keeps the pitch steps of a drum that play while the restart of the next note has begun.
+- Recovery keeps every step of a fast pitch sweep that a voice plays with the gate off and a release of 0. It left out steps of less than a semitone.
+- Recovery puts the distances of `call_spacing` at the right calls when the score begins with `player.start`.
+- `replica` counts a note that starts less than a millisecond behind the last sample of its voice. It reported such a note as missing.
+- Recovery keeps the length and the pitch of samples that a voice plays at rates that are close together, such as 141 and 150 cycles per sample.
+- Recovery separates the player calls of a tune whose samples slow the player down so much that no pause marks the start of a call.
+- The compact wavetables of 1.8 also serve scores in which a pattern sets the waveform (`set: { wave: ... }`). A step then takes one byte instead of three.
+- A sample of `method: volume_fast` or `method: oscillator` takes about 20 to 35 bytes less player code. Scores with looping samples or fewer than four sample starts keep the earlier code.
+- A score that does not fit in memory because of the unused gap before its large instrument tables is laid out without that gap.
+- Recovery leaves out the shortest samples of a tune that has more than the 255 a score can define. Before, the score did not compile, and the recovery lost all samples and every SID but the first.
+- When a score for all SIDs of a tune does not compile and only the first SID is recovered, the report names the reason.
+- Recovery finds samples on a voice whose rate the tune changes, and brings them to one rate. Such samples were left out before.
+- Recovered samples of a tune that rests at the end of its value range are no longer cut off at the highest value.
+- `player.gate_first: release` writes the control register before the envelope only where the gate goes off. With `false`, `steady_writes` now writes the envelope first there too, as documented, and audible recovery takes the order from the tune. A note could sound 33 ms too long before.
+- `hard_restart.start_level` takes effect at once after a note with a slow release. The player wrote the sustain/release of the new note before the gate went on, and the envelope chip then began the attack 33 ms late.
+- Audible recovery tells about 800 player calls per second apart when some of them end shortly before the next one. It took the whole tune for one call before.
+- `replica` compares tunes for several SIDs also with the chips on separate channels. The same high note on two chips cancels or adds up in one channel, depending on 0.2 ms between their attacks, and was reported as a difference.
+- `replica` measures a level difference from the level that counts as silent. Two slow attacks that passed this level a moment apart were reported as a difference of more than 20 dB.
+- `replica` names the voice when an attack begins late although all registers agree, with the time from the gate to the rise of the envelope in both tunes.
+- `hard_restart.wave` accepts every waveform of a wavetable step in 1.8, for example `noise+saw` with `test: true`, which changes the sound of the noise after the attack. Audible recovery writes it when the restart calls of a tune have a waveform of their own.
+- A default hard restart keeps the waveform of its note again when the restart before it had `wave: none`.
+- Recovery of a program that copies all its registers to the SID without a pause no longer stops with an error: the copies are not taken for samples.
+- `samples.bits: 4` halves the size of oscillator samples: a sample is stored as the steps between its 8-bit values. Audible recoveries use it when the samples of a tune do not fit otherwise.
+- `samples.method: volume_fast` plays 4-bit samples through the volume register at 4 to 10 kHz in about half the CPU time of `volume`, next to three voices of notes.
+- The steps of pulse tables and the length of wavetable steps are stored in a dictionary. Large scores need less memory and less time per call.
+- `samples.on_voice` accepts the first voice of a SID.
+- `player.gate_first` writes the control register of a voice before its envelope. Many tunes do, and a short note after one with a fast release then starts at once.
+- A sample definition `{ of: name, skip: n }` with `volume_fast` plays another sample from sample `n` on and shares its memory.
+- The package subpath `sidwave/replica` exports `judgeReplica`, `formatReplica` and `abxPage`, the functions behind `sidwave replica`.
+- `sidwave replica <original.sid> <score>` judges whether a score, played as a SID program, can be told apart from a tune: identical, transparent or audible, a score of 0 to 100, and the differences by class, voice, instrument and place. `--abx` writes a blind listening test. `--corpus` with `--reconstruct` and `--ledger` measures a list of tunes and the change since the last run. `doc/analysis.md` describes the measure and a refinement loop.
+- `sidwave reconstruct --audible` recovers a 1.8 score that aims at the sound of a tune instead of the same player calls, including samples that a voice or the volume register plays.
+- SID Factory II import of songs for drivers 12 to 16. Each driver has a module in `src/interchange/sf2Drivers/`; instruments go through the shared instrument model and the order lists through `trackerSongToScore`. Losses are typed. NP20 and unknown drivers are still refused, and the error now carries a typed loss (`Sf2Error.loss`, code `driver.unsupported`) (#64).
+- SID Factory II and CheeseCutter export: a score with `tracks` is written with an order list per voice (own length, loop entry and transpositions; passages that differ only in transposition share a sequence). Before, all voices were flat sequences of one length. The event export has `voices[].loop` for such a score.
+- SID-Wizard export and import: tempo changes at section starts, as orderlist tempo commands or tempo programs on every track. Before, the export folded them into one tempo (`tempo.folded`).
+- Slides of instruments with a wave program of their own are exported by the CheeseCutter, SID Factory II, SID-Wizard, Furnace and GoatTracker exporters where the format holds the steps, and slides in register units as slide commands in CheeseCutter, SID Factory II and GoatTracker. The GoatTracker importer reads the last form as `slide`.
+- Furnace import: cutoff, resonance, filter mode and their macros become a filter table, and the vibrato effect `04xy` a vibrato.
+- Six voices on two SIDs: export and import of GoatTracker Stereo and GTUltra songs (`.sng` with six order lists), SID-Wizard `.sws` modules and CheeseCutter stereo songs (revision 129, with a driver of the stereo editor). `sidwave convert` writes a six-channel file for a score with more than three voices; `--voices 3` keeps a song for one SID. Before, the exporters wrote the first three voices of the first SID, and stereo CheeseCutter files were refused.
+
+### Changed
+
+- A score with `samples` can be written as a SID file. The file is an RSID, because samples need the interrupts of a real C64. Before, `compile -o tune.sid` refused such a score, and the local engine played it without its samples.
+- An unknown language version is refused with the advice to use 1.8.
+- `Sf2ImportReport.losses` holds typed losses next to sentences (`Array<string | TypedLoss>`).
+- For a target without drums (`sidwave convert` to CheeseCutter, SID-Wizard, SID Factory II and Furnace), a drum voice is kept only when no pitched voice needs its place.
+
+### Fixed
+
+- Import of GoatTracker, CheeseCutter and SID Factory II songs: a song whose effect variants need more than 255 instruments is imported with fewer variants. The larger wavetables of this release would have let such a song pass the first limit and fail at this one.
+- In 1.8, `hard_restart.wave: none` also drops the waveform when a wavetable step with `gate: false` ended the note before the restart. A 1.7 score keeps its bytes and with them the waveform.
+- SID-Wizard vibrato depth: the export wrote and the import read about twice the depth that the SID-Wizard player plays.
+- SID-Wizard export: a track without a voice had only an end mark, and the player read patterns from memory outside the module. It has empty patterns now.
+- Furnace export: high pass and band pass were exchanged in the instrument flags; filter type and resonance changes inside a filter table are written as macros.
+- Furnace import: macro steps are converted from module ticks to player calls when the two rates differ.
+
 ## 0.13.0 - 2026-12-12
 
 This release reads only SIDWave 1.7. The language versions 1.0 to 1.6 are retired; `npm i sidwave@0.12.1` installs the last release that reads them. No 1.7 behaviour changes.

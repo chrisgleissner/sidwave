@@ -33,12 +33,12 @@ ${timeline}
 const grooveScore = (entries, instrument) => score({ instrument }).replace(/groove: .*? \} \} \}/, `groove: [${entries}] } } }`);
 const at = (path, message) => new RegExp(`at ${path.replace(/[$.[\]]/g, "\\$&")}: ${message}`);
 
-test("a score without player features records none, and only version 1.7 is accepted", () => {
+test("a score without player features records none, and only versions 1.7 and 1.8 are accepted", () => {
   const doc = parseSidwave(score());
   assert.equal(doc.version, "1.7");
   assert.equal(doc.features16, undefined);
   assert.equal(parseSidwave(score().replace('"1.7"', "1.7")).version, "1.7");
-  assert.throws(() => parseSidwave(score({ version: "1.8" })), /unsupported version "?1\.8"?; use 1\.7/);
+  assert.throws(() => parseSidwave(score({ version: "1.9" })), /unsupported version "?1\.9"?; use 1\.8/);
 });
 
 // One document per construct: each is recorded in features16 with the path of its first use.
@@ -82,11 +82,11 @@ test("reserved keys are rejected", () => {
   const reserved = /is reserved for a later SIDWave version/;
   const cases = [
     [score({ instrument: "{ wavetable: [{ wave: saw, set: { adsr: [0, 0, 0, 0] } }] }" }), "$.instruments.lead.wavetable[0].set"],
-    [score({ instrument: "{ detune: 3 }" }), "$.instruments.lead.detune"],
     [score({ instrument: "{ keytrack: true }" }), "$.instruments.lead.keytrack"],
     [score({ extra: "player: { soft_start: false }\nglobal_table: { sid: 2, steps: [{ d415: 1 }] }" }), "$.global_table.sid"],
     [score({ extra: "global_table: { steps: [{ d415: 1 }] }", timeline: "songs:\n  - { name: s, timeline: [{ bars: 1, layers: { v1: a } }] }" }), "$.global_table"],
   ];
+  assert.throws(() => parseSidwave(score({ instrument: "{ detune: 3 }" })), /\$\.instruments\.lead\.detune: .* sidwave: 1\.8/);
   for (const [text, path] of cases) {
     assert.throws(() => parseSidwave(text), (error) => error.path === path && reserved.test(error.message), path);
   }
@@ -585,7 +585,6 @@ test("the schema accepts the table, track and frame-grid forms and rejects their
   assert.ok(schemaErrors(SCHEMA, { ...YAML.parse(score({ timeline: "tracks: { v1: { play: a } }" })), timeline: [{ bars: 1, layers: { v1: "a" } }] }).length > 0);
   assert.ok(schemaErrors(SCHEMA, YAML.parse(grooveScore('C4, { note: "~" }'))).length > 0);
   assert.ok(schemaErrors(SCHEMA, YAML.parse(grooveScore('C4, { note: E4, set: { volume: 3 } }'))).length > 0);
-  assert.ok(schemaErrors(SCHEMA, YAML.parse(score({ instrument: "{ detune: 3 }" }))).length > 0);
   for (const key of ["tableRef", "setFields", "tempoGrid", "track", "filterType", "jump"]) assert.ok(SCHEMA.$defs[key], key);
 });
 
@@ -664,7 +663,6 @@ test("the parser and the schema agree on the construct forms", () => {
     ["tracks key V1", score({ timeline: "tracks: { V1: { play: a } }" })],
     ["tie token _ with set", grooveScore('C4, { note: "_", set: { volume: 3 } }')],
     ["tie without set", grooveScore('C4, { note: "~" }')],
-    ["tie with set and len", grooveScore('C4, { note: "~", len: 2, set: { volume: 1 } }')],
     ["new note with set", grooveScore("C4, { note: E4, set: { volume: 3 } }")],
     ["empty set", grooveScore('C4, { note: "~", set: {} }')],
     ["set.vibrato without rate", grooveScore('C4, { note: "~", set: { vibrato: { depth: 1 } } }')],
@@ -682,7 +680,6 @@ test("the parser and the schema agree on the construct forms", () => {
     ["grid frames 0", top("{ frames: [0] }")],
     ["grid with to", top("{ frames: [6], to: 120 }")],
     ["17 grid frames", top(`{ frames: [${Array(17).fill(6)}] }`)],
-    ["reserved detune", score({ instrument: "{ detune: 3 }" })],
     ["table jump with other fields", score({ instrument: "{ filtertable: [{ cutoff: 9 }, { jump: 0, cutoff: 3 }] }" })],
     ["table reference with step", score({ instrument: "{ wavetable: { use: base, step: 1 } }" }).replace("instruments:\n", "instruments:\n  base: { wavetable: [{ wave: saw }, { wave: tri }] }\n")],
     ["wavetable note hold", score({ instrument: "{ wavetable: [{ note: hold, wave: pulse }] }" })],
@@ -695,7 +692,7 @@ test("the parser and the schema agree on the construct forms", () => {
     if (parsed !== (errors.length === 0)) disagreements.push(`${name}: parser ${parsed ? "accepts" : "rejects"}, schema ${errors.length ? `rejects (${errors[0]})` : "accepts"}`);
   }
   assert.deepEqual(disagreements, []);
-  assert.ok(cases.length >= 78, `${cases.length} cases`);
+  assert.ok(cases.length >= 76, `${cases.length} cases`);
 });
 
 /** The committed scores: examples, game examples and test fixtures, without libraries. */

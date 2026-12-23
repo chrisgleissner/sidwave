@@ -7,7 +7,7 @@
 
 import { noteNameToMidi, parseSidwave, type ParsedSidwave, type SidwaveRegisterTable } from "../../sidwave.js";
 import {
-  arrangeSidwave, mantissaShift, SIDWAVE_HARD_RESTART_FRAMES,
+  arrangeSidwave, mantissaShift, restartWaveName, SIDWAVE_HARD_RESTART_FRAMES,
   type Arrangement, type Instrument,
 } from "../../sidwaveCompiler.js";
 import { resolveCutoff } from "../../sidwaveFilterModel.js";
@@ -198,7 +198,7 @@ function hardRestartOf(inst: Instrument): InstrumentProgram["hardRestart"] {
   // Without a restart entry the stream uses OP.HARDRESTART: SIDWAVE_HARD_RESTART_FRAMES calls of gate-off with ADSR 0.
   if (!r) return { calls: SIDWAVE_HARD_RESTART_FRAMES, adsr: [0, 0, 0, 0], test: false };
   if (!r.frames) return "none";
-  return { calls: r.frames, adsr: [r.ad >> 4, r.ad & 15, r.sr >> 4, r.sr & 15], test: r.test, ...(r.silent ? { wave: "none" } : {}) };
+  return { calls: r.frames, adsr: [r.ad >> 4, r.ad & 15, r.sr >> 4, r.sr & 15], test: r.test, ...(r.silent ? { wave: "none" } : r.wave ? { wave: restartWaveName(r.wave) } : {}) };
 }
 
 function waveStep(row: Definition, calls: number): WaveStep {
@@ -352,6 +352,7 @@ function registerTable(
     ...(loopGroup >= 0 ? { loop: loopGroup } : {}),
     reset: table.reset !== false,
     ...(table.wrap ? { wrap: true } : {}),
+    ...(table.continue ? { continue: true } : {}),
   };
 }
 

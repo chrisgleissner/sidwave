@@ -206,7 +206,7 @@ function hardRestart(restart: InstrumentProgram["hardRestart"], w: Writer): Reco
   const out: Record<string, unknown> = { frames };
   if (restart.adsr.some((value) => value !== 0)) out.adsr = restart.adsr.map((value, i) => nibble(value, `hardRestart.adsr[${i}]`, w));
   if (restart.test) out.test = true;
-  if (restart.wave === "none") out.wave = "none";
+  if (restart.wave !== undefined) out.wave = restart.wave;
   return out;
 }
 
@@ -420,6 +420,7 @@ function registerTable<S extends PulseStep | FilterStep>(table: TableProgram<S>,
       if (kind !== "pulse") w.lose("value", `${kind}.wrap`, "only pulse tables wrap; wrap is left out");
       else out.wrap = true;
     }
+    if (table.continue && kind === "pulse") out.continue = true;
     return out;
   };
   const shared = sharedTable(table, kind, kind === "pulse" ? "pulsetable" : "filtertable", w, write, mapping);

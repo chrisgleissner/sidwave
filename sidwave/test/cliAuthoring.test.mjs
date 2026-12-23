@@ -277,11 +277,14 @@ test("the default transform check finds effects that do not fit below $D000, alt
 test("the default transform check finds instrument tables that are too long in total, although the streams are small", () => {
   const message = (fn) => { try { fn(); } catch (e) { return e.message; } return undefined; };
   for (const [table, step] of [["wavetable", { wave: "tri" }], ["pulsetable", { set: 1000, frames: 1 }], ["filtertable", { cutoff: 100, frames: 1 }]]) {
-    const score = YAML.parse(fs.readFileSync(path.join(packageRoot, "data", "sound", "examples", "learn", "05_arpeggios_and_vibrato.yaml"), "utf8"));
-    for (const name of ["arp", "solo"]) score.instruments[name][table] = Array.from({ length: 130 }, () => ({ ...step }));
+    // Seventeen instruments with 250 different steps each.
+    const names = Array.from({ length: 17 }, (_, i) => `t${i}`);
+    const steps = (i) => Array.from({ length: 250 }, (_, k) => (table === "wavetable" ? { ...step, reg: 1000 + i * 250 + k } : table === "pulsetable" ? { ...step, set: 100 + ((i * 37 + k * (i + 1)) % 3900) } : { ...step, cutoff: (i * 7 + k * (i + 1)) % 2000 }));
+    const score = { sidwave: "1.7", tempo: 120, instruments: Object.fromEntries(names.map((name, i) => [name, { waveform: "pulse", [table]: steps(i) }])),
+      voices: [{ id: 1, patterns: { a: { length: 1, groove: names.map((name) => `C4@${name}`) } } }], timeline: [{ bars: 5, layers: { v1: "a" } }] };
     const text = formatSidwave(YAML.stringify(score));
     const long = message(() => compileSidwaveToPrg(parseSidwave(text), { loop: false }));
-    assert.match(long, new RegExp(`${table} data exceeds 255 steps`));
+    assert.match(long, new RegExp(`${table} data exceeds 4080 steps`));
     assert.equal(message(() => checkSidwaveCompiles(parseSidwave(text), { loop: false })), long);
     assert.throws(() => setTempo(text, { bpm: 120 }), /does not compile/);
   }

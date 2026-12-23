@@ -32,7 +32,7 @@ test("a typical file converts in under 1 s of CPU time and the largest bound inp
   console.log(`# cpu convert wall_of_sid.yaml (27 voices, 4177 notes) -> midi: ${large.seconds.toFixed(3)} s`);
   assert.ok(large.seconds < 3, `used ${large.seconds} s`);
   const reduce = await cpu(() => convert(fs.readFileSync(path.join(fixtures, "sidwave-1.2/wall_of_sid.yaml")), { to: "goattracker", inputName: "wall_of_sid.yaml" }));
-  console.log(`# cpu convert wall_of_sid.yaml -> goattracker (24 voices dropped): ${reduce.seconds.toFixed(3)} s`);
+  console.log(`# cpu convert wall_of_sid.yaml -> goattracker (21 voices dropped): ${reduce.seconds.toFixed(3)} s`);
   assert.ok(reduce.seconds < 3, `used ${reduce.seconds} s`);
-  assert.equal(reduce.out.plan.dropped.length, 24);
+  assert.equal(reduce.out.plan.dropped.length, 21, "a stereo song keeps six of the 27 voices");
 });

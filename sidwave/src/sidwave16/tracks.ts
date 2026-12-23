@@ -4,6 +4,7 @@
 // SIDWave 1.6 compile: per-voice order lists (spec §3.6).
 
 import { SidwaveValidationError, patternBeats, sectionBarBeats, type FilterModSpec, type ParsedSidwave, type Sidwave16Feature, type SidwaveTimelineSection, type SidwaveTrack, type SidwaveVoice } from "../sidwave.js";
+import { globalTablesOf } from "../sidwave18/packedGlobalTable.js";
 import type { Arrangement, InstrumentPool } from "../sidwaveCompiler.js";
 import { makeTimelineClock, type TimelineClock } from "../sidwaveForm.js";
 import type { SidwaveFindings } from "../sidwaveLint.js";
@@ -173,8 +174,11 @@ export function arrangeTracks(doc: ParsedSidwave, context: TrackArrangeContext):
     ...(doc.player?.idleWrites === false ? { idleSilent: true } : {}),
     ...(doc.player?.idleWrites === "control" ? { idleControl: true } : {}),
     ...(doc.player?.start ? { startSteps: doc.player.start } : {}),
+    ...(doc.player?.steadyWrites ? { steadyWrites: true } : {}),
+    ...(doc.player?.gateFirst ? { gateFirst: doc.player.gateFirst } : {}),
+    ...(doc.version === "1.8" ? { compactColumns: true } : {}),
     ...(doc.player?.init ? { initWrites: doc.player.init } : {}),
-    ...(doc.globalTable ? { globalTable: doc.globalTable } : {}),
+    ...globalTablesOf(doc),
   };
   return result;
 }

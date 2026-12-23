@@ -221,7 +221,8 @@ test("player options and a global table carry over to a tracks arrangement", () 
   assert.ok(withPlayer("player: { idle_writes: control }").idleControl);
   assert.ok(withPlayer("player: { soft_start: false }").softVolume === false);
   const table = withPlayer("global_table:\n  loop: 0\n  steps:\n    - { calls: 4, d415: 3 }");
-  assert.ok(table.globalTable);
+  assert.equal(table.globalTables.length, 1);
+  assert.deepEqual(table.globalTables[0].table.registers, [0x15]);
   // A global filter envelope applies to the voices that it names and to no other.
   const env = withPlayer("global_fx: { filter_env: { type: lowpass, cutoff_base: 800, resonance: 8, voices: [1] } }");
   assert.ok(env.chips[0].filter.used);
@@ -366,4 +367,11 @@ test("a play-once PRG ends after the longest first pass and keeps the shorter vo
   const doc = parseSidwave(three);
   const once = compileSidwaveToPrg(doc, { loop: false });
   assert.equal(once.totalFrames, 5 * BAR);
+});
+
+test("tuning applies to a score with tracks from version 1.8 on; the output of a 1.7 score stays the same", () => {
+  const tuned = (version) => arrangeSidwave(parseSidwave(`${three.replace('"1.7"', `"${version}"`)}tuning: { cents: 0, registers: { C3: 2345 } }\n`)).noteTable;
+  assert.equal(tuned("1.7"), undefined);
+  assert.equal(tuned("1.8").length, 96);
+  assert.equal(tuned("1.8")[36], 2345);
 });

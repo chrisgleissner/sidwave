@@ -98,7 +98,7 @@ test("container, driver and data errors say what is wrong", () => {
   assert.throws(() => parseSf2(noId), /0x1337/);
   assert.throws(() => parseSf2(good.subarray(0, 60)), Sf2Error);
   assert.throws(() => parseSf2(Buffer.alloc(1_000_001)), /limit/);
-  assert.throws(() => importSf2(sf2File({ tracks: [[[0, 0]], [[0, 0]], [[0, 0]]], major: 14 })), /driver 14\.00; only drivers 11\.00 to 11\.05/);
+  assert.throws(() => importSf2(sf2File({ tracks: [[[0, 0]], [[0, 0]], [[0, 0]]], major: 17 })), /driver 17\.00; only drivers 11\.00 to 11\.05/);
   assert.throws(() => importSf2(good, { song: 2 }), /does not exist; the file has 1/);
   assert.throws(() => importSf2(sf2File({ tracks: [[[0, 5]], [[0, 0]], [[0, 0]]], sequences: { 5: new Uint8Array(256).fill(0x30) } })), (e) => e instanceof Sf2Error && /sequence 5 has no end marker/.test(e.message));
   const tall = sf2File({ tracks: [[[0, 1]], [[0, 0]], [[0, 0]]] });
@@ -432,6 +432,21 @@ test("differential: the exported song in the driver against the compiled score",
   console.log(`# export: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)} (of ${diff.agree.both.join('/')} calls with both gates on), best shift ${diff.agree.bestShift}, F-diff ${JSON.stringify(diff.fdiffClasses)}`);
   assert.ok(Math.abs(diff.agree.bestShift - STARTUP_CALLS) <= 1);
   assert.ok(diff.agree.gate[0] >= 0.8 && diff.agree.gate[1] >= 0.8, fmt(diff.agree.gate));
+  assert.ok(diff.agree.pitch[0] >= 0.9 && diff.agree.pitch[1] >= 0.9, fmt(diff.agree.pitch));
+});
+
+/** Slides in register units, up and down, which the player executes as a command on the row of each note. */
+const SLIDE_SCORE = yaml.stringify({
+  sidwave: 1.7, title: "Slide", tempo: 125.3114,
+  instruments: { up: { waveform: "pulse", adsr: [0, 4, 12, 3], pulse_width: 0.5, slide: { add: 24 } }, down: { waveform: "sawtooth", adsr: [0, 5, 12, 3], slide: { add: -60 } } },
+  voices: [{ id: 1, instrument: "up", patterns: { a: { length: 1, bars: 1, groove: "C4 E4 G4 E4" } } }, { id: 2, instrument: "down", patterns: { r: { length: 2, bars: 1, groove: "C5 G5" } } }],
+  timeline: [{ section: "one", bars: 4, layers: { v1: "a", v2: "r" } }],
+});
+
+test("differential: a slide in register units moves the frequency in the driver as in the compiled score", { skip: reason }, async () => {
+  const result = exportSf2(parseSidwave(SLIDE_SCORE), { driver: fs.readFileSync(path.join(MUSIC, "Driver 11 Test - Tie Notes.sf2")) });
+  const diff = await compareSids(compileScoreToSid(SLIDE_SCORE), psidFromSf2(result.bytes, 0), 6, STARTUP_CALLS);
+  console.log(`# slide export: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)}, best shift ${diff.agree.bestShift}`);
   assert.ok(diff.agree.pitch[0] >= 0.9 && diff.agree.pitch[1] >= 0.9, fmt(diff.agree.pitch));
 });
 

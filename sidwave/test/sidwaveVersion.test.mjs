@@ -1,4 +1,4 @@
-// The language version: this release reads only `sidwave: 1.7`. Every retired version, a missing header and the 1.0
+// The language version: this release reads `sidwave: 1.7` and `sidwave: 1.8`. Every retired version, a missing header and the 1.0
 // `song` block are rejected with a message that names 1.7 and the last release that reads the retired versions.
 import test from "#test/runner";
 import assert from "#test/assert";
@@ -19,7 +19,9 @@ test("the version constants name 1.7, the retired versions 1.0 to 1.6 and releas
   assert.equal(SIDWAVE_LAST_RELEASE_FOR_RETIRED, "0.12.1");
 });
 
-test("sidwave: 1.7 parses, as a number and as a string", () => {
+test("sidwave: 1.7 and 1.8 parse, as a number and as a string", () => {
+  assert.equal(parseSidwave(`sidwave: 1.8\n${body}`).version, "1.8");
+  assert.equal(parseSidwave(`sidwave: "1.8"\n${body}`).version, "1.8");
   assert.equal(parseSidwave(`sidwave: 1.7\n${body}`).version, "1.7");
   assert.equal(parseSidwave(`sidwave: "1.7"\n${body}`).version, "1.7");
 });
@@ -28,7 +30,7 @@ test("each retired version is rejected with a message that names 1.7 and sidwave
   for (const version of ["1", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "\"1.6\""]) {
     assert.throws(() => parseSidwave(`sidwave: ${version}\n${body}`), (err) => {
       assert.match(err.message, /\$\.sidwave/);
-      assert.match(err.message, /is retired; this release reads only sidwave: 1\.7/);
+      assert.match(err.message, /is retired; this release reads sidwave: 1\.7 and 1\.8/);
       assert.match(err.message, /sidwave 0\.12\.1 from npm/);
       return true;
     }, version);
@@ -41,13 +43,13 @@ test("a 1.2 to 1.6 score is told to change its header; a 1.0 or 1.1 score is tol
 });
 
 test("a missing header, an unknown version and the 1.0 song block are rejected", () => {
-  assert.throws(() => parseSidwave(body), /missing language version; a score starts with sidwave: 1\.7/);
-  assert.throws(() => parseSidwave(`sidwave: 1.8\n${body}`), /unsupported version 1\.8; use 1\.7/);
-  assert.throws(() => parseSidwave(`sidwave: 2\n${body}`), /unsupported version 2; use 1\.7/);
+  assert.throws(() => parseSidwave(body), /missing language version; a score starts with sidwave: 1\.8/);
+  assert.throws(() => parseSidwave(`sidwave: 1.9\n${body}`), /unsupported version 1\.9; use 1\.8/);
+  assert.throws(() => parseSidwave(`sidwave: 2\n${body}`), /unsupported version 2; use 1\.8/);
   assert.throws(() => parseSidwave("song: { title: T, tempo: 120 }\nvoices: []\n"), /'song' block of SIDWave 1\.0 is retired/);
 });
 
-test("an imported library must declare sidwave: 1.7", () => {
+test("an imported library must declare sidwave: 1.7 or 1.8", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sidwave-version-"));
   try {
     const library = (version) => `sidwave: ${version}\nlibrary: { name: kit, version: 1.0.0, licence: CC0-1.0, provenance: { author: test, source: original, created: 2026-12-12 } }\ninstruments:\n  k: { waveform: noise, adsr: [0, 4, 0, 0] }\n`;
@@ -56,16 +58,21 @@ test("an imported library must declare sidwave: 1.7", () => {
     fs.writeFileSync(file, score);
     fs.writeFileSync(path.join(dir, "kit.yaml"), library("1.7"));
     assert.equal(parseSidwave(score, confinedReadOptions(dir, [], file)).version, "1.7");
+    // The version of the score decides which fields it may use, those of its libraries included.
+    const newer = library("1.8").replace("waveform: noise,", "waveform: noise, detune: 5,");
+    fs.writeFileSync(path.join(dir, "kit.yaml"), newer);
+    assert.equal(parseSidwave(score.replace("1.7", "1.8"), confinedReadOptions(dir, [], file)).version, "1.8");
+    assert.throws(() => parseSidwave(score, confinedReadOptions(dir, [], file)), /detune.*sidwave: 1\.8/);
     fs.writeFileSync(path.join(dir, "kit.yaml"), library("1.4"));
-    assert.throws(() => parseSidwave(score, confinedReadOptions(dir, [], file)), /\$\.sidwave: SIDWave 1\.4 is retired; this release reads only sidwave: 1\.7/);
+    assert.throws(() => parseSidwave(score, confinedReadOptions(dir, [], file)), /\$\.sidwave: SIDWave 1\.4 is retired; this release reads sidwave: 1\.7 and 1\.8/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("the schema accepts only version 1.7", () => {
-  assert.deepEqual(schema.properties.sidwave.enum, [1.7, "1.7"]);
-  assert.deepEqual(schema.$defs.libraryFile.properties.sidwave.enum, [1.7, "1.7"]);
+test("the schema accepts the versions 1.7 and 1.8", () => {
+  assert.deepEqual(schema.properties.sidwave.enum, [1.7, "1.7", 1.8, "1.8"]);
+  assert.deepEqual(schema.$defs.libraryFile.properties.sidwave.enum, [1.7, "1.7", 1.8, "1.8"]);
 });
 
 test("the schema and the parser accept the same keys at the top level, in a voice and in an instrument", () => {

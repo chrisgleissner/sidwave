@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { readPcmFile, renderSynth, resamplePcm, synthesizeSample, SAMPLE_KITS, type SidwaveReadOptions } from "./sidwavePcm.js";
 import { isRestToken, isTieToken, noteNameToMidi, sectionBarBeats, SidwaveValidationError, type ParsedSidwave, type SidwavePattern } from "./sidwave.js";
-import { timelinePatternPasses, type TimelineClock } from "./sidwaveForm.js";
+import { entryFrame, timelinePatternPasses, type TimelineClock } from "./sidwaveForm.js";
 
 /** Ticks per second of the sampler's rate counter. */
 export const SAMPLER_CLOCK = 6_250_000;
@@ -488,7 +488,7 @@ export function samplerHits(doc: ParsedSidwave, clock: TimelineClock): SamplerHi
           if (beat >= entry.endBeat - EPSILON) break;
           const at = `${base} (pattern ${pass.pattern}, item ${k + 1})`;
           const token = typeof item === "string" ? item : typeof object?.note === "string" ? object.note : undefined;
-          if (typeof item === "string" && isTieToken(item)) {
+          if (token !== undefined && isTieToken(token)) {
             if (last) last.noteEnd = clock.frameAt(Math.min(entry.endBeat, beat + span), true);
           } else if (!(typeof item === "string" && isRestToken(item)) && !(object && typeof object.note === "string" && isRestToken(object.note))) {
             const reference = (object?.inst as string | undefined) ?? voice.instrument;
@@ -526,7 +526,7 @@ export function samplerHits(doc: ParsedSidwave, clock: TimelineClock): SamplerHi
             const volume = typeof vol === "number" ? vol : Math.min(63, Math.round(instrument.volume * level / 15 * accent));
             const slot = voice.pool.length === 1 ? 0 : Math.floor(4 * (beat + origin) + 0.001) % voice.pool.length;
             const hit: SamplerHit = {
-              scoreVoice: voice.id, voice: voice.pool[(slot + voice.pool.length) % voice.pool.length]!, frame: clock.frameAt(beat, true),
+              scoreVoice: voice.id, voice: voice.pool[(slot + voice.pool.length) % voice.pool.length]!, frame: entryFrame(clock, beat, item),
               noteEnd: clock.frameAt(Math.min(entry.endBeat, beat + span), true), beat, instrument, def, ...(note === undefined ? {} : { note }),
               divider, cents, volume: typeof vol === "object" ? vol.from : volume,
               pan: typeof pan === "number" ? pan : typeof pan === "object" ? pan.from : instrument.pan,

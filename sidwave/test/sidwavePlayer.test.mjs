@@ -1545,7 +1545,10 @@ test("CIA2 digi NMI uses the timer clock independently and preserves each SID's 
   for (let i = 2; i <= compiled.totalFrames; i++) cpu.call(irq);
   assert.deepEqual([...mem.slice(0x0318, 0x031a)], [0, 0xfe], "one-shot playback restores the previous NMI vector");
   assert.equal(mem[0xdd0e], 0);
-  assert.throws(() => compileSidwaveToSid(parseSidwave(score), compiled.prg), /CIA2 NMI digi samples require standalone PRG/);
+  const { sid } = compileSidwaveToSid(parseSidwave(score), compiled.prg);
+  assert.equal(sid.toString("latin1", 0, 4), "RSID", "a SID file with samples is an RSID, which runs the interrupts of the PRG");
+  assert.equal(sid.readUInt16BE(10), compiled.entryAddress);
+  assert.equal(sid.readUInt16BE(12), 0);
 });
 
 test("CIA2 plays original kick, snare and clap sample data, including page crossings at 8 kHz", () => {
@@ -1714,7 +1717,7 @@ for (const { name } of SIDWAVE_EXAMPLES) {
     assert.ok(compiled.warnings.every((warning) => !/Sawtooth level/i.test(warning)), compiled.warnings.join("\n"));
     assertDocumentedTechniques(techniques, doc, arrangement);
     if (doc.samples) {
-      assert.throws(() => compileSidwaveToSid(doc, compiled.prg), /NMI digi samples require standalone PRG/);
+      assert.equal(compileSidwaveToSid(doc, compiled.prg).sid.toString("latin1", 0, 4), "RSID");
     } else if (doc.sids.length <= 3) {
       const { sid } = compileSidwaveToSid(doc, compiled.prg);
       assert.equal(sid.readUInt16BE(4), doc.sids.length + 1);

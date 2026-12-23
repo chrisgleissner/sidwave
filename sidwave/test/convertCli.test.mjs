@@ -36,18 +36,26 @@ test("convert detects the input by content and takes the target from the output 
   assert.match(result.out, /chain: read:goattracker > normalise > plan:midi > write:midi/);
 });
 
+/** 600 bars of sixteenth notes: 150 patterns of 64 rows, more than the 124 that an SID-Wizard orderlist holds. */
+const longScore = `sidwave: 1.7
+title: Long
+tempo: 125.3114
+instruments: { a: { waveform: pulse, pulse_width: 0.5, adsr: [0, 4, 8, 3] } }
+voices: [{ id: 1, instrument: a, patterns: { p: { length: 0.25, bars: 1, groove: "C4 D4 E4 F4 G4 A4 B4 C5 C4 D4 E4 F4 G4 A4 B4 C5" } } }]
+timeline: [{ section: one, bars: 600, layers: { v1: p } }]
+`;
+
 test("SID-Wizard orderlist capacity exits 5 and writes no output", async () => {
   const dir = tmp();
-  copy(dir, path.join(fixtures, "convert", "chamber-waltz.mid"));
-  const result = await run(["convert", "chamber-waltz.mid", "out.swm"], dir);
+  fs.writeFileSync(path.join(dir, "long.yaml"), longScore);
+  const result = await run(["convert", "long.yaml", "out.swm"], dir);
   assert.equal(result.code, 5);
   assert.match(result.err, /orderlist holds 124/);
   assert.equal(fs.existsSync(path.join(dir, "out.swm")), false);
 });
 
 test("convert() rejects with InterchangeLimitError for the SID-Wizard orderlist capacity", async () => {
-  const bytes = fs.readFileSync(path.join(fixtures, "convert", "chamber-waltz.mid"));
-  await assert.rejects(() => convert(bytes, { to: "swm" }), (error) => error instanceof InterchangeLimitError && /orderlist holds 124/.test(error.message));
+  await assert.rejects(() => convert(Buffer.from(longScore), { from: "sidwave", to: "swm" }), (error) => error instanceof InterchangeLimitError && /orderlist holds 124/.test(error.message));
 });
 
 test("the default output is <stem>.<ext>; an existing file is never overwritten without --force", async () => {
@@ -142,20 +150,20 @@ test("--dry-run writes nothing; --strict exits 1 on a lost loss and writes nothi
   assert.equal(dry.code, 0);
   assert.equal(fs.existsSync(path.join(dir, "out.mid")), false);
   assert.match(dry.out, /dry run, would write .*out\.mid; nothing written/);
-  // Five voices to GoatTracker: two voices are lost.
+  // Five voices to a GoatTracker song for one SID: two voices are lost.
   const five = copy(dir, score("sidwave-1.2/title_fanfare.yaml"), "fanfare.yaml");
   assert.ok(fs.existsSync(five));
-  const strict = await run(["convert", "fanfare.yaml", "out.sng", "--strict"], dir);
+  const strict = await run(["convert", "fanfare.yaml", "out.sng", "--voices", "3", "--strict"], dir);
   assert.equal(strict.code, 1);
   assert.equal(fs.existsSync(path.join(dir, "out.sng")), false);
   assert.match(strict.out, /voices\.dropped/);
   assert.match(strict.out, /nothing was written/);
-  const json = JSON.parse((await run(["convert", "fanfare.yaml", "out.sng", "--strict", "--json"], dir)).out);
+  const json = JSON.parse((await run(["convert", "fanfare.yaml", "out.sng", "--voices", "3", "--strict", "--json"], dir)).out);
   assert.equal(json.ok, false);
   assert.equal(json.result.strictFailed, true);
   assert.deepEqual(json.result.plan.dropped.length, 2);
   // Without --strict the conversion is written and the drop list is reported.
-  const lenient = await run(["convert", "fanfare.yaml", "out.sng"], dir);
+  const lenient = await run(["convert", "fanfare.yaml", "out.sng", "--voices", "3"], dir);
   assert.equal(lenient.code, 0);
   assert.match(lenient.out, /voices dropped: v\d, v\d/);
   assert.ok(fs.existsSync(path.join(dir, "out.sng")));

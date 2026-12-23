@@ -58,6 +58,7 @@ export function schemaValidator(root, start = root) {
         case "additionalProperties":
           if (isObject) for (const key of Object.keys(value)) if (!(schema.properties && key in schema.properties)) errors.push(...sub(arg, value[key], `${path}.${key}`));
           break;
+        case "multipleOf": if (typeof value === "number" && !Number.isInteger(value / arg)) fail(`multipleOf ${arg}`); break;
         case "propertyNames": if (isObject) for (const key of Object.keys(value)) errors.push(...sub(arg, key, `${path}.${key}`)); break;
         case "dependentRequired": if (isObject) for (const [key, needs] of Object.entries(arg)) if (key in value) for (const need of needs) if (!(need in value)) fail(`dependentRequired ${need}`); break;
         case "dependentSchemas": if (isObject) for (const [key, s] of Object.entries(arg)) if (key in value) errors.push(...sub(s)); break;

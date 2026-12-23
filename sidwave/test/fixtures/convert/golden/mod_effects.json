@@ -809,7 +809,7 @@
    "available": true,
    "waveform": {
     "agreement": 0.963,
-    "compared": 802
+    "compared": 801
    },
    "pulse": {
     "agreement": 1,
@@ -819,7 +819,7 @@
     "agreement": 1,
     "compared": 0
    },
-   "calls": 802,
+   "calls": 801,
    "notes": {
     "matched": 24,
     "referenceUnmatched": 0,
@@ -871,24 +871,10 @@
    },
    {
     "stage": "write",
-    "code": "rows.one-call",
-    "severity": "info",
-    "count": 1,
-    "message": "Rows are one player call long (note starts and ends fall on odd calls): the module is correct but large and uses the fastest tempo."
-   },
-   {
-    "stage": "write",
-    "code": "tempo.folded",
-    "severity": "approx",
-    "count": 2,
-    "message": "2 tempo changes are not exported; the module has one tempo (the beat is not a whole number of rows and the note times do not fit a finer grid)."
-   },
-   {
-    "stage": "write",
     "code": "tempo.quantised",
-    "severity": "approx",
-    "count": 1,
-    "message": "The tempo of the score does not fit a row of a whole number of player calls with every note start on a row line, so the module's rows follow the note times and its tempo differs from the score's."
+    "severity": "info",
+    "count": 2,
+    "message": "2 tempo change(s) are written as tempo commands at the start of a pattern on every track."
    },
    {
     "stage": "write",

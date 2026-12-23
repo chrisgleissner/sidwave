@@ -17,9 +17,9 @@ const EXPECTED = {
   filterSweep: ["state_exact", []],
   sync: ["state_exact", ["pitch"]],
   ring: ["state_exact", ["pitch"]],
-  multispeed: ["different", ["instrument_budget", "wavetable"]],
-  multispeed9: ["compile_failed", ["instrument_budget", "wavetable"]],
-  twoSids: ["different", ["instrument_budget", "pitch"]],
+  multispeed: ["different", ["instrument_budget", "pitch", "wavetable"]],
+  multispeed9: ["compile_failed", ["pitch", "wavetable"]],
+  twoSids: ["state_exact", ["pitch"]],
   testBit: ["state_exact", ["pitch"]],
   // The register-state comparison pairs calls by time, so a different number of calls is no call-count mismatch there.
   nmiSampler: ["different", ["non_periodic_writes", "pitch"]],

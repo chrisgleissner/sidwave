@@ -123,8 +123,9 @@ test("container errors say what is wrong", () => {
   assert.throws(() => parseCheeseCutter(ctFile(Buffer.alloc(1000))), /at least/);
   const old = smallSong(); old[65536] = 5;
   assert.throws(() => parseCheeseCutter(ctFile(old)), /older/);
-  const stereo = smallSong(); stereo[65536] = 130;
-  assert.throws(() => parseCheeseCutter(ctFile(stereo)), /stereo/);
+  // Revisions above 128 are stereo songs (interchangeStereo.test.mjs); 128 itself is neither.
+  const between = smallSong(); between[65536] = 128;
+  assert.throws(() => parseCheeseCutter(ctFile(between)), /revision 128/);
   const bomb = Buffer.concat([Buffer.from("CC2"), deflateSync(Buffer.alloc(50_000_000), { level: 9 })]);
   assert.ok(bomb.length < 100_000);
   assert.throws(() => parseCheeseCutter(bomb), /inflates to more than/);
@@ -365,18 +366,36 @@ test("differential: wavetable programs of an exported score play on the same cal
   assert.ok(diff.agree.pitch[0] >= 0.85 && diff.agree.pitch[1] >= 0.9, fmt(diff.agree.pitch));
 });
 
+/** Slides in register units, up and down, which the player executes as a command on the row of each note. */
+const SLIDE_SCORE = yaml.stringify({
+  sidwave: 1.7, title: "Slide", tempo: 125.3114,
+  instruments: { up: { waveform: "pulse", adsr: [0, 4, 12, 3], pulse_width: 0.5, slide: { add: 24 } }, down: { waveform: "sawtooth", adsr: [0, 5, 12, 3], slide: { add: -60 } } },
+  voices: [{ id: 1, instrument: "up", patterns: { a: { length: 1, bars: 1, groove: "C4 E4 G4 E4" } } }, { id: 2, instrument: "down", patterns: { r: { length: 2, bars: 1, groove: "C5 G5" } } }],
+  timeline: [{ section: "one", bars: 4, layers: { v1: "a", v2: "r" } }],
+});
+
+test("differential: a slide in register units moves the frequency in the player as in the compiled score", { skip: reason }, async () => {
+  const driver = fs.readFileSync(path.join(TUNES, fs.readdirSync(TUNES).filter((f) => f.endsWith(".ct")).sort()[0]));
+  const result = exportCheeseCutter(parseSidwave(SLIDE_SCORE), { driver });
+  const diff = await compareSids(compileScoreToSid(SLIDE_SCORE), psidFromCt(result.bytes, 0), 6, STARTUP_CALLS);
+  console.log(`# slide export: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)}, best shift ${diff.agree.bestShift}`);
+  assert.ok(diff.agree.pitch[0] >= 0.9 && diff.agree.pitch[1] >= 0.9, fmt(diff.agree.pitch));
+});
+
 test("differential: each example song exported with itself as driver, in its player, against the imported score", { skip: reason }, async () => {
   const rows = [];
   for (const file of fs.readdirSync(TUNES).filter((f) => f.endsWith(".ct")).sort()) {
     const bytes = fs.readFileSync(path.join(TUNES, file));
-    const first = importCheeseCutter(bytes);
+    // The chords of this song give more wave programs than the 255 rows of a CheeseCutter table hold, so an export has to drop
+    // some of them. This test measures the exporter on scores that fit, so it reads the song without its chords.
+    const first = importCheeseCutter(bytes, file === "abaddon-starfish.ct" ? { chords: false } : {});
     if (first.report.multiplier > 1) continue;
     const exported = exportCheeseCutter(parseSidwave(first.yaml), { driver: bytes });
     const diff = await compareSids(compileScoreToSid(first.yaml), psidFromCt(exported.bytes, 0), 8, STARTUP_CALLS);
     console.log(`# export of ${file}: gate ${fmt(diff.agree.gate)}, note ${fmt(diff.agree.pitch)} (of ${diff.agree.both.join('/')} calls with both gates on), best shift ${diff.agree.bestShift}`);
     rows.push({ name: file, gate: diff.agree.gate, note: diff.agree.pitch, both: diff.agree.both });
   }
-  const summary = assertQuality(rows, { songs: 12, gateVoice: 0.62, gateSong: 0.87, gateMedian: 0.992, noteSong: 0.85, noteMedian: 0.97 });
+  const summary = assertQuality(rows, { songs: 12, gateVoice: 0.896, gateSong: 0.954, gateMedian: 0.992, noteSong: 0.854, noteMedian: 0.969 });
   console.log(`# cheesecutter export quality: ${rows.length} songs, gate median ${summary.gateMedian.toFixed(3)}, note median ${summary.noteMedian.toFixed(3)} over ${summary.noteVoices} voices`);
 });
 
@@ -491,4 +510,11 @@ test("vibrato, chord and slide commands on held notes play the same pitch again 
   const withVibrato = Object.values(doc.instruments).filter((i) => i.vibrato);
   assert.ok(withVibrato.length >= 2, "both vibrato commands make an instrument variant");
   assert.ok(result.report.voices[0].legato >= 3, "each command on a held note is a legato note on its variant");
+});
+
+test("the chords of a song that needs more than 255 wavetable steps are imported", { skip: !haveTunes ? reason : undefined }, () => {
+  const bytes = fs.readFileSync(path.join(TUNES, "abaddon-starfish.ct"));
+  const result = importCheeseCutter(bytes);
+  assert.ok(!result.report.losses.some((loss) => /Chord commands are not imported/.test(loss)), result.report.losses.join("\n"));
+  assert.ok(Object.keys(yaml.parse(result.yaml).instruments).length > Object.keys(yaml.parse(importCheeseCutter(bytes, { chords: false }).yaml).instruments).length);
 });

@@ -29,7 +29,7 @@ export interface FurnaceExportResult {
 const PATTERN_LENGTHS = [64, 32, 16];
 const BITS: Record<string, number> = { triangle: 1, tri: 1, saw: 2, pulse: 4, noise: 8 };
 /** Furnace macro numbers on the C64 chip. */
-const MACRO = { arpeggio: 1, duty: 2, wave: 3, cutoff: 8 } as const;
+const MACRO = { arpeggio: 1, duty: 2, wave: 3, cutoff: 8, filterMode: 5, resonance: 6 } as const;
 
 /** The table values per player call: pulse width or cutoff, from the start value and the steps (an add applies on every call of its step). */
 function simulate(steps: Array<{ calls: number; set?: number; cutoff?: number; add?: number; cadence?: number }>, start: number, limit: number, wrap: boolean): { values: number[]; startOf: number[] } {
@@ -145,7 +145,7 @@ export function exportFurnace(doc: ParsedSidwave, options: EventExportOptions = 
       if (pulse) {
         count.jumps += pulse.droppedJumps;
         const sim = simulate(pulse.steps.map((step) => ({ calls: step.calls, ...(step.set === undefined ? { add: perCall(step) } : { set: step.set }) })), inst.pulseWidth, inst.pulse?.wrap ? 4095 : 4094, inst.pulse?.wrap === true);
-        if ((pulse.steps as PulseStep[]).some((step) => (step.cadence ?? 1) > 1)) count.rounded++;
+        if (pulse.continue || (pulse.steps as PulseStep[]).some((step) => (step.cadence ?? 1) > 1)) count.rounded++;
         duty = sim.values[0] ?? duty;
         flags1 |= 0x80;
         macros.push(macroOf(MACRO.duty, sim.values, pulse.loop === undefined ? undefined : sim.startOf[pulse.loop], ticksPerCall, 2));
@@ -160,9 +160,19 @@ export function exportFurnace(doc: ParsedSidwave, options: EventExportOptions = 
         const type = ((filter.steps as FilterStep[]).find((step) => step.type !== undefined)?.type ?? 0x10) >> 4;
         const resonance = (filter.steps as FilterStep[]).find((step) => step.resonance !== undefined)?.resonance ?? 0;
         flags1 |= 0x10 | 0x40;
-        flags2 |= 0x10 | (type & 7);
+        // The flag byte has low, high and band pass in bits 0, 1 and 2; the SID register and the filter mode macro have low, band and high.
+        flags2 |= 0x10 | (type & 1) | ((type & 2) << 1) | ((type & 4) >> 1);
         cutoffRes = ((sim.values[0] ?? 0) & 0xfff) | ((resonance & 15) << 12);
-        macros.push(macroOf(MACRO.cutoff, sim.values, filter.loop === undefined ? undefined : sim.startOf[filter.loop], ticksPerCall, 2));
+        const loopCall = filter.loop === undefined ? undefined : sim.startOf[filter.loop];
+        macros.push(macroOf(MACRO.cutoff, sim.values, loopCall, ticksPerCall, 2));
+        // A type or resonance that changes inside the table takes a macro of its own.
+        const held = (read: (step: FilterStep) => number | undefined, start: number): number[] => {
+          let value = start;
+          return (filter.steps as FilterStep[]).flatMap((step) => { value = read(step) ?? value; return Array.from({ length: Math.max(1, step.calls) }, () => value); });
+        };
+        const types = held((step) => (step.type === undefined ? undefined : (step.type >> 4) & 7), type), resonances = held((step) => step.resonance, resonance);
+        if (types.some((v) => v !== types[0])) macros.push(macroOf(MACRO.filterMode, types, loopCall, ticksPerCall, 1));
+        if (resonances.some((v) => v !== resonances[0])) macros.push(macroOf(MACRO.resonance, resonances, loopCall, ticksPerCall, 1));
       } else if (inst.filterRoute.filtered) count.filterRouteOnly++;
       if (inst.slide && !wave?.slide) count.slides++; else if (inst.slide) count.slidesWritten++;
     }

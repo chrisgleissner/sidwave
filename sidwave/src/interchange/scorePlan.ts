@@ -6,7 +6,7 @@
 
 import type { ParsedSidwave } from "../sidwave.js";
 import { songDoc } from "../sidwaveSongs.js";
-import { exportEvents, type EventExportOptions, type ExportedScore } from "./events.js";
+import { exportEvents, type EventExportOptions, type ExportedScore, type ExportedVoice } from "./events.js";
 import type { Loss } from "./loss.js";
 
 /** What a target format can store. Used by the plan to decide what to reduce and what to report. */
@@ -74,6 +74,25 @@ export interface ScorePlanResult {
 
 const pluralise = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+const byWeight = (ranked: VoiceRank[]): VoiceRank[] => [...ranked].sort((a, b) => b.weight - a.weight || ranked.indexOf(a) - ranked.indexOf(b));
+
+/**
+ * The voices with notes in score order, each with its weight (notes x pitch range); `kept` marks the `limit` heaviest. With `drumsLast`
+ * a drum voice is kept only when no pitched voice needs its place: for a target without drums, which plays its hits as pitched notes.
+ */
+export function rankVoices(voices: ExportedVoice[], limit: number, drumsLast = false): VoiceRank[] {
+  const ranked: VoiceRank[] = voices.filter((v) => v.notes.length > 0).map((v) => {
+    let low = Infinity, high = -Infinity;
+    for (const n of v.notes) { low = Math.min(low, n.pitch); high = Math.max(high, n.pitch); }
+    const range = high - low + 1;
+    return { id: v.id, ...(v.name ? { name: v.name } : {}), notes: v.notes.length, range, weight: v.notes.length * range, kept: true };
+  });
+  const drums = new Set(drumsLast ? voices.filter((v) => v.kind !== "pitched").map((v) => v.id) : []);
+  const order = byWeight(ranked).sort((a, b) => Number(drums.has(a.id)) - Number(drums.has(b.id)));
+  for (const v of order.slice(limit)) v.kept = false;
+  return ranked;
+}
+
 /**
  * Ranks the voices of the selected song by notes x pitch range, keeps the best ones up to the limit and reports what
  * is dropped or folded. The ranking is deterministic: ties keep the voice that comes first in the score.
@@ -85,19 +104,13 @@ export function planScore(doc: ParsedSidwave, caps: TargetCaps, options: PlanOpt
   const losses: Loss[] = [];
   const view = doc.songs ? songDoc(doc, song) : doc;
 
-  const ranked: VoiceRank[] = score.voices.filter((v) => v.notes.length > 0).map((v) => {
-    let low = Infinity, high = -Infinity;
-    for (const n of v.notes) { low = Math.min(low, n.pitch); high = Math.max(high, n.pitch); }
-    const range = high - low + 1;
-    return { id: v.id, ...(v.name ? { name: v.name } : {}), notes: v.notes.length, range, weight: v.notes.length * range, kept: true };
-  });
   const limits = [caps.maxVoices, options.voices].filter((n): n is number => n !== undefined);
   const limit = limits.length ? Math.min(...limits) : Infinity;
+  const ranked = rankVoices(score.voices, limit, caps.drumHits === false);
   let exportOptions: EventExportOptions = { song, source: score };
   const dropped: number[] = [];
   if (ranked.length > limit) {
-    const order = [...ranked].sort((a, b) => b.weight - a.weight || ranked.indexOf(a) - ranked.indexOf(b));
-    for (const v of order.slice(limit)) { v.kept = false; dropped.push(v.id); }
+    dropped.push(...byWeight(ranked).filter((v) => !v.kept).map((v) => v.id));
     const keep = ranked.filter((v) => v.kept).map((v) => v.id);
     exportOptions = { song, source: score, voiceIds: keep };
     const lostNotes = ranked.filter((v) => !v.kept).reduce((sum, v) => sum + v.notes, 0);

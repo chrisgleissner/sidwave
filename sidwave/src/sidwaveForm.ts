@@ -21,13 +21,15 @@ export function makeTimelineClock(doc: ParsedSidwave, fps: number) {
     const endBeat = beat + bars * meter;
     for (let b = 1; b <= bars; b++) barStarts.push(startBeat + b * meter);
     beat = endBeat;
-    const tempo = typeof section.tempo === "number" ? section.tempo : doc.song.tempo;
+    const tempo = typeof section.tempo === "number" ? section.tempo : section.tempo?.from ?? doc.song.tempo;
     const slope = typeof section.tempo === "object" ? (section.tempo.to - tempo) / (section.bars * meter) : 0;
     const origin = seconds;
     // Integrate seconds per beat against a tempo that is linear in beat position.
+    const holds = sectionHolds(doc, section, startBeat, endBeat, meter);
     const at = (beat: number) => origin + (slope
       ? 60 * Math.log1p(slope * (beat - startBeat) / tempo) / slope
-      : 60 * (beat - startBeat) / tempo);
+      : 60 * (beat - startBeat) / tempo)
+      + holds.reduce((sum, hold) => beat >= hold.beat - EPSILON ? sum + 60 * hold.beats / (tempo + slope * (hold.beat - startBeat)) : sum, 0);
     seconds = at(endBeat);
     sections.push({ index, section, startBeat, endBeat, at, startTime: origin, endTime: seconds, endTempo: tempo + slope * (endBeat - startBeat) });
     bar += bars;
@@ -70,7 +72,46 @@ export function makeTimelineClock(doc: ParsedSidwave, fps: number) {
     loopFrame: doc.loopTo === undefined ? undefined : frameAt(sections[doc.loopTo]!.startBeat) };
 }
 
+/** The fermatas of one timeline entry: at `beat` every voice waits for `beats`. The longest of simultaneous ones counts. */
+function sectionHolds(doc: ParsedSidwave, section: SidwaveTimelineSection, start: number, end: number, meter: number): Array<{ beat: number; beats: number }> {
+  const holds: Array<{ beat: number; beats: number }> = [];
+  const owners = [...doc.voices.map((voice) => ({ key: `v${voice.id}`, patterns: voice.patterns ?? {} })),
+    ...(doc.digiVoices ?? []).map((digi) => ({ key: digi.id, patterns: digi.patterns }))];
+  for (const { key, patterns } of owners) {
+    const ref = section.layers[key];
+    if (ref === undefined || !Object.values(patterns).some((pattern) => "groove" in pattern && pattern.groove.some((entry) => typeof entry === "object" && "fermata" in entry))) continue;
+    for (const pass of timelinePatternPasses(ref, patterns, start, end, meter, `$.timeline.layers.${key}`)) {
+      const pattern = pass.pattern ? patterns[pass.pattern]! : undefined;
+      if (!pattern || !("groove" in pattern)) continue;
+      let beat = pass.beat;
+      for (const entry of pattern.groove) {
+        const beats = typeof entry === "object" && "fermata" in entry ? entry.fermata : undefined;
+        if (beat >= end - EPSILON) break;
+        beat += typeof entry === "object" ? Number(entry.len ?? pattern.length ?? 1) : pattern.length ?? 1;
+        if (beats === undefined) continue;
+        const at = Math.min(beat, end);
+        const same = holds.find((hold) => Math.abs(hold.beat - at) < EPSILON);
+        if (same) same.beats = Math.max(same.beats, beats);
+        else holds.push({ beat: at, beats });
+      }
+    }
+  }
+  return holds;
+}
+
 export type TimelineClock = ReturnType<typeof makeTimelineClock>;
+
+/**
+ * The player call on which a groove entry starts. Swing of the pattern or voice (`late_beats`) replaces the swing of the
+ * section, and `late` moves the entry by player calls. An entry does not move before the start or the loop target.
+ */
+export function entryFrame(clock: Pick<TimelineClock, "frameAt" | "loopFrame">, beat: number, entry: unknown): number {
+  const { late, late_beats: lateBeats } = (typeof entry === "object" && entry !== null ? entry : {}) as { late?: number; late_beats?: number };
+  const place = lateBeats === undefined ? clock.frameAt(beat, true) : clock.frameAt(beat + lateBeats, false);
+  if (!late) return place;
+  const loop = clock.loopFrame ?? 0;
+  return Math.max(place >= loop ? loop : 0, place + late);
+}
 
 /** Shared by pitched and PCM tracks, with absolute beat positions for every pass. */
 export function* timelinePatternPasses(ref: string, patterns: Record<string, SidwavePattern>, start: number,
@@ -125,7 +166,7 @@ export function digiTriggers(doc: ParsedSidwave, clock: TimelineClock): Array<{ 
           if (beat >= entry.endBeat - EPSILON) break;
           const inst = typeof item === "object" && "inst" in item ? item.inst : undefined;
           if (inst?.startsWith("sample:")) {
-            out.push({ chip: digi.chip, name: inst.slice(7), beat, frame: clock.frameAt(beat, true), path });
+            out.push({ chip: digi.chip, name: inst.slice(7), beat, frame: entryFrame(clock, beat, item), path });
           }
           beat += span;
         }

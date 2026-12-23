@@ -118,7 +118,7 @@ off. A rest or a silent note still writes the frequency.
 **Design.** `player: { idle_writes: false }` makes the player skip the frequency registers of a voice until it has an
 instrument, that is, until the voice has played its first note. The default is `true`, which keeps the 1.4 bytes. Recovery
 emits `false` when a voice's registers stay unwritten until its first note. The field belongs to the `player` object, which
-accepts only `soft_start`, `idle_writes`, `start` and `init`; any other key is an error.
+accepts only `soft_start`, `idle_writes`, `steady_writes` (1.8), `start` and `init`; any other key is an error.
 
 **Rejected alternative.** Initialising the registers of idle voices from the score. That adds a start-up write per voice for
 no musical content, and a tune that never writes them still differs.

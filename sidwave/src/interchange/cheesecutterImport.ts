@@ -7,7 +7,7 @@
 
 import { midiToNoteName } from "../sidwave.js";
 import { maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
-import { CT, CheeseCutterError, ctFrequencyTable, parseCheeseCutter, subtuneCount, type CtSong } from "./cheesecutter.js";
+import { CT, CheeseCutterError, ctFrequencyTable, ctSongCount, isStereoCt, parseCheeseCutter, songOrderLists, type CtSong } from "./cheesecutter.js";
 import { ignoredInstrumentChanges, needsCompile, resolveMotion, type GridCell, type GridVoice } from "./gridScore.js";
 import { bestFrameGrid, trackerSongToScore, type TrackerOrderEntry, type TrackerRow, type TrackerTempo, type TrackerVoice } from "./trackerScore.js";
 
@@ -306,7 +306,7 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   const mode = options.mode ?? (song.clock === 0 ? "PAL" : "NTSC");
   const fps = sidwaveFrameRate(mode);
   const maxRows = options.maxRows ?? 100_000;
-  const songs = subtuneCount(song);
+  const songs = ctSongCount(song);
   const songNumber = options.song ?? 1;
   if (!Number.isInteger(songNumber) || songNumber < 1) throw new RangeError("song must be a positive integer");
   if (songs === 0) throw new CheeseCutterError("the file has no subtune with data");
@@ -317,7 +317,7 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   const m = song.multiplier;
   if (m > 4) throw new CheeseCutterError(`the song runs the player ${m} times per frame; SIDWave supports up to 4`);
 
-  const walked = song.orderLists[songNumber - 1]!.map((list, v) => walkOrderList(song, list, maxRows, v));
+  const walked = songOrderLists(song, songNumber - 1).lists.map((list, v) => walkOrderList(song, list, maxRows, v));
   const loops = walked.flatMap((w, v) => (w.loopEntry >= 0 ? [{ voice: v + 1, entry: w.loopEntry }] : []));
 
   // Ticks: each row starts at the tick after the previous row ends, per voice.
@@ -331,8 +331,8 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   // Speed per tick: the song speed, changed by speed commands ($F1..$FF); a speed below 2 reads the speed list from the chord table.
   const chord = song.pointers[CT.OFS.chordNotes]!;
   const speedCmds = new Map<number, number>();
-  for (const voice of [2, 1, 0]) for (const p of placed[voice]!) if (p.row.cmd >= 0xf0 && (p.row.cmd & 15) !== 0) speedCmds.set(p.tick, p.row.cmd & 15);
-  let speed = song.speeds[songNumber - 1]!, speedsub = 0;
+  for (const rows of [...placed].reverse()) for (const p of rows) if (p.row.cmd >= 0xf0 && (p.row.cmd & 15) !== 0) speedCmds.set(p.tick, p.row.cmd & 15);
+  let speed = songOrderLists(song, songNumber - 1).speed, speedsub = 0;
   const initialSpeed = speed;
   const framesPerTick: number[] = [];
   let changes = 0, alternating = false;
@@ -416,7 +416,7 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
   const patternNames = new Map<string, string>();
   const versionsOf = new Map<number, number>();
   const trackerVoices: TrackerVoice[] = [];
-  for (let v = 0; v < 3; v++) {
+  for (let v = 0; v < walked.length; v++) {
     const w = walked[v]!;
     const order: TrackerOrderEntry[] = [];
     const entryStart: number[] = [];
@@ -579,14 +579,14 @@ export function importCheeseCutter(bytes: Uint8Array, options: CheeseCutterImpor
       header: [`Imported from a CheeseCutter 2.x song file (revision ${song.version}) by SIDWave.`, `One pattern row is one sequence row (${rowsPerBeat} rows per beat); see the import report for what was approximated or dropped.`,
         ...(song.release ? [`Release text of the source: ${song.release}`] : [])],
       validate: options.validate === false ? false : needsCompile([{ name: "all", cells: Object.values(patterns).flat() }], defs) ? true : "parse",
-      ...(tuning ? { extra: { tuning: { registers: tuning } } } : {}),
+      extra: { ...(isStereoCt(song) ? { sids: [{ id: "sid1", address: "$D400" }, { id: "sid2", address: "$D420" }] } : {}), ...(tuning ? { tuning: { registers: tuning } } : {}) },
     });
     yaml = built.yaml;
     for (const loss of built.losses) losses.push(loss.message);
   } catch (error) {
-    if (error instanceof Error && /exceeds 255 steps/.test(error.message) && options.chords !== false && [...variants.values()].some((v) => v.chord !== undefined)) {
+    if (error instanceof Error && /data exceeds \d+ steps|more than \d+ distinct voice/.test(error.message) && options.chords !== false && [...variants.values()].some((v) => v.chord !== undefined)) {
       const again = importCheeseCutter(bytes, { ...options, chords: false });
-      again.report.losses.unshift("Chord commands are not imported: the chord variants of the instruments exceed the 255 wavetable steps SIDWave allows in one score.");
+      again.report.losses.unshift("Chord commands are not imported: the chord variants of the instruments exceed the wavetable steps SIDWave allows in one score.");
       return again;
     }
     throw error;

@@ -84,7 +84,10 @@ export interface TrackerScore {
 }
 
 /** Beats per bar that a timeline tries, with the metre each one is written as. */
-const METRES: ReadonlyArray<[number, string]> = [[4, "4/4"], [3, "3/4"], [2, "2/4"]];
+type Metre = readonly [beats: number, text: string];
+const METRES: readonly Metre[] = [[4, "4/4"], [3, "3/4"], [2, "2/4"]];
+/** The metres of single entries in a song without a common metre. */
+const ENTRY_METRES: readonly Metre[] = [...METRES, [5, "5/4"], [3.5, "7/8"]];
 const whole = (value: number): boolean => Math.abs(value - Math.round(value)) < 1e-9;
 const shift = (semitones: number): string => (semitones > 0 ? `+${semitones}` : semitones < 0 ? String(semitones) : "");
 const sameTempo = (a: TrackerTempo, b: TrackerTempo): boolean => a.rowBeats === b.rowBeats && a.framesPerRow.join() === b.framesPerRow.join();
@@ -210,7 +213,7 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
 
   const metre = alignedMetre(song, voiceTempos, rowsOf);
   if (metre) {
-    const [beatsPerBar, sig] = metre;
+    const sig = metre[0]![1];
     const sections: Record<string, Record<string, unknown>> = {};
     const names = new Map<string, string>();
     const timeline: string[] = [];
@@ -220,8 +223,8 @@ export function trackerSongToScore(song: TrackerSong, options: TrackerScoreOptio
       const entries = song.voices.map((voice) => voice.order[i]!);
       const common = mostCommonTranspose(entries.map((e) => e.transpose));
       const layers = Object.fromEntries(entries.map((e, k) => [`v${k + 1}`, `${e.pattern}${shift(e.transpose - common)}`]));
-      const bars = Math.round((rowsOf(lead) * vt.start.rowBeats) / beatsPerBar);
-      const own = sameTempo(vt.at[i]!, song.tempo) ? {} : { tempo: tempoValue(tempoOf(vt.at[i]!)) };
+      const bars = Math.round((rowsOf(lead) * vt.start.rowBeats) / metre[i]![0]);
+      const own = { ...(metre[i]![1] === sig ? {} : { meter: metre[i]![1] }), ...(sameTempo(vt.at[i]!, song.tempo) ? {} : { tempo: tempoValue(tempoOf(vt.at[i]!)) }) };
       const key = JSON.stringify([bars, own, layers]);
       let name = names.get(key);
       if (!name) {
@@ -299,12 +302,12 @@ function voiceTempo(song: TrackerSong, voice: TrackerVoice, k: number, patterns:
 }
 
 /**
- * The metre `[beats per bar, text]` of a timeline for the song, or undefined when the voices do not share one order
+ * The metre `[beats per bar, text]` of each timeline entry of the song, or undefined when the voices do not share one order
  * structure (entries, repeats, pattern lengths, tempos and loop point), when a pattern length is not a whole number of
- * bars of one metre, or when an entry with a frame grid of n counts is not a multiple of n rows (a frame grid restarts
+ * bars of one metre (of any metre, when the tempo changes), or when an entry with a frame grid of n counts is not a multiple of n rows (a frame grid restarts
  * at every timeline entry).
  */
-function alignedMetre(song: TrackerSong, tempos: VoiceTempo[], rowsOf: (entry: TrackerOrderEntry) => number): [number, string] | undefined {
+function alignedMetre(song: TrackerSong, tempos: VoiceTempo[], rowsOf: (entry: TrackerOrderEntry) => number): Metre[] | undefined {
   const [first, ...others] = song.voices;
   const t0 = tempos[0]!;
   for (const [n, voice] of others.entries()) {
@@ -315,7 +318,13 @@ function alignedMetre(song: TrackerSong, tempos: VoiceTempo[], rowsOf: (entry: T
   const rows = first!.order.map(rowsOf);
   const gridLength = (i: number) => t0.at[i]!.framesPerRow.length;
   if (rows.some((n, i) => n % gridLength(i) !== 0)) return undefined;
-  return METRES.find(([beats]) => rows.every((n) => whole((n * t0.start.rowBeats) / beats)));
+  const fits = (n: number, [beats]: Metre): boolean => whole((n * t0.start.rowBeats) / beats);
+  const common = METRES.find((m) => rows.every((n) => fits(n, m)));
+  if (common) return rows.map(() => common);
+  // Entries with metres of their own only for a song whose tempo changes: tracks would lose the changes, and without them tracks read better.
+  if (t0.at.every((t) => sameTempo(t, t0.start))) return undefined;
+  const own = rows.map((n) => ENTRY_METRES.find((m) => fits(n, m)));
+  return own.every((m) => m !== undefined) ? own : undefined;
 }
 
 /** A voice definition with the patterns of its order list under their own names; the most common instrument and level are the voice defaults. */

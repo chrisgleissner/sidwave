@@ -39,6 +39,32 @@ export function parseLcov(text, packageDir) {
   return files;
 }
 
+/**
+ * One line table per file from the tables of all shards, each line with its highest count.
+ *
+ * For a function that never runs, Bun lists every source line, also the inner lines of a template literal such as
+ * assembly text. For a function that runs, it lists only lines with code. A line without a hit is therefore dropped when
+ * another shard ran the code around it, i.e. its nearest listed lines before and after have hits, and did not list it.
+ * A line of a branch that no test takes is listed with 0 in every shard and stays.
+ */
+export function mergeShards(shards) {
+  const merged = new Map();
+  for (const files of shards) for (const [rel, lines] of files) {
+    const target = merged.get(rel) ?? merged.set(rel, new Map()).get(rel);
+    for (const [no, hits] of lines) target.set(no, Math.max(target.get(no) ?? 0, hits));
+  }
+  for (const [rel, lines] of merged) {
+    const tables = shards.flatMap((files) => files.has(rel) ? [files.get(rel)] : []).map((table) => ({ table, listed: [...table.keys()].sort((a, b) => a - b) }));
+    const isText = (no) => tables.some(({ table, listed }) => {
+      if (table.has(no)) return false;
+      const next = listed.findIndex((other) => other > no);
+      return next > 0 && table.get(listed[next - 1]) > 0 && table.get(listed[next]) > 0;
+    });
+    for (const [no, hits] of [...lines]) if (hits === 0 && isText(no)) lines.delete(no);
+  }
+  return merged;
+}
+
 export function codeLinesOnly(files, packageDir) {
   const result = new Map();
   for (const [rel, lines] of files) {
@@ -142,18 +168,14 @@ export function coverPackage(packageDir) {
   fs.rmSync(outDir, { recursive: true, force: true });
   const bun = process.env.C64BRIDGE_BUN_BIN || "bun";
   const tests = listTests(packageDir);
-  const merged = new Map();
+  const shards = [];
   for (let i = 0; i < tests.length; i += SHARD_SIZE) {
     const shard = path.join(outDir, `shard-${i / SHARD_SIZE}`);
     const run = spawnSync(bun, ["test", "--coverage", "--coverage-reporter=lcov", `--coverage-dir=${shard}`, ...tests.slice(i, i + SHARD_SIZE)], { cwd: packageDir, stdio: "inherit", env: process.env });
     if (run.status !== 0) throw new Error(`bun test failed in ${packageDir} (exit ${run.status})`);
-    const files = parseLcov(fs.readFileSync(path.join(shard, "lcov.info"), "utf8"), packageDir);
-    for (const [rel, lines] of files) {
-      const target = merged.get(rel) ?? merged.set(rel, new Map()).get(rel);
-      for (const [no, hits] of lines) target.set(no, Math.max(target.get(no) ?? 0, hits));
-    }
+    shards.push(parseLcov(fs.readFileSync(path.join(shard, "lcov.info"), "utf8"), packageDir));
   }
-  const codeLines = codeLinesOnly(merged, packageDir);
+  const codeLines = codeLinesOnly(mergeShards(shards), packageDir);
   const branches = minimumBranches === undefined ? new Map() : measureBranches(packageDir, outDir);
   fs.writeFileSync(path.join(outDir, "lcov.info"), formatLcov(codeLines, packageDir, packagesRoot, branches));
   const summary = summarise(codeLines);

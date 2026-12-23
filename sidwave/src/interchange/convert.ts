@@ -179,7 +179,9 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
   const events: ExportedScore = rangeToUsage(() => exportEvents(doc, { song: song0 }));
   const eventsMs = now() - eventsStart;
   const planStart = now();
-  const plan = planScore(doc, target.caps, { song: song0, ...(options.voices === undefined ? {} : { voices: options.voices }) }, events);
+  const driverVoices = options.driver && target.driverVoices?.(options.driver);
+  const caps = driverVoices ? { ...target.caps, maxVoices: driverVoices } : target.caps;
+  const plan = planScore(doc, caps, { song: song0, ...(options.voices === undefined ? {} : { voices: options.voices }) }, events);
   const planMs = now() - planStart;
 
   // Write.
@@ -226,7 +228,7 @@ export async function convert(bytes: Uint8Array, options: ConvertOptions = {}): 
 function defaultsOf(options: ConvertOptions, source: FormatDefinition, target: FormatDefinition): Record<string, string | number> {
   const d: Record<string, string | number> = {};
   if (options.song === undefined) d.song = 1;
-  if (options.voices === undefined) d.voices = target.caps.maxVoices ?? "all";
+  if (options.voices === undefined) d.voices = (target.driverVoices && options.driver && target.driverVoices(options.driver)) || (target.caps.maxVoices ?? "all");
   if (options.grid === undefined && (source.id === "midi" || source.id === "musicxml")) d.grid = 0.25;
   if (options.mode === undefined) d.mode = "PAL";
   if (options.model === undefined && target.id === "wav") d.model = "6581";

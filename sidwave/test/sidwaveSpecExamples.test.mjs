@@ -115,8 +115,8 @@ test("the examples of the specification use every field of the schema", () => {
 // one word.
 const ALIASES = new Set([...Object.values(SIDWAVE_WAVEFORM_ALIASES), ...SIDWAVE_REST_TOKENS.slice(1), ...SIDWAVE_TIE_TOKENS.slice(1)]);
 const SELECTORS = new Set(["c64u", "u64", "u2plus", "u2", "u2plusl", "ultisid8", "ultisid8+sockets", "narrow", "embed"]);
-// The schema of this release still lists the retired versions 1.0 to 1.6; the examples declare 1.7 only.
-const RETIRED = (where, value) => where === "$.sidwave" && value !== "1.7";
+// The versions are values of the header, not features.
+const RETIRED = (where, value) => where === "$.sidwave" && !["1.7", "1.8"].includes(value);
 
 test("the examples of the specification use every enumerated value of the schema", () => {
   const { values } = schemaFeatures();

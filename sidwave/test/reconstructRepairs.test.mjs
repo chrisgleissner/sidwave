@@ -109,20 +109,20 @@ test("exact note registers: a score with tuning.registers round trips with the s
 });
 
 /** Registers of a hand-built player trace: eighty notes, each with its own pulse width sequence, so that every note is a different program. */
-function distinctProgramsTrace() {
+function distinctProgramsTrace(notes = 80) {
   const records = [];
   const period = 19_656;
   let call = 0;
   const write = (reg, value, offset = 0) => records.push(0, reg, value, call * period + offset);
   for (let reg = 0; reg < 25; reg++) write(reg, 0, reg);
   call++;
-  for (let note = 0; note < 80; note++) {
+  for (let note = 0; note < notes; note++) {
     const midi = 48 + (note % 24);
     const reg = Math.round((440 * 2 ** ((midi - 69) / 12) * 16_777_216) / 985_248);
     for (let c = 0; c < 12; c++, call++) {
       write(0, reg & 255, 0);
       write(1, reg >> 8, 10);
-      const pw = 300 + note * 17 + c * (3 + (note % 7));
+      const pw = 300 + note * 9 + c * (3 + (note % 7));
       write(2, pw & 255, 20);
       write(3, pw >> 8, 30);
       write(4, c < 8 ? 0x41 : 0x40, 40);
@@ -134,13 +134,13 @@ function distinctProgramsTrace() {
   return { records: Float64Array.from(records), calls: call };
 }
 
-test("more than 63 distinct instrument programs recover to a score that compiles (instrument budget)", () => {
-  const { records, calls } = distinctProgramsTrace();
+test("more than 255 distinct instrument programs recover to a score that compiles (instrument budget)", () => {
+  const { records, calls } = distinctProgramsTrace(400);
   const ir = buildIr(records, { clock: "PAL", horizonCycles: (calls + 1) * 19_656, originCycle: 0 });
   const recovered = recoverScore(ir, {});
   assert.ok(recovered.unsupported.some((u) => u.kind === "instrument_budget"), JSON.stringify(recovered.unsupported.map((u) => u.kind)));
   const doc = parseSidwave(recovered.text);
-  assert.ok(Object.keys(doc.instruments).length <= 63);
+  assert.ok(Object.keys(doc.instruments).length <= 255);
   compileSidwaveBytes(doc, { format: "sid", loop: true });
 });
 
