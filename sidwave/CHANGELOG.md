@@ -24,6 +24,7 @@ SIDWave 1.8 adds the constructs that current SID players use and shorter ways to
 - `replica` names the voice and both rates when a difference in the sound comes from a voice whose pitch or waveform one of the tunes changes more often.
 - A score that does not fit in memory stores the lengths of its wavetable steps in the compact wavetable also when it has more than 255 different steps. Each step then takes one byte instead of two.
 - Recovery keeps the level of samples that a tune turns down with the envelope of their voice.
+- Recovery keeps the pitch steps of a drum that play while the restart of the next note has begun.
 - Recovery keeps every step of a fast pitch sweep that a voice plays with the gate off and a release of 0. It left out steps of less than a semitone.
 - Recovery puts the distances of `call_spacing` at the right calls when the score begins with `player.start`.
 - `replica` counts a note that starts less than a millisecond behind the last sample of its voice. It reported such a note as missing.

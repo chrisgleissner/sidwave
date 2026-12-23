@@ -1081,6 +1081,24 @@ function segmentTrack(track: Track, tune: TuningSpec, clockHz: number, speed: nu
 }
 
 /**
+ * The wavetable of a note runs on during the restart of the next one. When the pitch of a note moves until the restart and
+ * goes on moving in it, the program of the note gets these steps too. A pitch that changes in the restart alone is usually
+ * that of the next note, and would make a new instrument for every interval.
+ */
+function movesInRestart(segs: NoteSegment[], track: Track, tune: TuningSpec, clockHz: number): void {
+  for (const [i, seg] of segs.entries()) {
+    const next = segs[i + 1], calls = seg.program.length, end = seg.start + calls;
+    if (!next || seg.phantom || seg.lead || next.phantom || calls < 2 || !next.restart.calls || end !== next.start - next.restart.calls) continue;
+    const { add: _add, ...last } = seg.program[calls - 1]!;
+    if (last.slide || track.freq[end - 1] === track.freq[end - 2]) continue;
+    for (let k = end; k < next.start && !(track.ctl[k]! & 9) && (track.ctl[k]! & 0xf6) === (track.ctl[end - 1]! & 0xf6) && track.freq[k] !== track.freq[k - 1]; k++) {
+      seg.program.push({ ...last });
+    }
+    if (seg.program.length > calls) markPitchSteps(seg, track, tune, clockHz, calls);
+  }
+}
+
+/**
  * Cuts the notes of a voice where one instrument cannot play on: at a change of ADSR inside the note, where a table would
  * need more than its 255 steps, and at the longest note of the language. The parts after the first continue the note.
  * `grid` is a length in calls that the parts keep to where the place is free, so that the rows of a pattern stay long.
@@ -1264,9 +1282,10 @@ function matchesVibrato(ft: number, up: [number, number], down: [number, number]
  * (slides and vibrato of any shape). The choice depends only on earlier calls, so a shorter note of the same instrument
  * gets the start of the same steps.
  */
-function markPitchSteps(seg: NoteSegment, track: Track, tune: TuningSpec, clockHz: number): void {
-  let slope = 0;
+function markPitchSteps(seg: NoteSegment, track: Track, tune: TuningSpec, clockHz: number, from = 0): void {
+  let slope = from ? seg.program[from - 1]!.add ?? 0 : 0;
   for (const [i, call] of seg.program.entries()) {
+    if (i < from) continue;
     const k = seg.start + i;
     const freq = track.freq[k]!;
     const change = i ? freq - track.freq[k - 1]! : 0;
@@ -2513,6 +2532,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
   const ended = !!options.audible && ir.horizonCycles - ir.calls[ir.calls.length - 1]!.startCycle > ir.clockHz / 2;
   let segsByTrack = used.map((t) => segmentTrack(t, tune, ir.clockHz, speed, maxSidwaveMidi(system), gaps, leading.has(t), options.audible, grid.speed, ended));
   if (options.audible) segsByTrack = segsByTrack.map((segs, i) => continueNotes(segs, used[i]!, callsPerBeat / 4, MAX_NOTE_BEATS * callsPerBeat));
+  if (options.audible) segsByTrack.forEach((segs, i) => movesInRestart(segs, used[i]!, tune, ir.clockHz));
   // A note longer than MAX_NOTE_BEATS is cut, so that every pattern stays within the 64-beat limit of the language.
   for (const segs of segsByTrack) {
     for (const seg of segs) {
