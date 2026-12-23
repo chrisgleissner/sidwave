@@ -15,6 +15,7 @@ import { compareTimelines } from "../src/replica/differences.js";
 import { buildTimeline } from "../src/replica/timeline.js";
 import { loudness, perceivedDifference } from "../src/replica/hearing.js";
 import { compareFlutter } from "../src/replica/flutter.js";
+import { fasterVoice, stepsOf } from "../src/replica/changes.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -621,4 +622,42 @@ test("the same high note on two chips is not a difference when only the time bet
   const late = await run(program(80, 0x20), program(80, 0x20, true));
   assert.ok(late.score < 100);
   assert.equal(late.groups[0].voice, 4);
+});
+
+test("a voice that one tune changes more often is found with its number of steps", () => {
+  // Voice 2 of the second SID: 20 steps in the original and 10 in the replica. Voice 1 is the same in both.
+  const trace = (every) => {
+    const writes = [];
+    for (let call = 0; call < 20; call += 1) {
+      const at = 1000 + call * 2800;
+      writes.push(4, 1, 10 + call, at, 4, 0, 7 * call, at + 8);
+      if (call % every === 0) writes.push(5, 8, 20 + call, at + 100, 5, 7, call, at + 108, 5, 11, call % 4 ? 0x41 : 0x81, at + 116);
+      // A write of the same value and one of the pulse width are no step.
+      writes.push(5, 11, 0x41, at + 1200, 5, 9, call, at + 1300);
+    }
+    return stepsOf({ records: Float64Array.from(writes), count: writes.length / 4, originCycle: 0 });
+  };
+  const [full, half] = [trace(1), trace(2)];
+  assert.equal(full.get(0).length, 20);
+  const found = fasterVoice(full, half, 0, 60_000);
+  assert.equal(found.voice, 4);
+  assert.ok(found.original > 1.5 * found.replica, JSON.stringify(found));
+  assert.equal(fasterVoice(full, full, 0, 60_000), undefined);
+  // Too few steps to say anything.
+  assert.equal(fasterVoice(full, half, 0, 9000), undefined);
+});
+
+test("a drum that is played at half the call rate names the voice and both rates", { timeout: 120_000 }, async () => {
+  const tune = (rate) => {
+    // Hits of 40 ms, too short for a rate of the pitch over half a second.
+    const steps = Array.from({ length: 14 }, (_, i) => ({ wave: ["noise", "saw", "pulse", "noise"][i % 4], reg: [30_000, 1800, 11_000, 5000][i % 4], calls: 1 })).filter((_, i) => rate === 352 || i % 2 === 0);
+    steps.push({ wave: "saw", reg: 1800, calls: 200 });
+    const text = YAML.stringify({ sidwave: "1.8", tempo: 120, call_rate: rate, cpu: "turbo", player: { soft_start: false },
+      instruments: { drum: { waveform: "pulse", adsr: [0, 2, 0, 0], hard_restart: { frames: 0 }, wavetable: steps } },
+      voices: [{ id: 2, instrument: "drum", patterns: { a: { length: 1, groove: "C4 C4 C4 C4" } } }], timeline: [{ bars: 2, layers: { v2: "a" } }] });
+    return { bytes: new Uint8Array(compileSidwaveBytes(parseSidwave(text), { format: "sid", loop: true }).bytes) };
+  };
+  const engine = sharedEngine(), { report } = await judgeReplica(tune(352), tune(176), { seconds: 3, engine, audioEngine: engine });
+  const named = report.groups.filter((group) => group.class === "sound" && group.voice === 2).flatMap((group) => group.examples);
+  assert.ok(named.some(({ original, replica }) => /^pitch or waveform changes \d+ times per second$/.test(original) && Number(original.match(/\d+/)[0]) > 1.5 * Number(replica.match(/\d+/)[0])), JSON.stringify(report.groups).slice(0, 900));
 });
