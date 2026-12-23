@@ -10,10 +10,12 @@
 // and datasource_sequence.cpp; Chordian/sidfactory2, GPL-2.0, no code copied). This module contains no driver.
 
 import { InterchangeInputError } from "./errors.js";
+import type { TypedLoss } from "./loss.js";
 import { midiToNoteName } from "../sidwave.js";
 
 export class Sf2Error extends InterchangeInputError {
-  constructor(message: string) { super(message); this.name = "Sf2Error"; }
+  /** `loss`: what an import of the file would lose, set when the file is valid but its driver is not supported. */
+  constructor(message: string, readonly loss?: TypedLoss) { super(message); this.name = "Sf2Error"; }
 }
 
 export const SF2 = {
@@ -151,10 +153,15 @@ const DRIVER11_COLUMNS: Array<[number, number]> = [[SF2.TABLE.Commands, 3], [SF2
 
 /** Throws unless every table of driver 11 exists and has the columns that driver 11 defines. */
 export function requireDriver11Layout(song: Sf2Song): void {
-  for (const [id, columns] of DRIVER11_COLUMNS) {
+  requireColumns(song, DRIVER11_COLUMNS, "driver 11", " (wave, pulse, filter, HR, arpeggio, tempo, init)");
+}
+
+/** Throws unless every table of `required` exists with at least the given columns. `driver` and `names` are for the message. */
+export function requireColumns(song: Sf2Song, required: ReadonlyArray<readonly [id: number, columns: number]>, driver: string, names = ""): void {
+  for (const [id, columns] of required) {
     const table = tableOf(song, id);
-    if (!table) throw new Sf2Error(`the driver lacks one of the tables of driver 11 (wave, pulse, filter, HR, arpeggio, tempo, init): table ${id} is missing`);
-    if (table.columns < columns) throw new Sf2Error(`table ${id} (${table.name}) has ${table.columns} column(s); driver 11 needs ${columns}`);
+    if (!table) throw new Sf2Error(`the driver lacks one of the tables of ${driver}${names}: table ${id} is missing`);
+    if (table.columns < columns) throw new Sf2Error(`table ${id} (${table.name}) has ${table.columns} column(s); ${driver} needs ${columns}`);
   }
 }
 

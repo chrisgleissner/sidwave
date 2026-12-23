@@ -309,15 +309,40 @@ CPU time (`process.cpuUsage`): import of the largest allowed song (3 voices of 5
 
 ## SID Factory II
 
-`.sf2` song files of SID Factory II import and export for drivers 11.00 to 11.05 (the default driver of the editor, and its 2-, 3- and 4-SID variants with 6, 9 and 12 tracks; a driver above 11.05 is refused with a message). An `.sf2` file is a C64 PRG: a load address and a memory image that holds a 6502 driver, header blocks that describe it (id `0x1337` at the load address, then descriptor, driver common addresses, tables, instrument descriptor and music data blocks), and the song data. The container layout, the order list coding and the sequence coding were read from SID Factory II's loader and data sources (`driver_info.cpp`, `datasource_orderlist.cpp`, `datasource_sequence.cpp`; upstream `Chordian/sidfactory2`, GPL-2.0). The table semantics follow the driver notes (`dist/documentation/notes_driver11.txt`) and were checked against the driver in each example song. No code is copied, and SIDWave contains no driver and no song.
+`.sf2` song files of SID Factory II import and export for drivers 11.00 to 11.05 (the default driver of the editor, and its 2-, 3- and 4-SID variants with 6, 9 and 12 tracks; a driver 11 above 11.05 is refused with a message). Songs of [drivers 12 to 16](#drivers-12-to-16-import-only) import. An `.sf2` file is a C64 PRG: a load address and a memory image that holds a 6502 driver, header blocks that describe it (id `0x1337` at the load address, then descriptor, driver common addresses, tables, instrument descriptor and music data blocks), and the song data. The container layout, the order list coding and the sequence coding were read from SID Factory II's loader and data sources (`driver_info.cpp`, `datasource_orderlist.cpp`, `datasource_sequence.cpp`; upstream `Chordian/sidfactory2`, GPL-2.0). The table semantics follow the driver notes (`dist/documentation/notes_driver11.txt`) and were checked against the driver in each example song. No code is copied, and SIDWave contains no driver and no song.
 
 `sidwave import song.sf2` finds the format by the `0x1337` id or the `.sf2` extension (a file is read as one song, so `--song` accepts only 1: of a file with several songs, the editor's order list pointers select the song that was current when it was saved, that song is imported, and the report says how many songs are not). `sidwave export score.yaml --driver sf2driver11_05.prg -o out.sf2` writes a song. `--driver` is required and names an `.sf2` file (its driver is reused, its song data cleared) or a driver 11 PRG from the SID Factory II distribution (`SIDFactoryII/drivers/sf2driver11_*.prg`). The output embeds the driver, so the driver's licence (GPL-2.0) applies to the file, as for every song the editor saves. Without `--driver` the command stops and says so.
 
-### Other drivers
+### Drivers 12 to 16 (import only)
 
-Drivers 12 to 16 and NP20 share the container and are read by the same header parser, but their tables differ (4 to 7 tables instead of 9, other instrument bytes and command sets: Barber, Hubbard emulation, Experiment, Tiny I and II). Their notes are short (29 to 60 lines each) and cannot be checked without a driver-specific decoder, so import and export refuse them with a message (`driver 14.00; only driver 11.xx ... is supported so far`) that points to `sidwave reconstruct` on a `.sid` exported from the editor. This is the blocked part of this work package: no verified decoder exists for 12 to 16.
+Songs of drivers 12 to 16 import as well; the driver is read from the file. Export writes driver 11 only. NP20 and unknown drivers are refused with an `Sf2Error` whose `loss` has the code `driver.unsupported`; the message points to `sidwave reconstruct` on a `.sid` exported from the editor. The tables are read as the driver notes describe them (`dist/documentation/notes_driver12.txt` to `notes_driver16.txt`), and the timing was checked against the driver in each example song. The code is in `src/interchange/sf2Drivers/`, one module per driver.
 
-### Import
+| Driver | Instrument | Imported as |
+| --- | --- | --- |
+| 12 | waveform, pulse width | `waveform`, `pulse_width`; a restart of two frames that keeps the ADSR |
+| 13 | waveform, pulse sweep, noise attack, dive, arpeggio, notes without transposition | `wavetable`, `pulsetable` with `wrap`, `slide: { add: -256 }`; the default restart |
+| 14 | wave, pulse and filter tables, two kinds of gate off | `wavetable`, `pulsetable`, `filtertable`; the default restart with flag `80`, else a restart of one frame that keeps the ADSR |
+| 15, 16 | wave table, linear pulse sweep | `wavetable` that starts with a frame without a waveform on the pitch of the note before (`note: hold`), `pulsetable`; a restart of two frames with sustain and release 0, from driver 15.02 with the ADSR `0F00` |
+
+- **Commands.** A slide or vibrato on a note is an instrument variant (`slide: { add }`) or a vibrato of the note. On a held row it is a `set` change of the tie. A tied note of a new pitch ends the effect, as in the driver. The free slide of SIDWave keeps its offset through a legato note, so a slide that a tied note ends is written as a glide to that note when it leads there within a semitone, else as a `bend` to the nearest semitone. When the wave program sets pitches, a bend is not possible and the slide is left out (`slide.dropped`). The wave command of driver 15.02 jumps the wave table (`set.wavetable`).
+- **Vibrato period.** The player moves the vibrato phase by a whole number of 1/256 per frame. A period that does not divide 256, such as 10 frames, is rounded, and the vibrato slowly runs out of phase with the driver (`vibrato.approximated`).
+- **Arpeggio of driver 13.** It follows a frame counter that runs through the whole song, so an instrument is converted once per start position. When these variants exceed 255 wavetable steps, every arpeggio starts at the same position (`wavetable.approximated`). The positions are those of the first pass of the song.
+- **Pulse sweep.** In driver 13 a note that does not name its instrument continues the pulse width of the note before. SIDWave starts every note at the pulse width of the instrument (`pulse.approximated`). The sweeps of drivers 13, 15 and 16 carry an overflow into the lowest bits; the import wraps at 4,096.
+- **Filter of driver 14.** When one track starts all filter programs with one routing, it becomes the `filter.owner` and the filter keeps its last value through notes without a program; the driver runs the program on. Otherwise the newest note with a filter program has the filter (`filter.approximated`).
+- **Song settings.** The main volume of the init table becomes the volume of the SID. An init table with four columns, which some builds of driver 12.01 have, also sets the filter registers; it becomes a `global_table` of one step.
+- **One frame late.** Drivers 12, 15 and 16 apply note off rows and tied notes one frame after the start of a new note on the same row. The score applies both on the same frame. This is the main difference in the gate agreement below.
+
+Results over the example songs (20 seconds each, the same method and fixed shift as for [driver 11](#differential-check-against-the-driver)). `test/interchangeSf2Drivers.test.mjs` requires a gate median of 0.95 and a note median of 0.85 per driver, and floors per voice and song:
+
+| Driver | Songs | Gate median | Note median | Lowest voice gate | Lowest song mean note |
+| --- | --- | --- | --- | --- | --- |
+| 12 | 5 | 0.986 | 1.000 | 0.936 | 0.987 |
+| 13 | 2 | 1.000 | 1.000 | 1.000 | 0.971 |
+| 14 | 3 | 1.000 | 1.000 | 1.000 | 0.908 |
+| 15 | 2 | 0.962 | 0.998 | 0.953 | 0.958 |
+| 16 | 1 | 0.971 | 1.000 | 0.963 | 0.988 |
+
+### Import (driver 11)
 
 | SID Factory II | SIDWave |
 | --- | --- |
@@ -477,7 +502,7 @@ sidwave convert tune.mid tune.sid          # MIDI to a playable SID file
 sidwave convert tune.sid tune.sng          # SID to GoatTracker (traces the tune: slower, approximate)
 sidwave convert song.fur song.sng --dry-run --json
 sidwave convert tune.mod tune.yaml --sids 2   # MOD, MIDI and MusicXML input: 1 to 10 SIDs, three voices each
-sidwave convert song.sf2 song.mid          # SID Factory II (driver 11) to MIDI
+sidwave convert song.sf2 song.mid          # SID Factory II (drivers 11 to 16) to MIDI
 sidwave convert song.ct song.sng           # CheeseCutter to GoatTracker
 sidwave convert song.sng out.sf2 --driver other.sf2   # a CheeseCutter or SID Factory II output needs --driver
 sidwave formats                            # the format table below, from the registry
@@ -500,7 +525,7 @@ sidwave info unknown.bin                   # detect and describe any supported f
 | `siddump` | approximate (reconstruct) | no | `.siddump` | a table with `|` rows and a Frame column |
 | `furnace` | yes | yes | `.fur` | header `-Furnace module-`, also inside zlib |
 | `cheesecutter` | yes (2.x; stereo not yet) | yes (needs `--driver`) | `.ct` | magic `CC2` |
-| `sf2` | yes (driver 11) | yes (needs `--driver`) | `.sf2` | id `0x1337` after the load address |
+| `sf2` | yes (drivers 11 to 16) | yes (driver 11; needs `--driver`) | `.sf2` | id `0x1337` after the load address |
 | `wav` | no | yes (mix, mono 48 kHz) | `.wav` | `RIFF` and `WAVE` |
 | `mod` | yes | no | `.mod` | signature at offset 1080; a 15-sample module needs the extension `.mod` |
 | `jch` | yes | no | none | load address `$0F00` and a version mark at `$0FEE` (only `20.G` is read) |

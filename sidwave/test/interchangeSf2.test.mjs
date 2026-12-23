@@ -98,7 +98,7 @@ test("container, driver and data errors say what is wrong", () => {
   assert.throws(() => parseSf2(noId), /0x1337/);
   assert.throws(() => parseSf2(good.subarray(0, 60)), Sf2Error);
   assert.throws(() => parseSf2(Buffer.alloc(1_000_001)), /limit/);
-  assert.throws(() => importSf2(sf2File({ tracks: [[[0, 0]], [[0, 0]], [[0, 0]]], major: 14 })), /driver 14\.00; only drivers 11\.00 to 11\.05/);
+  assert.throws(() => importSf2(sf2File({ tracks: [[[0, 0]], [[0, 0]], [[0, 0]]], major: 17 })), /driver 17\.00; only drivers 11\.00 to 11\.05/);
   assert.throws(() => importSf2(good, { song: 2 }), /does not exist; the file has 1/);
   assert.throws(() => importSf2(sf2File({ tracks: [[[0, 5]], [[0, 0]], [[0, 0]]], sequences: { 5: new Uint8Array(256).fill(0x30) } })), (e) => e instanceof Sf2Error && /sequence 5 has no end marker/.test(e.message));
   const tall = sf2File({ tracks: [[[0, 1]], [[0, 0]], [[0, 0]]] });

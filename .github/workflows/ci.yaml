@@ -134,6 +134,7 @@ jobs:
             test/interchangeGoatTrackerExport.test.mjs \
             test/interchangeCheeseCutter.test.mjs \
             test/interchangeSf2.test.mjs \
+            test/interchangeSf2Drivers.test.mjs \
             test/interchangeSwm.test.mjs \
             test/interchangeJch.test.mjs \
             test/interchangeMus.test.mjs \
