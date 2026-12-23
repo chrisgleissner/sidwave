@@ -788,7 +788,7 @@ The table of the score supports one SID. In a 1.8 score with several SIDs, each 
 sidwave: 1.8
 title: One filter sweep per SID
 tempo: 120
-player: { soft_start: false, steady_writes: true, gate_first: true }
+player: { soft_start: false, steady_writes: true, gate_first: release }
 sids:
   - id: left
     address: $D400
