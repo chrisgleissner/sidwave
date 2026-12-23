@@ -4995,8 +4995,8 @@ c_ret:
   }));
   const rawFrequency = ({ hz, reg }: WaveRow, system: "PAL" | "NTSC") => reg !== undefined ? reg : hz === undefined ? 0 : hzToSidFrequency(hz, system);
   const waveColumns = 4 + (hasRawWavePitch ? 4 : 0) + Number(use16.ctrlOverride);
-  const timedWaves = arr.compactColumns && hasWavetable && !use16.ctrlOverride
-    ? buildTimedWaveDictionary(waveRows, ({ ctrl, note, mode, hz, reg, frames }) => JSON.stringify([ctrl, note, mode, hz, reg, frames]), waveColumns) : undefined;
+  const timedWaves = arr.compactColumns && hasWavetable
+    ? buildTimedWaveDictionary(waveRows, ({ ctrl, note, mode, hz, reg, frames, setsWave }) => JSON.stringify([ctrl, note, mode, hz, reg, frames, use16.ctrlOverride && setsWave]), waveColumns) : undefined;
   const dictionary = timedWaves ?? (arr.compactColumns && hasWavetable
     ? buildWaveDictionary(waveRows, ({ ctrl, note, mode, hz, reg }) => JSON.stringify([ctrl, note, mode, hz, reg]), waveColumns) : undefined);
   const oneStandard = !waveRows.some((rows) => rows.some((row) => rawFrequency(row, "PAL") !== rawFrequency(row, "NTSC")));
@@ -5025,7 +5025,8 @@ c_ret:
     if (timedWaves) col("wd_frames", timedWaves.pages[0]!.map((s) => s.frames));
     else wtCol("wt_frames", wt.length ? wt.map((s) => s.frames) : [1]);
     // A step that sets `wave` ends the waveform part of a SET override.
-    if (use16.ctrlOverride) wtCol("wt_setw", wt.length ? wt.map((s) => Number(s.setsWave)) : [0]);
+    if (use16.ctrlOverride && timedWaves) col("wd_setw", timedWaves.pages[0]!.map((s) => Number(s.setsWave)));
+    else if (use16.ctrlOverride) wtCol("wt_setw", wt.length ? wt.map((s) => Number(s.setsWave)) : [0]);
     if (!dictionary) frequencies("wt", wt as WaveRow[], wtCol);
     else {
       const several = dictionary.pages.length > 1;

@@ -59,3 +59,17 @@ test("a dictionary is used only when it saves memory and its contents fit into o
   assert.equal(buildTimedWaveDictionary(Array.from({ length: 4 }, (_, t) => Array.from({ length: 200 }, (_, k) => 100 * t + k % 100)), String, 8), undefined);
   assert.equal(buildTimedWaveDictionary(Array.from({ length: 4 }, (_, t) => Array.from({ length: 100 }, (_, k) => (t + k) % 10)), String, 8).pages.length, 1);
 });
+
+test("a waveform that a pattern sets lasts until the next wavetable step that sets one, also with the dictionary", async () => {
+  // Every fifth step sets no waveform and is otherwise equal to one that sets the pulse of the instrument, and the overrides fall on steps of both kinds. 1.7 has no dictionary.
+  const tune = (sidwave) => YAML.stringify({ sidwave, title: "Override", tempo: 300, player: { soft_start: false },
+    instruments: Object.fromEntries([0, 1, 2, 3].map((n) => [`i${n}`, { waveform: "pulse", adsr: [0, 9, 9, 3],
+      wavetable: Array.from({ length: 60 }, (_, k) => ({ ...((n + k) % 5 ? { wave: k % 2 ? "saw" : "pulse" } : {}), note: `+${(n + k) % 4}`, frames: 1 + (n + k) % 3 })) }])),
+    voices: [{ id: 1, instrument: "i0", patterns: { a: { length: 1, groove: Array.from({ length: 16 }, (_, k) => k % 4 === 0 ? `C4@i${(k / 4) % 4}` : k % 2 ? { note: "~", set: { wave: "noise" } } : "~") } } }],
+    timeline: [{ bars: 4, layers: { v1: "a" } }] });
+  const [a, b] = await Promise.all(["1.7", "1.8"].map((version) => writes(tune(version))));
+  const n = Math.min(a.length, b.length);
+  assert.ok(n > 1000 && a.some((write) => write === "4=129"), `${n} writes`);
+  assert.equal(a.findIndex((write, i) => i < n && write !== b[i]), -1);
+  assert.ok(size(tune("1.7")) - size(tune("1.8")) > 500, `${size(tune("1.7"))} and ${size(tune("1.8"))}`);
+});

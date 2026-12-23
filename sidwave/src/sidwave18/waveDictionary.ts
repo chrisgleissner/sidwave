@@ -63,9 +63,12 @@ export function buildTimedWaveDictionary<R>(tables: ReadonlyArray<readonly R[]>,
   return dictionary && dictionary.pages.length === 1 ? dictionary : undefined;
 }
 
-/** For `buildTimedWaveDictionary`: the player takes the length of a step from its content. */
+/**
+ * For `buildTimedWaveDictionary`: the player takes the length of a step from its content. `ov_step`, which asks whether the
+ * step sets the waveform, always runs behind that and finds the number of the content in Y.
+ */
 export function timedDictionaryCode(asm: string): string {
-  return asm.replace(/ {2}lda wt_frames,y\n/g, "  lda wt_number,y\n  tay\n  lda wd_frames,y\n");
+  return asm.replace(/ {2}lda wt_frames,y\n/g, "  lda wt_number,y\n  tay\n  lda wd_frames,y\n").replace("  lda wt_setw,y\n", "  lda wd_setw,y\n");
 }
 
 /**
