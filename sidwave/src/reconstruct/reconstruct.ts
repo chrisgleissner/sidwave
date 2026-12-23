@@ -5,6 +5,7 @@
 // reconstructSid: trace a SID tune, recover a SIDWave score, compile it, trace it again and compare the two
 // traces call by call (F-diff).
 
+import { sampleShifts } from "./sampleTiming.js";
 import { attacksOf, envelopeStarts, type Attack } from "../replica/attacks.js";
 import { WHOLE_TUNE_RECORDS } from "../engine/types.js";
 import YAML from "yaml";
@@ -237,6 +238,32 @@ export function vbiPlayPeriod(file: SidFile, song: number, ir: FrameIr): number 
   if ((file.speed >>> bit) & 1) return undefined;
   if (ir.periodCycles && ir.periodCycles < (1 - CALL_RATE_TOLERANCE) * ir.frameCycles) return undefined;
   return ir.frameCycles;
+}
+
+/** Most by which the interrupts for samples make the calls of a player slower than one per frame. */
+const MOST_DELAY = 0.08;
+/** The distances around the most usual one that are tried, as a share of it, their number to each side, and the share of the calls that has to follow the best one. */
+const PERIOD_REACH = 0.015, PERIOD_STEPS = 150, ON_PERIOD = 0.6;
+
+/**
+ * The distance of the calls of a player that the interrupts for samples delay, so that it makes fewer than one call per
+ * frame. At one call per frame the score would leave out a call now and then, which moves the notes and is a hole in a sample.
+ * It is the one at which most calls lie at the same place of their period, because single calls can be missing or be seen as
+ * two. Undefined when the calls are not that much slower or follow no such distance.
+ */
+export function delayedPeriod({ calls, frameCycles }: Pick<FrameIr, "calls" | "frameCycles">): number | undefined {
+  if (calls.length < 2) return undefined;
+  const distances = calls.slice(1).map((call, i) => call.startCycle - calls[i]!.startCycle).sort((a, b) => a - b), median = distances[distances.length >> 1]!;
+  let best = 0, period = median;
+  for (let step = -PERIOD_STEPS; step <= PERIOD_STEPS; step += 1) {
+    const tried = median * (1 + PERIOD_REACH * step / PERIOD_STEPS);
+    let x = 0, y = 0;
+    for (const { startCycle } of calls) { const turn = 2 * Math.PI * (startCycle - calls[0]!.startCycle) / tried; x += Math.cos(turn); y += Math.sin(turn); }
+    const together = Math.hypot(x, y) / calls.length;
+    if (together > best) { best = together; period = tried; }
+  }
+  const slower = period / frameCycles - 1;
+  return slower > CALL_RATE_TOLERANCE && slower <= MOST_DELAY && best >= ON_PERIOD ? period : undefined;
 }
 
 /** How far a score ends behind the memory that a tune can use; 0 when it fits or fails for another reason. */
@@ -541,8 +568,32 @@ async function wrongStarts(text: string, tune: TraceResult, engine: ReconstructO
   return { attacks: differentStarts(own.attacks, others.attacks), releases: differentStarts(own.releases, others.releases) };
 }
 
+/** Times that the samples are cut again. */
+const SAMPLE_ROUNDS = 2;
+
+/** How far the samples of a score are from those of the tune, against its notes. Undefined without samples or without notes that show the lag. */
+async function sampleDistance(text: string, tune: TraceResult, stream: SampleStream, starts: ReadonlyArray<{ name: string; from: number }>, engine: ReconstructOptions["engine"], request: { seconds: number; clock: IrClock }): Promise<ReturnType<typeof sampleShifts> | undefined> {
+  if (!starts.length) return undefined;
+  let sid: Uint8Array;
+  try {
+    sid = new Uint8Array(compileSidwaveBytes(parseSidwave(text), { format: "sid", loop: true }).bytes);
+  } catch (error) {
+    // It is reported where the score is compared with the tune.
+    if (!(error instanceof SidwaveValidationError)) throw error;
+    return undefined;
+  }
+  const trace = await engine.trace({ sid, ...request, maxRecords: WHOLE_TUNE_RECORDS }), own = findSampleStream(trace, request.clock === "NTSC" ? 1_022_727 : 985_248);
+  const lags = attackPairs(attacksOf(tune), attacksOf(trace)).map(([attack, other]) => other.cycle - attack.cycle).sort((a, b) => a - b);
+  return own && lags.length >= LEAST_ATTACKS ? sampleShifts(stream, own, starts, lags[lags.length >> 1]!) : undefined;
+}
+
 /** The attacks of `own` whose counterpart in `others` begins on the other side. The two lists can be shifted against each other. */
 export function differentStarts(own: readonly Attack[], others: readonly Attack[]): Attack[] {
+  return attackPairs(own, others).filter(([attack, other]) => attack.late !== other.late).map(([attack]) => attack);
+}
+
+/** The attacks of two tunes that belong together, at the lag that fits most of them. */
+function attackPairs(own: readonly Attack[], others: readonly Attack[]): Array<[Attack, Attack]> {
   const byVoice = new Map<string, Attack[]>();
   for (const attack of others) {
     const key = `${attack.chip}:${attack.voice}`, list = byVoice.get(key);
@@ -560,7 +611,7 @@ export function differentStarts(own: readonly Attack[], others: readonly Attack[
     const found = pairs(other.cycle - attack.cycle);
     if (found.length > best.length) best = found;
   }
-  return best.filter(([attack, other]) => attack.late !== other.late).map(([attack]) => attack);
+  return best;
 }
 
 /** Cycles that a gate has to follow the sustain/release to be written last: an attack that counts to 32 is missed then. */
@@ -649,7 +700,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   const slow = stream && original.calls.length < 1.5 * frames;
   const ownRate = slow && original.calls.length > 0.8 * frames
     && Math.abs(callGrid(original, 0, undefined, true).playPeriodCycles / original.frameCycles - 1) <= CALL_RATE_TOLERANCE;
-  const playPeriodCycles = vbiPlayPeriod(file, song, original) ?? (slow && !ownRate ? original.frameCycles : undefined);
+  const playPeriodCycles = vbiPlayPeriod(file, song, original) ?? (slow && !ownRate ? delayedPeriod(original) ?? original.frameCycles : undefined);
   let recovered = recoverScore(original, { title: options.title, ...(options.audible ? { audible: true } : {}), sids, ...(playPeriodCycles ? { playPeriodCycles } : {}), ...(sampleStart?.firstCall === undefined ? {} : { firstCall: sampleStart.firstCall }), ...order });
   if (order.writeGap && needsTurbo(recovered.text)) {
     // The time between the voices is left out where the calls need it.
@@ -722,16 +773,17 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       for (const gap of spacing) { if (left < gap) return call + left / gap; left -= gap; call += 1; }
       return call;
     };
-    const silent = recovered;
+    const silent = recovered, moved = new Map<string, number>();
+    let starts: RecoveredSamples["starts"] = [], usedRate = Infinity;
     let room = MAX_SAMPLE_BYTES;
     /** The score with the samples at `maxRate` or, when the memory is short, at a lower rate. */
     const sampled = (maxRate: number): RecoveredScore | undefined => {
       for (let tries = 0; tries < 4 && room > 0; tries += 1) {
-        const samples = recoverSamples(stream, original.clockHz, callCycles, (cycle) => callAt(cycle - first), room, maxRate);
+        const samples = recoverSamples(stream, original.clockHz, callCycles, (cycle) => callAt(cycle - first), room, maxRate, moved);
         if (!samples) return undefined;
         const score = withSamples(silent, samples);
         const excess = bytesPastLimit(score.text);
-        if (!excess) return score;
+        if (!excess) { starts = samples.starts; usedRate = maxRate; return score; }
         room = samples.bytes - excess - 256;
       }
       return undefined;
@@ -743,6 +795,19 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
         const slower = sampled(rate);
         if (slower && !needsTurbo(slower.text)) { recovered = slower; break; }
       }
+    }
+    // The score itself shows how far each of its samples is from the tune, and the definitions are cut again by that.
+    // Samples in the volume register follow each other without a pause more often; a piece that ends early leaves a gap there.
+    let from = starts ?? [], nearest = stream.voice === undefined ? undefined : await sampleDistance(recovered.text, trace, stream, from, options.engine, { seconds, clock });
+    for (let round = 0; round < SAMPLE_ROUNDS && nearest?.shifts.size; round += 1) {
+      for (const [name, by] of nearest.shifts) moved.set(name, (moved.get(name) ?? 0) + by);
+      const again = sampled(usedRate);
+      if (!again || needsTurbo(again.text) !== needsTurbo(recovered.text)) break;
+      from = starts ?? [];
+      const distance = await sampleDistance(again.text, trace, stream, from, options.engine, { seconds, clock });
+      if (!distance || distance.distance >= nearest.distance) break;
+      recovered = again;
+      nearest = distance;
     }
   }
   const t3 = performance.now();

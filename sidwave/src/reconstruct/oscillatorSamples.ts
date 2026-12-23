@@ -98,7 +98,9 @@ export function findSampleStream(trace: TraceResult, clockHz: number): SampleStr
     }
     // A program that copies its registers to the SID all the time also writes at even distances.
     if (!movesLikeSamples(records, list)) continue;
-    const least = clockHz / OSCILLATOR_MAX_RATE, changing = wide < PERIOD_SHARE * list.length ? voiceOnOneRate(records, list, least, trace.originCycle) : undefined;
+    // A tune can also play its samples at a few pitches that are close to each other. Their mean would fit none of them.
+    const least = clockHz / OSCILLATOR_MAX_RATE, rated = voiceOnOneRate(records, list, least, trace.originCycle);
+    const changing = wide < PERIOD_SHARE * list.length || (rated?.rates ?? 0) > 1 ? rated : undefined;
     if (wide < PERIOD_SHARE * list.length && !changing) continue;
     const period = changing?.period ?? (near < PERIOD_SHARE * list.length ? total / wide : common[0]);
     if (!changing) list = withoutExtraWrites(records, list, period);
@@ -204,9 +206,9 @@ function sampleSpans({ records, count }: TraceResult, list: number[], sid: numbe
   return attacks >= LEAST_ATTACKS || sounding >= LEAST_SOUNDING ? spans : undefined;
 }
 
-/** The decay rates that reach the sustain level within a twentieth of a second, and the lowest sustain level that is looked at. */
+/** The decay rates that reach the sustain level within a twentieth of a second, and the lowest sustain level that is looked at: at 0 there is no sound to scale. */
 const FAST_DECAY = 4;
-const LEAST_SUSTAIN = 4;
+const LEAST_SUSTAIN = 1;
 
 /**
  * The samples of a voice with the level of its envelope. A tune can turn a sample down with a short decay to a sustain level
@@ -320,13 +322,15 @@ const VOICE_RATE_SPAN = 64;
 const VOICE_RATE_CHANGE = 0.08;
 /** Sections whose rates differ by less than this share play at one rate. A larger share would change their length and pitch. */
 const SAME_VOICE_RATE = 0.01;
+/** Fewest samples at a rate that counts as one of the tune, and not as a short part that the video chip delays. */
+const LEAST_RATE_WRITES = 1_000;
 
 /**
  * The samples of a voice at one distance, for a tune that changes the rate of its interrupt. The rate is the one that the tune
  * uses for most of its writes. Sections whose rates differ only by the jitter of the interrupt are treated as one rate, so that a
  * sound that comes back has the same values. Undefined when the writes are not at even distances.
  */
-function voiceOnOneRate(records: Float64Array, list: number[], least: number, origin: number): { period: number; values: Uint8Array; cycles: Float64Array } | undefined {
+function voiceOnOneRate(records: Float64Array, list: number[], least: number, origin: number): { period: number; values: Uint8Array; cycles: Float64Array; rates: number } | undefined {
   const at = Float64Array.from(list, (i) => records[4 * i + 3]! - origin), starts = rateSections(at, VOICE_RATE_SPAN, VOICE_RATE_CHANGE);
   const sections = starts.map((from, i) => { const to = starts[i + 1] ?? at.length; return { from, to, distance: to - from > 1 ? (at[to - 1]! - at[from]!) / (to - from - 1) : 0 }; });
   let near = 0;
@@ -357,7 +361,7 @@ function voiceOnOneRate(records: Float64Array, list: number[], least: number, or
       cycles.push(same ? at[i]! : at[from]! + k * period);
     }
   }
-  return { period, values: Uint8Array.from(values), cycles: Float64Array.from(cycles) };
+  return { period, values: Uint8Array.from(values), cycles: Float64Array.from(cycles), rates: rates.filter(({ writes }) => writes >= LEAST_RATE_WRITES).length };
 }
 
 /** The trace without the writes of a sample stream. Of a stream in the volume register the filter modes stay, with the volume of the pauses. */
@@ -391,6 +395,8 @@ export interface RecoveredSamples {
   bytes: number;
   /** Seconds of the stream that did not fit in memory. */
   dropped: number;
+  /** The samples of the stream with which the definitions start in the tune. */
+  starts?: Array<{ name: string; from: number }>;
 }
 
 /**
@@ -421,8 +427,8 @@ function soundGrid(values: Uint8Array, size: number, span: number, rest?: number
   return starts;
 }
 
-/** Writes a stream as sample definitions with their player calls. `callOf` gives the player call at a cycle of the trace, with the part of the call that has passed. */
-export function recoverSamples(stream: SampleStream, clockHz: number, callCycles: number, callOf: (cycle: number) => number, room = MAX_SAMPLE_BYTES, maxRate = Infinity): RecoveredSamples | undefined {
+/** Writes a stream as sample definitions with their player calls. `callOf` gives the player call at a cycle of the trace, with the part of the call that has passed. `moved` gives samples by which a definition starts earlier in the recording, or later when negative. */
+export function recoverSamples(stream: SampleStream, clockHz: number, callCycles: number, callOf: (cycle: number) => number, room = MAX_SAMPLE_BYTES, maxRate = Infinity, moved: ReadonlyMap<string, number> = new Map()): RecoveredSamples | undefined {
   const { values, cycles, period, voice } = stream;
   const volume = voice === undefined;
   /** Bytes of a number of samples in memory. */
@@ -515,12 +521,18 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   }
   /** Where the score plays the start of a piece, in calls. */
   const playedAt = new Map<number, number>();
+  // A piece that goes on with another one starts where the score ends that one.
+  const callAt = (from: number): number => {
+    const last = goesOn.get(from), played = last && playedAt.get(last.from);
+    return played === undefined ? callOf(cycles[from]!) : played + last!.calls;
+  };
+  const leads = new Map<string, Uint8Array>();
+  const place = (piece: { at: number[]; name: string }, from: number): void => {
+    const lead = leads.get(piece.name)!.length * period / callCycles, at = Math.round(callAt(from) - lead);
+    playedAt.set(from, at + lead);
+    if (at >= 0 && piece.at[piece.at.length - 1] !== at) piece.at.push(at);
+  };
   for (const piece of pieces.values()) {
-    // A piece that goes on with another one starts where the score ends that one.
-    const callAt = (from: number): number => {
-      const last = goesOn.get(from), played = last && playedAt.get(last.from);
-      return played === undefined ? callOf(cycles[from]!) : played + last!.calls;
-    };
     // A piece that starts within a call starts with the call, behind the samples that lie in between, unless different
     // sounds can come before it. The place within the call is the one that most of its starts are close to.
     const phase = (from: number): number => (callAt(from) + 0.01) % 1;
@@ -530,11 +542,8 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
       if (distance < best - 1e-6) { best = distance; usual = from; }
     }
     const lead = piece.follows || usual === undefined ? new Uint8Array(0) : values.slice(Math.max(0, usual - Math.floor(phase(usual) * callCycles / period)), usual);
-    for (const from of piece.plays) {
-      const at = Math.round(callAt(from) - lead.length * period / callCycles);
-      playedAt.set(from, at + lead.length * period / callCycles);
-      if (at >= 0 && piece.at[piece.at.length - 1] !== at) piece.at.push(at);
-    }
+    leads.set(piece.name, lead);
+    for (const from of piece.plays) place(piece, from);
     if (piece.ends) {
       // The last block is filled up with the value that the stream stops on.
       let length = piece.levels.length;
@@ -542,7 +551,18 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
       piece.levels = piece.levels.slice(0, length);
     }
     if (lead.length) piece.levels = Uint8Array.from([...lead, ...piece.levels]);
+    const by = moved.get(piece.name) ?? 0;
+    if (by < 0) piece.levels = piece.levels.slice(Math.min(-by, piece.levels.length - 1));
+    else if (by > 0) {
+      // Where different sounds come before it, the first value is held.
+      const end = usual === undefined ? 0 : usual - lead.length, before = piece.follows ? new Uint8Array(0) : values.slice(Math.max(0, end - by), Math.max(0, end));
+      piece.levels = Uint8Array.from([...new Array<number>(by - before.length).fill(before[0] ?? piece.levels[0]!), ...before, ...piece.levels]);
+    }
   }
+  // A piece can follow one that first plays later in the tune, so its place is known only when all are placed in the order of time.
+  playedAt.clear();
+  for (const piece of pieces.values()) if (piece.plays.length) piece.at = [];
+  for (const [from, piece] of [...pieces.values()].flatMap((piece) => piece.plays.map((from) => [from, piece] as const)).sort(([a], [b]) => a - b)) place(piece, from);
   // When the memory is short, the whole stream plays at a lower rate, down to the lowest one that still sounds like it.
   const full = Math.min(volume ? FAST_VOLUME_MAX_RATE : 8000, Math.round(clockHz / period));
   const need = (): number => [...pieces.values()].reduce((sum, { at, levels }) => sum + (at.length ? stored(levels.length) : 0), 0);
@@ -577,13 +597,14 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   const taken = new Set<number>();
   for (const piece of [...kept].sort((a, b) => b.levels.length - a.levels.length)) piece.at = piece.at.filter((at) => !taken.has(at) && taken.add(at));
   const triggers = kept.filter(({ at }) => at.length).map(({ name, at }) => ({ sample: name, at }));
+  const begins = kept.flatMap(({ name, plays }) => plays.map((from) => ({ name, from })));
   if (volume) {
     const factor = period * full / clockHz;
     const nibbles = (levels: Uint8Array): string => {
       const data = Math.abs(factor - 1) < 0.001 ? levels : resample(levels, factor);
       return Buffer.from(Uint8Array.from({ length: Math.ceil(data.length / 2) }, (_, i) => data[2 * i]! << 4 | (data[2 * i + 1] ?? data[2 * i]!))).toString("base64");
     };
-    return { bytes, dropped, block: { ...(rate >= FAST_VOLUME_MIN_RATE ? { method: "volume_fast" } : {}), rate, defs: Object.fromEntries(kept.map(({ name, levels }) => [name, { b64: nibbles(levels) }])), triggers } };
+    return { bytes, dropped, starts: begins, block: { ...(rate >= FAST_VOLUME_MIN_RATE ? { method: "volume_fast" } : {}), rate, defs: Object.fromEntries(kept.map(({ name, levels }) => [name, { b64: nibbles(levels) }])), triggers } };
   }
   // The score's period is the nearest one its player can use.
   const played = oscillatorPeriod(clockHz, rate, packed);
@@ -599,7 +620,7 @@ export function recoverSamples(stream: SampleStream, clockHz: number, callCycles
   const shift = high - low > top - 1 ? (1 + top - low - high) / 2 : Math.max(1 - low, Math.min(top - high, oscillatorRest(played) - rest * share));
   const scaled = (levels: Uint8Array): Uint8Array => levels.map((value) => Math.max(1, Math.min(top, Math.round(value * share + shift))));
   return {
-    bytes, dropped,
+    bytes, dropped, starts: begins,
     block: {
       method: "oscillator", on_voice: stream.sid * 3 + voice + 1, ...(packed ? { bits: 4 } : {}), rate,
       defs: Object.fromEntries(kept.map(({ name, levels }) => [name, { levels: Buffer.from(rate === full && played === period ? levels : scaled(resample(levels, period * full / rate / played))).toString("base64") }])),

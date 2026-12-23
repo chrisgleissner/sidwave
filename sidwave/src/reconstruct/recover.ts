@@ -704,7 +704,7 @@ export function callGrid(ir: FrameIr, from: number, playPeriodCycles?: number, e
   const n = Math.max(0, calls.length - from);
   const measured = playPeriodCycles ?? measuredPeriod(ir, from, exactRate);
   // A tune whose registers change less than once per frame has several player calls between two changes.
-  const period = exactRate ? measured / Math.ceil(measured / ir.frameCycles * 0.99) : measured;
+  const period = exactRate && playPeriodCycles === undefined ? measured / Math.ceil(measured / ir.frameCycles * 0.99) : measured;
   const rate = ir.frameCycles / period;
   const nearest = Math.max(1, Math.round(rate));
   const offGrid = n >= 2 && Math.abs(rate - nearest) > CALL_RATE_TOLERANCE * nearest;
