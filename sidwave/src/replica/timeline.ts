@@ -161,6 +161,9 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
   /** The last sample of each voice, the time of the one before that counted, and the distance of two samples. */
   const latest = ids.map(() => [0, 1, 2].map(() => ({ value: -1, at: -Infinity, kept: -Infinity, period: 0 })));
 
+  /** Of each voice the last write of its samples, when that one turned the gate on: the start of a note unless samples follow. */
+  const gateOn = ids.map(() => [0, 1, 2].map((): { cycle: number; step: number } | undefined => undefined));
+
   let i = 0;
   for (let step = 0; step < steps; step += 1) {
     const end = originCycle + (step + 1) * stepCycles;
@@ -191,8 +194,10 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
             const seen = span.get(key);
             if (!seen) span.set(key, [last.value, last.value]); else { seen[0] = Math.min(seen[0], last.value); seen[1] = Math.max(seen[1], last.value); }
           }
+          gateOn[c]![v] = undefined;
           latest[c]![v] = { value, at: cycle, ...(between ? { kept: last.kept, period: last.period } : { kept: last.at, period: own < STREAM_GAP ? own : 0 }) };
         }
+        if (reg % 7 === 4) gateOn[c]![v] = value & 1 && !(regs[c]![reg]! & 1) ? { cycle, step } : undefined;
         regs[c]![reg] = value;
         continue;
       }
@@ -207,6 +212,12 @@ export function buildTimeline(trace: Pick<TraceResult, "records" | "count" | "cl
     ids.forEach((_, c) => {
       const r = regs[c]!, chip = chips[c]!;
       for (let v = 0; v < 3; v += 1) {
+        const note = gateOn[c]![v];
+        if (note && end - note.cycle > STREAM_GAP) {
+          onsets[c * 3 + v]!.push({ time: (note.cycle - originCycle) / hz, step: note.step });
+          env[c]![v]!.attack = true;
+          gateOn[c]![v] = undefined;
+        }
         advance(c, v, end);
         const row = chip.voices[v]!, o = v * 7;
         for (const pair of [0, 1]) hold(c, v, pair, end);

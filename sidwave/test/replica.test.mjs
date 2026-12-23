@@ -661,3 +661,19 @@ test("a drum that is played at half the call rate names the voice and both rates
   const named = report.groups.filter((group) => group.class === "sound" && group.voice === 2).flatMap((group) => group.examples);
   assert.ok(named.some(({ original, replica }) => /^pitch or waveform changes \d+ times per second$/.test(original) && Number(original.match(/\d+/)[0]) > 1.5 * Number(replica.match(/\d+/)[0])), JSON.stringify(report.groups).slice(0, 900));
 });
+
+test("a note that starts right behind the last sample of its voice counts as a note", () => {
+  // Samples of one voice at 0 to 0.2 s, then the gate goes off and on. `pause` is the time to the gate that starts the note.
+  const timeline = (pause) => {
+    const writes = [];
+    let at = 1000;
+    for (let i = 0; i < 1400; i += 1, at += 141) writes.push([4, 0x11, at], [4, 0x09, at + 8], [1, 60 + i * 37 % 120, at + 16], [4, 0x01, at + 24]);
+    writes.push([4, 0, at], [5, 0, at + 10], [6, 0xf0, at + 20], [4, 0x09, at + pause], [4, 0x41, at + 19_000], [4, 0x40, at + 80_000]);
+    return buildTimeline({ records: Float64Array.from(writes.flatMap(([reg, value, cycle]) => [0, reg, value, cycle])), count: writes.length, clock: "PAL", originCycle: 0, horizonCycles: 400_000 }, 0.35);
+  };
+  // Behind the samples a pause of 560 cycles still looks like the distance of two samples; one of 1400 cycles does not.
+  const [near, far] = [560, 1400].map((pause) => timeline(pause).onsets[0]);
+  assert.deepEqual([near.length, far.length], [1, 1]);
+  assert.ok(Math.abs(far[0].time - near[0].time - 840 / 985_248) < 1e-6);
+  assert.deepEqual(compareTimelines(timeline(560), timeline(1400), ["8580"]).filter(({ class: kind }) => kind === "missing_note" || kind === "extra_note"), []);
+});
