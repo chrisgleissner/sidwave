@@ -1479,7 +1479,7 @@ export interface Arrangement {
   /** `player.steady_writes`: all registers of a call are written at the start of the next one. */
   steadyWrites?: boolean;
   /** `player.gate_first`: the control register of a voice is written before its envelope. */
-  gateFirst?: boolean;
+  gateFirst?: boolean | "release";
   /** `player.idle_writes: control`: a voice that has not played a note writes only its control register. */
   idleControl?: boolean;
   /** SIDWave 1.8: leave out the instrument columns that no code needs. */
@@ -1741,7 +1741,7 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
     ...(doc.player?.idleWrites === "control" ? { idleControl: true } : {}),
     ...(doc.player?.start ? { startSteps: doc.player.start } : {}),
     ...(doc.player?.steadyWrites ? { steadyWrites: true } : {}),
-    ...(doc.player?.gateFirst ? { gateFirst: true } : {}),
+    ...(doc.player?.gateFirst ? { gateFirst: doc.player.gateFirst } : {}),
     ...(doc.player?.init ? { initWrites: doc.player.init } : {}),
     ...globalTablesOf(doc),
     ...(doc.version === "1.8" ? { compactColumns: true } : {}),

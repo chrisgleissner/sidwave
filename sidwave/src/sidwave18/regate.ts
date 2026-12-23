@@ -95,11 +95,16 @@ ${name}_joined:
  * that is past the 9 cycles of the fastest attack goes on to 32768 first. A sustain/release with a slow release therefore
  * delays the attack by 33 ms when it is written before the gate goes on, so it is written after the start level is reached.
  *
+ * A note that starts without a gate leaves the routine at once. Its gate goes off with the usual writes, after the envelope:
+ * a gate that goes off before a faster release is written keeps the note at its level for 33 ms for the same reason.
+ *
  * The routine is for the voice in X; `value` loads what the call is about to write to a register, `store` writes one.
  */
 const routine = (name: string, value: (register: number) => string, store: (register: number) => string, join = false): string => `
 ${name}:
-${value(4)}  and #$FE
+${value(4)}  lsr a
+  bcc ${name}_end
+  asl a
 ${store(4)}  lda v_regate,x
   bpl ${name}_end
   lda v_rgoff,x

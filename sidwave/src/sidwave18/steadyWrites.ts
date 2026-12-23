@@ -32,18 +32,20 @@ export function steadyWritesCycles(sids: number): number {
 const hex = (value: number): string => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
 
 /** Rewrites the complete player code; `addresses` are the base addresses of the SIDs in the order of the chip tables. */
-export function steadyWrites(asm: string, addresses: readonly number[], regate = false, controlFirst = false): string {
+export function steadyWrites(asm: string, addresses: readonly number[], regate = false, gate: boolean | "release" = false): string {
+  const controlFirst = gate === true;
   const once = (code: string, from: string, to: string): string => {
     if (code.split(from).length !== 2) throw new Error(`SIDWAVE player code changed: the steady write patch point ${JSON.stringify(from)} was not found once`);
     return code.replace(from, () => to);
   };
   let code = asm.replace(/^( {2}j(?:sr|mp)) play$/gm, "$1 play_steady");
   if (code === asm) throw new Error("SIDWAVE player code changed: no caller of the play routine was found");
-  // The gate goes off before the envelope changes. The other way round a new attack rate would already act on a note that still
-  // rises. Both ways take the same time.
+  // With `gate_first: release` the gate goes off before the envelope changes. Which order is right depends on the tune: the
+  // counter of the envelope runs at the rate that is set at that moment, and one that passes the period of the next rate
+  // makes the release begin 33 ms late. Both ways through this code take the same time.
   const release = (address: number, copy: number, id: string): string => `  lda sid_copy+${copy + 4}\n  lsr\n  bcs gated_${id}\n  asl\n  sta ${hex(address + 4)} ; steady\n  jmp released_${id}\ngated_${id}:\n  nop\n  nop\n  nop\n  nop\nreleased_${id}:\n`;
   const write = (chip: number, register: number): string => `  lda sid_copy+${chip * REGISTERS + register}\n  sta ${hex(addresses[chip]! + register)} ; steady\n`;
-  const before = (chip: number, voice: number): string => `${regate ? steadyRegate(chip, voice) : ""}${controlFirst ? "" : release(addresses[chip]! + 7 * voice, chip * REGISTERS + 7 * voice, `${chip}_${7 * voice + 6}`)}`;
+  const before = (chip: number, voice: number): string => `${regate ? steadyRegate(chip, voice) : ""}${gate !== "release" ? "" : release(addresses[chip]! + 7 * voice, chip * REGISTERS + 7 * voice, `${chip}_${7 * voice + 6}`)}`;
   // The code of `flattenVoices` tells which voices had an event. The envelope of the others is already in the SID.
   const events = asm.includes("\nv_env: "), still = asm.includes("\nv_volume: ");
   const voiceWrites = (chip: number, voice: number): string => {

@@ -328,7 +328,9 @@ function withoutRepeats(trace: TraceResult): TraceResult {
 
 /** The document of a recovered score whose player writes each register as soon as it knows the value. */
 function withoutSteadyWrites(recovered: RecoveredScore): Record<string, unknown> {
-  const { steady_writes: steady, ...others } = (recovered.document.player ?? {}) as Record<string, unknown>;
+  const { steady_writes: steady, gate_first: gateFirst, ...rest18 } = (recovered.document.player ?? {}) as Record<string, unknown>;
+  // Only the copy of `steady_writes` can order the end of a note on its own.
+  const others = { ...rest18, ...(gateFirst === true ? { gate_first: true } : {}) };
   const player = { ...others, ...(steady && recovered.idleWrites !== undefined ? { idle_writes: recovered.idleWrites } : {}) };
   const { player: __, ...rest } = recovered.document;
   const spacing = rest.call_spacing as number[] | undefined;
@@ -371,25 +373,30 @@ const SAME_VOICE_CYCLES = 400;
 /** Attacks with a new sustain/release that show in which order a tune writes. */
 const LEAST_ATTACKS = 4;
 
-/** Whether a tune changes the sustain/release of its attacks after it has switched on the gate, and seldom before. */
-export function writesGateFirst({ records, count }: Pick<TraceResult, "records" | "count">): boolean {
-  const voices = new Map<number, { release: number; gate: number; changed: number; on: number }>();
-  let before = 0, after = 0;
+/**
+ * How a tune orders the gate and the sustain/release of a voice: true when it changes the envelope of its attacks after it has
+ * switched on the gate, and seldom before; `release` when it does so only where the gate goes off.
+ */
+export function gateOrder({ records, count }: Pick<TraceResult, "records" | "count">): boolean | "release" {
+  const voices = new Map<number, { release: number; gate: number; changed: number; on: number; off: number }>();
+  let before = 0, after = 0, releasedBefore = 0, releasedAfter = 0;
   for (let i = 0; i < count; i += 1) {
     const register = records[4 * i + 1]!, value = records[4 * i + 2]!, cycle = records[4 * i + 3]!;
     if (register > 20 || (register % 7 !== 4 && register % 7 !== 6)) continue;
     const key = records[4 * i]! * 3 + Math.floor(register / 7);
     let voice = voices.get(key);
-    if (!voice) voices.set(key, voice = { release: 0, gate: 0, changed: -Infinity, on: -Infinity });
+    if (!voice) voices.set(key, voice = { release: 0, gate: 0, changed: -Infinity, on: -Infinity, off: -Infinity });
     if (register % 7 === 4) {
       if (value & 1 && !voice.gate) { voice.on = cycle; if (cycle - voice.changed < SAME_VOICE_CYCLES) before += 1; }
+      if (!(value & 1) && voice.gate) { voice.off = cycle; if (cycle - voice.changed < SAME_VOICE_CYCLES) releasedBefore += 1; }
       voice.gate = value & 1;
     } else {
-      if (value !== voice.release) { voice.changed = cycle; if (voice.gate && cycle - voice.on < SAME_VOICE_CYCLES) after += 1; }
+      if (value !== voice.release) { voice.changed = cycle; if (voice.gate && cycle - voice.on < SAME_VOICE_CYCLES) after += 1; if (!voice.gate && cycle - voice.off < SAME_VOICE_CYCLES) releasedAfter += 1; }
       voice.release = value;
     }
   }
-  return after >= LEAST_ATTACKS && after > 4 * before;
+  if (after >= LEAST_ATTACKS && after > 4 * before) return true;
+  return releasedAfter > releasedBefore ? "release" : false;
 }
 
 /** Changes within `SOUND_SAMPLES` samples that make a stream a sound; a single one is a volume that the tune sets. */
@@ -433,7 +440,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   // A program that copies its registers to the SID all the time leaves no pause between two player calls. Without the
   // copies that change nothing, the calls show.
   if (options.audible && !stream && music.count > 1000 * traced && (original.calls.length < 10 * traced || ((writesPerRegister(original) > JOINED_CALLS || original.unsupported.writes > music.count / 2) && mostlyRepeats(music)))) original = irOfTrace(withoutRepeats(music), { splitRepeats: true });
-  const gateFirst = options.audible && writesGateFirst(trace);
+  const gateFirst = options.audible && gateOrder(trace);
   const sampleStart = stream ? withSampleStart(original, stream, trace.originCycle) : undefined;
   if (sampleStart) original = sampleStart.ir;
   const t2 = performance.now();

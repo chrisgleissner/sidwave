@@ -126,7 +126,7 @@ test("a score writes directly when more of its calls are in time then", () => {
   const filtered = { instruments: { ...score({}).instruments, bass: { waveform: "saw", adsr: [0, 8, 6, 3], filtertable: { steps: [{ cutoff: 900, resonance: 4, type: "lowpass", calls: 1 }, { add: 3, calls: 200 }] } } } };
   const recovered = (rate) => { const document = score({ steady_writes: true }, { rate, extra: filtered }); return { document, text: YAML.stringify(document) }; };
   const share = ({ text }) => lateCallShare(parseSidwave(text));
-  const slow = recovered(100), fast = recovered(300);
+  const slow = recovered(100), fast = recovered(280);
   assert.equal(withFewerLateCalls(slow), slow);
   const chosen = withFewerLateCalls(fast);
   assert.equal(chosen.document.player.steady_writes, undefined);

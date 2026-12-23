@@ -160,3 +160,22 @@ test("a start level is reached at once after a note with a slow release", async 
     for (const { wait } of attacks) assert.ok(wait < 1000, `the envelope rises after ${wait} cycles`);
   }
 });
+
+test("a note that starts without a gate ends the note before with its own release", async () => {
+  // The second note only closes the gate, with the fastest release. Written after the gate, the release would begin 33 ms late.
+  for (const steady_writes of [false, true]) {
+    const doc = YAML.parse(score({ frames: 0, regate: true }, { length: 0.25, player: { steady_writes }, adsr: [0, 0, 15, 9] }));
+    doc.instruments.off = { waveform: "saw", adsr: [0, 0, 0, 0], hard_restart: { frames: 0, regate: true }, wavetable: [{ wave: "saw", gate: false, frames: 20 }] };
+    doc.voices[0].patterns.a.groove = "C4 C4@off C4 C4@off";
+    let gate = 0;
+    const ends = (await calls(YAML.stringify(doc), 2)).filter((writes) => {
+      const was = gate;
+      for (const [register, value] of writes) if (register === 4) gate = value & 1;
+      return was && !gate;
+    });
+    const [first] = ends;
+    assert.ok(first, "a note is ended");
+    const at = (register) => first.findIndex(([r]) => r === register);
+    assert.ok(at(6) < at(4), `${steady_writes}: ${first.map(([r, v]) => `${r}=${v.toString(16)}`).join(" ")}`);
+  }
+});

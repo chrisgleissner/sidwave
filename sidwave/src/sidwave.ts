@@ -2519,7 +2519,7 @@ export interface PlayerOptions {
   /** 1.8: the registers of a call are written together, at the start of the next call. */
   steadyWrites?: boolean;
   /** 1.8: the control register of a voice is written before its envelope. */
-  gateFirst?: boolean;
+  gateFirst?: boolean | "release";
   /** Register writes of the first player calls, in order; one entry per call. The song starts after the last one. */
   start?: Array<Array<{ reg: number; value: number }>>;
   /** Register writes that init makes after clearing the SID. */
@@ -2535,7 +2535,8 @@ export const PLAYER_START_MAX_WRITES = 32;
  */
 function parsePlayer(raw: unknown): PlayerOptions {
   const value = requireObject(raw, "$.player", ["soft_start", "idle_writes", "start", "init", ...(currentVersion === "1.8" ? ["steady_writes", "gate_first"] : [])]);
-  if (value.gate_first !== undefined && typeof value.gate_first !== "boolean") throw new SidwaveValidationError("$.player.gate_first", "expected true or false");
+  if (value.gate_first !== undefined && typeof value.gate_first !== "boolean" && value.gate_first !== "release") throw new SidwaveValidationError("$.player.gate_first", "expected true, false or release");
+  if (value.gate_first === "release" && !value.steady_writes) throw new SidwaveValidationError("$.player.gate_first", "release needs steady_writes: true");
   if (value.steady_writes !== undefined && typeof value.steady_writes !== "boolean") throw new SidwaveValidationError("$.player.steady_writes", "expected true or false");
   if (value.steady_writes && value.idle_writes !== undefined && value.idle_writes !== true) throw new SidwaveValidationError("$.player.steady_writes", "steady_writes sends every register in every call and cannot be combined with idle_writes: false or control");
   if (value.idle_writes !== undefined && typeof value.idle_writes !== "boolean" && value.idle_writes !== "control") throw new SidwaveValidationError("$.player.idle_writes", "expected true, false or control");
@@ -2558,7 +2559,7 @@ function parsePlayer(raw: unknown): PlayerOptions {
     start = value.start.map((step: unknown, i: number) => writes(step, `${path}[${i}]`, 0));
   }
   const init = value.init === undefined ? undefined : writes(value.init, "$.player.init", 1);
-  return { softStart: value.soft_start !== false, idleWrites: value.idle_writes === "control" ? "control" : value.idle_writes !== false, ...(value.steady_writes ? { steadyWrites: true } : {}), ...(value.gate_first ? { gateFirst: true } : {}), ...(start ? { start } : {}), ...(init ? { init } : {}) };
+  return { softStart: value.soft_start !== false, idleWrites: value.idle_writes === "control" ? "control" : value.idle_writes !== false, ...(value.steady_writes ? { steadyWrites: true } : {}), ...(value.gate_first ? { gateFirst: value.gate_first === "release" ? "release" : true } : {}), ...(start ? { start } : {}), ...(init ? { init } : {}) };
 }
 
 /**

@@ -42,8 +42,9 @@ for (const [name, player, extra] of variants) test(`gate_first writes the contro
   assert.ok(last.length > 8 && last.every((order) => !order.some(Boolean)), JSON.stringify(last));
 });
 
-test("gate_first is an option of 1.8 and takes a boolean", () => {
-  assert.throws(() => parseSidwave(score({ gate_first: 1 })), /gate_first: expected true or false/);
+test("gate_first is an option of 1.8 and takes a boolean or release", () => {
+  assert.throws(() => parseSidwave(score({ gate_first: 1 })), /gate_first: expected true, false or release/);
+  assert.throws(() => parseSidwave(score({ gate_first: "release" })), /gate_first: release needs steady_writes/);
   assert.throws(() => parseSidwave(score({ gate_first: true }).replace("1.8", "1.7")), /gate_first/);
 });
 
@@ -52,5 +53,38 @@ test("the recovery keeps the order of the tune", { timeout: 120_000 }, async () 
   for (const gate_first of [true, false]) {
     const { score: yaml } = await reconstructSid(bytesOf(score({ gate_first })), { engine, seconds: 6, audible: true });
     assert.equal(YAML.parse(yaml).player.gate_first, gate_first ? true : undefined);
+  }
+});
+
+/** For each gate-off with a new sustain/release in the same call, whether the control register was written first. */
+async function endOrders(sid, seconds = 3) {
+  const { records, count } = await sharedEngine().trace({ sid, seconds, clock: "PAL" });
+  const list = [];
+  let gate = 0, release = 0, off = -Infinity, changed = -Infinity;
+  for (let i = 0; i < count; i += 1) {
+    const [, register, value, cycle] = records.subarray(4 * i, 4 * i + 4);
+    if (register === 11) {
+      if (gate && !(value & 1)) { off = cycle; if (cycle - changed < 400) list.push(false); }
+      gate = value & 1;
+    } else if (register === 13 && value !== release) {
+      if (!gate && cycle - off < 400) list.push(true);
+      release = value;
+      changed = cycle;
+    }
+  }
+  return list;
+}
+
+test("the gate goes off after the new envelope, and before it with gate_first: release", { timeout: 120_000 }, async () => {
+  // The default hard restart sets the envelope to 0 in the call in which the gate goes off.
+  const tune = (gate_first) => score({ steady_writes: true, ...(gate_first ? { gate_first } : {}) }).replaceAll("frames: 0", "frames: 2");
+  const engine = sharedEngine();
+  for (const gate_first of [undefined, "release"]) {
+    const sid = bytesOf(tune(gate_first)), ends = await endOrders(sid);
+    assert.ok(ends.length > 4 && ends.every((first) => first === (gate_first === "release")), JSON.stringify(ends));
+    const { score: yaml } = await reconstructSid(sid, { engine, seconds: 6, audible: true });
+    assert.equal(YAML.parse(yaml).player.gate_first, gate_first);
+    const again = await endOrders(bytesOf(yaml));
+    assert.ok(again.length > 4 && again.every((first) => first === (gate_first === "release")), JSON.stringify(again));
   }
 });
