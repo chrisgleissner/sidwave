@@ -94,6 +94,8 @@ test("a sweep of small steps with the gate off and a release of 0 keeps every st
   assert.deepEqual(played(sweep), sweep);
   // The sweep can also begin when the gate has been off for a while, here after two calls without a waveform.
   assert.deepEqual(played([32000, 32000, 32000, ...sweep], 2), [32000, 32000, 32000, ...sweep]);
+  // 662 to 702 is more than a seventeenth, 702 to 662 is less. The pitch returns all the same.
+  assert.deepEqual(played([662, 662, 702, 662, 662, 702, 662]), [662, 662, 702, 662, 662, 702, 662]);
   // Steps that stay near the first pitch are still held.
   assert.deepEqual(played([32000, 31000, 32000, 33000, 32000, 31000]), Array(6).fill(32000));
 });

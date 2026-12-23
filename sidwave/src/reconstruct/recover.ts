@@ -874,6 +874,8 @@ export function settleInaudible(track: Pick<Track, "ctl" | "freq" | "pw" | "sr">
         }
       }
       if (falls(k) && !sweep && last !== undefined && small(values[k]!, last)) { values[k] = last; continue; }
+      // Behind a large step the pitch is followed: the step back can be a small one, seen from the other side.
+      if (falls(k) && sweeps && last !== undefined) sweep = true;
       if (sounds(ctl[k]!)) { last = values[k]!; continue; }
       let next = k;
       if (ctl[k]! & 1) while (next < ctl.length && ctl[next]! & 1 && !sounds(ctl[next]!)) next++;
