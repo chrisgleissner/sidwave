@@ -388,9 +388,12 @@ export function withFewerLateCalls(recovered: RecoveredScore): RecoveredScore {
 }
 
 /** The recovered score with its `samples` block. */
-function withSamples(recovered: RecoveredScore, samples: RecoveredSamples): RecoveredScore {
+function withSamples(recovered: RecoveredScore, samples: RecoveredSamples, { sid, voice }: Pick<SampleStream, "sid" | "voice">): RecoveredScore {
+  // Samples in the volume register play on the first SID unless each trigger names another one; `on_voice` names the SID of a voice.
+  const own = (recovered.document.sids as Array<{ id: string }> | undefined)?.[sid]?.id;
+  const block = voice === undefined && sid && own ? { ...samples.block, triggers: (samples.block.triggers as object[]).map((trigger) => ({ ...trigger, sid: own })) } : samples.block;
   // The interrupt of the samples writes the same registers, so the player cannot send them from a copy.
-  const document = { ...withoutSteadyWrites(recovered), samples: samples.block };
+  const document = { ...withoutSteadyWrites(recovered), samples: block };
   const unsupported = recovered.unsupported.filter((u) => u.kind !== "non_periodic_writes");
   if (samples.dropped) unsupported.push({ kind: "samples", detail: `${samples.dropped.toFixed(1)} s of samples do not fit in memory and were left out`, evidence: { bytes: samples.bytes } });
   return { ...recovered, document, text: formatSidwave(YAML.stringify(document)), unsupported };
@@ -675,6 +678,10 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   // A sample stream is recovered on its own; the notes come from the voices without it.
   const stream = options.audible ? findSampleStream(trace, trace.clock === "NTSC" ? 1_022_727 : 985_248) : undefined;
   const music = stream ? withoutStream(trace, stream) : trace;
+  // A score plays the samples of one place. Those of another SID or voice are left out, and the report says so.
+  const other = stream && findSampleStream(music, trace.clock === "NTSC" ? 1_022_727 : 985_248);
+  const placeOf = ({ sid, voice }: SampleStream): string => voice === undefined ? `the volume register of SID ${sid + 1}` : `voice ${sid * 3 + voice + 1}`;
+  const leftOut: UnsupportedFeature[] = other ? [{ kind: "samples", detail: `the tune also plays samples through ${placeOf(other)}; the score has only those of ${placeOf(stream)}`, evidence: { sid: other.sid + 1 } }] : [];
   let original = options.audible ? playerCalls(music) : irOfTrace(music);
   const traced = (trace.horizonCycles - trace.originCycle) / original.clockHz;
   // A program that copies its registers to the SID all the time leaves no pause between two player calls. Without the
@@ -781,7 +788,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       for (let tries = 0; tries < 4 && room > 0; tries += 1) {
         const samples = recoverSamples(stream, original.clockHz, callCycles, (cycle) => callAt(cycle - first), room, maxRate, moved);
         if (!samples) return undefined;
-        const score = withSamples(silent, samples);
+        const score = withSamples(silent, samples, stream);
         const excess = bytesPastLimit(score.text);
         if (!excess) { starts = samples.starts; usedRate = maxRate; return score; }
         room = samples.bytes - excess - 256;
@@ -821,7 +828,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       periodCycles: original.periodCycles, callsPerFrame: original.callsPerFrame,
       callsPerFrameExact: original.callsPerFrameExact, irregularShare: original.jitter.irregularShare,
     },
-    unsupported: recovered.unsupported,
+    unsupported: [...recovered.unsupported, ...leftOut],
     fdiff: undefined as unknown as FDiffSummary,
     fdiffState: undefined as unknown as FDiffSummary,
     strictExact: false,
@@ -875,6 +882,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       // Without the reason nobody can tell a limit of the language from a fault of the recovery.
       const reason = `the score for all SIDs does not compile: ${error.message}`;
       recovered = { ...recovered, unsupported: recovered.unsupported.map((entry) => entry.kind === "multi_sid" ? { ...entry, detail: `${entry.detail}; ${reason}` } : entry) };
+      if (stream) leftOut.push({ kind: "samples", detail: `the samples of ${placeOf(stream)} are left out: ${reason}`, evidence: { sid: stream.sid + 1 } });
       scoreText = recovered.text;
       best = await attempt(recovered);
     }
@@ -893,7 +901,7 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
       }
     }
     recovered = best.candidate;
-    report.unsupported = recovered.unsupported;
+    report.unsupported = [...recovered.unsupported, ...leftOut];
     report.languageExtensions = recovered.extensions;
     report.recovery = recoverySummary(recovered);
     scoreText = best.text;

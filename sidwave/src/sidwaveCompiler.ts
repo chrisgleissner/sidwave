@@ -786,7 +786,7 @@ function compilePlayer(doc: ParsedSidwave, options: SidwaveCompileOptions,
     for (const finding of arrangement.findings.list()) warnings.push(formatFinding(finding));
   }
   if (arrangement.samples) {
-    warnings.push(`CIA2 digi playback reserves up to ${digiCycles} CPU cycles per player call and temporarily replaces the sample SID's master volume.`);
+    warnings.push(`CIA2 digi playback reserves up to ${digiCycles} CPU cycles per player call${arrangement.samples.oscillator ? "" : " and temporarily replaces the sample SID's master volume"}.`);
   }
   let measuredCycles: number | undefined;
   if (arrangement.chips) {

@@ -5,6 +5,7 @@ import assert from "#test/assert";
 import YAML from "yaml";
 import { findSampleStream, recoverSamples } from "../src/reconstruct/oscillatorSamples.js";
 import { parseSidwave } from "../src/sidwave.js";
+import { compileSidwaveToPrg } from "../src/sidwaveCompiler.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
 import { reconstructSid } from "../src/reconstruct/reconstruct.js";
 import { judgeReplica } from "../src/replica/replica.js";
@@ -304,4 +305,38 @@ test("two tunes with samples and a few silent notes are compared at the place wh
     samples: { method: "volume_fast", rate: 5000, defs: { hit: { b64: packed(NIBBLES) } }, triggers: [{ sample: "hit", at_beat: [0, 0.5, 1.25, 2] }] }, timeline: [{ bars: 1, layers: { v1: "a" } }] });
   const { report } = await judgeReplica({ bytes: tune("") }, { bytes: tune("- ") }, { seconds: 1.5, engine, audioEngine: engine, registersOnly: true });
   assert.ok(Math.abs(report.lag) < 0.01 && report.score === 100, `${report.lag} s, ${report.score} ${JSON.stringify(report.groups[0])}`);
+});
+
+const TWO_SIDS = [{ id: "left", address: "$D400" }, { id: "right", address: "$D420" }];
+const twoSids = (samples) => bytesOf({ sidwave: "1.8", title: "Two SIDs", tempo: 150, player: { soft_start: false }, sids: TWO_SIDS,
+  instruments: { a: { waveform: "pulse", adsr: [0, 6, 9, 2] } }, voices: [{ id: 1, instrument: "a", patterns: { a: { length: 0.5, groove: "E3 E3 G3 E3 D3 D3 B2 D3" } } }],
+  samples: { rate: 4000, defs: { hit: { b64: packed(NIBBLES) } }, ...samples }, timeline: [{ bars: 1, layers: { v1: "a" } }] });
+
+test("samples of the second SID are recovered on the second SID", { timeout: 240_000 }, async () => {
+  const engine = sharedEngine();
+  for (const [sid, own] of [["left", undefined], ["right", "sid2"]]) {
+    const bytes = twoSids({ method: "volume_fast", triggers: [{ sample: "hit", sid, at_beat: [0, 0.5, 1.25, 2] }] });
+    const { score, report } = await reconstructSid(bytes, { engine, seconds: 5, audible: true });
+    assert.deepEqual([...new Set(YAML.parse(score).samples.triggers.map((trigger) => trigger.sid))], [own]);
+    assert.deepEqual(report.unsupported.filter(({ kind }) => kind === "samples"), []);
+    const replica = await judgeReplica({ bytes }, { bytes: bytesOf(YAML.parse(score)) }, { seconds: 3, engine, audioEngine: engine, registersOnly: true });
+    assert.equal(replica.report.score, 100, `${sid}: ${JSON.stringify(replica.report.groups[0])}`);
+  }
+});
+
+test("the report names samples of another SID that a score leaves out", { timeout: 120_000 }, async () => {
+  const bytes = twoSids({ rate: 2500, defs: { hit: { b64: packed(Array.from({ length: 1000 }, (_, i) => NIBBLES[i % NIBBLES.length])) } }, triggers: [{ sample: "hit", sid: "left", at_beat: [0, 2] }, { sample: "hit", sid: "right", at_beat: [1, 3] }] });
+  const { score, report } = await reconstructSid(bytes, { engine: sharedEngine(), seconds: 5, audible: true });
+  assert.ok(YAML.parse(score).samples, "the samples of one SID are recovered");
+  assert.match(report.unsupported.find(({ kind }) => kind === "samples")?.detail ?? "", /also plays samples through the volume register of SID [12]; the score has only those of the volume register of SID [12]/);
+});
+
+test("only samples in the volume register are said to share the volume and the SID of the notes", () => {
+  const warnings = (samples) => compileSidwaveToPrg(parseSidwave(YAML.stringify({ sidwave: "1.8", tempo: 150, instruments: { a: { waveform: "pulse", adsr: [0, 6, 9, 2] } },
+    voices: [{ id: 1, instrument: "a", patterns: { a: { length: 0.5, groove: "E3 E3 G3 E3" } } }], samples: { rate: 4000, defs: { hit: { kit: "kick" } }, triggers: [{ sample: "hit", at_beat: [0] }], ...samples }, timeline: [{ bars: 1, layers: { v1: "a" } }] }))).warnings.join("\n");
+  assert.match(warnings({}), /DIGI-SHARED/);
+  assert.match(warnings({}), /master volume/);
+  const voice = warnings({ method: "oscillator", on_voice: 3 });
+  assert.match(voice, /digi playback reserves/);
+  assert.doesNotMatch(voice, /DIGI-SHARED|master volume/);
 });
