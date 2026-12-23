@@ -10,7 +10,7 @@ import YAML from "yaml";
 import { formatSidwave } from "../format/sidwaveFormat.js";
 import { MAX_SAMPLE_BYTES, findSampleStream, recoverSamples, withoutStream, type RecoveredSamples, type SampleStream } from "./oscillatorSamples.js";
 import { parseSidFile, type SidFile } from "../sidFile.js";
-import { SidwaveValidationError, parseSidwave } from "../sidwave.js";
+import { SidwaveValidationError, parseSidwave, type WriteOrder } from "../sidwave.js";
 import { compileSidwaveBytes } from "../sidwaveOps.js";
 import { checkSidwaveCompiles, lateCallShare } from "../sidwaveCompiler.js";
 import { psidClock, type SidEngine, type TraceResult } from "../engine/libsidplayfp.js";
@@ -328,7 +328,7 @@ function withoutRepeats(trace: TraceResult): TraceResult {
 
 /** The document of a recovered score whose player writes each register as soon as it knows the value. */
 function withoutSteadyWrites(recovered: RecoveredScore): Record<string, unknown> {
-  const { steady_writes: steady, gate_first: gateFirst, gate_last: _last, ...rest18 } = (recovered.document.player ?? {}) as Record<string, unknown>;
+  const { steady_writes: steady, gate_first: gateFirst, gate_last: _last, write_order: _order, ...rest18 } = (recovered.document.player ?? {}) as Record<string, unknown>;
   // Only the copy of `steady_writes` can order the end of a note on its own.
   const others = { ...rest18, ...(gateFirst === true ? { gate_first: true } : {}) };
   const player = { ...others, ...(steady && recovered.idleWrites !== undefined ? { idle_writes: recovered.idleWrites } : {}) };
@@ -399,6 +399,42 @@ export function gateOrder({ records, count }: Pick<TraceResult, "records" | "cou
   return releasedAfter > releasedBefore ? "release" : false;
 }
 
+/** Cycles without a write that separate two calls of a tune. */
+const CALL_GAP = 1200;
+/** Calls that write all voices of the first SID and show in which order a tune does so. */
+const LEAST_CALLS = 50;
+
+/**
+ * The order in which a tune writes the voices of its first SID in most calls, with the filter before or behind them. The
+ * oscillators of two voices are that far apart when both start in one call. Undefined for voices 1, 2 and 3: the player
+ * writes them in this order, and the place of the filter alone cannot be heard.
+ */
+export function voiceOrder({ records, count }: Pick<TraceResult, "records" | "count">): WriteOrder | undefined {
+  const orders = new Map<string, number>();
+  // The number of the first SID depends on the engine.
+  let first = Infinity, order = "", last = -Infinity, calls = 0;
+  for (let i = 0; i < count; i += 1) first = Math.min(first, records[4 * i]!);
+  const finish = (): void => {
+    if (order.replace("0", "").length === 3) { orders.set(order, (orders.get(order) ?? 0) + 1); calls += 1; }
+    order = "";
+  };
+  for (let i = 0; i < count; i += 1) {
+    const register = records[4 * i + 1]!, cycle = records[4 * i + 3]!;
+    if (records[4 * i] !== first || register > 24) continue;
+    if (cycle - last > CALL_GAP) finish();
+    last = cycle;
+    const part = register > 20 ? "0" : String(1 + Math.floor(register / 7));
+    if (!order.includes(part)) order += part;
+  }
+  finish();
+  const byVoices = new Map<string, number>();
+  for (const [key, times] of orders) byVoices.set(key.replace("0", ""), (byVoices.get(key.replace("0", "")) ?? 0) + times);
+  const found = [...byVoices].find(([, times]) => 2 * times > calls)?.[0];
+  if (!found || found === "123" || calls < LEAST_CALLS) return undefined;
+  const voices = [...found].map(Number) as (1 | 2 | 3)[];
+  return 2 * (orders.get(`0${found}`) ?? 0) > byVoices.get(found)! ? ["filter", ...voices] : [...voices, "filter"];
+}
+
 /** Cycles that a gate has to follow the sustain/release to be written last: an attack that counts to 32 is missed then. */
 const LATE_GATE = 32;
 
@@ -465,7 +501,8 @@ export async function reconstructSid(sidBytes: Uint8Array, options: ReconstructO
   // A program that copies its registers to the SID all the time leaves no pause between two player calls. Without the
   // copies that change nothing, the calls show.
   if (options.audible && !stream && music.count > 1000 * traced && (original.calls.length < 10 * traced || ((writesPerRegister(original) > JOINED_CALLS || original.unsupported.writes > music.count / 2) && mostlyRepeats(music)))) original = irOfTrace(withoutRepeats(music), { splitRepeats: true });
-  const gateFirst = options.audible && gateOrder(trace), order = { ...(gateFirst ? { gateFirst } : {}), ...(options.audible && gateFirst !== true && gateFollows(trace) ? { gateLast: true } : {}) };
+  const voices = options.audible ? voiceOrder(trace) : undefined;
+  const gateFirst = options.audible && gateOrder(trace), order = { ...(gateFirst ? { gateFirst } : {}), ...(options.audible && gateFirst !== true && gateFollows(trace) ? { gateLast: true } : {}), ...(voices ? { writeOrder: voices } : {}) };
   const sampleStart = stream ? withSampleStart(original, stream, trace.originCycle) : undefined;
   if (sampleStart) original = sampleStart.ir;
   const t2 = performance.now();

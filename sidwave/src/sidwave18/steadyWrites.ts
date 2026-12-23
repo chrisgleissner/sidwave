@@ -7,6 +7,7 @@
 // registers in memory, and the next call sends the whole copy first. Every register is then written at the same time in
 // every call, one call later.
 
+import type { WriteOrder } from "../sidwave.js";
 import { steadyRegate } from "./regate.js";
 
 /** Registers of one SID that the player writes. */
@@ -32,7 +33,7 @@ export function steadyWritesCycles(sids: number): number {
 const hex = (value: number): string => `$${value.toString(16).toUpperCase().padStart(4, "0")}`;
 
 /** Rewrites the complete player code; `addresses` are the base addresses of the SIDs in the order of the chip tables. */
-export function steadyWrites(asm: string, addresses: readonly number[], regate = false, gate: boolean | "release" = false, last = false): string {
+export function steadyWrites(asm: string, addresses: readonly number[], regate = false, gate: boolean | "release" = false, last = false, order: WriteOrder = [1, 2, 3, "filter"]): string {
   const controlFirst = gate === true;
   const once = (code: string, from: string, to: string): string => {
     if (code.split(from).length !== 2) throw new Error(`SIDWAVE player code changed: the steady write patch point ${JSON.stringify(from)} was not found once`);
@@ -56,8 +57,10 @@ export function steadyWrites(asm: string, addresses: readonly number[], regate =
     return `${events ? `  lda v_env+${id}\n  beq env_sent${id}\n  lda #0\n  sta v_env+${id}\n${envelope}env_sent${id}:\n` : envelope}${rest}`;
   };
   const common = (chip: number): string => [21, 22, 23, 24].map((register) => write(chip, register)).join("");
-  const send = addresses.map((_, chip) => `${[0, 1, 2].map((voice) => voiceWrites(chip, voice)).join("")}${still ? "" : common(chip)}`).join("");
+  const send = addresses.map((_, chip) => order.map((part) => part !== "filter" ? voiceWrites(chip, part - 1) : still ? "" : common(chip)).join("")).join("");
   const shared = still ? `  lda v_volume\n  beq volume_sent\n  lda #0\n  sta v_volume\n${addresses.map((_, chip) => common(chip)).join("")}volume_sent:\n` : "";
+
+  const writes = order[0] === "filter" ? shared + send : send + shared;
 
   // `global_table`, `player.start` and `player.init` write a SID by its address. Init also has to reach the copy.
   code = code.replace(/^ {2}sta \$([0-9A-F]{4})( ; init| ; start)?$/gm, (line, digits: string, kind?: string) => {
@@ -73,8 +76,8 @@ export function steadyWrites(asm: string, addresses: readonly number[], regate =
   });
   // The play routine follows. Where it switches the memory itself, the writes go behind that, which switches once per call.
   const banked = "\nplay:\n  lda $01\n  pha\n  lda #$36\n  sta $01\n", bank = banked.slice("\nplay:\n".length);
-  code = code.includes(banked) ? once(code, banked, `\nplay_steady:\n${bank}${send}${shared}`)
-    : once(code, "\nplay:\n", `\nplay_steady:\n${bank}${send}${shared}  pla\n  sta $01\nplay:\n`);
+  code = code.includes(banked) ? once(code, banked, `\nplay_steady:\n${bank}${writes}`)
+    : once(code, "\nplay:\n", `\nplay_steady:\n${bank}${writes}  pla\n  sta $01\nplay:\n`);
 
   // Init and the end of a song that plays once write the SID itself and the copy; everything else writes the copy.
   code = once(code, "ini_chips:\n  jsr chip_base\n", "ini_chips:\n  jsr chip_sid\n");

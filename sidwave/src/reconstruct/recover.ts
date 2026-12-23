@@ -21,7 +21,7 @@ import YAML from "yaml";
 import { formatSidwave } from "../format/sidwaveFormat.js";
 import { MAX_REGATE_CYCLES, MAX_START_LEVEL } from "../sidwave18/regate.js";
 import { PACKED_GLOBAL_TABLE_MAX_STEPS } from "../sidwave18/packedGlobalTable.js";
-import { GLOBAL_TABLE_MAX_STEPS, SIDWAVE_MAX_SPEED_15, midiToHz, midiToNoteName, parseSidwave } from "../sidwave.js";
+import { GLOBAL_TABLE_MAX_STEPS, SIDWAVE_MAX_SPEED_15, midiToHz, midiToNoteName, parseSidwave, type WriteOrder } from "../sidwave.js";
 import { compileSidwaveBytes } from "../sidwaveOps.js";
 import { mantissaShift, maxSidwaveMidi, sidwaveFrameRate } from "../sidwaveCompiler.js";
 import { controlRegister, type FrameIr, type IrAttack } from "./ir.js";
@@ -300,6 +300,8 @@ export interface RecoverOptions {
   gateFirst?: boolean | "release";
   /** The tune writes the control register of a voice some time behind its envelope. */
   gateLast?: boolean;
+  /** The order in which the tune writes the voices and the filter of a SID, when it is not the order of the player. */
+  writeOrder?: WriteOrder;
 }
 
 // ---- helpers -------------------------------------------------------------------------------------------------------
@@ -2847,6 +2849,7 @@ export function recoverScore(source: FrameIr, options: RecoverOptions = {}): Rec
     ...(steady ? { steady_writes: true } : {}),
     ...(options.gateFirst === "release" ? steady ? { gate_first: "release" } : {} : options.gateFirst ? { gate_first: true } : {}),
     ...(options.gateLast && steady ? { gate_last: true } : {}),
+    ...(options.writeOrder && steady ? { write_order: [...options.writeOrder] } : {}),
     ...(idle !== undefined && !steady ? { idle_writes: idle } : {}),
     ...(startSteps.length ? { start: startSteps.map((step) => step.map((w) => ({ reg: registerName(w.reg), value: w.value }))) } : {}),
   };

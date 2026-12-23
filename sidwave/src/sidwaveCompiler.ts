@@ -34,7 +34,7 @@ import { addPlayerFeatureCode, addSetCommand, applySet, effectiveInstrument, not
 import { Cpu6502 } from "./sidwaveEmulator.js";
 import { SIDWAVE_EFFECT_STEP_BYTES, effectCode, effectCyclesBound, effectFrames, effectRam, effectTables } from "./sidwaveEffects.js";
 import { SongSelect, hasSongSelect, lintSongs, mergeSampleCommands, psidSpeedBits, songDoc } from "./sidwaveSongs.js";
-import type { ParsedEffect, ParsedSidwave, SystemMode, SidwaveVoice, SidwavePattern, SidwavePatternGroove, MotifEntry, SidwaveRegisterTable, FilterModSpec, SidwaveSamples, SidwaveGrooveNote } from "./sidwave.js";
+import type { ParsedEffect, ParsedSidwave, SystemMode, SidwaveVoice, SidwavePattern, SidwavePatternGroove, MotifEntry, SidwaveRegisterTable, FilterModSpec, SidwaveSamples, SidwaveGrooveNote, WriteOrder } from "./sidwave.js";
 import {
   SidwaveValidationError,
   isRestToken,
@@ -1490,6 +1490,7 @@ export interface Arrangement {
   gateFirst?: boolean | "release";
   /** `player.gate_last`: the control register of a voice is written behind its frequency and pulse width. */
   gateLast?: boolean;
+  writeOrder?: WriteOrder;
   /** `player.idle_writes: control`: a voice that has not played a note writes only its control register. */
   idleControl?: boolean;
   /** SIDWave 1.8: leave out the instrument columns that no code needs. */
@@ -1755,6 +1756,7 @@ function arrangeAll(doc: ParsedSidwave, endTail: number, onPart?: (part: Arrange
     ...(doc.player?.steadyWrites ? { steadyWrites: true } : {}),
     ...(doc.player?.gateFirst ? { gateFirst: doc.player.gateFirst } : {}),
     ...(doc.player?.gateLast ? { gateLast: true } : {}),
+    ...(doc.player?.writeOrder ? { writeOrder: doc.player.writeOrder } : {}),
     ...(doc.player?.init ? { initWrites: doc.player.init } : {}),
     ...globalTablesOf(doc),
     ...(doc.version === "1.8" ? { compactColumns: true } : {}),
@@ -5179,7 +5181,7 @@ c_ret:
   const code = finish(L.join("\n"));
   // Scores before 1.8 keep their bytes.
   const timed = catchesUp(arr) ? withCatchUp(code, arr.callSpacing) : code;
-  return arr.steadyWrites ? steadyWrites(flattenVoices(skipStillVoices(timed, Array.from({ length: channels }, (_, i) => Math.floor(i / 3) * 25 + (i % 3) * 7)), channels), arr.chips!.map((chip) => chip.address), hasRegate, arr.gateFirst, arr.gateLast) : arr.gateFirst ? gateFirst(timed) : timed;
+  return arr.steadyWrites ? steadyWrites(flattenVoices(skipStillVoices(timed, Array.from({ length: channels }, (_, i) => Math.floor(i / 3) * 25 + (i % 3) * 7)), channels), arr.chips!.map((chip) => chip.address), hasRegate, arr.gateFirst, arr.gateLast, arr.writeOrder) : arr.gateFirst ? gateFirst(timed) : timed;
 }
 
 /** Above this many calls per second a single slow call can last longer than the time between two calls. */

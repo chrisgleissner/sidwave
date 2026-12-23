@@ -5,7 +5,7 @@ import test from "#test/runner";
 import assert from "#test/assert";
 import { parseSidwave } from "../src/sidwave.js";
 import { compileSidwaveBytes } from "../src/sidwaveOps.js";
-import { reconstructSid } from "../src/reconstruct/reconstruct.js";
+import { reconstructSid, voiceOrder } from "../src/reconstruct/reconstruct.js";
 import { judgeReplica } from "../src/replica/replica.js";
 import { sharedEngine } from "./helpers/reconstructRoundTrip.mjs";
 
@@ -137,4 +137,57 @@ test("gate_last needs steady_writes and excludes gate_first: true", () => {
   assert.throws(() => parseSidwave(score({ gate_last: true })), /gate_last: needs steady_writes/);
   assert.throws(() => parseSidwave(score({ steady_writes: true, gate_last: 1 })), /gate_last: expected true or false/);
   assert.throws(() => parseSidwave(score({ steady_writes: true, gate_first: true, gate_last: true })), /gate_last: cannot be combined/);
+});
+
+/** The orders in which the calls of a tune write the voices (1 to 3) and the filter (F) of each SID, without repetitions. */
+async function writeOrders(sid, seconds = 3) {
+  const { records, count } = await sharedEngine().trace({ sid, seconds, clock: "PAL" });
+  const orders = new Set(), now = new Map(), last = new Map();
+  for (let i = 0; i < count; i += 1) {
+    const [chip, register, , cycle] = records.subarray(4 * i, 4 * i + 4), part = register > 20 ? "F" : String(1 + Math.floor(register / 7));
+    if (cycle < 500_000 || register > 24) continue;
+    if (cycle - (last.get(chip) ?? cycle) > 1200) { orders.add(now.get(chip)); now.set(chip, ""); }
+    last.set(chip, cycle);
+    if (now.has(chip) && !now.get(chip).includes(part)) now.set(chip, now.get(chip) + part);
+  }
+  orders.delete(undefined);
+  return [...orders];
+}
+
+const writeCases = [[undefined, "123F"], [[3, 2, 1, "filter"], "321F"], [["filter", 3, 2, 1], "F321"], [["filter", 1, 2, 3], "F123"], [[2, 1, 3, "filter"], "213F"]];
+test("write_order sets the order of the voices and the filter, and the recovery keeps an order of the voices", { timeout: 120_000 }, async () => {
+  for (const [write_order, name] of writeCases) {
+    const sid = bytesOf(score({ steady_writes: true, ...(write_order ? { write_order } : {}) }));
+    assert.deepEqual(await writeOrders(sid), [name]);
+    const { score: yaml } = await reconstructSid(sid, { engine: sharedEngine(), seconds: 6, audible: true });
+    const other = write_order && !name.includes("123");
+    assert.deepEqual(YAML.parse(yaml).player.write_order, other ? write_order : undefined, name);
+    assert.deepEqual(await writeOrders(bytesOf(yaml)), [other ? name : "123F"]);
+  }
+});
+
+test("write_order holds for a player of several SIDs that writes only what changed", async () => {
+  const sids = { sids: [{ id: "x", address: "$D400" }, { id: "y", address: "$D420" }] };
+  for (const [write_order, name] of writeCases.slice(1)) {
+    const seen = await writeOrders(bytesOf(score({ steady_writes: true, write_order }, sids)));
+    assert.ok(seen.length > 0 && seen.every((order) => order === name || order === name.replace("F", "")), `${name}: ${seen}`);
+  }
+});
+
+test("write_order needs steady_writes, all voices, and the filter at one end", () => {
+  assert.throws(() => parseSidwave(score({ write_order: [3, 2, 1, "filter"] })), /write_order: needs steady_writes/);
+  for (const write_order of ["321", [3, 2, 1], [3, 3, 1, "filter"], [1, "filter", 2, 3], [3, 2, 1, "volume"]]) assert.throws(() => parseSidwave(score({ steady_writes: true, write_order })), /write_order: expected 1, 2 and 3/);
+});
+
+test("the order of the voices is only taken from enough calls that agree", () => {
+  // Each call writes the first register of the named voices; 0 stands for the filter.
+  const trace = (...calls) => {
+    const records = calls.flatMap((call, i) => [...call].flatMap((part, k) => [1, part === "0" ? 23 : 7 * (part - 1), 0, 20_000 * i + 60 * k]));
+    return { records, count: records.length / 4 };
+  };
+  assert.deepEqual(voiceOrder(trace(...Array(60).fill("0321"))), ["filter", 3, 2, 1]);
+  assert.deepEqual(voiceOrder(trace(...Array(40).fill("0321"), ...Array(41).fill("3210"))), [3, 2, 1, "filter"]);
+  assert.equal(voiceOrder(trace(...Array(40).fill("321"))), undefined);
+  assert.equal(voiceOrder(trace(...Array(40).fill("321"), ...Array(40).fill("213"))), undefined);
+  assert.equal(voiceOrder(trace(...Array(60).fill("0123"))), undefined);
 });
