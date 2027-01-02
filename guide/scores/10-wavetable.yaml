@@ -1,6 +1,6 @@
 # Accepted lint: HR-GAP. The mechanism ticks: every voice restarts on the beat.
 # A wave table turns one note into a turning figure.
-sidsource: 1.8
+sidsource: 1.9
 title: "Clockwork"
 tempo: 150.37
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

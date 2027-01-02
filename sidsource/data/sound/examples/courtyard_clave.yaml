@@ -1,6 +1,6 @@
 # A Latin dance sketch with interlocking tumbao, montuno, clave and brass answers.
 # Three SID chips share the work so every part remains independently audible.
-sidsource: 1.8
+sidsource: 1.9
 title: "Courtyard Clave"
 tempo: 120
 meter: "4/4"

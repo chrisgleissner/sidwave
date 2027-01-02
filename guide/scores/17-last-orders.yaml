@@ -1,6 +1,6 @@
 # Accepted lint: HR-GAP. Melody and bass move together.
 # A slow tune to practise on: break it, and read what the tool says.
-sidsource: 1.8
+sidsource: 1.9
 title: "Last Orders"
 tempo: 93.98
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

@@ -134,7 +134,9 @@ test("the schema lists the vibrato fade and the per-note vibrato", async () => {
   const fs = await import("node:fs");
   const schema = JSON.parse(fs.readFileSync(new URL("../data/sound/sidsource.schema.json", import.meta.url), "utf8"));
   assert.ok(schema.$defs.vibrato.properties.fade);
-  assert.equal(schema.$defs.fx.properties.vibrato.$ref, "#/$defs/vibrato");
-  assert.equal(schema.$defs.instrument.properties.vibrato.$ref, "#/$defs/vibrato");
+  // A note or an instrument writes a complete vibrato (1.9: rate or period); `with` may change one field.
+  assert.equal(schema.$defs.completeVibrato.$ref, "#/$defs/vibrato");
+  assert.equal(schema.$defs.fx.properties.vibrato.$ref, "#/$defs/completeVibrato");
+  assert.equal(schema.$defs.instrument.properties.vibrato.$ref, "#/$defs/completeVibrato");
   assert.equal(schema.$defs.grooveEntry.properties.vibrato.$ref, "#/$defs/vibrato");
 });

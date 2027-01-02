@@ -724,6 +724,43 @@
       "voices.waveform=triangle"
     ]
   },
-  "extensions": {},
-  "changes": []
+  "extensions": {
+    "$defs.filterType=none": "0024",
+    "$defs.filtertable.continue": "0024",
+    "$defs.filtertable.delay": "0024",
+    "$defs.filtertable.reset=false": "0024",
+    "$defs.filtertable.wrap": "0024",
+    "$defs.globalSetFields=cutoff": "0026",
+    "$defs.globalSetFields=filtertable": "0026",
+    "$defs.globalSetFields=resonance": "0026",
+    "$defs.globalSetFields=route": "0026",
+    "$defs.globalSetFields=type": "0026",
+    "$defs.globalSetFields=voice3_off": "0026",
+    "$defs.globalSetFields=volume": "0026",
+    "$defs.grooveEntry=late": "0026",
+    "$defs.instrument.pulsetable=continue": "0029",
+    "$defs.instrument.row_pause": "0029",
+    "$defs.instrument.row_pause.pulsetable": "0029",
+    "$defs.instrument.tables_end": "0019",
+    "$defs.instrument.tables_end.filtertable": "0019",
+    "$defs.instrument.tables_end.pulsetable": "0019",
+    "$defs.instrument.tables_end.wavetable": "0019",
+    "$defs.languageVersion=1.9": "0023",
+    "$defs.setFields.pulsetable=pause": "0029",
+    "$defs.tableEnd=hard_restart": "0019",
+    "$defs.tableEnd=next_attack": "0019",
+    "$defs.tableEnd=release": "0019",
+    "$defs.tempoGrid.row_pause": "0020",
+    "$defs.tempoGrid.row_pause.pitch": "0020",
+    "$defs.vibrato.period": "0027",
+    "$defs.vibrato.rise": "0027",
+    "copyright": "0023"
+  },
+  "changes": [
+    {
+      "record": "0023",
+      "schema": "0d4ccbb88cd64d8595b4abaaebd4ef58d0c7efc031050c026bff72a1000fbf4a",
+      "structure": "8c2316c2ba45c371777d498ee6cb77d031675c8f929d5b51b7b8531fb9891e93"
+    }
+  ]
 }

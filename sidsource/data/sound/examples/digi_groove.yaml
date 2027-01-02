@@ -1,7 +1,7 @@
 # Paper Circuit: electro funk with samples.
 # F minor, last chorus in G minor, 107.41 BPM.
 # Look at the second SID, which plays only CIA2 volume samples.
-sidsource: 1.8
+sidsource: 1.9
 title: "Paper Circuit"
 tempo: 107.41
 mode: "PAL"

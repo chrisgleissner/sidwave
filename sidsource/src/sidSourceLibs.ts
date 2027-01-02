@@ -15,7 +15,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import YAML from "yaml";
 import { formatScoreYaml } from "./format/sidSourceFormat.js";
 import { LEGACY_SCORE_VERSION_KEY, normalizeScoreVersionKey } from "./scoreVersionKey.js";
-import { SidSourceValidationError, checkVersion } from "./sidsource.js";
+import { SidSourceValidationError, checkVersion, declaredVersion, check19Syntax } from "./sidsource.js";
 import { DEFAULT_MAX_PCM_FILE_BYTES, type SidSourceUsedLibrary } from "./sidSourcePcm.js";
 
 export const SIDSOURCE_LIBRARY_LIMITS = {
@@ -315,6 +315,7 @@ class Loader {
     } catch (error) {
       fail(at("$.sidsource"), error instanceof SidSourceValidationError ? error.message.replace(/^Invalid SIDSOURCE at \S+: /, "") : String(error));
     }
+    check19Syntax(raw, declaredVersion(raw), at("$"));
     const lib = raw.library;
     if (!isMap(lib)) fail(at("$.library"), "missing library metadata (name, version, licence, provenance)");
     for (const key of Object.keys(lib)) if (!["name", "version", "licence", "provenance"].includes(key)) fail(at(`$.library.${key}`), "unknown library field");

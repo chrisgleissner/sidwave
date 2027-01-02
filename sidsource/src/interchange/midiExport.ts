@@ -85,7 +85,8 @@ export function exportMidi(doc: ParsedSidSource, options: MidiExportOptions = {}
   const smf: Smf = { format: 1, division: score.ppq, tracks: [] };
 
   const conductor: MidiEvent[] = [{ tick: 0, type: "text", kind: 0x03, text: score.title }];
-  if (score.author) conductor.push({ tick: 0, type: "text", kind: 0x02, text: score.author });
+  if (score.copyright !== undefined) conductor.push({ tick: 0, type: "text", kind: 0x02, text: score.copyright });
+  if (score.author) conductor.push({ tick: 0, type: "text", kind: score.copyright === undefined ? 0x02 : 0x01, text: score.author });
   for (const tempo of score.tempoMap) conductor.push({ tick: tempo.tick, type: "tempo", microsecondsPerQuarter: Math.max(1, Math.min(0xffffff, Math.round(60_000_000 / tempo.bpm))) });
   for (const sig of score.timeSignatures) conductor.push({ tick: sig.tick, type: "timeSignature", numerator: sig.numerator, denominator: sig.denominator });
   for (const section of score.sections) if (section.name) conductor.push({ tick: section.tick, type: "text", kind: 0x06, text: section.name });

@@ -1,7 +1,7 @@
 # The Gate Opens: a brass title fanfare for two SIDs.
 # D major, 125.31 BPM.
 # Look at bar 5, which lands on Bb where D is expected.
-sidsource: 1.8
+sidsource: 1.9
 title: "The Gate Opens"
 tempo: 125.31
 mode: "PAL"

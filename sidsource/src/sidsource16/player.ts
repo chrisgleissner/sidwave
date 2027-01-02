@@ -4,9 +4,11 @@
 // SIDSource 1.6 player: `set` on a tie (the SET opcode), register-unit modulation and the wavetable step `note: hold`
 // (spec "Mid-note changes", "Modulation in register units" and "Wavetable step note: hold").
 
+import { PULSE_PAUSE_OPCODE } from "../sidsource19/pulseHold.js";
 import { SidSourceValidationError, type ParsedSidSource, type SidSource16Feature, type SidSourceRegisterTable, type SidSourceSetFields, type SidSourceTableKind, type SidSourceTableRef } from "../sidsource.js";
 import type { ArrangedNote, Instrument } from "../sidSourceCompiler.js";
 import type { LinearTable } from "./tables.js";
+import { mixedSwing, swingAdvance, swingColumns, swingStart, wideSwing } from "../sidsource19/vibrato.js";
 import { holdsFilterSteps, SET_VALUE_BITS } from "./tables.js";
 
 /** The 1.6 constructs that the player code compiles. */
@@ -115,6 +117,69 @@ export function noteInstruments(note: ArrangedNote): number[] {
 const SET_SETVOL = 0xe3;
 
 /**
+ * The filter fields of a `set`: the filter mask with its operands, and the table that the SET starts. `runs`: the voice has
+ * a filter table. `unsure`: another one can run or not, which the player finds out.
+ */
+export function filterChange(fields: SidSourceSetFields, ctx: SetContext, path: string, runs: boolean, unsure: boolean): { mask: number; operands: number[]; table?: SidSourceRegisterTable } {
+  let mask = 0;
+  let table: SidSourceRegisterTable | undefined;
+  const operands: number[] = [];
+  if (fields.filtertable) {
+    table = ctx.registerTable(ctx.linear("filtertable", fields.filtertable, path + ".set.filtertable") as SidSourceRegisterTable);
+    mask |= SET_FILTER_BIT.filtertable;
+    runs = true;
+  }
+  const filterValues = fields.cutoff !== undefined || fields.resonance !== undefined || fields.type !== undefined;
+  const filterStep = fields.route !== undefined || fields.voice3_off !== undefined;
+  if (filterValues || filterStep) {
+    // A one-step table that holds the values; its cutoff is resolved like a filtertable step's. A field that is not
+    // given keeps the value that the SID's 1.x filter writes, so only the named fields change.
+    const step = {
+      value: typeof fields.cutoff === "number" ? fields.cutoff : ctx.filter.cutoff, add: false, frames: 1,
+      ...(typeof fields.cutoff === "string" ? { hz: fields.cutoff } : {}),
+      resonance: fields.resonance ?? ctx.filter.resonance,
+      type: fields.type ?? ctx.filter.type,
+      // Without a mode the filter passes nothing, so a voice that is routed only because its table runs would fall silent.
+      ...(fields.route !== undefined ? { route: fields.route } : fields.type === undefined && ctx.filter.type === 0 ? { route: [] } : {}),
+      ...(fields.voice3_off === undefined ? {} : { voice3Off: fields.voice3_off }),
+    } as SidSourceRegisterTable["steps"][number];
+    const held = ctx.registerTable({ steps: [step] } as SidSourceRegisterTable);
+    if (fields.filtertable && filterStep) {
+      throw new SidSourceValidationError(path + ".set", "set.route and set.voice3_off cannot be combined with set.filtertable; put them on the table's step");
+    }
+    if (!runs) {
+      // The note has no filter table: the voice plays the one-step table, which holds.
+      table = held;
+      mask |= unsure ? SET_FILTER_BIT.startIfIdle : SET_FILTER_BIT.filtertable;
+    }
+    if (runs || unsure) {
+      // A filter table runs, or can still run: write its state; the table continues from the new values.
+      if (fields.cutoff !== undefined) {
+        mask |= SET_FILTER_BIT.cutoff;
+        operands.push(held.steps[0]!.value & 255, held.steps[0]!.value >> 8);
+      }
+      if (fields.resonance !== undefined) {
+        mask |= SET_FILTER_BIT.resonance;
+        operands.push(fields.resonance << 4);
+      }
+      if (fields.type !== undefined) {
+        mask |= SET_FILTER_BIT.type;
+        operands.push(fields.type);
+      }
+      if (fields.route !== undefined) {
+        mask |= SET_FILTER_BIT.route;
+        operands.push(fields.route.reduce((bits, channel) => bits | (1 << (channel - 1)), 0));
+      }
+      if (fields.voice3_off !== undefined) {
+        mask |= SET_FILTER_BIT.voice3Off;
+        operands.push(fields.voice3_off ? 0x80 : 0);
+      }
+    }
+  }
+  return { mask, operands, ...(table ? { table } : {}) };
+}
+
+/**
  * Compiles the `set` of a tie or a legato note at `frame` into stream events and appends them to `note.sets`.
  *
  * Fields that the player keeps per instrument (vibrato, slide, tables, and filter values when no filter table runs)
@@ -126,10 +191,9 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSet
   const current = ctx.instruments[currentIndex]!;
   const variant: Instrument = { ...current };
   let mask = 0;
-  let filterMask = 0;
   const operands: Record<string, number[]> = {};
   if (fields.vibrato !== undefined) {
-    for (const key of ["vibUp", "vibDown", "vibRate", "vibDelay", "vibFade", "vibRegDepth", "vibRegQuarter", "vibRegStep"] as const) delete variant[key];
+    for (const key of ["vibUp", "vibDown", "vibRate", "vibDelay", "vibFade", "vibRegDepth", "vibRegQuarter", "vibRegStep", "vibSwing"] as const) delete variant[key];
     if (fields.vibrato === false) Object.assign(variant, { vibUp: [0, 0], vibDown: [0, 0], vibRate: 0, vibDelay: 0 });
     // The parser has checked that the mapping has a depth field and a rate.
     else Object.assign(variant, ctx.vibrato(fields.vibrato, path + ".set.vibrato"));
@@ -150,58 +214,9 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSet
     variant.pulsetable = ctx.registerTable(ctx.linear("pulsetable", fields.pulsetable, path + ".set.pulsetable") as SidSourceRegisterTable);
     mask |= SET_BIT.pulsetable;
   }
-  if (fields.filtertable) {
-    variant.filtertable = ctx.registerTable(ctx.linear("filtertable", fields.filtertable, path + ".set.filtertable") as SidSourceRegisterTable);
-    filterMask |= SET_FILTER_BIT.filtertable;
-  }
-  const filterValues = fields.cutoff !== undefined || fields.resonance !== undefined || fields.type !== undefined;
-  const filterStep = fields.route !== undefined || fields.voice3_off !== undefined;
-  if (filterValues || filterStep) {
-    // A one-step table that holds the values; its cutoff is resolved like a filtertable step's. A field that is not
-    // given keeps the value that the SID's 1.x filter writes, so only the named fields change.
-    const step = {
-      value: typeof fields.cutoff === "number" ? fields.cutoff : ctx.filter.cutoff, add: false, frames: 1,
-      ...(typeof fields.cutoff === "string" ? { hz: fields.cutoff } : {}),
-      resonance: fields.resonance ?? ctx.filter.resonance,
-      type: fields.type ?? ctx.filter.type,
-      // Without a mode the filter passes nothing, so a voice that is routed only because its table runs would fall silent.
-      ...(fields.route !== undefined ? { route: fields.route } : fields.type === undefined && ctx.filter.type === 0 ? { route: [] } : {}),
-      ...(fields.voice3_off === undefined ? {} : { voice3Off: fields.voice3_off }),
-    } as SidSourceRegisterTable["steps"][number];
-    const held = ctx.registerTable({ steps: [step] } as SidSourceRegisterTable);
-    if (fields.filtertable && filterStep) {
-      throw new SidSourceValidationError(path + ".set", "set.route and set.voice3_off cannot be combined with set.filtertable; put them on the table's step");
-    }
-    const runs = variant.filtertable !== undefined;
-    if (!runs) {
-      // The note has no filter table: the voice plays the one-step table, which holds.
-      variant.filtertable = held;
-      filterMask |= ctx.routed ? SET_FILTER_BIT.startIfIdle : SET_FILTER_BIT.filtertable;
-    }
-    if (runs || ctx.routed) {
-      // A filter table runs, or can still run: write its state; the table continues from the new values.
-      if (fields.cutoff !== undefined) {
-        filterMask |= SET_FILTER_BIT.cutoff;
-        operands.cutoff = [held.steps[0]!.value & 255, held.steps[0]!.value >> 8];
-      }
-      if (fields.resonance !== undefined) {
-        filterMask |= SET_FILTER_BIT.resonance;
-        operands.resonance = [fields.resonance << 4];
-      }
-      if (fields.type !== undefined) {
-        filterMask |= SET_FILTER_BIT.type;
-        operands.type = [fields.type];
-      }
-      if (fields.route !== undefined) {
-        filterMask |= SET_FILTER_BIT.route;
-        operands.route = [fields.route.reduce((bits, channel) => bits | (1 << (channel - 1)), 0)];
-      }
-      if (fields.voice3_off !== undefined) {
-        filterMask |= SET_FILTER_BIT.voice3Off;
-        operands.voice3Off = [fields.voice3_off ? 0x80 : 0];
-      }
-    }
-  }
+  const filter = filterChange(fields, ctx, path, variant.filtertable !== undefined, ctx.routed);
+  if (filter.table) variant.filtertable = filter.table;
+  const filterMask = filter.mask;
   if (filterMask) mask |= SET_BIT.filter;
   const index = ctx.instIndex(variant);
   if (index !== currentIndex) mask |= SET_BIT.inst;
@@ -238,23 +253,79 @@ export function applySet(note: ArrangedNote, frame: number, fields: SidSourceSet
     const bytes = [SET_OPCODE, mask];
     if (mask & SET_BIT.inst) bytes.push(index);
     bytes.push(...(operands.adsr ?? []), ...(operands.ctrl ?? []), ...(operands.pw ?? []));
-    if (mask & SET_BIT.filter) bytes.push(filterMask, ...(operands.cutoff ?? []), ...(operands.resonance ?? []), ...(operands.type ?? []), ...(operands.route ?? []), ...(operands.voice3Off ?? []));
+    if (mask & SET_BIT.filter) bytes.push(filterMask, ...filter.operands);
     const envelope = !!fields.adsr || fields.gate !== undefined;
     sets.push({ frame, bytes, ...(mask & SET_BIT.inst ? { inst: index } : {}), ...(envelope ? { path, envelope } : {}) });
   }
+  if (fields.pulsePause) sets.push({ frame, bytes: [PULSE_PAUSE_OPCODE] });
   if (fields.volume !== undefined) sets.push({ frame, bytes: [SET_SETVOL, fields.volume] });
 }
 
+/** A `set` on a new note or a rest (1.9): it changes the SID and not the voice, so it also belongs to the copies of the voice. */
+export interface SharedSet {
+  frame: number;
+  bytes: number[];
+  /** The instrument that holds the filter table of the SET; its number in the player is byte CARRIER_BYTE. */
+  carrier?: number;
+  /** A rest behind a rest whose `set` started a table: the released voice gives the filter back. */
+  release?: true;
+  /** Not in the first round of the loop, where no note of the voice has sounded before. */
+  later?: true;
+}
+/**
+ * A SET of a carrier has the mask 0, which selects nothing. Behind it: the instrument that holds the filter table in place
+ * of the voice's own, the length of the rest, the filter mask and its fields. When no table runs, the table of the carrier
+ * starts and the player skips the rest, because that table holds the values itself.
+ */
+const CARRIER_MASK = 0;
+export const CARRIER_BYTE = 2;
+/** The fields of a `set` that change the filter. */
+export const FILTER_SET_FIELDS: readonly string[] = ["cutoff", "resonance", "type", "route", "voice3_off", "filtertable"];
+
+/**
+ * Compiles the `set` of a new note or a rest. `runs`: the voice certainly has a filter table of its own in this call.
+ * The instrument of the voice stays selected, because a rest does not know it in every round of a loop.
+ */
+export function sharedSets(frame: number, fields: SidSourceSetFields, ctx: SetContext, path: string, runs: boolean): SharedSet[] {
+  const { mask, operands, table } = filterChange(fields, ctx, path, runs, !runs), sets: SharedSet[] = [];
+  if (table) {
+    // `voice3_off` belongs to the SID, also while the table waits for the filter: a SET of its own writes it, not the table.
+    const off = fields.voice3_off, values = off === undefined ? operands : operands.slice(0, -1);
+    const held = off === undefined ? table : { ...table, steps: table.steps.map(({ voice3Off: _, ...step }) => step) };
+    const carrier = ctx.instIndex({ ...ctx.instruments[0]!, filtertable: held, carrier: true });
+    sets.push({ frame, carrier, bytes: [SET_OPCODE, CARRIER_MASK, carrier, values.length + 1, mask & ~(SET_FILTER_BIT.voice3Off | SET_FILTER_BIT.startIfIdle), ...values] });
+    if (off !== undefined) sets.push({ frame, bytes: voice3Set(off) });
+  } else if (mask) sets.push({ frame, bytes: [SET_OPCODE, SET_BIT.filter, mask, ...operands] });
+  if (fields.volume !== undefined) sets.push({ frame, bytes: [SET_SETVOL, fields.volume] });
+  return sets;
+}
+
+/** The SET that only writes `voice3_off`. */
+export function voice3Set(off: boolean): number[] {
+  return [SET_OPCODE, SET_BIT.filter, SET_FILTER_BIT.voice3Off, off ? 0x80 : 0];
+}
+
+/** Whether a SET starts the filter table of a carrier. */
+export function startsCarrier(bytes: readonly number[]): boolean {
+  return bytes[0] === SET_OPCODE && bytes[1] === CARRIER_MASK && bytes.length > CARRIER_BYTE;
+}
+
+/** A SET of a carrier: the start of its table and the first step, or the fields that a running table gets, for each byte of them. */
+const CARRIER_CYCLES = 440;
+const CARRIER_FIELD_CYCLES = 30;
+
 /** Play-call cycles of one SET, measured on the bundled emulator (worst case per field, see the spec cost table). */
-/** The filter mask of a SET with SET_BIT.filter. */
+/** The filter mask of a SET, or 0 when it changes no filter field. */
 export function filterMaskOf(bytes: readonly number[]): number {
   const mask = bytes[1]!;
+  if (mask === CARRIER_MASK) return bytes[4]!;
+  if (!(mask & SET_BIT.filter)) return 0;
   return bytes[2 + (mask & SET_BIT.inst ? 1 : 0) + (mask & SET_BIT.adsr ? 2 : 0) + (mask & SET_BIT.ctrl ? 2 : 0) + (mask & SET_BIT.pw ? 2 : 0)]!;
 }
 
 /** Whether a SET names `route`. */
 export function setsRoute(bytes: readonly number[]): boolean {
-  return bytes[0] === SET_OPCODE && !!(bytes[1]! & SET_BIT.filter) && !!(filterMaskOf(bytes) & SET_FILTER_BIT.route);
+  return bytes[0] === SET_OPCODE && !!(filterMaskOf(bytes) & SET_FILTER_BIT.route);
 }
 
 /** Whether a SET routes no channel, so that a later note has to know whether its table has named one before. */
@@ -266,6 +337,7 @@ export function clearsRoute(bytes: readonly number[]): boolean {
 
 export function setCycles(bytes: readonly number[]): number {
   const mask = bytes[1] ?? 0;
+  if (startsCarrier(bytes)) return CARRIER_CYCLES + CARRIER_FIELD_CYCLES * bytes[3]!;
   // Dispatch, mask fetch, mask shifts, the return to v_read and the read of the following wait command.
   let cycles = 200;
   if (mask & SET_BIT.inst) cycles += 30;
@@ -313,6 +385,8 @@ export function registerVibrato(depth: number, rate: number, callsPerSecond: num
 /** Which pieces of 1.6 player code an arrangement needs. */
 export interface PlayerFeatureUse {
   regVibrato: boolean;
+  /** SIDSource 1.9: a vibrato with `period`. `wide`: a fraction of 16 bits; `mixed`: others have a `rate`. */
+  swing?: { wide: boolean; mixed: boolean };
   slideAdd: boolean;
   /** A legato glide behind a free slide, which can be longer than the compiler counted. */
   slideFold: boolean;
@@ -324,6 +398,8 @@ export interface PlayerFeatureUse {
   setFilterMask: number;
   /** A SET writes a filter value while a filter table can hold a step that would write it again. */
   holdSetValues: boolean;
+  /** SIDSource 1.9: a `set` on a new note or a rest starts a filter table. */
+  carriers: boolean;
   /** A SET changes the control register and an instrument has a wavetable, which rewrites it every call. */
   ctrlOverride: boolean;
 }
@@ -331,20 +407,24 @@ export interface PlayerFeatureUse {
 export function playerFeatureUse(instruments: Instrument[], streams: ReadonlyArray<{ events: ReadonlyArray<{ bytes: readonly number[]; foldsSlide?: boolean }> }>, hasWavetable: boolean): PlayerFeatureUse {
   let setMask = 0;
   let setFilterMask = 0;
+  let carriers = false;
   for (const { events } of streams) {
     for (const { bytes } of events) {
       if (bytes[0] !== SET_OPCODE) continue;
-      setMask |= bytes[1]!;
-      if (bytes[1]! & SET_BIT.filter) setFilterMask |= filterMaskOf(bytes);
+      const carried = startsCarrier(bytes);
+      carriers ||= carried;
+      setMask |= carried ? SET_BIT.filter : bytes[1]!;
+      setFilterMask |= filterMaskOf(bytes);
     }
   }
   return {
     regVibrato: instruments.some((inst) => inst.vibRegQuarter),
+    ...(instruments.some((inst) => inst.vibSwing) ? { swing: { wide: wideSwing(instruments), mixed: mixedSwing(instruments) } } : {}),
     slideAdd: instruments.some((inst) => inst.slideAdd !== undefined),
     slideFold: streams.some(({ events }) => events.some((event) => event.foldsSlide)),
     pitchAdd: instruments.some((inst) => inst.wavetable?.some((step) => step.add)),
     hold: instruments.some((inst) => inst.wavetable?.some((step) => step.note === "hold" || step.add)),
-    setMask, setFilterMask,
+    setMask, setFilterMask, carriers,
     holdSetValues: !!(setFilterMask & SET_VALUE_BITS) && holdsFilterSteps(instruments.map((inst) => inst.filtertable)),
     ctrlOverride: hasWavetable && !!(setMask & SET_BIT.ctrl),
   };
@@ -354,6 +434,7 @@ export function playerFeatureUse(instruments: Instrument[], streams: ReadonlyArr
 export function playerFeatureVariables(use: PlayerFeatureUse): string[] {
   return [
     ...(use.regVibrato ? ["vro0", "vro1", "vro2", "vrdir", "vrcnt"] : []),
+    ...(use.swing?.wide ? ["vrox"] : []),
     ...(use.slideAdd ? ["fso0", "fso1", "fso2"] : []),
     ...(use.slideFold ? ["fslong"] : []),
     ...(use.hold ? ["lflo", "lfhi"] : []),
@@ -364,7 +445,8 @@ export function playerFeatureVariables(use: PlayerFeatureUse): string[] {
 /** The instrument columns of the 1.6 player code. */
 export function playerFeatureColumns(use: PlayerFeatureUse, insts: Instrument[]): Array<[string, number[]]> {
   const columns: Array<[string, number[]]> = [];
-  if (use.regVibrato) {
+  if (use.swing) columns.push(...swingColumns(insts));
+  else if (use.regVibrato) {
     const step = insts.map((i) => i.vibRegStep ?? 0);
     const depth = insts.map((i) => i.vibRegDepth ?? 0);
     columns.push(["i_vrq", insts.map((i) => i.vibRegQuarter ?? 0)], ["i_vrs0", step.map((v) => v & 255)],
@@ -378,7 +460,7 @@ export function playerFeatureColumns(use: PlayerFeatureUse, insts: Instrument[])
   return columns;
 }
 
-function patch(code: string, find: string, replace: string): string {
+export function patch(code: string, find: string, replace: string): string {
   if (!code.includes(find)) throw new Error(`SIDSOURCE player code changed: the 1.6 patch point ${JSON.stringify(find.split("\n")[0])} was not found`);
   return code.replace(find, replace);
 }
@@ -607,6 +689,10 @@ const SET_FILTER_TABLE = "  bcc set_f8\n  lda vbit,x\n  and g_ftactive\n  bne se
   "  lda #$FF\n  sta v_ftpos,x\n  lda #1\n  sta v_ftleft,x\nset_f8:\n";
 
 const SET_FILTER_START = "  bit set_mask\n  bvc set_f64\n  lda vbit,x\n  and g_ftactive\n  bne set_f64\n  jsr ft_start\nset_f64:\n";
+// The table of a carrier starts like one of the voice's instrument (`ft_start`), or the running table gets the fields.
+const SET_CARRIED = "set_carried:\n  jsr fetch\n  sta set_inst\n  jsr fetch\n  sta set_mask\n  lda vbit,x\n  and g_ftactive\n  bne set_change\n" +
+  "  lda set_mask\n  clc\n  adc ptr\n  sta ptr\n  bcc set_skipped\n  inc ptr+1\nset_skipped:\n  ldy set_inst\n  jsr ft_carry\n  jmp v_read\n" +
+  "set_change:\n  jsr set_fields\n  jmp v_read\nset_inst: .byte 0\n";
 const SET_FILTER_ROUTE = "  bcc set_f16\n  jsr fetch\n  sta v_ftroute,x\nset_f16:\n";
 const SET_FILTER_VOICE3 = "  bcc set_f32\n  jsr fetch\n  eor g_vol\n  and #$80\n  eor g_vol\n  sta g_vol\nset_f32:\n";
 
@@ -627,7 +713,7 @@ function setCode(use: PlayerFeatureUse, has: { vibrato: boolean; fade: boolean }
     [SET_BIT.pulsetable]: "  lda #$FF\n  sta v_ptpos,x\n  lda #1\n  sta v_ptleft,x\n",
     [SET_BIT.filter]: "  jsr set_filter\n",
   };
-  let code = "\nc_set:\n  jsr fetch\n  sta set_mask\n";
+  let code = "\nc_set:\n  jsr fetch\n  sta set_mask\n" + (use.carriers ? "  lda set_mask\n  beq set_carried\n" : "");
   for (const bit of order) {
     if (bit > last) break;
     code += "  lsr set_mask\n";
@@ -644,12 +730,12 @@ function setCode(use: PlayerFeatureUse, has: { vibrato: boolean; fade: boolean }
     const keep = !use.holdSetValues ? "" : "  lda set_mask\n  and #$37\n  beq set_fk_done\n" + (f & SET_FILTER_BIT.voice3Off
       ? "  and #$20\n  beq set_fk_voice\n  lda #$80\nset_fk_voice:\n  ora #1\n  ora v_ftkeep,x\n" : "  lda #1\n") +
       "  sta v_ftkeep,x\nset_fk_done:\n";
-    code += "set_filter:\n  jsr fetch\n  sta set_mask\n" + (f & SET_FILTER_BIT.startIfIdle ? SET_FILTER_START : "") + keep + "  lsr set_mask\n" + (f & SET_FILTER_BIT.cutoff ? SET_FILTER_CUTOFF : "") +
+    code += "set_filter:\n" + (use.carriers ? "  lda v_inst,x\n  sta set_inst\nset_fields:\n" : "") + "  jsr fetch\n  sta set_mask\n" + (f & SET_FILTER_BIT.startIfIdle ? SET_FILTER_START : "") + keep + "  lsr set_mask\n" + (f & SET_FILTER_BIT.cutoff ? SET_FILTER_CUTOFF : "") +
       "  lsr set_mask\n" + (f & SET_FILTER_BIT.resonance ? SET_FILTER_RESONANCE : "") +
       "  lsr set_mask\n" + (f & SET_FILTER_BIT.type ? SET_FILTER_TYPE : "") +
       "  lsr set_mask\n" + (f & SET_FILTER_BIT.filtertable ? SET_FILTER_TABLE : "") +
       (f & (SET_FILTER_BIT.route | SET_FILTER_BIT.voice3Off) ? "  lsr set_mask\n" + (f & SET_FILTER_BIT.route ? SET_FILTER_ROUTE : "") : "") +
-      (f & SET_FILTER_BIT.voice3Off ? "  lsr set_mask\n" + SET_FILTER_VOICE3 : "") + "  rts\n";
+      (f & SET_FILTER_BIT.voice3Off ? "  lsr set_mask\n" + SET_FILTER_VOICE3 : "") + "  rts\n" + (use.carriers ? SET_CARRIED : "");
   }
   return code;
 }
@@ -722,7 +808,7 @@ export function addPlayerFeatureCode(code: string, use: PlayerFeatureUse, has: {
   }
   if (use.regVibrato) {
     code = patch(code, "vr_vib:\n", REGISTER_VIBRATO_OUTPUT);
-    code = patch(code, "va_vib:\n", REGISTER_VIBRATO_ADVANCE) + REGISTER_VIBRATO_START;
+    code = patch(code, "va_vib:\n", use.swing ? swingAdvance(use.swing.wide, use.swing.mixed) : REGISTER_VIBRATO_ADVANCE) + (use.swing ? swingStart(use.swing.wide) : REGISTER_VIBRATO_START);
   }
   if (use.hold || use.ctrlOverride) {
     // The hold test and the override make the wavetable block longer than a branch reaches.

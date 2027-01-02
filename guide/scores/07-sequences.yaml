@@ -1,6 +1,6 @@
 # Accepted lint: HR-GAP. All three voices restart on the same beats, on purpose.
 # Lantern Road, second lap: the verse comes back three semitones higher.
-sidsource: 1.8
+sidsource: 1.9
 title: "Lantern Road, Second Lap"
 tempo: 125.31
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

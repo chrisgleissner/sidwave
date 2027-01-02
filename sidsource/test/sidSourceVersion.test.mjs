@@ -1,4 +1,4 @@
-// The language version: this release reads `sidsource: 1.7` and `sidsource: 1.8`. Every retired version, a missing header and the 1.0
+// The language version: this release reads 1.7, 1.8 and 1.9. Every retired version, a missing header and the 1.0
 // `song` block are rejected with a message that names 1.7 and the last release that reads the retired versions.
 import test from "#test/runner";
 import assert from "#test/assert";
@@ -19,7 +19,9 @@ test("the version constants name 1.7, the retired versions 1.0 to 1.6 and releas
   assert.equal(SIDSOURCE_LAST_RELEASE_FOR_RETIRED, "0.12.1");
 });
 
-test("sidsource: 1.7 and 1.8 parse, as a number and as a string", () => {
+test("sidsource: 1.7, 1.8 and 1.9 parse, as a number and as a string", () => {
+  assert.equal(parseSidSource(`sidsource: 1.9\n${body}`).version, "1.9");
+  assert.equal(parseSidSource(`sidsource: "1.9"\n${body}`).version, "1.9");
   assert.equal(parseSidSource(`sidsource: 1.8\n${body}`).version, "1.8");
   assert.equal(parseSidSource(`sidsource: "1.8"\n${body}`).version, "1.8");
   assert.equal(parseSidSource(`sidsource: 1.7\n${body}`).version, "1.7");
@@ -30,7 +32,7 @@ test("each retired version is rejected with a message that names 1.7 and sidsour
   for (const version of ["1", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "\"1.6\""]) {
     assert.throws(() => parseSidSource(`sidsource: ${version}\n${body}`), (err) => {
       assert.match(err.message, /\$\.sidsource/);
-      assert.match(err.message, /is retired; this release reads sidsource: 1\.7 and 1\.8/);
+      assert.match(err.message, /is retired; this release reads sidsource: 1\.7, 1\.8 and 1\.9/);
       assert.match(err.message, /sidwave@0\.12\.1/);
       return true;
     }, version);
@@ -43,9 +45,8 @@ test("a 1.2 to 1.6 score is told to change its header; a 1.0 or 1.1 score is tol
 });
 
 test("a missing header, an unknown version and the 1.0 song block are rejected", () => {
-  assert.throws(() => parseSidSource(body), /missing language version; a score starts with sidsource: 1\.8/);
-  assert.throws(() => parseSidSource(`sidsource: 1.9\n${body}`), /unsupported version 1\.9; use 1\.8/);
-  assert.throws(() => parseSidSource(`sidsource: 2\n${body}`), /unsupported version 2; use 1\.8/);
+  assert.throws(() => parseSidSource(body), /missing language version; a score starts with sidsource: 1\.9/);
+  assert.throws(() => parseSidSource(`sidsource: 2\n${body}`), /unsupported version 2; use 1\.9/);
   assert.throws(() => parseSidSource("song: { title: T, tempo: 120 }\nvoices: []\n"), /'song' block of SIDSource 1\.0 is retired/);
 });
 
@@ -64,14 +65,14 @@ test("an imported library must declare sidsource: 1.7 or 1.8", () => {
     assert.equal(parseSidSource(score.replace("1.7", "1.8"), confinedReadOptions(dir, [], file)).version, "1.8");
     assert.throws(() => parseSidSource(score, confinedReadOptions(dir, [], file)), /detune.*sidsource: 1\.8/);
     fs.writeFileSync(path.join(dir, "kit.yaml"), library("1.4"));
-    assert.throws(() => parseSidSource(score, confinedReadOptions(dir, [], file)), /\$\.sidsource: SIDSource 1\.4 is retired; this release reads sidsource: 1\.7 and 1\.8/);
+    assert.throws(() => parseSidSource(score, confinedReadOptions(dir, [], file)), /\$\.sidsource: SIDSource 1\.4 is retired; this release reads sidsource: 1\.7, 1\.8 and 1\.9/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("the schema accepts the versions 1.7 and 1.8", () => {
-  assert.deepEqual(schema.$defs.languageVersion.enum, [1.7, "1.7", 1.8, "1.8"]);
+test("the schema accepts the versions 1.7, 1.8 and 1.9", () => {
+  assert.deepEqual(schema.$defs.languageVersion.enum, [1.7, "1.7", 1.8, "1.8", 1.9, "1.9"]);
   // The current key and the former one, at the top level of a score and of a library file.
   for (const properties of [schema.properties, schema.$defs.libraryFile.properties]) {
     for (const key of ["sidsource", "sidwave"]) assert.equal(properties[key].$ref, "#/$defs/languageVersion", key);

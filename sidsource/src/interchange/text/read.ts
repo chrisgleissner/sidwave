@@ -1,5 +1,5 @@
 // textToMeaning: any valid score, through the normal parser, as a Meaning. What the Meaning cannot hold is a named loss.
-import { parseSidSource, parseFilterMod, parseLayerSequence, type ParsedSidSource, type SidSourceTimelineSection, type SidSourceSetFields } from "../../sidsource.js";
+import { namedTableEnds, parseSidSource, parseFilterMod, parseLayerSequence, type ParsedSidSource, type SidSourceTimelineSection, type SidSourceSetFields } from "../../sidsource.js";
 import { patternEntries } from "../../sidSourceCompiler.js";
 import type { SidSourceReadOptions } from "../../sidSourcePcm.js";
 import { addLoss, emptyTables, type Entry, type Loss, type Meaning, type OrderItem, type Pattern, type Section, type SongForm, type Sound, type TableKind, type Tables, type VoicePart } from "./meaning.js";
@@ -48,7 +48,7 @@ function readTables(doc: ParsedSidSource): { tables: Tables; instruments: Map<st
   for (const [name, inst] of Object.entries(doc.instruments)) {
     for (const kind of KINDS) {
       const field = inst[kind];
-      if (field === undefined) continue;
+      if (field === undefined || field === "continue") continue;
       if (!Array.isArray(field) && field.use !== undefined) { refs.push([kind, name]); continue; }
       const table: any = Array.isArray(field) ? defined({ steps: field, loop: inst.loop }) : defined(field);
       // A table name may not be an instrument name.
@@ -67,6 +67,9 @@ function readTables(doc: ParsedSidSource): { tables: Tables; instruments: Map<st
   for (const [name, inst] of Object.entries(doc.instruments)) {
     const sound: Record<string, any> = defined({ ...inst });
     delete sound.loop;
+    if (inst.tables_end && namedTableEnds(inst.tables_end).length === 0) {
+      sound.tables_end = inst.tables_end.wavetable;
+    }
     if (sound.hard_restart && !sound.hard_restart.regate) {
       const { adsr, test, ...restart } = sound.hard_restart;
       sound.hard_restart = defined({ ...restart, adsr: adsr?.some((n: number) => n) ? adsr : undefined, test: test || undefined });
@@ -75,7 +78,7 @@ function readTables(doc: ParsedSidSource): { tables: Tables; instruments: Map<st
     // One name for each waveform.
     if (typeof sound.waveform === "string") sound.waveform = sound.waveform.toLowerCase().replace(/^sawtooth$/, "saw").replace(/^triangle$/, "tri");
     for (const kind of KINDS) {
-      if (inst[kind] === undefined) continue;
+      if (inst[kind] === undefined || inst[kind] === "continue") continue;
       const ref = refs.some(([k, n]) => k === kind && n === name) ? inst[kind] : undefined;
       // A reference may name an instrument whose table is itself a reference.
       let target = ref?.use as string | undefined, step = Number(ref?.step ?? 0);
@@ -116,7 +119,7 @@ function readPattern(pattern: any, path: string, voice: { instrument?: string },
     const raw: any = typeof raws[i] === "object" ? raws[i] : {};
     const beats = Number(e.len ?? length);
     const fermata = raw.fermata;
-    if (e.kind === "rest") return defined<Entry>({ kind: "rest", length: beats, fermata });
+    if (e.kind === "rest") return defined<Entry>({ kind: "rest", length: beats, fermata, late: e.late, change: e.set && readChange(e.set, rename) });
     if (e.kind === "tie") return defined<Entry>({ kind: "tie", length: beats, fermata, change: e.set && readChange(e.set, rename) });
     const sound = e.instrument ?? voice.instrument;
     const legato = e.legato ?? (sound ? m.instruments.get(sound)?.legato : undefined);
@@ -183,7 +186,7 @@ export function parsedToMeaning(parsed: ParsedSidSource): Meaning {
   doc.sids.forEach((sid, i) => { if (sid.globalTable) addLoss(losses, `$.sids[${i}].global_table`, "chip-wide register table"); });
   const grid = doc.tempoGrid;
   const m: Meaning = {
-    ...defined({ author: doc.song.author, callRate: doc.callRate, callSpacing: doc.callSpacing, cpu: doc.cpu, meter: doc.song.meterSig,
+    ...defined({ author: doc.song.author, copyright: doc.song.copyright, callRate: doc.callRate, callSpacing: doc.callSpacing, cpu: doc.cpu, meter: doc.song.meterSig,
       layout: doc.layout, accent: doc.accent, swing: doc.swing, swingUnit: doc.swingUnit, tuning: doc.tuning, player: doc.player }),
     title: doc.song.title, mode: doc.song.mode, speed: doc.speed, tempo: grid ?? doc.song.tempo,
     sids: doc.sids.map(({ globalTable: _unused, ...sid }) => plain(sid)),

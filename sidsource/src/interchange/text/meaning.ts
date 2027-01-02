@@ -6,7 +6,7 @@
 // - Times inside a note (restart, gate_off, vibrato delay, table steps) are in frames or calls from the attack, as in
 //   the language.
 import type {
-  SidSourceMeter, SidSourceSetFields, SidSourceTableRef, SidSourceFilterMove, SidSourceRamp, SidSourceVoice,
+  SidSourceMeter, SidSourceSetFields, SidSourceTableRef, SidSourceTableEnd, SidSourceFilterMove, SidSourceRamp, SidSourceVoice,
   SidSourceRegisterTable16, SidSourceWaveTable16, SystemMode, ParsedSidSource, PlayerOptions, SidSourceTempoGrid,
 } from "../../sidsource.js";
 
@@ -16,7 +16,6 @@ export type Tempo = number | { from?: number; to: number } | SidSourceTempoGrid;
 export interface Meaning {
   title: string;
   author?: string;
-  /** The language has no field for it: the writer reports it as a loss. */
   copyright?: string;
   mode: SystemMode;
   speed: number;
@@ -62,14 +61,16 @@ export interface Sound {
   portamento?: number | { add: number };
   vibrato?: Vibrato;
   wavetable?: SidSourceTableRef;
-  pulsetable?: SidSourceTableRef;
+  pulsetable?: SidSourceTableRef | "continue";
+  tables_end?: SidSourceTableEnd | Partial<Record<TableKind, SidSourceTableEnd>>;
+  row_pause?: { pulsetable: number };
   filtertable?: SidSourceTableRef;
   /** Two pulse widths that take turns call by call. */
   pulseAlternate?: number[];
   [field: string]: unknown;
 }
 
-export type Vibrato = { depth?: number; depth_reg?: number; rate?: number; delay?: number; fade?: number };
+export type Vibrato = { depth?: number; depth_reg?: number; rate?: number; delay?: number; fade?: number; period?: number; rise?: number };
 
 /** One pass, or `count` passes, of a pattern; `pattern: null` is one bar of silence. */
 export interface OrderItem { pattern: string | null; transpose: number; count: number; fade?: boolean }
@@ -138,7 +139,7 @@ export interface Entry {
   accent?: boolean;
   level?: number;
   glide?: boolean;
-  /** Changes on a held or legato note (`set`). */
+  /** Changes at the start of this entry (`set`). */
   change?: SidSourceSetFields;
   vibrato?: Vibrato;
   portamento?: number | { add: number };

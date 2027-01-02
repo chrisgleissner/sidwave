@@ -1,7 +1,7 @@
 # Sprite Bounce: a tune for a bouncing sprite, with two effects.
 # A minor, 107.41 BPM.
 # Look at "priority" and "voices": a corner hit plays both effects.
-sidsource: 1.8
+sidsource: 1.9
 title: Sprite Bounce
 tempo: 107.41
 mode: PAL

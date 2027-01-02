@@ -35,6 +35,8 @@ const tracks = (d) => {
 };
 const songs = (d) => { d.songs = [{ name: "one", timeline: d.timeline }]; delete d.timeline; };
 const vib = { depth: 0.5, rate: 6 };
+const v19 = top({ sidsource: 1.9 });
+const sweep = [{ set: 700 }, { add: 24, frames: 60 }], fall = [{ cutoff: 1200 }, { add: -8, frames: 90 }];
 
 /** `[schema fields, base mutator or mutators, mutator, names]`; `names` matches the loss that names the field. */
 const c = (name, fields, base, mutate, names) => ({ name, fields: fields.split(" "), base: [base].flat(), mutate, names });
@@ -159,6 +161,19 @@ export const CASES = [
   c("portamento.add", "instrument.portamento portamentoAdd.add", undefined, inst({ portamento: { add: 100 } }), /portamento|glide/i),
   c("legato", "instrument.legato", undefined, inst({ legato: true }), /legato/i),
   c("instrument gate_off", "instrument.gate_off", undefined, inst({ gate_off: 3 }), /gate_off|gate-off/i),
+  c("tables_end", "instrument.tables_end", [v19, pt(sweep)], inst({ tables_end: "next_attack" }), /tables_end/),
+  c("row_pause", "instrument.row_pause", [v19, top({ tempo: { frames: [6] } }), pt(sweep)], inst({ row_pause: { pulsetable: 2 } }), /row_pause/),
+  c("tempo row_pause", "tempoGrid.row_pause", [v19, top({ tempo: { frames: [6] } }), inst({ vibrato: vib })], top({ tempo: { frames: [6], row_pause: { pitch: 0 } } }), /row_pause/),
+  c("set pulsetable pause", "setFields.pulsetable", [v19, pt(sweep)], tie({ pulsetable: "pause" }), /pulsetable: pause/),
+  c("filtertable continue", "filtertable.continue", [v19, ft({ steps: fall })], ft({ continue: true, steps: fall }), /continue of a filter table/),
+  c("filtertable delay", "filtertable.delay", [v19, ft({ steps: fall })], ft({ delay: 3, steps: fall }), /delay of a filter table/),
+  c("filtertable delay in a named table", "filtertable.delay", [v19, top({ tables: { filtertable: { s: { steps: fall } } } }), ft({ use: "s" })], top({ tables: { filtertable: { s: { delay: 3, steps: fall } } } }), /delay of a filter table/),
+  c("filtertable wrap", "filtertable.wrap", [v19, ft({ steps: fall })], ft({ wrap: true, steps: fall }), /wrap of a filter table/),
+  c("filter type none", "filterType", [v19, ft(fall)], ft([{ cutoff: 1200, type: "none" }, fall[1]]), /type none/),
+  c("vibrato period", "vibrato.period vibrato.rise", [v19, inst({ vibrato: { depth_reg: 40, rate: 6 } })], inst({ vibrato: { depth_reg: 40, period: 8, rise: 0 } }), /vibrato period/),
+  c("set on a new note", "grooveEntry.set", [v19, ft(fall)], note(4, { set: { volume: 6 } }), /set of a new note/),
+  c("late rest", "grooveEntry.late", v19, note(7, { note: "-", late: -3 }), /late of a rest/),
+  c("copyright", "root.copyright", v19, top({ copyright: "2027 Test" }), /copyright/),
   c("release_start", "instrument.release_start", inst({ gate_off: 4 }), inst({ release_start: "late" }), /release_start/),
   c("instrument detune", "instrument.detune", undefined, inst({ detune: 30 }), /detune|tuning/i),
   c("short_step", "instrument.short_step", inst({ hard_restart: { frames: 0 } }), inst({ short_step: { cycles: 1000, wave: "noise" } }), /short_step/),

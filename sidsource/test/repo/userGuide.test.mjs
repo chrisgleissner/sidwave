@@ -36,7 +36,7 @@ const prose = (text) => text.replace(/<!--[\s\S]*?-->/g, "").replace(/^```[\s\S]
 test("every score of the guide compiles to PRG and SID, and each lint finding is named in its header", () => {
   for (const file of scores) {
     const source = readFileSync(join(SCORES, file), "utf8");
-    assert.match(source, /^sidsource: 1\.8$/m, file);
+    assert.match(source, /^sidsource: 1\.9$/m, file);
     const doc = parseSidSource(source);
     for (const format of ["prg", "sid"]) assert.ok(compileSidSourceBytes(doc, { format }).bytes.length > 0, file);
     const header = source.split("\n").filter((l) => l.startsWith("#")).join("\n");

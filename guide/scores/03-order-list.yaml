@@ -1,6 +1,6 @@
 # Tracker habits in a score: a row grid with two row lengths, a wave table
 # arpeggio, a pulse table, a hard restart and one order list for each voice.
-sidsource: 1.8
+sidsource: 1.9
 title: "Order List"
 #[show
 tempo: { frames: [7, 5], row: 0.25 }

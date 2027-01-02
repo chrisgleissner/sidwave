@@ -59,15 +59,16 @@ test("the end and the loop place of a song with order lists are losses", () => {
   assert.deepEqual(codes(losses), ["end of a song with order lists", "loop place of a song with order lists"]);
 });
 
-test("a filter type without a mode is a loss, in a change and in a table", () => {
-  const { losses } = written(ONE, (m) => {
+test("a filter type without a mode survives in a change and in a table", () => {
+  const { text, losses } = written(ONE, (m) => {
     m.voices[0].patterns.get("a").entries[1] = { kind: "tie", length: 1, change: { cutoff: 500, type: 0 } };
     m.voices[0].patterns.get("a").entries[2] = { kind: "tie", length: 1, change: { type: 0 } };
     m.tables.filtertable.set("f", { steps: [{ value: 300, add: false, frames: 1, resonance: 9, type: 0 }] });
     m.instruments.get("lead").filtertable = { use: "f", step: 0 };
   });
-  assert.deepEqual(losses.map(({ place, code, items }) => [place, code, items]),
-    [["tables.f", "filter with no mode", 1], ["voices[1].patterns.a", "filter with no mode", 2]]);
+  assert.deepEqual(losses, []);
+  assert.equal((text.match(/type: none/g) ?? []).length, 3);
+  assertSame(text);
 });
 
 test("an unknown field of a note is a loss", () => {
@@ -262,4 +263,53 @@ timeline: [{ bars: 3, layers: { v1: "a" } }]
   const patterns = textToMeaning(out.text).voices[0].patterns;
   assert.equal(patterns.size, 2, out.text);
   assert.deepEqual(patterns.get("spare")?.entries, textToMeaning(score).voices[0].patterns.get("spare").entries, out.text);
+});
+
+test("a rest after a rest that starts a filter table releases that table", () => {
+  const score = `sidsource: 1.9
+title: T
+tempo: { frames: [6] }
+tables:
+  filtertable:
+    sweep: { steps: [{ cutoff: 500, route: [1] }, { add: 8, frames: 60 }] }
+voices:
+  - id: 1
+    patterns:
+      a: { groove: [C4, { note: "-", set: { filtertable: { use: sweep } } }, "-", E4] }
+timeline: [{ layers: { v1: a } }]
+`;
+  assert.deepEqual(assertSame(score).losses, []);
+});
+
+test("fractional vibrato and filter times and a single tables_end word round trip", () => {
+  const score = `sidsource: 1.9
+title: T
+speed: 2
+tempo: { frames: [6] }
+instruments:
+  lead:
+    waveform: saw
+    tables_end: next_attack
+    vibrato: { depth_reg: 60, period: 7, rise: 1/2 }
+    filtertable: { continue: true, delay: 1/2, wrap: true, steps: [{ add: 40, type: none }] }
+voices:
+  - id: 1
+    instrument: lead
+    patterns:
+      a: { groove: "C4 - E4 -" }
+timeline: [{ layers: { v1: a } }]
+`;
+  assert.deepEqual(assertSame(score).losses, []);
+});
+
+test("a rest behind a rest that starts a filter table stays an entry of its own", () => {
+  const text = `${HEAD().replace("1.8", "1.9")}  sweep: { adsr: [1, 6, 10, 4], filtertable: [{ cutoff: 700 }, { add: 2, frames: 120 }] }
+voices:
+  - { id: 1, instrument: sweep, patterns: { a: { groove: "C4 ~ ~ ~" } } }
+  - { id: 2, instrument: lead, patterns: { a: { groove: [{ note: "-", set: { cutoff: 400 } }, "-", C4, "~"] } } }
+timeline: [{ layers: { v1: a, v2: a } }]
+`;
+  const written = writeText(textToMeaning(text));
+  assert.deepEqual(written.losses, []);
+  assert.equal(firstDifference(registers(text), registers(written.text)), -1, written.text);
 });

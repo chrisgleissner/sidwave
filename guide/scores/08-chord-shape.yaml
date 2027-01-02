@@ -1,5 +1,5 @@
 # The same chords, two frames to a tone, rising and falling over two octaves.
-sidsource: 1.8
+sidsource: 1.9
 title: "Harbour Lights"
 tempo: 107.4
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

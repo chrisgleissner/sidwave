@@ -1,7 +1,7 @@
 # Glass Orchard: SID bass and lead with sampled drums, pad and bells.
 # A minor, 125.31 BPM.
 # Needs the Ultimate Audio sampler and a 1 MB REU; without them only the SIDs play.
-sidsource: 1.8
+sidsource: 1.9
 title: "Glass Orchard"
 tempo: 125.31
 sampler:

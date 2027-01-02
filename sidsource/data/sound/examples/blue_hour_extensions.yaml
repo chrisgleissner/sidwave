@@ -1,6 +1,6 @@
 # Four-bar jazz voicings add a seventh, ninth or thirteenth above the bass.
 # The comp arpeggiates five-note sonorities against a walking bass and loose upper answer.
-sidsource: 1.8
+sidsource: 1.9
 title: "Blue Hour Extensions"
 tempo: 108
 meter: "4/4"

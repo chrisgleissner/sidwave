@@ -22,7 +22,7 @@ import YAML from "yaml";
 import { formatSidSource } from "../format/sidSourceFormat.js";
 import { MAX_REGATE_CYCLES, MAX_START_LEVEL } from "../sidsource18/regate.js";
 import { PACKED_GLOBAL_TABLE_MAX_STEPS } from "../sidsource18/packedGlobalTable.js";
-import { GLOBAL_TABLE_MAX_STEPS, SIDSOURCE_MAX_SPEED_15, midiToHz, midiToNoteName, parseSidSource, type WriteOrder } from "../sidsource.js";
+import { type SidSourceLanguageVersion, GLOBAL_TABLE_MAX_STEPS, SIDSOURCE_MAX_SPEED_15, midiToHz, midiToNoteName, parseSidSource, type WriteOrder } from "../sidsource.js";
 import { compileSidSourceBytes } from "../sidSourceOps.js";
 import { mantissaShift, maxSidSourceMidi, sidSourceFrameRate } from "../sidSourceCompiler.js";
 import { controlRegister, type FrameIr, type IrAttack } from "./ir.js";
@@ -279,7 +279,7 @@ export interface RecoveredScore {
   extensions: LanguageExtension[];
   tuningEvidence: { distinctRegisters: number; matched: number; histogramModeCents: number };
   /** The language version of the emitted score: 1.5 only when it uses a 1.5 construct. */
-  languageVersion: "1.7" | "1.8";
+  languageVersion: SidSourceLanguageVersion;
   /** True when the original has no soft-start volume ramp, so the score sets player.soft_start to false. */
   softStartOff: boolean;
 }

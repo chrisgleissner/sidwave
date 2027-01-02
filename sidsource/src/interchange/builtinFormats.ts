@@ -85,7 +85,7 @@ export const SIDSOURCE_SCORE: FormatDefinition = {
     return /^song[ \t]*:/m.test(text) && /^voices[ \t]*:/m.test(text) ? 0.7 : 0;
   },
   detection: "the top-level key `sidsource:` (older scores: the top-level keys `song:` and `voices:`)",
-  caps: { kind: "score", tempo: "exact", instruments: "native", expression: "exact", loop: true, metadata: true },
+  caps: { kind: "score", tempo: "exact", instruments: "native", expression: "exact", loop: true, metadata: true, copyright: true },
   lossSummary: "none: the native format",
   read: (bytes) => ({ yaml: normalizeScoreText(Buffer.from(bytes).toString("utf8")), losses: [] }),
   write: ({ yaml }) => ({ bytes: yaml.endsWith("\n") ? yaml : `${yaml}\n`, losses: [] }),
@@ -96,7 +96,7 @@ export const EVENTS: FormatDefinition = {
   id: "events", name: "Event list (JSON)", extensions: [".json"], aliases: ["json"],
   magic: (bytes) => (/"schema"\s*:\s*"(?:sidsource|sidwave)\.events\/1"/.test(head(bytes, 4096)) ? 1 : 0),
   detection: "the JSON key schema: sidsource.events/1",
-  caps: { kind: "events", tempo: "map", instruments: "native", expression: "exact", loop: true, metadata: true },
+  caps: { kind: "events", tempo: "map", instruments: "native", expression: "exact", loop: true, metadata: true, copyright: true },
   lossSummary: "write only: a lossy view (notes, tempo map, instrument descriptions); filters, pulse modulation, samples are not exported",
   write: ({ doc, plan }) => {
     const events = rangeToUsage(() => exportEvents(doc, plan.exportOptions));
@@ -143,7 +143,7 @@ export const MIDI: FormatDefinition = {
   readQuantises: true, id: "midi", name: "Standard MIDI File", extensions: [".mid", ".midi", ".smf"], aliases: ["mid", "smf"],
   magic: (bytes) => (startsWith(bytes, "MThd") ? 1 : 0),
   detection: "the header chunk MThd",
-  caps: { kind: "notation", tempo: "map", instruments: "program", expression: "none", loop: false, metadata: true },
+  caps: { kind: "notation", tempo: "map", instruments: "program", expression: "none", loop: false, metadata: true, copyright: true },
   lossSummary: "ADSR, waveforms, pulse width, ring, sync and filter are not written (instruments become GM programs); import keeps one note per voice and quantises to a grid",
   read: (bytes, ctx) => fromImport(rangeToUsage(() => importMidi(bytes, { ...importOptions(ctx), ...(ctx.grid === undefined ? {} : { grid: ctx.grid }), ...(ctx.voices === undefined ? {} : { voices: ctx.voices }), ...(ctx.sids === undefined ? {} : { sids: ctx.sids }) }))),
   write: ({ doc, plan }) => {
@@ -164,7 +164,7 @@ export const MUSICXML: FormatDefinition = {
     return startsWith(bytes, "PK\x03\x04") ? 0.3 : 0;
   },
   detection: "the root element score-partwise or score-timewise (a zip archive is read as compressed MusicXML, .mxl)",
-  caps: { kind: "notation", tempo: "map", instruments: "program", expression: "none", loop: false, metadata: true },
+  caps: { kind: "notation", tempo: "map", instruments: "program", expression: "none", loop: false, metadata: true, copyright: true },
   lossSummary: "write: instruments become GM programs, no articulations or note types; read: .musicxml and .mxl, repeats and endings are expanded; dynamics, slurs and ornaments are not imported",
   read: (bytes, ctx) => fromImport(rangeToUsage(() => importMusicXml(bytes, { ...importOptions(ctx), ...(ctx.grid === undefined ? {} : { grid: ctx.grid }), ...(ctx.voices === undefined ? {} : { voices: ctx.voices }), ...(ctx.sids === undefined ? {} : { sids: ctx.sids }) }))),
   write: ({ doc, plan }) => {
@@ -182,7 +182,7 @@ export const GOATTRACKER: FormatDefinition = {
   songs: true, id: "goattracker", name: "GoatTracker song", extensions: [".sng"], aliases: ["gt", "gt2", "goat", "sng"],
   magic: (bytes) => (["GTS!", "GTS2", "GTS3", "GTS4", "GTS5"].includes(head(bytes, 4)) ? 1 : 0),
   detection: "the magic GTS!, GTS2, GTS3, GTS4 or GTS5",
-  caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "partial", loop: true, metadata: true },
+  caps: { kind: "tracker", maxVoices: 6, tempo: "grid", instruments: "native", expression: "partial", loop: true, metadata: true, copyright: true },
   lossSummary: "three channels, or six on two SIDs for GoatTracker Stereo and GTUltra when more than three voices are written; export writes wave, pulse and filter tables, vibrato and hard restart, with row lengths that keep the beat; levels, volume, portamento and the static filter are not written; the speed multiplier and hard-restart ADSR are player settings outside the file; import maps commands it knows and reports the rest",
   read: (bytes, ctx) => {
     const result = rangeToUsage(() => importGoatTracker(bytes, { ...importOptions(ctx), ...(ctx.song === undefined ? {} : { song: ctx.song }), ...(ctx.speed === undefined ? {} : { speed: ctx.speed }), ...(ctx.hardRestartAdsr === undefined ? {} : { hardRestartAdsr: ctx.hardRestartAdsr }), ...(ctx.rowsPerBeat === undefined ? {} : { rowsPerBeat: ctx.rowsPerBeat }), ...(ctx.drumHits === false ? { drumHits: false } : {}) }));
@@ -265,7 +265,7 @@ export const PRG: FormatDefinition = {
   lossSummary: "write only: the compiled player and score; the title and author are not stored; only a tune that GoatTracker 2, SID-Wizard or SID Factory II packed can be read",
   write: ({ doc, song }) => {
     const { bytes, summary } = compileSidSourceBytes(doc, { format: "prg", song });
-    return { bytes, losses: lossesFromText("write", summary.warnings), report: summary };
+    return { bytes, losses: lossesFromText("write", summary.warnings.filter((warning) => !warning.startsWith("SID-COPYRIGHT:"))), report: summary };
   },
 };
 
@@ -302,7 +302,7 @@ export const SID: FormatDefinition = {
   songs: true, id: "sid", name: "PSID/RSID tune", extensions: [".sid"], aliases: ["psid", "rsid"],
   magic: (bytes) => ((startsWith(bytes, "PSID") || startsWith(bytes, "RSID")) && bytes.length >= 0x76 ? 1 : 0),
   detection: "the magic PSID or RSID",
-  caps: { kind: "program", tempo: "exact", instruments: "native", expression: "exact", loop: true, metadata: true },
+  caps: { kind: "program", tempo: "exact", instruments: "native", expression: "exact", loop: true, metadata: true, copyright: true },
   lossSummary: "write: none beyond the SIDSource player; read: approximate recovery (reconstruct), slow, limited to a horizon",
   readIsApproximate: true,
   read: async (bytes, ctx) => {

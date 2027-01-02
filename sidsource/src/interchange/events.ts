@@ -121,6 +121,7 @@ export interface ExportedScore {
   schema: typeof EVENT_SCHEMA;
   title: string;
   author?: string;
+  copyright?: string;
   mode: "PAL" | "NTSC";
   song: number;
   ppq: number;
@@ -479,7 +480,8 @@ function buildEvents(doc: ParsedSidSource, options: EventExportOptions): Exporte
   const totalTicks = Math.round(snap(beatAt(arr.totalFrames / fps), halfFrame) * ppq);
   return {
     schema: EVENT_SCHEMA,
-    title: doc.song.title, ...(doc.song.author ? { author: doc.song.author } : {}), mode: doc.song.mode, song, ppq,
+    title: doc.song.title, ...(doc.song.author ? { author: doc.song.author } : {}),
+    ...(doc.song.copyright === undefined ? {} : { copyright: doc.song.copyright }), mode: doc.song.mode, song, ppq,
     callRate: round6(fps), durationSeconds: round6(arr.totalFrames / fps), totalTicks,
     tempoMap, timeSignatures, sections, instruments, voices, ...loopPoint, events, losses: [...new Set(losses)],
   };

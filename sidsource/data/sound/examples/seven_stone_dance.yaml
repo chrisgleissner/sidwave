@@ -1,6 +1,6 @@
 # Seven Stone Dance: an original folk-dance phrase in 7/8, grouped 2+2+3 eighth notes in every bar.
 # Twenty bars at 126 BPM keep the asymmetrical pulse moving for about 33 seconds.
-sidsource: 1.8
+sidsource: 1.9
 title: "Seven Stone Dance"
 tempo: 126
 meter: "7/8"

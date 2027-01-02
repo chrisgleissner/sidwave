@@ -24,6 +24,7 @@ interface Source {
   reset?: boolean;
   wrap?: boolean;
   continue?: boolean;
+  delay?: number;
 }
 
 /** A linearised table: steps without jumps and one loop target, as the 1.5 compiler expects. */
@@ -33,6 +34,7 @@ export interface LinearTable {
   reset?: boolean;
   wrap?: boolean;
   continue?: boolean;
+  delay?: number;
 }
 
 const isJump = (step: Step): step is { jump: { use?: string; step: number } } => step.jump !== undefined;
@@ -46,7 +48,7 @@ function ownTable(doc: ParsedSidSource, kind: SidSourceTableKind, name: string):
   if (field === undefined || isRef(field)) return undefined;
   if (kind === "wavetable") return { id: `instrument:${name}`, steps: field as Step[], ...(inst!.loop === undefined ? {} : { loop: Number(inst!.loop) }) };
   const table = field as SidSourceRegisterTable;
-  return { id: `instrument:${name}`, steps: table.steps, loop: table.loop, reset: table.reset, wrap: table.wrap, continue: table.continue };
+  return { id: `instrument:${name}`, steps: table.steps, loop: table.loop, reset: table.reset, wrap: table.wrap, continue: table.continue, delay: table.delay };
 }
 
 /**
@@ -60,7 +62,7 @@ function resolveName(doc: ParsedSidSource, kind: SidSourceTableKind, name: strin
     const table = doc.tables?.[kind]?.[current];
     if (table && Object.prototype.hasOwnProperty.call(doc.tables![kind], current)) {
       const register = table as SidSourceRegisterTable;
-      return { id: `table:${current}`, steps: table.steps as Step[], loop: table.loop, reset: register.reset, wrap: register.wrap, continue: register.continue };
+      return { id: `table:${current}`, steps: table.steps as Step[], loop: table.loop, reset: register.reset, wrap: register.wrap, continue: register.continue, delay: register.delay };
     }
     const own = ownTable(doc, kind, current);
     if (own) return own;
@@ -123,7 +125,7 @@ function linearize(doc: ParsedSidSource, kind: SidSourceTableKind, start: Source
   if (steps.length > MAX_TABLE_STEPS) {
     throw new SidSourceValidationError(path, `after linearisation the ${kind} tables need ${steps.length} steps; the player holds ${MAX_TABLE_STEPS}`);
   }
-  return { steps, ...(loop === undefined ? {} : { loop }), ...(start.reset === undefined ? {} : { reset: start.reset }), ...(start.wrap ? { wrap: true } : {}), ...(start.continue ? { continue: true } : {}) };
+  return { steps, ...(loop === undefined ? {} : { loop }), ...(start.reset === undefined ? {} : { reset: start.reset }), ...(start.wrap ? { wrap: true } : {}), ...(start.continue ? { continue: true } : {}), ...(start.delay ? { delay: start.delay } : {}) };
 }
 
 /**
@@ -151,7 +153,7 @@ export function linearizeTables(doc: ParsedSidSource): ParsedSidSource {
     let result = inst;
     for (const kind of KINDS) {
       const field = inst[kind];
-      if (field === undefined) continue;
+      if (field === undefined || field === "continue") continue;
       const path = `$.instruments.${name}.${kind}`;
       let table: LinearTable;
       if (isRef(field)) {
@@ -167,7 +169,7 @@ export function linearizeTables(doc: ParsedSidSource): ParsedSidSource {
         if (table.loop === undefined) delete result.loop;
         else result.loop = table.loop;
       } else {
-        result[kind] = { steps: table.steps, loop: table.loop, ...(table.reset === undefined ? {} : { reset: table.reset }), ...(table.wrap ? { wrap: true } : {}), ...(table.continue ? { continue: true } : {}) };
+        result[kind] = { steps: table.steps, loop: table.loop, ...(table.reset === undefined ? {} : { reset: table.reset }), ...(table.wrap ? { wrap: true } : {}), ...(table.continue ? { continue: true } : {}), ...(table.delay ? { delay: table.delay } : {}) };
       }
     }
     instruments[name] = result;
@@ -236,6 +238,44 @@ ft_take:
 `);
 }
 
+/** The voices in a filter without an owner: those that `route` names, else every voice whose table runs. */
+function routeActiveVoices(code: string, label: string): string {
+  return patch(code, "  lda v_ftres,x\n  ora g_ftactive\n", `  lda v_ftroute,x\n  bpl ${label}\n  lda g_ftactive\n${label}:\n  ora v_ftres,x\n`);
+}
+
+/** A SID without an owner beside one with an owner follows `route`; the player of 1.8 routes every voice whose table runs there. */
+export function routeSharedFilter(code: string): string {
+  return code.includes("\nft_shared:\n") ? routeActiveVoices(code, "ft_shared_route") : code;
+}
+
+/**
+ * The start of a table whose instrument (Y) is not that of the voice, `ft_carry`. Runs after `addLastingFilterTables`.
+ * With `mixed` a SET also changes the values that the filter holds while its `filter.owner` is silent. They end with the
+ * next note without a table, which sets `v_ftlen` to 0. A SET that names a table starts it.
+ */
+export function addFilterCarriers(code: string, mixed: boolean): string {
+  code = patch(code, "ft_start:\n  ldy v_inst,x\n", "ft_start:\n  ldy v_inst,x\nft_carry:\n");
+  code = patch(code, "ft_take:\n  ldy v_inst,x\n", "ft_take:\n");
+  if (mixed) {
+    code = patch(code, "ft_dry:\n  ldy chip_index\n  lda chip_owner,y\n  cmp #$FF\n  bne ft_stop\n", "ft_dry:\n  ldy chip_index\n  lda chip_owner,y\n  cmp #$FF\n  bne ft_end\n");
+    code = patch(code, "ft_stop:\n", "ft_end:\n  lda #0\n  sta v_ftlen,x\nft_stop:\n");
+    code = patch(code, "  bne set_change\n", `  bne set_change
+  ldy chip_index
+  lda chip_owner,y
+  cmp #$FF
+  beq set_start
+  lda v_ftlen,x
+  beq set_start
+  ldy #0
+  lda (ptr),y
+  and #${SET_TABLE_BIT}
+  beq set_change
+set_start:
+`);
+  }
+  return code.includes("set_ft_running:\n") ? patch(code, "set_ft_running:\n", "set_ft_running:\n  ldy set_inst\n") : code;
+}
+
 /** Makes the tick of the filter table read the copies of `ft_take`. Runs after the page selection, which is part of them. */
 export function readLastingFilterTables(code: string): string {
   const section = (from: string, to: string, change: (text: string) => string): void => {
@@ -266,6 +306,8 @@ export const SET_HOLD_VARIABLE = "ftkeep";
 
 /** The bits of a SET filter mask that write a value which a step of a filter table names too. */
 export const SET_VALUE_BITS = 0x37;
+/** The bit of a SET filter mask that starts a filter table. */
+const SET_TABLE_BIT = 0x08;
 
 /** Whether a step of a filter table holds for more than one call, and so writes its values again. */
 export function holdsFilterSteps(tables: ReadonlyArray<SidSourceRegisterTable | undefined>): boolean {
@@ -278,7 +320,8 @@ export function holdsFilterSteps(tables: ReadonlyArray<SidSourceRegisterTable | 
  * belongs to the SID and not to the voice, so a step writes it again unless this voice has set it.
  */
 export function holdSetFilterValues(code: string, voice3Off: boolean): string {
-  code = patch(code, "ft_start:\n", "ft_start:\n  lda #0\n  sta v_ftkeep,x\n");
+  const start = code.includes("\nft_carry:\n") ? "ft_carry:\n" : "ft_start:\n";
+  code = patch(code, start, start + "  lda #0\n  sta v_ftkeep,x\n");
   code = patch(code, "ft_next:\n  sta v_ftpos,x\n", "ft_next:\n  sta v_ftpos,x\n  lda #0\n  sta v_ftkeep,x\n  lda v_ftpos,x\n");
   code = patch(code, "ft_step:\n", "ft_step:\n  lda v_ftkeep,x\n  bne ft_kept\n");
   code = patch(code, "  lda ft_add,y\n  beq ft_set\n", "  lda ft_add,y\n  beq ft_set\nft_adds:\n");
@@ -347,12 +390,7 @@ ft_route_table:
   ora t_hi
 `);
     } else {
-      code = patch(code, "  lda v_ftres,x\n  ora g_ftactive\n", `  lda v_ftroute,x
-  bpl ft_route_table
-  lda g_ftactive
-ft_route_table:
-  ora v_ftres,x
-`);
+      code = routeActiveVoices(code, "ft_route_table");
     }
   }
   // The volume command replaces the volume and keeps bit 7: (new ^ g_vol) & $7F ^ g_vol.

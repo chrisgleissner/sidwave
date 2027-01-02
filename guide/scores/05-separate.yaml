@@ -1,5 +1,5 @@
 # Chapter 5: a short silence before every bass note.
-sidsource: 1.8
+sidsource: 1.9
 title: "Lantern Road"
 tempo: 125.31
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

@@ -1,7 +1,7 @@
 # Iron Weather: progressive metal.
 # E minor through G major and back, 167.08 BPM.
 # Look at the sections that set their own meter: 7/8 and 12/8.
-sidsource: 1.8
+sidsource: 1.9
 title: "Iron Weather"
 tempo: 167.08
 meter: "4/4"

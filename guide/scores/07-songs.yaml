@@ -1,6 +1,6 @@
 # Accepted lint: HR-GAP. All three voices restart on the same beats, on purpose.
 # One score with three songs: a title tune, the loop for play, and an ending.
-sidsource: 1.8
+sidsource: 1.9
 title: "Lantern Road, Three Songs"
 tempo: 125.31
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

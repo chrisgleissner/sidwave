@@ -1,5 +1,5 @@
 # The cutoff of the whole first section rises from dark to bright.
-sidsource: 1.8
+sidsource: 1.9
 title: "Night Ferry"
 tempo: 107.4
 sids: [{ id: sid1, address: "$D400", model: "8580",

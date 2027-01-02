@@ -1,7 +1,7 @@
 # Accepted lint: DIGI-SHARED. The samples and the notes use one SID, on purpose.
 # Accepted lint: HR-GAP. The voices restart together, as a machine does.
 # The Workshop complete: the third sample is an anvil made from numbers.
-sidsource: 1.8
+sidsource: 1.9
 title: "The Workshop"
 tempo: 125.31
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

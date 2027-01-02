@@ -1,5 +1,5 @@
 # Voice 2 repeats the melody three eighths late and softer.
-sidsource: 1.8
+sidsource: 1.9
 title: "Mirror Lake"
 tempo: 93.98
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

@@ -1,6 +1,6 @@
 # Accepted lint: HR-GAP. All three voices restart on the same beats, on purpose.
 # Chapter 6: the tune with drums on voice 3.
-sidsource: 1.8
+sidsource: 1.9
 title: "Lantern Road"
 tempo: 125.31
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

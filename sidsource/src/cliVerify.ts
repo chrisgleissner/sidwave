@@ -17,7 +17,7 @@ import { parseA1Rules } from "./verify/a1.js";
 
 /** Flags of verify, render and trace. The parser in cli.ts hands every flag to takeRunFlag first. */
 export interface RunFlags {
-  /** reconstruct: recover what a listener hears, as a SIDSource 1.8 score. */
+  /** reconstruct: recover what a listener hears, as a SIDSource score. */
   audible?: boolean;
   song?: number;
   seconds?: number;

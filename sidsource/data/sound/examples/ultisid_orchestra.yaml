@@ -1,7 +1,7 @@
 # An Atlas of Wind: orchestral music for 8 SIDs, 24 voices.
 # D minor and F major, 93.98 BPM.
 # Look at the opening wind call, which passes from flute to oboe.
-sidsource: 1.8
+sidsource: 1.9
 title: "An Atlas of Wind"
 tempo: 93.98
 mode: "PAL"

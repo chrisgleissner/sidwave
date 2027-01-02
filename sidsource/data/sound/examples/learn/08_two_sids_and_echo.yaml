@@ -1,7 +1,7 @@
 # Lesson 8: two SID chips and an echo.
 # D minor, 93.98 BPM. Needs a second SID at $D420.
 # Look at voice 4: "echo" repeats voice 1 later and softer.
-sidsource: 1.8
+sidsource: 1.9
 title: Lesson 8 - Echo
 tempo: 93.98
 mode: PAL

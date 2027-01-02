@@ -687,7 +687,10 @@ function exportGoatTrackerWith(doc: ParsedSidSource, options: EventExportOptions
   }
   const ltable = [...tables.map((t) => t.l), speedTable.l];
   const rtable = [...tables.map((t) => t.r), speedTable.r];
-  const bytes = writeGoatTracker({ name: score.title, author: score.author ?? "", copyright: "", songs: [lists], instruments, ltable, rtable, patterns });
+  if (score.copyright !== undefined && (score.copyright.length > 31 || /[^\x20-\x7e\xa0-\xff]/.test(score.copyright))) {
+    losses.push(loss(LossCode.METADATA_COPYRIGHT, "lost", "GoatTracker stores up to 31 Latin-1 characters of copyright text.", { where: "$.copyright" }));
+  }
+  const bytes = writeGoatTracker({ name: score.title, author: score.author ?? "", copyright: score.copyright ?? "", songs: [lists], instruments, ltable, rtable, patterns });
   const counts = new Map<number, number>();
   for (const len of lengths) counts.set(len, (counts.get(len) ?? 0) + 1);
   const ticksPerRow = [...counts].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0];

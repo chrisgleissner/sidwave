@@ -1,5 +1,5 @@
 # A slash glides into a note; portamento says how long the glide takes.
-sidsource: 1.8
+sidsource: 1.9
 title: "Harbour Lights"
 tempo: 107.4
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

@@ -51,6 +51,7 @@ export const LossCode = {
   JCH_INSTRUMENT: "jch.instrument",
   JCH_VOICES_LENGTH: "jch.voices.length",
   LOOP_RESTART: "loop.restart",
+  METADATA_COPYRIGHT: "metadata.copyright",
   METADATA_TRUNCATED: "metadata.truncated",
   PLAYER_DROPPED: "player.dropped",
   SET_DROPPED: "set.dropped",

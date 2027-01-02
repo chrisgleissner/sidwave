@@ -1,7 +1,7 @@
 # Neon Run: a driving theme for an action game.
 # D minor, lifted to E minor, 136.7 BPM.
 # Look at voice 1, which plays bass, kick and snare through one filter.
-sidsource: 1.8
+sidsource: 1.9
 title: "Neon Run"
 tempo: 136.7
 mode: "PAL"

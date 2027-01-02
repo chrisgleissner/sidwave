@@ -17,6 +17,7 @@ const read = confinedReadOptions(data, [], path.join(data, "examples/learn/x.yam
 const NOT_EQUAL = {
   "One filter sweep per SID": "chip-wide register table",
   "Chip-wide register table": "chip-wide register table",
+  "Music with sound effects": "sound effects",
 };
 const SAMPLES_ONLY = /^(?:sampler|samples):/m;
 const NOT_A_SCORE = /^(?:library:|imports:[\s\S]*my-drums)/m;
@@ -41,8 +42,14 @@ for (const [i, text] of blocks.entries()) {
     assert.ok(written.stats.longest <= 120, written.text);
     const lost = NOT_EQUAL[title(text)];
     if (lost) assert.ok(written.losses.some((loss) => loss.code === lost), lost);
-    else if (SAMPLES_ONLY.test(text)) assert.ok(written.losses.length, "samples are a loss");
-    else if (!/short_step/.test(text)) assert.equal(firstDifference(comparable(text), comparable(written.text)), -1, written.text);
-    else assert.ok(parseSidSource(written.text, read));
+    // The effects are lost; the music stays the same.
+    if (lost === "sound effects") assert.equal(firstDifference(comparable(text), comparable(written.text)), -1, written.text);
+    if (lost) return;
+    if (SAMPLES_ONLY.test(text)) assert.ok(written.losses.length, "samples are a loss");
+    else {
+      assert.deepEqual(written.losses, [], written.text);
+      if (!/short_step/.test(text)) assert.equal(firstDifference(comparable(text), comparable(written.text)), -1, written.text);
+      else assert.ok(parseSidSource(written.text, read));
+    }
   });
 }

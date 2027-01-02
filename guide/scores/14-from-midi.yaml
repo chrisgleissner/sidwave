@@ -2,7 +2,7 @@
 # Accepted lint: HR-GAP. The notes end early, as in the MIDI file.
 # Imported from a Standard MIDI File (format 1, 480 ticks per quarter note) by SIDSource.
 # Grid 0.25 beats; see the import report for what was dropped or moved.
-sidsource: 1.8
+sidsource: 1.9
 title: Lantern Road
 tempo: 125.31
 mode: PAL

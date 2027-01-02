@@ -1,5 +1,5 @@
 # The first sound: three voices with built-in instruments, four bars, repeating.
-sidsource: 1.8
+sidsource: 1.9
 title: "Signal"
 tempo: 125.31
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

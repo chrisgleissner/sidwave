@@ -63,7 +63,7 @@ imports it under a namespace and uses its items as `namespace.name`.
 
 ```yaml
 imports:
-  - { as: kit, from: ./libs/chip_kit.yaml, version: "^1.0.0", sha256: cb9af1b84775b6811331623c0d51dd8cda5f151a973db6f0d8ee2699d8ab5242 }
+  - { as: kit, from: ./libs/chip_kit.yaml, version: "^1.0.0", sha256: 86b512b745ecca44000255e36485d3797307d6188445d88f48076bc56ea6de75 }
 ```
 
 ```yaml

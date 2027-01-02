@@ -1,6 +1,6 @@
 # Accepted lint: HR-GAP. The voices restart on the beat, on purpose.
 # The same songs, with three sound effects a program can start.
-sidsource: 1.8
+sidsource: 1.9
 title: "Cave Run"
 tempo: 150.37
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

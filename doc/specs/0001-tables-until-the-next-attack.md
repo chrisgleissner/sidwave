@@ -149,7 +149,7 @@ The code for `hard_restart` and for the mapping is not built. Estimate: 20 bytes
 
 ## Decision
 
-A field of the instrument whose value names the event that ends the table. One word serves the wavetable and the pulse table, and a mapping serves players that treat them differently.
+A field of the instrument whose value names the event that ends the table. One word serves all three tables, and a mapping serves players that treat them differently.
 
 - **No change (ties):** ties can say it, but the texts nearly double.
 - **A property inside each table:** shared tables would fix it for every instrument, and most instruments need the same word twice. With only one of the two tables going on, 25 (pulse) and 43 (wavetable) of 288 songs pass instead of 120.

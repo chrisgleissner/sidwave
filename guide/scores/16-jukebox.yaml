@@ -1,6 +1,6 @@
 # Accepted lint: HR-GAP. Short signals: the voices start together.
 # Three station signals in one file, with a title and an author in the header.
-sidsource: 1.8
+sidsource: 1.9
 title: "Station Signals"
 author: "A. Listener"
 tempo: 125.31

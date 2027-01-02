@@ -1,6 +1,6 @@
 # Accepted lint: HR-GAP. The mechanism ticks: every voice restarts on the beat.
 # Clockwork complete: a bell with a tick, figures that breathe, and a base.
-sidsource: 1.8
+sidsource: 1.9
 title: "Clockwork"
 tempo: 150.37
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

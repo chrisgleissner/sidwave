@@ -3,6 +3,8 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // SIDSource Parser and Types
 
+import type { SidSourceFinding } from "./sidSourceLint.js";
+import { validateScore19 } from "./sidsource19/validate.js";
 import { oscillatorPeriod, validateOscillatorRate, type OscillatorDigi } from "./sidsource18/oscillatorDigi.js";
 import { packedBytes } from "./sidsource18/packedSamples.js";
 import { MAX_REGATE_CYCLES, MAX_START_LEVEL } from "./sidsource18/regate.js";
@@ -61,7 +63,7 @@ export interface SidSourceGrooveNote {
   /** A note name; in also the tie token `~` when the entry carries `set`. */
   note: string;
   /** Per-note vibrato fields merged over the instrument's or pattern's vibrato. adds `depth_reg`. */
-  vibrato?: { depth?: number; depth_reg?: number; rate?: number; delay?: number; fade?: number };
+  vibrato?: { depth?: number; depth_reg?: number; rate?: number; delay?: number; fade?: number; period?: number; rise?: number };
   inst?: string;
   len?: number;
   legato?: boolean;
@@ -265,6 +267,7 @@ export interface SidSourceDocument {
   sidsource?: number | string;
   title?: string;
   author?: string;
+  copyright?: string;
   tempo?: number;
   mode?: SystemMode;
   length_bars?: number;
@@ -346,11 +349,19 @@ export interface ParsedSong {
 // parsed forms. The compile half lives in src/sidsource16/ (see its index.ts for the seams).
 
 /** An exact frame grid. Row k of an entry starts `frames[0] + ... + frames[k-1]` (cyclic) video frames after the entry start. */
+export type SidSourceTableEnd = "release" | "hard_restart" | "next_attack";
+
+/** Player features introduced by SIDSource 1.9. */
+export type SidSource19Feature = "tables_end" | "tempo.row_pause" | "instrument.row_pause" |
+  "set.pulsetable: pause" | "pulsetable: continue" | "filtertable.continue" | "filtertable.delay" |
+  "filtertable.wrap" | "type: none" | "set on notes and rests" | "late on rests" | "vibrato.period";
+
 export interface SidSourceTempoGrid {
   /** 1 to 16 video-frame counts, each 1 to 255, used in turn (multiplied by `speed` for player calls). */
   frames: number[];
   /** Row length in beats (default 0.25). */
   row: number;
+  rowPause?: { pitch: number };
 }
 
 /** A position in a named table or in an instrument's table of the same kind (`{ use, step }`). */
@@ -415,6 +426,7 @@ export interface SidSourceSetFields {
   portamento?: SidSourcePortamentoAdd;
   wavetable?: SidSourceTableRef;
   pulsetable?: SidSourceTableRef;
+  pulsePause?: true;
   filtertable?: SidSourceTableRef;
   /** Register value 0 to 2047, or a frequency text such as "1.2kHz". */
   cutoff?: number | string;
@@ -476,6 +488,9 @@ export interface ParsedSidSource {
    * document uses none. The player includes the code of a feature only when the document uses it.
    */
   features16?: Partial<Record<SidSource16Feature, string>>;
+  /** The first source location of each SIDSource 1.9 player feature used. */
+  features19?: Partial<Record<SidSource19Feature, string>>;
+  findings19?: SidSourceFinding[];
   /** Named tables; absent when the document has no `tables`. */
   tables?: SidSourceTables;
   /** The document's frame grid (`tempo: { frames, row }`); `song.tempo` is then the BPM it implies. */
@@ -490,6 +505,7 @@ export interface ParsedSidSource {
   globalTable?: GlobalTable;
   song: Required<Pick<SidSourceSongMeta, "title" | "tempo" | "mode">> & {
     author?: string;
+    copyright?: string;
     length_bars: number;
     /** Quarter notes per bar of the song metre. */
     meter: number;
@@ -533,17 +549,17 @@ export interface ParsedSidSource {
 /** The compatibility baseline for produced scores. Raise the header only after checking the register writes. */
 export const SIDSOURCE_VERSION = "1.7";
 /** The language versions this release reads. */
-export const SIDSOURCE_VERSIONS = ["1.7", "1.8"] as const;
+export const SIDSOURCE_VERSIONS = ["1.7", "1.8", "1.9"] as const;
 export type SidSourceLanguageVersion = (typeof SIDSOURCE_VERSIONS)[number];
-/** The newest language version. New scores declare it. */
-export const SIDSOURCE_LATEST_VERSION: SidSourceLanguageVersion = "1.8";
+/** The newest language version this release reads. */
+export const SIDSOURCE_LATEST_VERSION: SidSourceLanguageVersion = "1.9";
 /** Retired language versions, and the last sidsource release that reads them. */
 export const SIDSOURCE_RETIRED_VERSIONS = ["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"] as const;
 export const SIDSOURCE_LAST_RELEASE_FOR_RETIRED = "0.12.1";
 
 /** The declared language version of a document that `checkVersion` accepted. */
 export function declaredVersion(obj: Record<string, unknown>): SidSourceLanguageVersion {
-  return String(normalizeScoreVersion(obj).sidsource).trim() === "1.8" ? "1.8" : "1.7";
+  return SIDSOURCE_VERSIONS.find((version) => version === String(normalizeScoreVersion(obj).sidsource).trim()) ?? SIDSOURCE_VERSION;
 }
 
 /**
@@ -566,7 +582,7 @@ export function checkVersion(obj: Record<string, unknown>, path = "$.sidsource",
     const move = retired === "1.0" || retired === "1.1"
       ? "its timing and parsing rules differ from 1.7, so port it by hand"
       : `a ${retired} score compiles to the same output after changing the header to sidsource: ${SIDSOURCE_VERSION}`;
-    throw new SidSourceValidationError(path, `SIDSource ${retired} is retired; this release reads sidsource: ${SIDSOURCE_VERSIONS.join(" and ")}. ${move[0]!.toUpperCase()}${move.slice(1)}, or use the archived npm release sidwave@${SIDSOURCE_LAST_RELEASE_FOR_RETIRED}`);
+    throw new SidSourceValidationError(path, `SIDSource ${retired} is retired; this release reads sidsource: ${SIDSOURCE_VERSIONS.slice(0, -1).join(", ")} and ${SIDSOURCE_LATEST_VERSION}. ${move[0]!.toUpperCase()}${move.slice(1)}, or use the archived npm release sidwave@${SIDSOURCE_LAST_RELEASE_FOR_RETIRED}`);
   }
   throw new SidSourceValidationError(path, `unsupported version ${describeValue(value)}; use ${SIDSOURCE_LATEST_VERSION}`);
 }
@@ -614,7 +630,90 @@ let features: Partial<Record<SidSource16Feature, string>> = {};
 /** Video frames per second of the document's mode, for the BPM that a frame grid implies. */
 let gridFps = 50;
 /** Instruments and named tables of the document being parsed, for the checks of `set` table references in patterns. */
-let tableLookup: ((kind: SidSourceTableKind, name: string) => number | undefined) | undefined;
+let tableLookup: ((kind: SidSourceTableKind, name: string) => ResolvedTable | undefined) | undefined;
+let features19: NonNullable<ParsedSidSource["features19"]> = {};
+let gridTimes = new WeakMap<SidSourceTempoGrid, { path: string; times: FrameTime[] }>();
+interface FrameCheck { time: FrameTime; path: string; period?: boolean }
+let frameChecks = new Map<object, FrameCheck[]>();
+
+function since19(path: string, field = path.slice(path.lastIndexOf(".") + 1)): void {
+  if (currentVersion !== "1.9") throw needs19(path, field);
+}
+
+function needs19(path: string, field: string): SidSourceValidationError {
+  return new SidSourceValidationError(path, `${field} needs sidsource: 1.9; change the version in the first line`);
+}
+
+/** These forms must be caught before 1.8 expansion, which can discard fields or diagnose a different version. */
+export function check19Syntax(doc: Record<string, unknown>, version: SidSourceLanguageVersion, base = "$"): void {
+  if (version === "1.9") return;
+  const check = (present: boolean, path: string, name = path.slice(path.lastIndexOf(".") + 1)) => {
+    if (present) throw needs19(path, name);
+  };
+  const table = (value: unknown, kind: string, path: string) => {
+    check(kind === "pulsetable" && value === "continue", path, "pulsetable: continue");
+    if (kind !== "filtertable") return;
+    if (isPlainObject(value)) for (const key of ["continue", "delay", "wrap"]) check(value[key] !== undefined, `${path}.${key}`);
+    const steps = Array.isArray(value) ? value : isPlainObject(value) ? value.steps : undefined;
+    if (Array.isArray(steps)) steps.forEach((step, i) => {
+      check(isPlainObject(step) && step.type === "none", `${path}${Array.isArray(value) ? "" : ".steps"}[${i}].type`, "type: none");
+    });
+  };
+  const vibrato = (value: unknown, path: string) => {
+    if (isPlainObject(value)) for (const field of ["period", "rise"]) check(value[field] !== undefined, `${path}.${field}`);
+  };
+  const instrument = (inst: unknown, path: string) => {
+    if (!isPlainObject(inst)) return;
+    for (const field of ["tables_end", "row_pause"]) check(inst[field] !== undefined, `${path}.${field}`);
+    vibrato(inst.vibrato, path + ".vibrato");
+    for (const kind of ["pulsetable", "filtertable"]) table(inst[kind], kind, `${path}.${kind}`);
+  };
+  const fractionalBeat = (value: unknown, path: string) =>
+    check(typeof value === "string" && value.includes("/"), path, "a fraction here");
+  const pattern = (p: unknown, path: string) => {
+    if (!isPlainObject(p)) return;
+    if (isPlainObject(p.fx)) {
+      vibrato(p.fx.vibrato, path + ".fx.vibrato");
+      if (isPlainObject(p.fx.filter_mod)) {
+        fractionalBeat(p.fx.filter_mod.beats, path + ".fx.filter_mod.beats");
+        if (typeof p.fx.filter_mod.sweep === "string" && /\d+\/\d+\s+beats?\s*$/i.test(p.fx.filter_mod.sweep)) {
+          check(true, path + ".fx.filter_mod.sweep", "a fraction here");
+        }
+      }
+    }
+    if (!Array.isArray(p.groove)) return;
+    p.groove.forEach((entry, i) => {
+      if (!isPlainObject(entry)) return;
+      const at = `${path}.groove[${i}]`;
+      const note = String(entry.note).trim();
+      fractionalBeat(entry.fermata, at + ".fermata");
+      check(isRestToken(note) && entry.late !== undefined, at + ".late", "late on a rest");
+      if (isPlainObject(entry.set)) {
+        check(entry.set.pulsetable === "pause", at + ".set.pulsetable", "pulsetable: pause");
+        check(entry.set.type === "none", at + ".set.type", "type: none");
+        vibrato(entry.set.vibrato, at + ".set.vibrato");
+      }
+      check(entry.set !== undefined && isRestToken(note), at + ".set", "set on a rest");
+      vibrato(entry.vibrato, at + ".vibrato");
+      instrument(entry.with, at + ".with");
+    });
+  };
+  check(doc.copyright !== undefined, base + ".copyright");
+  if (isPlainObject(doc.instruments)) for (const [name, inst] of Object.entries(doc.instruments)) instrument(inst, `${base}.instruments.${name}`);
+  if (isPlainObject(doc.tables) && isPlainObject(doc.tables.filtertable)) {
+    for (const [name, value] of Object.entries(doc.tables.filtertable)) table(value, "filtertable", `${base}.tables.filtertable.${name}`);
+  }
+  if (isPlainObject(doc.patterns)) for (const [name, p] of Object.entries(doc.patterns)) pattern(p, `${base}.patterns.${name}`);
+  if (Array.isArray(doc.voices)) doc.voices.forEach((voice, i) => {
+    if (isPlainObject(voice) && isPlainObject(voice.patterns)) {
+      for (const [name, p] of Object.entries(voice.patterns)) pattern(p, `${base}.voices[${i}].patterns.${name}`);
+    }
+  });
+}
+
+function use19(feature: SidSource19Feature, path: string): void {
+  features19[feature] ??= path;
+}
 
 /** Records the first use of a player feature at `path`. */
 function useFeature(feature: SidSource16Feature, path: string): void {
@@ -631,7 +730,7 @@ const MAX_TICK_RATE = 1000;
 
 function parseCallSpacing(raw: unknown, callRate: number | undefined): number[] | undefined {
   if (raw === undefined) return undefined;
-  if (currentVersion !== "1.8") throw new SidSourceValidationError("$.call_spacing", "needs sidsource: 1.8");
+  if (currentVersion === "1.7") throw new SidSourceValidationError("$.call_spacing", "needs sidsource: 1.8");
   if (callRate === undefined) throw new SidSourceValidationError("$.call_spacing", "needs call_rate, the mean number of player calls per second");
   if (!Array.isArray(raw) || raw.length < 2 || raw.length > 32) throw new SidSourceValidationError("$.call_spacing", "expected 2..32 distances");
   const spacing = raw.map((value: unknown, i) => requireNumber(value, `$.call_spacing[${i}]`, { min: 1, max: 32, integer: true }));
@@ -643,9 +742,9 @@ function parseCallSpacing(raw: unknown, callRate: number | undefined): number[] 
 /** Timer ticks per player call. */
 export const tickShare = (spacing: number[] | undefined): number => spacing ? spacing.reduce((sum, n) => sum + n, 0) / spacing.length : 1;
 
-const TOP_LEVEL_KEYS = new Set(["tables", "tracks", "call_spacing", "player", "tuning", "global_table", "sidsource", "title", "author", "tempo", "mode", "length_bars", "global_fx", "voices", "timeline", "instruments", "speed", "call_rate", "meter", "sids", "cpu", "samples", "kit", "sections", "loop_to", "accent", "end", "swing", "swing_unit", "songs", "effects", "sampler"]);
+const TOP_LEVEL_KEYS = new Set(["tables", "tracks", "call_spacing", "player", "tuning", "global_table", "sidsource", "title", "author", "copyright", "tempo", "mode", "length_bars", "global_fx", "voices", "timeline", "instruments", "speed", "call_rate", "meter", "sids", "cpu", "samples", "kit", "sections", "loop_to", "accent", "end", "swing", "swing_unit", "songs", "effects", "sampler"]);
 const VOICE_KEYS = new Set(["id", "sid", "channel", "name", "waveform", "pulse_width", "adsr", "patterns", "instrument", "echo", "unison", "detune", "level", "role", "center", "follow"]);
-const INSTRUMENT_KEYS = new Set(["waveform", "wave", "adsr", "pulse_width", "hard_restart", "wavetable", "loop", "pulsetable", "filtertable", "vibrato", "slide", "portamento", "legato", "ring", "sync", "source_note", "detune", "gate_off", "release_start", "short_step"]);
+const INSTRUMENT_KEYS = new Set(["waveform", "wave", "adsr", "pulse_width", "hard_restart", "wavetable", "loop", "pulsetable", "filtertable", "vibrato", "slide", "portamento", "legato", "ring", "sync", "source_note", "detune", "gate_off", "release_start", "short_step", "tables_end", "row_pause"]);
 
 /**
  * The keys that the parser accepts at the top level of a score, in a SID voice and in an instrument. A voice with `digi`
@@ -694,6 +793,9 @@ function syntaxProblem(input: string, error: unknown): string {
 
 export function parseSidSource(input: string | object, options: SidSourceReadOptions = {}): ParsedSidSource {
   features = {};
+  features19 = {};
+  gridTimes = new WeakMap();
+  frameChecks = new Map();
   tableLookup = undefined;
   let obj: any;
   if (typeof input === "string") {
@@ -726,9 +828,13 @@ export function parseSidSource(input: string | object, options: SidSourceReadOpt
     if (resolved.libraries.length) libraries = resolved.libraries;
   }
   const declared = declaredVersion(obj);
+  if (declared !== "1.9") check19Syntax(obj, declared);
   currentVersion = declared;
-  if (declared === "1.8") {
-    obj = expandScore(obj);
+  if (declared !== "1.7") {
+    if (typeof obj.swing_unit === "string" && obj.swing_unit.includes("/")) {
+      obj = { ...obj, swing_unit: requireBeats(obj.swing_unit, "$.swing_unit", { min: 1 / 64, max: 1 }) };
+    }
+    obj = expandScore(obj, declared === "1.9");
   } else {
     const newer = find18Construct(obj);
     if (newer) throw new SidSourceValidationError(newer.path, `${newer.what} need sidsource: 1.8; change the version in the first line`);
@@ -739,6 +845,8 @@ export function parseSidSource(input: string | object, options: SidSourceReadOpt
 
   const title = header.title === undefined ? "Untitled" : requireText(header.title, `${headerPath}.title`);
   const author = header.author === undefined ? undefined : requireText(header.author, `${headerPath}.author`);
+  if (header.copyright !== undefined) since19("$.copyright");
+  const copyright = header.copyright === undefined ? undefined : requireText(header.copyright, "$.copyright");
   const gridForm = isGridForm(header.tempo);
   const tempoNumber = gridForm ? 0 : parseTempo(header.tempo, `${headerPath}.tempo`);
   const mode = parseMode(header.mode, `${headerPath}.mode`);
@@ -872,10 +980,10 @@ export function parseSidSource(input: string | object, options: SidSourceReadOpt
   if (songs) loopTo = songs[0]!.loopTo;
   const endDef = obj.end === true ? {} : obj.end === undefined ? undefined : requireObject(obj.end, "$.end", ["hold_beats", "release"]);
   if (endDef?.release !== undefined && typeof endDef.release !== "boolean") throw new SidSourceValidationError("$.end.release", "expected a boolean");
-  const end = endDef && { holdBeats: requireNumber(endDef.hold_beats ?? 0, "$.end.hold_beats", { min: 0, max: 64 }), release: endDef.release ?? true };
+  const end = endDef && { holdBeats: requireBeats(endDef.hold_beats ?? 0, "$.end.hold_beats", { min: 0, max: 64 }), release: endDef.release ?? true };
   const accent = obj.accent === undefined ? undefined : requireNumber(obj.accent, "$.accent", { min: 0, max: 8, integer: true });
   const swing = obj.swing === undefined ? undefined : requireNumber(obj.swing, "$.swing", { min: 0.5, max: 0.75 });
-  const swingUnit = obj.swing_unit === undefined ? undefined : requireNumber(obj.swing_unit, "$.swing_unit", { min: 1 / 64, max: 1 });
+  const swingUnit = obj.swing_unit === undefined ? undefined : requireBeats(obj.swing_unit, "$.swing_unit", { min: 1 / 64, max: 1 });
 
   const timelineBars = timeline.reduce((sum: number, s: SidSourceTimelineSection) => sum + s.bars, 0);
   if (timelineBars > MAX_SIDSOURCE_BARS) {
@@ -889,6 +997,7 @@ export function parseSidSource(input: string | object, options: SidSourceReadOpt
   const samples = normalizeSamples(obj.samples, sids, barStartBeats(timeline, length_bars, meter), digiVoices.length > 0, options, voices.map((voice) => voice.id), mode === "NTSC" ? 1_022_727 : 985_248);
   const song: ParsedSidSource["song"] = { title, tempo: songs ? songs[0]!.tempo : tempo, mode, length_bars, meter, global_fx, ...(meterSig ? { meterSig } : {}) };
   if (author !== undefined) song.author = author;
+  if (copyright !== undefined) song.copyright = copyright;
   const speed = songs ? songs[0]!.speed : obj.speed === undefined ? 1 : requireNumber(obj.speed, "$.speed", { min: 1, max: SIDSOURCE_MAX_SPEED, integer: true });
   const callRate = obj.call_rate === undefined ? undefined : requireNumber(obj.call_rate, "$.call_rate", { min: 16, max: SIDSOURCE_MAX_CALL_RATE });
   if (callRate !== undefined && songs) throw new SidSourceValidationError("$.call_rate", "call_rate cannot be combined with songs");
@@ -918,7 +1027,7 @@ export function parseSidSource(input: string | object, options: SidSourceReadOpt
   }
   const effects = obj.effects === undefined ? undefined : parseEffects(obj.effects);
   rejectReserved(obj.global_table !== undefined && songs !== undefined, "global_table with songs", "$.global_table");
-  const globalTable = obj.global_table === undefined ? undefined : parseGlobalTable(obj.global_table, currentVersion === "1.8");
+  const globalTable = obj.global_table === undefined ? undefined : parseGlobalTable(obj.global_table, currentVersion !== "1.7");
   if (player?.fastIrq && (!callRate || callRate < 200 || callSpacing || songs || samples || sampler || obj.cpu)) {
     throw new SidSourceValidationError("$.player.fast_irq", "needs regular call_rate of at least 200 Hz on the stock player without samples");
   }
@@ -927,19 +1036,35 @@ export function parseSidSource(input: string | object, options: SidSourceReadOpt
   }
   if (player?.steadyWrites && samples) throw new SidSourceValidationError("$.player.steady_writes", "steady_writes cannot be combined with samples, whose interrupt writes the same registers");
   if (globalTable && sids.some((sid) => sid.globalTable)) throw new SidSourceValidationError("$.global_table", "choose the global_table of the score or the ones of its sids");
-  if (globalTable && sids.length > 1) throw new SidSourceValidationError("$.global_table", `global_table supports one SID${currentVersion === "1.8" ? "; give each entry of sids its own global_table" : ""}`);
+  if (globalTable && sids.length > 1) throw new SidSourceValidationError("$.global_table", `global_table supports one SID${currentVersion !== "1.7" ? "; give each entry of sids its own global_table" : ""}`);
   for (const [table, path] of [[globalTable, "$.global_table"], ...sids.map((sid, i) => [sid.globalTable, `$.sids[${i}].global_table`])] as Array<[GlobalTable | undefined, string]>) {
     if (!table) continue;
     if (songs) throw new SidSourceValidationError(path, "global_table cannot be combined with songs");
     if (effects?.length) throw new SidSourceValidationError(path, "global_table cannot be combined with effects");
     // The digi interrupt writes $D418 with the filter mode of the player, which a table sets since 1.8.
-    if (currentVersion !== "1.8" && samples && !samples.oscillator && table.registers.includes(0x18)) throw new SidSourceValidationError(path, "a table that sets d418 cannot be combined with samples, which also write that register");
+    if (currentVersion === "1.7" && samples && !samples.oscillator && table.registers.includes(0x18)) throw new SidSourceValidationError(path, "a table that sets d418 cannot be combined with samples, which also write that register");
     if (table.registers.includes(0x18) && player?.softStart !== false) throw new SidSourceValidationError(path, "a table that sets d418 needs player.soft_start: false, because the volume ramp also writes that register");
   }
-  return { version, ...(callSpacing ? { callSpacing } : {}), ...(sampler ? { sampler } : {}), ...(player ? { player } : {}), ...(tuning ? { tuning } : {}), ...(globalTable ? { globalTable } : {}), song, voices, timeline, instruments, speed, ...(callRate === undefined ? {} : { callRate }), sids, samples, voiceSlots, cpu: obj.cpu,
+  const result: ParsedSidSource = { version, ...(callSpacing ? { callSpacing } : {}), ...(sampler ? { sampler } : {}), ...(player ? { player } : {}), ...(tuning ? { tuning } : {}), ...(globalTable ? { globalTable } : {}), song, voices, timeline, instruments, speed, ...(callRate === undefined ? {} : { callRate }), sids, samples, voiceSlots, cpu: obj.cpu,
     accent, swing, swingUnit, loopTo, end, layout, digiVoices, ...(effects?.length ? { effects } : {}), ...(songs ? { songs, definedSections: isPlainObject(obj.sections) ? Object.keys(obj.sections) : [] } : {}), ...(libraries ? { libraries } : {}),
-    ...(Object.keys(features).length ? { features16: { ...features } } : {}), ...(tables ? { tables } : {}), ...(tempoGrid ? { tempoGrid } : {}), ...(tracks ? { tracks } : {}) };
-
+    ...(Object.keys(features19).length ? { features19 } : {}), ...(Object.keys(features).length ? { features16: { ...features } } : {}), ...(tables ? { tables } : {}), ...(tempoGrid ? { tempoGrid } : {}), ...(tracks ? { tracks } : {}) };
+  if (version === "1.9") {
+    const checked = new Map<object, Set<number>>();
+    const checkTimes = (owner: object | undefined, rate: number): void => {
+      const fields = owner && frameChecks.get(owner);
+      if (!fields || checked.get(owner!)?.has(rate)) return;
+      for (const { time, path, period } of fields) {
+        const calls = frameTimeCalls(time, rate, path);
+        if (period && calls % 2 !== 0) throw new SidSourceValidationError(path, `period ${time.text} is ${calls} player calls; a swing needs an even number`);
+      }
+      const rates = checked.get(owner!) ?? new Set<number>();
+      rates.add(rate);
+      checked.set(owner!, rates);
+    };
+    validateScore19(result, checkGrid19, checkTimes, tableLookup);
+    for (const owner of frameChecks.keys()) if (!checked.has(owner)) checkTimes(owner, speed);
+  }
+  return result;
 }
 
 // data/ultimate/multisid.md, Owner configurations.
@@ -980,13 +1105,13 @@ function normalizeSids(raw: unknown): SidMapEntry[] {
   const ids = new Set<string>();
   return raw.map((entry, i) => {
     const path = `$.sids[${i}]`;
-    const sid = requireObject(entry, path, ["id", "address", "model", "volume", "filter", "pan", ...(currentVersion === "1.8" ? ["global_table"] : [])]);
+    const sid = requireObject(entry, path, ["id", "address", "model", "volume", "filter", "pan", ...(currentVersion !== "1.7" ? ["global_table"] : [])]);
     const id = typeof sid.id === "number" && Number.isSafeInteger(sid.id) ? String(sid.id) : sid.id;
     if (typeof id !== "string" || !id.trim()) throw new SidSourceValidationError(`${path}.id`, "expected a non-empty string or integer SID identifier");
     if (ids.has(id)) throw new SidSourceValidationError(`${path}.id`, "SID id is duplicated");
     ids.add(id);
-    if (typeof sid.address !== "string" || !(currentVersion === "1.8" ? /^\$D[4-7EF][02468ACE]0$/i : /^\$D[4-7][02468ACE]0$/i).test(sid.address)) {
-      throw new SidSourceValidationError(`${path}.address`, currentVersion === "1.8" ? "use a SID address in $D400..$D7E0 or $DE00..$DFE0 on $20 steps"
+    if (typeof sid.address !== "string" || !(currentVersion !== "1.7" ? /^\$D[4-7EF][02468ACE]0$/i : /^\$D[4-7][02468ACE]0$/i).test(sid.address)) {
+      throw new SidSourceValidationError(`${path}.address`, currentVersion !== "1.7" ? "use a SID address in $D400..$D7E0 or $DE00..$DFE0 on $20 steps"
         : "use a SID address in $D400..$D7E0 on $20 steps; $DE00..$DFFF is unavailable");
     }
     const address = Number.parseInt(sid.address.slice(1), 16);
@@ -1074,8 +1199,8 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
     for (const [name, value] of entries) {
       const sourcePath = path + ".defs." + name;
       if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(name)) throw new SidSourceValidationError(sourcePath, "invalid sample name");
-      if (isPlainObject(value) && value.of !== undefined && currentVersion === "1.8") shared.push([name, value, sourcePath]);
-      else if (isPlainObject(value) && value.segments !== undefined && currentVersion === "1.8") segmented.push([name, value, sourcePath]);
+      if (isPlainObject(value) && value.of !== undefined && currentVersion !== "1.7") shared.push([name, value, sourcePath]);
+      else if (isPlainObject(value) && value.segments !== undefined && currentVersion !== "1.7") segmented.push([name, value, sourcePath]);
       else add(name, value, sourcePath);
     }
     for (const [name, value, sourcePath] of shared) {
@@ -1115,7 +1240,7 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
   // Bars follow the metre of each section; beats within a bar are quarter notes.
   const songBeat = (bar: unknown, beat: unknown, here: string) => {
     const index = requireNumber(bar, here + ".bar", { min: 1, max: bars, integer: true }) - 1;
-    return starts[index]! + requireNumber(beat ?? 1, here + ".beat", { min: 1, max: starts[index + 1]! - starts[index]! + 1 - 1e-9 }) - 1;
+    return starts[index]! + requireBeats(beat ?? 1, here + ".beat", { min: 1, max: starts[index + 1]! - starts[index]! + 1 - 1e-9 }) - 1;
   };
   for (const list of ["voices", "triggers"] as const) {
     if (root[list] === undefined) continue;
@@ -1125,14 +1250,14 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
     }
     entries.forEach((raw: unknown, i: number) => {
       const here = `${path}.${list}[${i}]`;
-      const item = requireObject(raw, here, [...SAMPLE_SOURCE_KEYS, "sid", "sample", "at", "bar", "beat", "at_beat", "pattern", "pitch", "length_beats", ...(currentVersion === "1.8" && list === "triggers" ? ["offset_ms", "offset_cycles"] : [])]);
+      const item = requireObject(raw, here, [...SAMPLE_SOURCE_KEYS, "sid", "sample", "at", "bar", "beat", "at_beat", "pattern", "pitch", "length_beats", ...(currentVersion !== "1.7" && list === "triggers" ? ["offset_ms", "offset_cycles"] : [])]);
       const chip = item.sid === undefined ? 0 : sids.findIndex((sid) => sid.id === scalarText(item.sid, here + ".sid"));
       if (chip < 0 || (item.sid !== undefined && typeof item.sid !== "string" && !Number.isSafeInteger(item.sid))) {
         throw new SidSourceValidationError(here + ".sid", "references an unknown SID");
       }
       const pitch = requireNumber(item.pitch ?? 0, here + ".pitch", { min: -48, max: 48 });
       const lengthBeats = item.length_beats === undefined ? undefined :
-        requireNumber(item.length_beats, here + ".length_beats", { min: 0.001, max: totalBeats });
+        requireBeats(item.length_beats, here + ".length_beats", { min: 0.001, max: totalBeats });
       if (item.offset_ms !== undefined && item.offset_cycles !== undefined) {
         throw new SidSourceValidationError(here, "choose either offset_ms or offset_cycles");
       }
@@ -1213,7 +1338,7 @@ function normalizeSamples(raw: unknown, sids: SidMapEntry[], starts: number[], d
             const pos = requireObject(raw, positionPath, ["bar", "beat"]);
             schedule(sample, { beat: songBeat(pos.bar, pos.beat, positionPath) }, positionPath);
           } else {
-            schedule(sample, { beat: requireNumber(raw, positionPath, { min: 0, max: totalBeats }) }, positionPath);
+            schedule(sample, { beat: requireBeats(raw, positionPath, { min: 0, max: totalBeats }) }, positionPath);
           }
         });
       }
@@ -1236,15 +1361,23 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
     const inst = { ...(value as Record<string, any>) };
     if (inst.source_note !== undefined && !validTablePitch(inst.source_note)) throw new SidSourceValidationError(path + "." + name + ".source_note", "expected a note or signed semitone offset");
     if (inst.detune !== undefined) inst.detune = requireNumber(inst.detune, `${path}.${name}.detune`, { min: -100, max: 100 });
-    if (inst.release_start !== undefined && currentVersion !== "1.8") throw new SidSourceValidationError(`${path}.${name}.release_start`, "needs sidsource: 1.8");
+    if (inst.release_start !== undefined && currentVersion === "1.7") throw new SidSourceValidationError(`${path}.${name}.release_start`, "needs sidsource: 1.8");
     if (inst.release_start !== undefined && inst.release_start !== "at_once" && inst.release_start !== "late") throw new SidSourceValidationError(`${path}.${name}.release_start`, "expected at_once or late");
     if (inst.gate_off !== undefined) inst.gate_off = requireNumber(inst.gate_off, `${path}.${name}.gate_off`, { min: 0, max: 255, integer: true });
     if (inst.legato !== undefined && typeof inst.legato !== "boolean") throw new SidSourceValidationError(`${path}.${name}.legato`, "expected a boolean");
     if (inst.portamento !== undefined) inst.portamento = parsePortamento(inst.portamento, `${path}.${name}.portamento`);
     const ip = `${path}.${name}`;
+    if (inst.tables_end !== undefined) {
+      inst.tables_end = parseTablesEnd(inst.tables_end, ip + ".tables_end");
+      use19("tables_end", ip + ".tables_end");
+    }
+    if (inst.row_pause !== undefined) {
+      inst.row_pause = { pulsetable: parseRowPause(inst.row_pause, ip + ".row_pause", "pulsetable") };
+      use19("instrument.row_pause", ip + ".row_pause");
+    }
     if (inst.short_step !== undefined) {
       const stepPath = ip + ".short_step";
-      if (currentVersion !== "1.8") throw new SidSourceValidationError(stepPath, "needs sidsource: 1.8");
+      if (currentVersion === "1.7") throw new SidSourceValidationError(stepPath, "needs sidsource: 1.8");
       const step = requireObject(inst.short_step, stepPath, ["cycles", "reg", "wave", "pulse_width"]);
       const cycles = requireNumber(step.cycles, stepPath + ".cycles", { min: 32, max: 2500, integer: true });
       if ([step.reg, step.wave, step.pulse_width].filter((value) => value !== undefined).length !== 1) {
@@ -1270,12 +1403,17 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
     for (const flag of ["ring", "sync"]) {
       if (inst[flag] !== undefined && typeof inst[flag] !== "boolean") throw new SidSourceValidationError(ip + "." + flag, "expected a boolean");
     }
-    validatePatternFx({ ...(inst.vibrato !== undefined ? { vibrato: inst.vibrato } : {}),
-      ...(inst.slide !== undefined ? { slide: inst.slide } : {}) }, ip);
+    const fx = { ...(inst.vibrato !== undefined ? { vibrato: inst.vibrato } : {}),
+      ...(inst.slide !== undefined ? { slide: inst.slide } : {}) };
+    validatePatternFx(fx, ip);
+    if (inst.vibrato !== undefined) inst.vibrato = fx.vibrato;
     // A table field may be a reference { use, step } to a named table or to another instrument's table.
     for (const kind of TABLE_KINDS) if (isTableRef(inst[kind])) inst[kind] = parseTableRef(inst[kind], `${ip}.${kind}`);
     if (inst.loop !== undefined && (inst.wavetable === undefined || isTableRef(inst.wavetable)) && !Array.isArray(inst.pulsetable) && !Array.isArray(inst.filtertable)) {
       throw new SidSourceValidationError(ip + ".loop", inst.wavetable === undefined ? "needs a wavetable or a step list" : "does not apply to a table reference ({ use, step })");
+    }
+    if (currentVersion === "1.9" && isPlainObject(inst.wavetable) && inst.wavetable.delay !== undefined) {
+      throw new SidSourceValidationError(ip + ".wavetable.delay", "delay is a field of filter tables");
     }
     if (inst.wavetable !== undefined && !Array.isArray(inst.wavetable) && !isTableRef(inst.wavetable)) throw new SidSourceValidationError(`${path}.${name}.wavetable`, "expected a list of steps");
     if (Array.isArray(inst.wavetable)) {
@@ -1285,8 +1423,8 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
     }
     if (inst.hard_restart !== undefined) {
       const hp = `${ip}.hard_restart`;
-      const restart = requireObject(inst.hard_restart, hp, ["frames", "adsr", "test", "wave", ...(currentVersion === "1.8" ? ["regate", "start_level", "late_start", "attack_start"] : [])]);
-      if (restart.wave !== undefined && restart.wave !== "none" && !(currentVersion === "1.8" && WAVETABLE_WAVES.has(requireText(restart.wave, `${hp}.wave`)))) throw new SidSourceValidationError(`${hp}.wave`, currentVersion === "1.8" ? "expected none or a waveform of a wavetable step" : "expected none");
+      const restart = requireObject(inst.hard_restart, hp, ["frames", "adsr", "test", "wave", ...(currentVersion !== "1.7" ? ["regate", "start_level", "late_start", "attack_start"] : [])]);
+      if (restart.wave !== undefined && restart.wave !== "none" && !(currentVersion !== "1.7" && WAVETABLE_WAVES.has(requireText(restart.wave, `${hp}.wave`)))) throw new SidSourceValidationError(`${hp}.wave`, currentVersion !== "1.7" ? "expected none or a waveform of a wavetable step" : "expected none");
       const frames = requireNumber(restart.frames ?? 2, `${hp}.frames`, { min: 0, max: 255, integer: true });
       if (restart.test !== undefined && typeof restart.test !== "boolean") throw new SidSourceValidationError(`${hp}.test`, "expected a boolean");
       if (!frames && (restart.test || (restart.adsr !== undefined && !restart.regate) || restart.wave !== undefined)) throw new SidSourceValidationError(hp, "zero frames disables the restart and cannot set ADSR or TEST");
@@ -1309,14 +1447,19 @@ function normalizeInstruments(raw: unknown, path: string): Record<string, Record
     }
     if (isPlainObject(inst.pulsetable) && inst.pulsetable.alternate !== undefined) {
       const tp = ip + ".pulsetable";
-      if (currentVersion !== "1.8") throw new SidSourceValidationError(tp, "alternate needs sidsource: 1.8");
+      if (currentVersion === "1.7") throw new SidSourceValidationError(tp, "alternate needs sidsource: 1.8");
       const { alternate } = requireObject(inst.pulsetable, tp, ["alternate"]);
       if (!Array.isArray(alternate) || alternate.length !== 2) throw new SidSourceValidationError(tp, "alternate needs two pulse widths");
       inst.pulseAlternate = alternate.map((width, index) => requireNumber(width, `${tp}.alternate[${index}]`, { min: 1, max: 4094, integer: true }));
       if (inst.pulseAlternate[0] === inst.pulseAlternate[1]) throw new SidSourceValidationError(tp, "alternate needs two different pulse widths");
       delete inst.pulsetable;
     }
-    if (inst.pulsetable !== undefined && !isTableRef(inst.pulsetable)) inst.pulsetable = normalizeRegisterTable(inst.pulsetable, inst.loop, `${ip}.pulsetable`, "set");
+    if (inst.pulsetable === "continue") {
+      since19(ip + ".pulsetable", "pulsetable: continue");
+      use19("pulsetable: continue", ip + ".pulsetable");
+    } else if (inst.pulsetable !== undefined && !isTableRef(inst.pulsetable)) {
+      inst.pulsetable = normalizeRegisterTable(inst.pulsetable, inst.loop, `${ip}.pulsetable`, "set");
+    }
     if (inst.filtertable !== undefined && !isTableRef(inst.filtertable)) inst.filtertable = normalizeRegisterTable(inst.filtertable, inst.loop, `${ip}.filtertable`, "cutoff");
     result[name] = inst;
   }
@@ -1481,6 +1624,7 @@ function parseTables(raw: unknown): SidSourceTables {
       if (!/^[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*$/.test(name)) throw new SidSourceValidationError(tp, "a table name starts with a letter or underscore and has letters, digits, underscores or hyphens");
       if (!isPlainObject(entry)) throw new SidSourceValidationError(tp, "expected a mapping with steps");
       if (kind === "wavetable") {
+        if (currentVersion === "1.9" && entry.delay !== undefined) throw new SidSourceValidationError(tp + ".delay", "delay is a field of filter tables");
         const table = requireObject(entry, tp, ["steps", "loop"]);
         if (!Array.isArray(table.steps) || table.steps.length < 1 || table.steps.length > 255) throw new SidSourceValidationError(tp + ".steps", "expected a list of 1..255 steps");
         const steps = normalizeWaveSteps(table.steps, tp + ".steps");
@@ -1495,14 +1639,22 @@ function parseTables(raw: unknown): SidSourceTables {
 }
 
 /** The steps of each table of a kind, by name: the named tables, then the instruments' own tables (list or mapping form). */
+export interface ResolvedTable {
+  id: string;
+  steps: unknown[];
+  reset?: boolean;
+  wrap?: boolean;
+  delay?: number;
+}
+
 function tableSteps(kind: SidSourceTableKind, instruments: Record<string, Record<string, any>>, tables: SidSourceTables | undefined) {
   const own = (name: string): unknown[] | undefined => {
     const table = instruments[name]?.[kind];
     return Array.isArray(table) ? table : isPlainObject(table) && Array.isArray(table.steps) ? table.steps : undefined;
   };
   /** Follows instrument references (`lead: { pulsetable: { use: other } }`) to the table that holds the steps. */
-  const resolve = (name: string, path: string, seen = new Set<string>()): { id: string; steps: unknown[] } | undefined => {
-    if (tables && hasOwn(tables[kind], name)) return { id: `table:${name}`, steps: tables[kind][name]!.steps };
+  const resolve = (name: string, path: string, seen = new Set<string>()): ResolvedTable | undefined => {
+    if (tables && hasOwn(tables[kind], name)) return { id: `table:${name}`, ...tables[kind][name]! };
     if (!hasOwn(instruments, name)) return undefined;
     const field = instruments[name]![kind];
     if (isTableRef(field)) {
@@ -1511,7 +1663,7 @@ function tableSteps(kind: SidSourceTableKind, instruments: Record<string, Record
       return resolve(String(field.use), path, seen);
     }
     const steps = own(name);
-    return steps ? { id: `instrument:${name}`, steps } : undefined;
+    return steps ? { id: `instrument:${name}`, ...field, steps } : undefined;
   };
   return { own, resolve };
 }
@@ -1539,16 +1691,23 @@ function checkTableReferences(instruments: Record<string, Record<string, any>>, 
     // Instrument references.
     for (const [name, inst] of Object.entries(instruments)) {
       const field = inst[kind];
-      if (!isTableRef(field)) continue;
       const path = `$.instruments.${name}.${kind}`;
+      if (kind === "pulsetable") {
+        checkPulseEnd(inst.tables_end?.pulsetable, isTableRef(field) ? lookup.resolve(String(field.use), path)?.reset : field?.reset,
+          inst.pulseAlternate !== undefined, `$.instruments.${name}.tables_end`);
+      }
+      if (!isTableRef(field)) continue;
       const found = target(String(field.use), path + ".use");
       const step = Number(field.step);
       if (step >= found.steps.length) throw new SidSourceValidationError(path + ".step", `step ${step} is past the last step (${found.steps.length - 1})`);
     }
     // Jumps: targets in range, and no chain of jumps that returns to a jump it has passed.
-    const sources: Array<{ id: string; steps: unknown[] }> = [
-      ...Object.keys(tables?.[kind] ?? {}).map((name) => ({ id: `table:${name}`, steps: tables![kind][name]!.steps })),
-      ...Object.keys(instruments).flatMap((name) => { const steps = lookup.own(name); return steps ? [{ id: `instrument:${name}`, steps }] : []; }),
+    const sources: ResolvedTable[] = [
+      ...Object.entries(tables?.[kind] ?? {}).map(([name, table]) => ({ id: `table:${name}`, ...table })),
+      ...Object.keys(instruments).flatMap((name) => {
+        const steps = lookup.own(name);
+        return steps ? [{ id: `instrument:${name}`, ...instruments[name]![kind], steps }] : [];
+      }),
     ];
     for (const source of sources) {
       source.steps.forEach((step, index) => {
@@ -1564,6 +1723,9 @@ function checkTableReferences(instruments: Record<string, Record<string, any>>, 
           const currentPath = jumpPaths.get(current)!;
           if (current.jump.use !== undefined) {
             table = target(current.jump.use, currentPath + ".use");
+            if (currentVersion === "1.9" && kind !== "wavetable" && Boolean(table.wrap) !== Boolean(source.wrap)) {
+              throw new SidSourceValidationError(currentPath, `the jump into ${JSON.stringify(current.jump.use)} joins tables with different wrap; a linearised ${kind === "pulsetable" ? "pulse" : "filter"} table has one wrap`);
+            }
             if (current.jump.step >= table.steps.length) throw new SidSourceValidationError(currentPath, `jump to ${current.jump.step}: the table has ${table.steps.length} steps`);
           }
           at = current.jump.step;
@@ -1571,7 +1733,7 @@ function checkTableReferences(instruments: Record<string, Record<string, any>>, 
       });
     }
   }
-  tableLookup = (kind, name) => lookups.get(kind)!.resolve(name, "$")?.steps.length;
+  tableLookup = (kind, name) => lookups.get(kind)!.resolve(name, "$");
 }
 
 export interface SidSourceRegisterTable {
@@ -1583,13 +1745,34 @@ export interface SidSourceRegisterTable {
   wrap?: boolean;
   /** Pulse tables: a note start leaves the pulse width as it is, so that the first `add` goes on from the note before. */
   continue?: boolean;
+  /** Filter tables: video frames from attack until the table starts. */
+  delay?: number;
 }
 
 function normalizeRegisterTable(
   raw: unknown, instrumentLoop: unknown, path: string, setKey: "set" | "cutoff",
 ): SidSourceRegisterTable16 {
   const mapped = isPlainObject(raw);
-  if (mapped) checkKeys(raw, new Set(["steps", "loop", ...["reset"], ...(setKey === "set" ? ["wrap", "continue"] : [])]), path);
+  const filter = setKey === "cutoff";
+  let delay: FrameTime | undefined;
+  if (mapped) {
+    for (const key of ["continue", "wrap", "delay"] as const) {
+      if (raw[key] === undefined) continue;
+      if (key === "delay" && !filter) {
+        if (currentVersion === "1.9") throw new SidSourceValidationError(path + ".delay", "delay is a field of filter tables");
+        continue;
+      }
+      if (!filter) continue;
+      const at = `${path}.${key}`;
+      since19(at);
+      if (key === "delay") {
+        if (raw.reset === false) throw new SidSourceValidationError(at, "a table that runs on across attacks has no start to delay; remove delay or reset: false");
+        delay = readFrameTime(raw.delay, at, 0, 255);
+      }
+      if (key === "delay" || raw[key] === true) use19(`filtertable.${key}`, at);
+    }
+    checkKeys(raw, new Set(["steps", "loop", "reset", "wrap", "continue", ...(filter ? ["delay"] : [])]), path);
+  }
   if (mapped && raw.continue !== undefined && typeof raw.continue !== "boolean") throw new SidSourceValidationError(path + ".continue", "expected boolean");
   if (mapped && raw.wrap !== undefined) {
     if (typeof raw.wrap !== "boolean") throw new SidSourceValidationError(path + ".wrap", "expected boolean");
@@ -1604,7 +1787,6 @@ function normalizeRegisterTable(
   const loop = loopValue === undefined ? undefined : requireNumber(
     loopValue, mapped ? `${path}.loop` : path.replace(/[^.]+$/, "loop"), { min: 0, max: list.length - 1, integer: true },
   );
-  const filter = setKey === "cutoff";
   const keys = new Set([setKey, "add", "frames", "every", ...["calls"], ...(filter ? ["resonance", "type"] : []), ...(filter ? ["route", "voice3_off"] : [])]);
   const steps = list.map((step, i): SidSourceRegisterTable16["steps"][number] => {
     const sp = `${stepPath}[${i}]`;
@@ -1624,7 +1806,7 @@ function normalizeRegisterTable(
     let value: number;
     let hz: string | undefined;
     // Pulse widths of 1.8 can have a fraction, in units of 1/256, that the player adds up.
-    const fractions = !filter && currentVersion === "1.8";
+    const fractions = !filter && currentVersion !== "1.7";
     let fraction = 0;
     const whole = (exact: number): number => {
       const units = Math.round(exact * 256), floor = Math.floor(units / 256);
@@ -1654,7 +1836,8 @@ function normalizeRegisterTable(
       ...(step.voice3_off === undefined ? {} : { voice3Off: step.voice3_off }) };
   });
   checkLocalJumps(steps, stepPath);
-  return { steps, loop, ...(mapped && raw.reset !== undefined ? { reset: raw.reset as boolean } : {}), ...(mapped && raw.wrap === true ? { wrap: true } : {}), ...(mapped && raw.continue === true ? { continue: true } : {}) };
+  if (delay) addFrameCheck(steps, { time: delay, path: path + ".delay" });
+  return { steps, loop, ...(delay === undefined ? {} : { delay: delay.frames }), ...(mapped && raw.reset !== undefined ? { reset: raw.reset as boolean } : {}), ...(mapped && raw.wrap === true ? { wrap: true } : {}), ...(mapped && raw.continue === true ? { continue: true } : {}) };
 }
 
 /**
@@ -1662,6 +1845,11 @@ function normalizeRegisterTable(
  * step records it as a feature, `set` does not (the `set` feature covers it).
  */
 function parseFilterType(raw: unknown, path: string, record: boolean): number {
+  if (raw === "none") {
+    since19(path, "type: none");
+    use19("type: none", path);
+    return 0;
+  }
   if (raw === "lowpass+bandpass") {
     if (record) useFeature("lowpassBandpass", path);
     return 0x30;
@@ -1701,20 +1889,27 @@ function gridBpm(grid: SidSourceTempoGrid, path: string): number {
 
 /** A tempo mapping in the frame-grid form (it has `frames` or `row`). */
 function isGridForm(raw: unknown): raw is Record<string, unknown> {
-  return isPlainObject(raw) && (raw.frames !== undefined || raw.row !== undefined);
+  return isPlainObject(raw) && (raw.frames !== undefined || raw.row !== undefined || raw.row_pause !== undefined);
 }
 
 /** Parses `tempo: { frames: [...], row }`. */
 function parseTempoGrid(raw: Record<string, unknown>, path: string): SidSourceTempoGrid {
   useFeature("tempoGrid", raw.frames !== undefined ? path + ".frames" : path);
   if (raw.to !== undefined) throw new SidSourceValidationError(path, "choose a tempo ramp { to } or a frame grid { frames, row }");
-  const value = requireObject(raw, path, ["frames", "row"]);
+  if (raw.row_pause !== undefined) since19(path + ".row_pause");
+  const value = requireObject(raw, path, ["frames", "row", "row_pause"]);
   if (!Array.isArray(value.frames) || value.frames.length < 1 || value.frames.length > 16) {
     throw new SidSourceValidationError(path + ".frames", "expected a list of 1 to 16 frame counts");
   }
-  const frames = value.frames.map((n: unknown, i: number) => requireNumber(n, `${path}.frames[${i}]`, { min: 1, max: 255, integer: true }));
-  const row = value.row === undefined ? 0.25 : requireNumber(value.row, path + ".row", { min: rowMinimum, max: 64 });
-  return { frames, row };
+  const times = value.frames.map((n: unknown, i: number) => readFrameTime(n, `${path}.frames[${i}]`, currentVersion === "1.9" ? 0 : 1, 255, true));
+  const row = value.row === undefined ? 0.25 : requireBeats(value.row, path + ".row", { min: rowMinimum, max: 64 });
+  const grid: SidSourceTempoGrid = { frames: times.map((time: FrameTime) => time.frames), row };
+  if (value.row_pause !== undefined) {
+    grid.rowPause = { pitch: parseRowPause(value.row_pause, path + ".row_pause", "pitch") };
+    use19("tempo.row_pause", path + ".row_pause");
+  }
+  gridTimes.set(grid, { path, times });
+  return grid;
 }
 
 /** `tempo.row` must divide the length of every pattern that the entry plays. */
@@ -1853,7 +2048,7 @@ function normalizeVoice(v: Record<string, any>, path: string, id: number, meter:
     follow = {
       voice: requireNumber(fx.voice, `${fp}.voice`, { min: 1, max: 30, integer: true }),
       ...(fx.delay === undefined ? {} : { delay: requireNumber(fx.delay, `${fp}.delay`, { min: 0, max: 65535, integer: true }) }),
-      ...(fx.delay_beats === undefined ? {} : { delay_beats: requireNumber(fx.delay_beats, `${fp}.delay_beats`, { min: 0, max: 64 }) }),
+      ...(fx.delay_beats === undefined ? {} : { delay_beats: requireBeats(fx.delay_beats, `${fp}.delay_beats`, { min: 0, max: 64 }) }),
       transpose: fx.transpose === undefined ? 0 : requireNumber(fx.transpose, `${fp}.transpose`, { min: -48, max: 48, integer: true }),
       ...(fx.instrument === undefined ? {} : { instrument: requireText(fx.instrument, `${fp}.instrument`) }),
       ...(fx.level === undefined ? {} : { level: parseLevel(fx.level, `${fp}.level`) }),
@@ -1873,7 +2068,7 @@ function normalizeVoice(v: Record<string, any>, path: string, id: number, meter:
     if (kind === "echo") {
       if ((fx.delay === undefined) === (fx.delay_beats === undefined)) throw new SidSourceValidationError(ep, "use delay or delay_beats");
       const delay = fx.delay === undefined ? undefined : requireNumber(fx.delay, `${ep}.delay`, { min: 1, max: 65535, integer: true });
-      const delay_beats = fx.delay_beats === undefined ? undefined : requireNumber(fx.delay_beats, `${ep}.delay_beats`, { min: 1 / 64, max: 64 });
+      const delay_beats = fx.delay_beats === undefined ? undefined : requireBeats(fx.delay_beats, `${ep}.delay_beats`, { min: 1 / 64, max: 64 });
       const echoAdsr = fx.adsr === undefined ? undefined : parseAdsr(fx.adsr, ep + ".adsr");
       const volume = requireNumber(fx.volume, `${ep}.volume`, { min: 0, max: 1 });
       echo = { voice, delay, delay_beats, volume, detune, adsr: echoAdsr };
@@ -1960,7 +2155,10 @@ function validatePattern(raw: unknown, path: string, meter: number | undefined, 
     }
     p.transpositions = p.transpositions.map((t: unknown, i: number) => requireNumber(t, `${path}.transpositions[${i}]`, { min: -48, max: 48, integer: true }));
   }
-  if (p.fx !== undefined) validatePatternFx(p.fx, `${path}.fx`);
+  if (p.fx !== undefined) {
+    if (currentVersion === "1.9" && isPlainObject(p.fx)) p.fx = { ...p.fx };
+    validatePatternFx(p.fx, `${path}.fx`);
+  }
   if (p.gate_off !== undefined) p.gate_off = requireNumber(p.gate_off, `${path}.gate_off`, { min: 0, max: 255, integer: true });
 
   if (p.type !== undefined || p.notes !== undefined) {
@@ -2005,16 +2203,26 @@ function validatePattern(raw: unknown, path: string, meter: number | undefined, 
         if (entry.chord !== undefined) {
           checkKeys(entry, new Set(["chord", "arp", "speed", "inst", "len", "legato", "level", "accented", "glide", "late", "late_beats", "fermata"]), np);
           parseChordArp({ chord: entry.chord, arp: entry.arp, speed: entry.speed }, np);
+        } else if (currentVersion === "1.9" && typeof entry.note === "string" && isRestToken(entry.note.trim()) &&
+          (entry.set !== undefined || entry.late !== undefined)) {
+          checkKeys(entry, new Set(["note", "len", "fermata", "late", "set"]), np);
+          entry.note = "-";
+          if (entry.late !== undefined) use19("late on rests", np + ".late");
+          if (entry.set !== undefined) {
+            use19("set on notes and rests", np + ".set");
+            entry.set = parseSet(entry.set, np, "rest");
+          }
         } else if (entry.set === undefined && typeof entry.note === "string" && (isTieToken(entry.note.trim()) || isRestToken(entry.note.trim())) && (entry.len !== undefined || entry.fermata !== undefined)) {
           // A rest or tie with a length of its own (1.8).
           checkKeys(entry, new Set(["note", "len", "fermata"]), np);
           entry.note = isTieToken(entry.note.trim()) ? "~" : "-";
         } else if (typeof entry.note === "string" && isTieToken(entry.note.trim())) {
+          if (currentVersion === "1.9" && entry.late !== undefined) throw new SidSourceValidationError(np + ".late", "late needs a note or a rest");
           // A tie in object form carries `set` and nothing else before 1.8.
           if (entry.set === undefined) throw new SidSourceValidationError(np, "a tie in object form carries set; write \"~\" for a plain tie");
           useFeature("set", np);
-          checkKeys(entry, new Set(currentVersion === "1.8" ? ["note", "set", "len"] : ["note", "set"]), np, "a tie with set has no other fields; its length is the pattern length");
-          return { note: "~", set: parseSet(entry.set, np, false),
+          checkKeys(entry, new Set(currentVersion !== "1.7" ? ["note", "set", "len"] : ["note", "set"]), np, "a tie with set has no other fields; its length is the pattern length");
+          return { note: "~", set: parseSet(entry.set, np, "tie"),
             ...(entry.len === undefined ? {} : { len: requireNumber(entry.len, `${np}.len`, { min: rowMinimum, max: 64 }) }) };
         } else {
           if (entry.set !== undefined) useFeature("set", np);
@@ -2023,8 +2231,12 @@ function validatePattern(raw: unknown, path: string, meter: number | undefined, 
           // A per-note vibrato merges over the instrument's or pattern's; the compiler checks the result.
           if (entry.vibrato !== undefined) entry.vibrato = parseVibrato(entry.vibrato, np + ".vibrato", false);
           if (entry.set !== undefined) {
-            if (entry.legato !== true) throw new SidSourceValidationError(np, "set is allowed on a tie (\"~\") or a legato note; a new note takes these values from its instrument");
-            entry.set = parseSet(entry.set, np, true);
+            if (entry.legato !== true) {
+              // Older versions keep the message that they had for this form.
+              if (currentVersion !== "1.9") throw new SidSourceValidationError(np, "set is allowed on a tie (\"~\") or a legato note; a new note takes these values from its instrument");
+              use19("set on notes and rests", np + ".set");
+            }
+            entry.set = parseSet(entry.set, np, entry.legato === true ? "legato" : "note");
           }
         }
         if (entry.inst !== undefined && typeof entry.inst !== "string") throw new SidSourceValidationError(`${path}.groove[${i}].inst`, "expected an instrument name");
@@ -2032,7 +2244,7 @@ function validatePattern(raw: unknown, path: string, meter: number | undefined, 
         if (entry.len !== undefined) if (entry.len !== undefined) entry.len = requireNumber(entry.len, `${path}.groove[${i}].len`, { min: rowMinimum, max: 64 });
         if (entry.cents !== undefined) entry.cents = requireNumber(entry.cents, `${np}.cents`, { min: -100, max: 100 });
         if (entry.late !== undefined) entry.late = requireNumber(entry.late, `${np}.late`, { min: -64, max: 64, integer: true });
-        if (entry.fermata !== undefined) entry.fermata = requireNumber(entry.fermata, `${np}.fermata`, { min: 0, max: 64, exclusiveMin: true });
+        if (entry.fermata !== undefined) entry.fermata = requireBeats(entry.fermata, `${np}.fermata`, { min: 0, max: 64, exclusiveMin: true });
         for (const key of ["legato", "accented", "glide"]) {
           if (entry[key] !== undefined && typeof entry[key] !== "boolean") throw new SidSourceValidationError(`${path}.groove[${i}].${key}`, "expected a boolean");
         }
@@ -2080,16 +2292,32 @@ function validatePattern(raw: unknown, path: string, meter: number | undefined, 
 export function parseVibrato(raw: unknown, path: string, complete = true): Record<string, number> {
   // Depth_reg, the depth in frequency-register units, replaces depth.
   if (isPlainObject(raw) && raw.depth_reg !== undefined) useFeature("depthReg", path + ".depth_reg");
-  const v = requireObject(raw, path, ["depth", "rate", "delay", ...["fade"], ...["depth_reg"]]);
+  const v = requireObject(raw, path, ["depth", "rate", "delay", "fade", "depth_reg", "period", "rise"]);
+  for (const field of ["period", "rise"]) if (v[field] !== undefined) since19(`${path}.${field}`);
+  const exact = v.period !== undefined;
+  if (exact && v.rate !== undefined) throw new SidSourceValidationError(path, "use rate or period");
+  if (exact && v.fade !== undefined) throw new SidSourceValidationError(path + ".fade", "vibrato.fade needs rate");
+  if (exact && (v.depth !== undefined || complete && v.depth_reg === undefined)) {
+    throw new SidSourceValidationError(path + ".period", "vibrato.period needs depth_reg");
+  }
   const out: Record<string, number> = {};
   if (v.depth_reg !== undefined) {
     if (v.depth !== undefined) throw new SidSourceValidationError(path, "depth and depth_reg exclude each other");
     out.depth_reg = requireNumber(v.depth_reg, `${path}.depth_reg`, { min: 1, max: 4095, integer: true });
-  } else if (complete || v.depth !== undefined) out.depth = requireNumber(v.depth, `${path}.depth`, { min: 0.03, max: 6 });
+  } else if (complete && !exact || v.depth !== undefined) out.depth = requireNumber(v.depth, `${path}.depth`, { min: 0.03, max: 6 });
   // At about 50 player calls per second, faster rates sample too few points per cycle (25 Hz lands on zero crossings).
-  if (complete || v.rate !== undefined) out.rate = requireNumber(v.rate, `${path}.rate`, { min: 0.2, max: 12 });
+  if (exact) {
+    use19("vibrato.period", path + ".period");
+    out.period = recordFrameTime(out, v.period, path + ".period", 0, undefined, true);
+  }
+  if (v.rise !== undefined) {
+    use19("vibrato.period", path + ".rise");
+    out.rise = recordFrameTime(out, v.rise, path + ".rise", 0);
+  }
+  if (complete && !exact || v.rate !== undefined) out.rate = requireNumber(v.rate, `${path}.rate`, { min: 0.2, max: 12 });
   if (v.delay !== undefined) out.delay = requireNumber(v.delay, `${path}.delay`, { min: 0, max: 255, integer: true });
   if (v.fade !== undefined) out.fade = requireNumber(v.fade, `${path}.fade`, { min: 1, max: 255, integer: true });
+  checkExactVibrato(out, path, complete);
   return out;
 }
 
@@ -2097,7 +2325,10 @@ function validatePatternFx(raw: unknown, path: string): void {
   if (!isPlainObject(raw)) throw new SidSourceValidationError(path, "expected a mapping");
   const fx = raw as Record<string, any>;
   checkKeys(fx, PATTERN_FX_KEYS, path);
-  if (fx.vibrato !== undefined) parseVibrato(fx.vibrato, `${path}.vibrato`);
+  if (fx.vibrato !== undefined) {
+    const vibrato = parseVibrato(fx.vibrato, `${path}.vibrato`);
+    if (currentVersion === "1.9" && (vibrato.period !== undefined || vibrato.rise !== undefined)) fx.vibrato = vibrato;
+  }
   if (fx.pwm_sweep !== undefined) {
     const v = requireObject(fx.pwm_sweep, `${path}.pwm_sweep`, ["depth", "speed"]);
     requireNumber(v.depth, `${path}.pwm_sweep.depth`, { min: 0, max: 2047, exclusiveMin: true });
@@ -2114,22 +2345,34 @@ function validatePatternFx(raw: unknown, path: string): void {
     if (d === 0) throw new SidSourceValidationError(`${path}.slide.depth`, "must not be 0");
     requireNumber(v.speed, `${path}.slide.speed`, { min: 1, max: 255, integer: true });
   }
-  if (fx.filter_mod !== undefined) parseFilterMod(fx.filter_mod, `${path}.filter_mod`);
+  if (fx.filter_mod !== undefined) {
+    const { sweep, amount, unit } = parseFilterMod(fx.filter_mod, `${path}.filter_mod`);
+    if (currentVersion === "1.9" && unit === "beats") fx.filter_mod = { sweep, beats: amount };
+  }
 }
 
+const GLOBAL_SET_FIELDS = ["filtertable", "cutoff", "resonance", "type", "route", "voice3_off", "volume"];
 const SET_FIELDS = ["adsr", "wave", "gate", "ring", "sync", "test", "pulse_width", "vibrato", "slide", "portamento", "wavetable", "pulsetable", "filtertable", "cutoff", "resonance", "type", "route", "voice3_off", "volume"];
 
 /**
  * Parses the `set` mapping of a groove entry at `np`. `legato` is true for a legato note (a pitch change),
  * the only entry on which `set.portamento` is allowed.
  */
-function parseSet(raw: unknown, np: string, legato: boolean): SidSourceSetFields {
+function parseSet(raw: unknown, np: string, entry: "tie" | "legato" | "note" | "rest"): SidSourceSetFields {
   if (!isPlainObject(raw) || !Object.keys(raw).length) throw new SidSourceValidationError(np, "set needs at least one field");
   for (const key of Object.keys(raw)) {
-    if (!SET_FIELDS.includes(key)) throw new SidSourceValidationError(np, `set.${key}: unknown field; allowed: ${SET_FIELDS.join(", ")}`);
+    if (!SET_FIELDS.includes(key)) throw new SidSourceValidationError(currentVersion === "1.9" ? `${np}.set.${key}` : np, `set.${key}: unknown field; allowed: ${SET_FIELDS.join(", ")}`);
   }
   const sp = np + ".set";
   const out: SidSourceSetFields = {};
+  for (const field of Object.keys(raw)) {
+    if (entry !== "rest" && entry !== "note" || GLOBAL_SET_FIELDS.includes(field)) continue;
+    const path = `${sp}.${field}`;
+    if (entry === "note" && field === "pulsetable" && raw[field] === "pause") {
+      throw new SidSourceValidationError(path, "a table that starts has nothing to hold; pause it on a tie or a legato note");
+    }
+    throw new SidSourceValidationError(path, entry === "rest" ? `set.${field} needs a sounding note` : `set.${field} belongs to the voice; on a new note write it in with`);
+  }
   if (raw.adsr !== undefined) out.adsr = parseAdsr(raw.adsr, sp + ".adsr");
   if (raw.wave !== undefined) {
     const wave = requireText(raw.wave, sp + ".wave");
@@ -2156,13 +2399,23 @@ function parseSet(raw: unknown, np: string, legato: boolean): SidSourceSetFields
     }
   }
   if (raw.portamento !== undefined) {
-    if (!legato) throw new SidSourceValidationError(np, "set.portamento needs a pitch change; use it on a legato note");
+    if (entry !== "legato") throw new SidSourceValidationError(np, "set.portamento needs a pitch change; use it on a legato note");
     out.portamento = parsePortamentoAdd(raw.portamento, sp + ".portamento");
   }
   for (const kind of TABLE_KINDS) {
     if (raw[kind] === undefined) continue;
+    if (kind === "pulsetable" && raw[kind] === "pause") {
+      since19(sp + ".pulsetable", "pulsetable: pause");
+      use19("set.pulsetable: pause", sp + ".pulsetable");
+      out.pulsePause = true;
+      continue;
+    }
     const ref = parseRefFields(raw[kind], `${sp}.${kind}`);
-    const steps = tableLookup?.(kind, ref.use);
+    const target = tableLookup?.(kind, ref.use);
+    const steps = target?.steps.length;
+    if (kind === "filtertable" && target?.delay !== undefined) {
+      throw new SidSourceValidationError(sp + ".filtertable", "set.filtertable starts a table in the call of its entry; this table has delay. Remove delay or start it with a note");
+    }
     if (steps === undefined) throw new SidSourceValidationError(np, `set.${kind}.use: no instrument or table named ${JSON.stringify(ref.use)} has a ${kind}`);
     if (ref.step >= steps) throw new SidSourceValidationError(np, `set.${kind}.step: ${ref.step} is past the last step (${steps - 1})`);
     out[kind] = ref;
@@ -2171,6 +2424,9 @@ function parseSet(raw: unknown, np: string, legato: boolean): SidSourceSetFields
   if (raw.resonance !== undefined) out.resonance = requireNumber(raw.resonance, sp + ".resonance", { min: 0, max: 15, integer: true });
   if (raw.type !== undefined) out.type = parseFilterType(raw.type, sp + ".type", false);
   if (raw.route !== undefined) out.route = parseStepRoute(raw.route, sp + ".route");
+  if (currentVersion === "1.9" && out.filtertable && (out.route !== undefined || out.voice3_off !== undefined)) {
+    throw new SidSourceValidationError(sp, "set.route and set.voice3_off cannot be combined with set.filtertable; put them on the table's step");
+  }
   if (raw.volume !== undefined) out.volume = requireNumber(raw.volume, sp + ".volume", { min: 0, max: 15, integer: true });
   return out;
 }
@@ -2202,17 +2458,18 @@ export function parseFilterMod(raw: unknown, path: string): FilterModSpec {
   const durations = (["steps", "beats", "bars", "frames"] as const).filter((unit) => v[unit] !== undefined);
   if (durations.length > 1) throw new SidSourceValidationError(path, "choose one sweep duration");
   if (typeof v.sweep === "string" && !Number.isFinite(Number(v.sweep.trim()))) {
-    const m = /^\s*([+-]?\d+(?:\.\d+)?)\s*(?:over\s+(\d+(?:\.\d+)?)\s*(steps?|beats?|bars?|frames?))?\s*$/i.exec(v.sweep);
+    const m = /^\s*([+-]?\d+(?:\.\d+)?)\s*(?:over\s+(\d+(?:\.\d+|\/\d+)?)\s*(steps?|beats?|bars?|frames?))?\s*$/i.exec(v.sweep);
     if (!m) throw new SidSourceValidationError(`${path}.sweep`, `expected e.g. "+500 over 8 steps", got ${describeValue(v.sweep)}`);
     const sweep = Number(m[1]);
     if (durations.length) throw new SidSourceValidationError(path, "the sweep text already supplies its duration");
-    const amount = Number(m[2]);
     const unit = (m[3] ? m[3].toLowerCase().replace(/s$/, "") + "s" : "steps") as FilterModSpec["unit"];
+    const amount = m[2]?.includes("/") && unit === "beats"
+      ? requireBeats(m[2], path + ".sweep", { min: 0, exclusiveMin: true }) : Number(m[2]);
     return checkFilterMod({ sweep, amount, unit }, path);
   }
   const sweep = requireNumber(v.sweep, `${path}.sweep`, { min: -2047, max: 2047 });
   for (const unit of durations) {
-    if (v[unit] !== undefined) return checkFilterMod({ sweep, amount: requireNumber(v[unit], `${path}.${unit}`, { min: 0, exclusiveMin: true }), unit }, path);
+    if (v[unit] !== undefined) return checkFilterMod({ sweep, amount: (unit === "beats" ? requireBeats : requireNumber)(v[unit], `${path}.${unit}`, { min: 0, exclusiveMin: true }), unit }, path);
   }
   return checkFilterMod({ sweep, amount: 1, unit: "steps" }, path);
 }
@@ -2242,7 +2499,7 @@ function parseFilterEnv(raw: unknown, path: string): Record<string, unknown> {
   const v = requireObject(raw, path, ["cutoff_base", "sweep", "speed", "resonance", "type", "voices"]);
   v.cutoff_base = parseCutoff(v.cutoff_base, `${path}.cutoff_base`);
   if (v.sweep !== undefined) requireNumber(v.sweep, `${path}.sweep`, { min: -2047, max: 2047 });
-  if (v.speed !== undefined) requireNumber(v.speed, `${path}.speed`, { min: 0, max: 1024, exclusiveMin: true });
+  const speed = v.speed === undefined ? undefined : requireBeats(v.speed, `${path}.speed`, { min: 0, max: 1024, exclusiveMin: true });
   if (v.resonance !== undefined) requireNumber(v.resonance, `${path}.resonance`, { min: 0, max: 15, integer: true });
   if (typeof v.type === "string" && v.type.toLowerCase() === "lowpass+bandpass") useFeature("lowpassBandpass", path + ".type");
   else if (v.type !== undefined && !["lowpass", "bandpass", "highpass"].includes(requireText(v.type, path + ".type").toLowerCase())) {
@@ -2252,7 +2509,7 @@ function parseFilterEnv(raw: unknown, path: string): Record<string, unknown> {
     if (!Array.isArray(v.voices)) throw new SidSourceValidationError(`${path}.voices`, "expected a list of voice ids");
     v.voices.forEach((id: unknown, i: number) => requireNumber(id, `${path}.voices[${i}]`, { min: 1, max: 3, integer: true }));
   }
-  return v;
+  return currentVersion === "1.9" && speed !== undefined ? { ...v, speed } : v;
 }
 
 /** Waveform spellings that name the same waveform: the short names and their long forms. */
@@ -2380,8 +2637,8 @@ function parseMeter(raw: unknown, path: string): SidSourceMeter {
   if (raw === 3 || raw === 4 || raw === "3" || raw === "4") return meterOf(Number(raw));
   const value = isPlainObject(raw) ? requireObject(raw, path, ["sig", "groups"]) : { sig: raw };
   const sig = typeof value.sig === "string" ? value.sig.trim() : undefined;
-  const free = currentVersion === "1.8" && sig !== undefined ? /^([1-9]|[12]\d|3[0-2])\/(2|4|8|16)$/.exec(sig) : null;
-  if (currentVersion === "1.8" && !free) {
+  const free = currentVersion !== "1.7" && sig !== undefined ? /^([1-9]|[12]\d|3[0-2])\/(2|4|8|16)$/.exec(sig) : null;
+  if (currentVersion !== "1.7" && !free) {
     throw new SidSourceValidationError(isPlainObject(raw) ? path + ".sig" : path, `expected 3, 4 or a time signature such as "7/8", with 1 to 32 over 2, 4, 8 or 16`);
   }
   if (sig === undefined || (!free && !hasOwn(METER_GROUPS, sig))) {
@@ -2643,7 +2900,7 @@ export const PLAYER_START_MAX_WRITES = 32;
  * `steady_writes` (1.8) sends the registers of a call together at the start of the next one. `idle_writes` is true (default), false or "control". `start` lists the register writes ($D400 to $D418 of the first SID) of the first player calls.
  */
 function parsePlayer(raw: unknown, sids: number): PlayerOptions {
-  const value = requireObject(raw, "$.player", ["soft_start", "idle_writes", "start", "init", ...(currentVersion === "1.8" ? ["steady_writes", "gate_first", "gate_last", "write_order", "write_gap", "fast_irq", "raster_line"] : [])]);
+  const value = requireObject(raw, "$.player", ["soft_start", "idle_writes", "start", "init", ...(currentVersion !== "1.7" ? ["steady_writes", "gate_first", "gate_last", "write_order", "write_gap", "fast_irq", "raster_line"] : [])]);
   if (value.gate_first !== undefined && typeof value.gate_first !== "boolean" && value.gate_first !== "release") throw new SidSourceValidationError("$.player.gate_first", "expected true, false or release");
   if (value.gate_last !== undefined && typeof value.gate_last !== "boolean") throw new SidSourceValidationError("$.player.gate_last", "expected true or false");
   if (value.gate_last && !value.steady_writes) throw new SidSourceValidationError("$.player.gate_last", "needs steady_writes: true");
@@ -2945,7 +3202,7 @@ function formSection(t: Record<string, any>, path: string, voices: SidSourceVoic
     : Object.fromEntries(ids.map((id) => [id, filterMove(t.filter, path + ".filter")]));
   const tempoGrid = isGridForm(t.tempo) ? parseTempoGrid(t.tempo, path + ".tempo") : undefined;
   const tempo = t.tempo === undefined ? undefined : tempoGrid ? gridBpm(tempoGrid, path + ".tempo") : isPlainObject(t.tempo)
-    ? { to: parseTempo(requireObject(t.tempo, path + ".tempo", currentVersion === "1.8" ? ["from", "to"] : ["to"]).to, path + ".tempo.to"),
+    ? { to: parseTempo(requireObject(t.tempo, path + ".tempo", currentVersion !== "1.7" ? ["from", "to"] : ["to"]).to, path + ".tempo.to"),
       ...(t.tempo.from === undefined ? {} : { from: parseTempo(t.tempo.from, path + ".tempo.from") }) }
     : parseTempo(t.tempo, path + ".tempo");
   const swing = t.swing === undefined ? undefined : requireNumber(t.swing, path + ".swing", { min: 0.5, max: 0.75 });
@@ -3150,6 +3407,138 @@ function requireNumber(raw: unknown, path: string, opts: { min?: number; max?: n
   }
   if (opts.max !== undefined && n > opts.max) throw new SidSourceValidationError(path, `${n} is above the maximum ${opts.max}`);
   return n;
+}
+
+function requireBeats(raw: unknown, path: string, limits: Parameters<typeof requireNumber>[2]): number {
+  if (typeof raw === "string" && raw.includes("/")) {
+    since19(path, "a fraction here");
+    const match = /^([+-]?\d+)\/(\d+)$/.exec(raw.trim());
+    if (!match || Number(match[2]) === 0) throw new SidSourceValidationError(path, "write a fraction a/b with whole numbers and a denominator above 0");
+    raw = Number(match[1]) / Number(match[2]);
+  }
+  return requireNumber(raw, path, limits);
+}
+
+interface FrameTime {
+  frames: number;
+  text: string;
+  numerator?: number;
+  denominator?: number;
+}
+
+function readFrameTime(raw: unknown, path: string, min: number, max?: number, positive = false): FrameTime {
+  const text = String(raw);
+  if (typeof raw === "string" && raw.includes("/")) {
+    since19(path, "a fraction of a frame");
+    const match = /^(\d+)\/(\d+)$/.exec(raw.trim());
+    if (!match || Number(match[2]) === 0) throw new SidSourceValidationError(path, "write a fraction a/b with whole numbers and a denominator above 0");
+    const numerator = Number(match[1]), denominator = Number(match[2]);
+    if (numerator > 65535 || denominator > 65535) throw new SidSourceValidationError(path, "the numbers of a fraction are at most 65535; reduce the fraction");
+    const frames = requireNumber(numerator / denominator, path, { min, max, exclusiveMin: positive && min === 0 });
+    return { frames, text, numerator, denominator };
+  }
+  return { frames: requireNumber(raw, path, { min, max, integer: true, exclusiveMin: positive && min === 0 }), text };
+}
+
+function frameTimeCalls(time: FrameTime, speed: number, path: string): number {
+  if (time.denominator === undefined) return time.frames * speed;
+  const numerator = time.numerator! * speed;
+  const calls = numerator / time.denominator;
+  if (numerator % time.denominator) throw new SidSourceValidationError(path, `${time.text} frames are ${calls} player calls; a time needs a whole number of calls. Change the fraction or speed`);
+  return calls;
+}
+
+function addFrameCheck(owner: object, check: FrameCheck): void {
+  const checks = frameChecks.get(owner);
+  if (checks) checks.push(check);
+  else frameChecks.set(owner, [check]);
+}
+
+function recordFrameTime(owner: object, raw: unknown, path: string, min: number, max?: number, period = false): number {
+  const time = readFrameTime(raw, path, min, max, period);
+  addFrameCheck(owner, { time, path, period });
+  return time.frames;
+}
+
+function parseRowPause(raw: unknown, path: string, key: "pulsetable" | "pitch"): number {
+  since19(path);
+  if (key === "pitch" && isPlainObject(raw) && raw.pulsetable !== undefined) {
+    throw new SidSourceValidationError(path + ".pulsetable", "row_pause of a pulse table stands in the instrument");
+  }
+  const fields = requireObject(raw, path, [key]);
+  return requireNumber(fields[key], `${path}.${key}`, { min: 0, max: 254, integer: true });
+}
+
+function checkGrid19(grid: SidSourceTempoGrid, speed: number): void {
+  const { path, times } = gridTimes.get(grid)!;
+  const calls = times.map((time, i) => frameTimeCalls(time, speed, `${path}.frames[${i}]`));
+  if (grid.rowPause) checkPauseGrid(grid.rowPause.pitch, calls, path + ".row_pause.pitch", "pitch");
+}
+
+export function checkPauseGrid(pause: number, calls: number[] | undefined, path: string, field: "pulsetable" | "pitch"): void {
+  if (!calls) throw new SidSourceValidationError(path, `row_pause.${field} needs a frame grid; set tempo.frames`);
+  const minimum = Math.max(2, pause + 1);
+  if (!calls.some((length) => length >= minimum)) {
+    throw new SidSourceValidationError(path, `row_pause.${field}: ${pause} needs a row of at least ${minimum} player calls; lengthen a row or lower the pause`);
+  }
+}
+
+/** The fields that one word gave for all tables. Such a word names no table, so a table that the instrument lacks is no fault. */
+const singleTableEnds = new WeakSet<object>();
+
+/** The tables that a mapping in `tables_end` names. */
+export function namedTableEnds(ends: Partial<Record<SidSourceTableKind, SidSourceTableEnd>> | undefined): SidSourceTableKind[] {
+  return ends && !singleTableEnds.has(ends) ? Object.keys(ends) as SidSourceTableKind[] : [];
+}
+
+function parseTablesEnd(raw: unknown, path: string): Partial<Record<SidSourceTableKind, SidSourceTableEnd>> {
+  since19(path);
+  const valid = (value: unknown): value is SidSourceTableEnd => value === "release" || value === "hard_restart" || value === "next_attack";
+  if (valid(raw)) {
+    const ends = { wavetable: raw, pulsetable: raw, filtertable: raw };
+    singleTableEnds.add(ends);
+    return ends;
+  }
+  if (!isPlainObject(raw) || !Object.keys(raw).length) {
+    throw new SidSourceValidationError(path, "expected release, hard_restart, next_attack or a mapping of tables");
+  }
+  checkKeys(raw, new Set(TABLE_KINDS), path);
+  for (const [kind, end] of Object.entries(raw)) {
+    if (!valid(end)) throw new SidSourceValidationError(`${path}.${kind}`, "expected release, hard_restart or next_attack");
+  }
+  return { ...raw } as Partial<Record<SidSourceTableKind, SidSourceTableEnd>>;
+}
+
+export function checkPulseEnd(end: SidSourceTableEnd | undefined, reset: boolean | undefined, alternate: boolean, path: string): void {
+  if (end && end !== "next_attack" && (reset === false || alternate)) {
+    throw new SidSourceValidationError(path, `tables_end ${end} beside a pulse table with ${alternate ? "alternate" : "reset: false"}, which goes on until the next attack; use next_attack`);
+  }
+}
+
+/** A note can override a subset of its base vibrato. The two forms of speed and depth replace each other. */
+export function mergeNoteVibrato(base: Record<string, any> | undefined, note: Record<string, any>): Record<string, any> {
+  const merged = { ...base };
+  if (note.depth !== undefined) delete merged.depth_reg;
+  if (note.depth_reg !== undefined) delete merged.depth;
+  if (note.rate !== undefined) {
+    delete merged.period;
+    delete merged.rise;
+  }
+  if (note.period !== undefined) {
+    delete merged.rate;
+    delete merged.fade;
+  }
+  return Object.assign(merged, note);
+}
+
+export function checkExactVibrato(v: Record<string, number>, path: string, complete: boolean): void {
+  if (v.period === undefined) {
+    if (v.rise !== undefined && (complete || v.rate !== undefined)) throw new SidSourceValidationError(path + ".rise", "rise needs period; supply a period or remove rise");
+    return;
+  }
+  if (complete && v.depth_reg === undefined) throw new SidSourceValidationError(path + ".period", "vibrato.period needs depth_reg");
+  if (v.fade !== undefined) throw new SidSourceValidationError(path + ".fade", "vibrato.fade needs rate");
+  if (v.rise !== undefined && v.rise > v.period / 2) throw new SidSourceValidationError(path + ".rise", "vibrato.rise is between 0 and half of the period");
 }
 
 function hasOwn(obj: object, key: string): boolean { return Object.prototype.hasOwnProperty.call(obj, key); }

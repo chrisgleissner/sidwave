@@ -25,11 +25,11 @@ export function gridCall(grid: SidSourceTempoGrid, beat: number, speed: number):
   const within = row % count;
   let frames = Math.floor(row / count) * cycle;
   for (let i = 0; i < within; i++) frames += grid.frames[i]!;
-  return frames * speed + Math.floor(fraction * grid.frames[within]! * speed + EPSILON);
+  return Math.round(frames * speed) + Math.floor(fraction * Math.round(grid.frames[within]! * speed) + EPSILON);
 }
 
 /** The grid an entry plays on: its own, or the document's (or song's) grid when the entry sets no tempo of its own. */
-function entryGrid(doc: ParsedSidSource, section: TimelineClock["sections"][number]["section"]): SidSourceTempoGrid | undefined {
+export function entryGrid(doc: ParsedSidSource, section: TimelineClock["sections"][number]["section"]): SidSourceTempoGrid | undefined {
   return section.tempoGrid ?? (section.tempo === undefined ? doc.tempoGrid : undefined);
 }
 

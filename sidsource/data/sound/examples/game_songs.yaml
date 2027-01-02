@@ -1,7 +1,7 @@
 # Level One: title, in-game and game-over music.
 # A minor, 110, 140 and 90 BPM.
 # Look at "songs": three tunes share one player and one set of instruments.
-sidsource: 1.8
+sidsource: 1.9
 title: "Level One"
 tempo: 110
 mode: "PAL"

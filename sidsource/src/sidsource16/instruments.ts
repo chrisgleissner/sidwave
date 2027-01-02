@@ -13,7 +13,7 @@ import { DIRECT_INSTRUMENTS } from "../sidsource18/instrumentRecords.js";
  * `sidsource18/instrumentRecords.ts`.
  */
 export function instrumentLimit(doc?: Pick<ParsedSidSource, "version">): number {
-  return doc?.version === "1.8" ? DIRECT_INSTRUMENTS + 255 : 255;
+  return (doc?.version === "1.8" || doc?.version === "1.9") ? DIRECT_INSTRUMENTS + 255 : 255;
 }
 
 /** The INSTX opcode's position in the player's command table (`cmd_tab`, indexed by opcode - $E0). */

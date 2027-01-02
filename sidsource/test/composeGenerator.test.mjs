@@ -101,7 +101,7 @@ test("generateSidSource composes with composer 2 and refuses the removed compose
   const base = { root: "C3", style: "chiptune", seed: 9, system: "PAL" };
   const v2 = generateSidSource(base);
   assert.ok(v2.score.timeline.length > 1);
-  assert.equal(v2.score.sidsource, "1.8");
+  assert.equal(v2.score.sidsource, "1.9");
   const previous = traceDocument(parseSidSource({ ...v2.score, sidsource: "1.7" }));
   const latest = traceDocument(parseSidSource(v2.score));
   assert.deepEqual(latest.initWrites, previous.initWrites);

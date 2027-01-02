@@ -1,15 +1,20 @@
 // One shape for one meaning, shared by the reader and the writer: held notes are one entry, a pattern that repeats
 // another (also transposed) is that pattern, and repeated sections carry a name.
 import type { SidSourceTableRef } from "../../sidsource.js";
+import { FILTER_SET_FIELDS } from "../../sidsource16/player.js";
 import { emptyTables, type Entry, type Meaning, type OrderItem, type Pattern, type Section, type SongForm, type TableKind, type VoicePart } from "./meaning.js";
 
 const plainHold = (e: Entry): boolean => e.kind === "tie" && e.change === undefined && e.fermata === undefined;
+
+/** A rest whose change can start a filter table: the next rest or tie gives the filter back, so it stays an entry of its own. */
+const startsFilter = ({ kind, change }: Entry): boolean => kind === "rest" && change !== undefined && Object.keys(change).some((field) => FILTER_SET_FIELDS.includes(field));
 
 function mergeHolds(entries: Entry[]): Entry[] {
   const out: Entry[] = [];
   for (const entry of entries) {
     const last = out[out.length - 1];
-    const joins = last && (plainHold(entry) || (entry.kind === "rest" && last.kind === "rest" && entry.fermata === undefined));
+    const joins = last && !startsFilter(last) && (plainHold(entry) || (entry.kind === "rest" && last.kind === "rest" && entry.fermata === undefined
+      && entry.change === undefined && entry.late === undefined && last.late === undefined));
     if (joins && last.fermata === undefined && last.length + entry.length <= 64) out[out.length - 1] = { ...last, length: last.length + entry.length };
     else out.push(entry);
   }
@@ -87,7 +92,7 @@ function shareTables(m: Meaning): Meaning {
   }
   if (!rename.size) return m;
   const use = (kind: TableKind, ref: SidSourceTableRef) => ({ use: rename.get(`${kind}:${ref.use}`) ?? ref.use, step: ref.step });
-  const refs = <T extends object>(holder: T): T => ({ ...holder, ...Object.fromEntries(KINDS.flatMap((kind) => (holder as any)[kind] ? [[kind, use(kind, (holder as any)[kind])]] : [])) });
+  const refs = <T extends object>(holder: T): T => ({ ...holder, ...Object.fromEntries(KINDS.flatMap((kind) => (holder as any)[kind]?.use !== undefined ? [[kind, use(kind, (holder as any)[kind])]] : [])) });
   for (const kind of KINDS) {
     for (const [name, table] of tables[kind]) {
       tables[kind].set(name, { ...table, steps: (table.steps as any[]).map((s) => s.jump?.use === undefined ? s : { jump: { ...s.jump, use: rename.get(`${kind}:${s.jump.use}`) ?? s.jump.use } }) } as any);

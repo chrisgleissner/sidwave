@@ -105,8 +105,8 @@ test("the output for the existing fixtures with speed and hard-restart ADSR unse
   const expected = { "GTS!": "4f9bd3f7917e", GTS2: "d8ef0dbd856d", GTS3: "9414b2a9b20a", GTS4: "7a4c1c4cff5a", GTS5: "c0b87bc43373" };
   for (const [magic, make] of Object.entries(VERSIONS)) {
     const text = importGoatTracker(new Uint8Array(make())).yaml;
-    assert.match(text, /^sidsource: "1\.8"$/m, magic);
-    const pinnedText = text.replace(/^sidsource: "1\.8"$/m, 'sidwave: "1.7"').replace(" by SIDSource.", " by SIDWave.");
+    assert.match(text, /^sidsource: "1\.9"$/m, magic);
+    const pinnedText = text.replace(/^sidsource: "1\.9"$/m, 'sidwave: "1.7"').replace(" by SIDSource.", " by SIDWave.");
     assert.equal(crypto.createHash("sha256").update(pinnedText).digest("hex").slice(0, 12), expected[magic], `${magic} import changed`);
   }
 });

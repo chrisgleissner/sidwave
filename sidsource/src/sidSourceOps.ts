@@ -160,7 +160,8 @@ export function compileSidSourceBytes(doc: ParsedSidSource, options: CompileByte
     loop: options.loop ?? true,
     worstCaseCyclesPerCall: result.worstCaseCyclesPerCall,
     lintFindings: (result.lint ?? []).length,
-    warnings: plan ? [...result.warnings, ...plan.notes.map(({ code, message }) => `${code}: ${message}`)] : result.warnings,
+    warnings: [...result.warnings, ...(plan ? plan.notes.map(({ code, message }) => `${code}: ${message}`)
+      : doc.song.copyright === undefined ? [] : ["SID-COPYRIGHT: PRG output has no copyright field"])],
     ...(plan ? { sidExport: { version: plan.v5 ? 5 : bytes.readUInt16BE(4), sids: doc.sids.map(({ id, address }) => ({ id, address })), notes: plan.notes } } : {}),
     ...(doc.libraries ? { libraries: doc.libraries } : {}),
     ...(result.effects ? { sfxAddress: result.sfxAddress, effects: result.effects } : {}),
@@ -178,8 +179,8 @@ export interface LintReport {
 }
 
 export function lintSidSource(doc: ParsedSidSource, options: { loop?: boolean } = {}): LintReport {
-  const result = compileSidSourceToPrg(doc, options.loop === undefined ? {} : { loop: options.loop });
-  const findings = result.lint ?? [];
+  const findings = doc.features19 ? doc.findings19 ?? []
+    : compileSidSourceToPrg(doc, options.loop === undefined ? {} : { loop: options.loop }).lint ?? [];
   return { findings, actionable: findings.filter((f) => !isInfoCode(f.code)).length, formatted: findings.map(formatFinding) };
 }
 

@@ -53,7 +53,7 @@ Accepted only with `sidsource: 1.7`. A 1.6 or earlier document that uses `sample
 `requires sidsource: 1.7`. A 1.7 document without them compiles to the same bytes as the same document marked 1.6.
 
 ```yaml
-sidsource: 1.7
+sidsource: 1.9
 sampler:
   target: c64u                       # rate formula: c64u (default), u64e2, u64, u2plus, u2, u2plusl
   bank: { base: 0xC00000, load: embed }   # REU offset of the bank; load: embed (default) | external

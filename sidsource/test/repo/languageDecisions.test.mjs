@@ -22,7 +22,7 @@ function recordProblems(number) {
   const record = records.find((name) => name.startsWith(`${number}-`));
   if (!record) return ["no decision record"];
   if (!status(record).startsWith("Accepted")) return [`record ${number} is not accepted`];
-  const spec = /\(\.\.\/specs\/(\d{4}-[\w-]+\.md)\)/.exec(text(record))?.[1];
+  const spec = /\(\.\.\/specs\/(\d{4}-[\w.-]+\.md)\)/.exec(text(record))?.[1];
   if (!spec) return [`record ${number} links to no spec`];
   const found = headings(path.join("..", "specs", spec));
   return EXTENSION.filter((heading) => !found.includes(heading)).map((heading) => `spec ${spec} has no section "${heading}"`);

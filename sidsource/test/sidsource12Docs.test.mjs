@@ -14,7 +14,7 @@ test("the LLM quick card is short, its skeleton compiles, and the specification 
   const card = fs.readFileSync(new URL("../data/sound/sidsource-quick.md", import.meta.url), "utf8");
   assert.ok(card.split(/\s+/).length < 1100, "well under 1,500 tokens");
   const yaml = /```yaml\n([\s\S]*?)```/.exec(card)[1];
-  assert.match(yaml, /^sidsource: 1\.8$/m);
+  assert.match(yaml, /^sidsource: 1\.9$/m);
   const compiled = compileSidSourceToPrg(parseSidSource(yaml));
   assert.ok(compiled.arrangement.length === 6 && compiled.durationSeconds > 60);
   assert.ok(spec.includes("](sidsource-quick.md)"));

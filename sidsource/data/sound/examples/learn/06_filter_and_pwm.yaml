@@ -1,7 +1,7 @@
 # Lesson 6: filter sweep and pulse width modulation.
 # E minor, 107.41 BPM.
 # Look at "sids": the chip says which voice owns its filter.
-sidsource: 1.8
+sidsource: 1.9
 title: Lesson 6 - Movement
 tempo: 107.41
 mode: PAL

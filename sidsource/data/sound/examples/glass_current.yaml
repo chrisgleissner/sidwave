@@ -1,6 +1,6 @@
 # A four-part techno study with moving bass, clipped chord tones and a rising answer.
 # The pulse-width loop keeps moving across notes; each four-bar section adds one layer.
-sidsource: 1.8
+sidsource: 1.9
 title: "Glass Current"
 tempo: 124
 meter: "4/4"

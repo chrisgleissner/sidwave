@@ -1,7 +1,7 @@
 # Switchyard: drum and bass with a half-time breakdown.
 # G minor, breakdown in Bb major, 176.91 BPM.
 # Look at voices 2 and 3: two detuned sawtooths make one bass.
-sidsource: 1.8
+sidsource: 1.9
 title: "Switchyard"
 tempo: 176.91
 mode: "PAL"

@@ -1,7 +1,7 @@
 # Lesson 7: songs and a sound effect for a game.
 # A minor, 125.31 BPM.
 # Look at "songs" and "effects": a game picks them by number.
-sidsource: 1.8
+sidsource: 1.9
 title: Lesson 7 - Game Music
 tempo: 125.31
 mode: PAL

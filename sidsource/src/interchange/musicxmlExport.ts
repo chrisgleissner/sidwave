@@ -69,7 +69,7 @@ export function exportMusicXml(doc: ParsedSidSource, options: EventExportOptions
   out.push('<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">');
   out.push('<score-partwise version="4.0">');
   out.push(`<work><work-title>${escapeXml(score.title)}</work-title></work>`);
-  out.push(`<identification>${score.author ? `<creator type="composer">${escapeXml(score.author)}</creator>` : ""}<encoding><software>SIDSource</software></encoding></identification>`);
+  out.push(`<identification>${score.author ? `<creator type="composer">${escapeXml(score.author)}</creator>` : ""}${score.copyright === undefined ? "" : `<rights>${escapeXml(score.copyright)}</rights>`}<encoding><software>SIDSource</software></encoding></identification>`);
 
   // Instruments per part: one score-instrument per distinct GM program (pitched) or per drum key.
   interface PartPlan { voice: typeof score.voices[number]; pid: string; slots: Map<number, string>; channel: number; slotXml: string[] }

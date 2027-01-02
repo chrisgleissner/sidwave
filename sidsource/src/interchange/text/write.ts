@@ -3,7 +3,7 @@
 //
 // Every text returned has passed the parser and the compiler (doc/adr/0009). What the language cannot say is brought
 // into its range and returned as a loss; what has no place at all is returned as a loss too.
-import { parseSidSource, SIDSOURCE_LATEST_VERSION, type SidSourceTempoGrid } from "../../sidsource.js";
+import { parseSidSource, SIDSOURCE_LATEST_VERSION, SIDSOURCE_MAX_SPEED, type SidSourceTempoGrid } from "../../sidsource.js";
 import { checkSidSourceCompiles, compileSidSourceToPrg } from "../../sidSourceCompiler.js";
 import { addLoss, type Entry, type Loss, type Meaning, type OrderItem, type Pattern, type Section, type SongForm, type Sound, type TableKind, type Tempo, type VoicePart } from "./meaning.js";
 import { canonical, noteName, stable } from "./canonical.js";
@@ -17,7 +17,7 @@ export function textStats(text: string, sids = 1): TextStats {
   return { lines: lines.length, characters: text.length, longest: Math.max(...lines.map((l) => l.length)), sids };
 }
 
-const FILTER_TYPES: Record<number, string> = { 0x10: "lowpass", 0x20: "bandpass", 0x30: "lowpass+bandpass", 0x40: "highpass", 0x50: "lowpass+highpass", 0x60: "bandpass+highpass", 0x70: "all" };
+const FILTER_TYPES: Record<number, string> = { 0: "none", 0x10: "lowpass", 0x20: "bandpass", 0x30: "lowpass+bandpass", 0x40: "highpass", 0x50: "lowpass+highpass", 0x60: "bandpass+highpass", 0x70: "all" };
 const KINDS: readonly TableKind[] = ["wavetable", "pulsetable", "filtertable"];
 const SHORT: Record<TableKind, string> = { wavetable: "wave", pulsetable: "pulse", filtertable: "filter" };
 const isGrid = (t: unknown): t is SidSourceTempoGrid => typeof t === "object" && t !== null && "frames" in t;
@@ -40,6 +40,16 @@ export function beats(value: number): number | string {
   return value;
 }
 
+/** Fractional frames come from a whole number of calls at a supported speed. */
+function frameTime(frames: number | undefined): number | string | undefined {
+  if (frames === undefined || Number.isInteger(frames)) return frames;
+  for (let denominator = 2; denominator <= SIDSOURCE_MAX_SPEED; denominator++) {
+    const numerator = Math.round(frames * denominator);
+    if (numerator / denominator === frames) return `${numerator}/${denominator}`;
+  }
+  return frames; // Let the parser report the field if the time is invalid.
+}
+
 // ------------------------------------------------------------------ range of the language
 
 interface Range { top: number; losses: Loss[] }
@@ -57,7 +67,7 @@ function vibrato(v: Record<string, any> | undefined, range: Range, place: string
     addLoss(range.losses, place, `vibrato ${key} outside ${low}..${high}`);
     return Math.max(low, Math.min(high, v[key]));
   };
-  return clean({ depth: limit("depth", 0.03, 6), depth_reg: limit("depth_reg", 1, 4095), rate: limit("rate", 0.2, 12), delay: limit("delay", 0, 255), fade: v.fade });
+  return clean({ depth: limit("depth", 0.03, 6), depth_reg: limit("depth_reg", 1, 4095), rate: limit("rate", 0.2, 12), delay: limit("delay", 0, 255), fade: v.fade, period: frameTime(v.period), rise: frameTime(v.rise) });
 }
 
 // ------------------------------------------------------------------ tables and instruments
@@ -97,8 +107,8 @@ interface TablesOut { named: Record<string, Record<string, unknown>>; inline: Ma
 /** Which tables stand in their instrument: those with one user that starts them at the top, under that instrument's name. */
 function tablesOut(m: Meaning, range: Range): TablesOut {
   const users = new Map<string, number>();
-  const use = (kind: TableKind, ref: { use: string; step: number } | undefined, weight = 1) => {
-    if (ref) users.set(`${kind}:${ref.use}`, (users.get(`${kind}:${ref.use}`) ?? 0) + (ref.step ? 2 : weight));
+  const use = (kind: TableKind, ref: { use: string; step: number } | "continue" | undefined, weight = 1) => {
+    if (ref && ref !== "continue") users.set(`${kind}:${ref.use}`, (users.get(`${kind}:${ref.use}`) ?? 0) + (ref.step ? 2 : weight));
   };
   for (const sound of m.instruments.values()) for (const kind of KINDS) use(kind, sound[kind]);
   for (const voice of m.voices) for (const pattern of voice.patterns.values()) for (const e of pattern.entries) for (const kind of KINDS) use(kind, e.change?.[kind], 2);
@@ -108,9 +118,10 @@ function tablesOut(m: Meaning, range: Range): TablesOut {
     for (const [name, table] of m.tables[kind]) {
       const steps = (table.steps as any[]).map((s, i) => kind === "wavetable" ? waveStep(s, range, `tables.${kind}.${name}[${i}]`) : registerStep(s, kind));
       const t = table as any;
-      const mapped = clean({ steps, loop: t.loop, reset: t.reset, wrap: t.wrap, continue: t.continue });
+      const mapped = clean({ steps, loop: t.loop, reset: t.reset, wrap: t.wrap, continue: t.continue, delay: frameTime(t.delay) });
       const owner = name.slice(0, -SHORT[kind].length - 1);
-      if (users.get(`${kind}:${name}`) === 1 && name === `${owner}_${SHORT[kind]}` && m.instruments.get(owner)?.[kind]?.use === name) {
+      const ref = m.instruments.get(owner)?.[kind];
+      if (users.get(`${kind}:${name}`) === 1 && name === `${owner}_${SHORT[kind]}` && ref !== "continue" && ref?.use === name) {
         out.inline.set(`${kind}:${name}`, { steps, loop: t.loop, mapped });
       } else (out.named[kind] ??= {})[name] = kind !== "wavetable" && Object.keys(mapped).length === 1 ? { steps } : mapped;
     }
@@ -131,6 +142,7 @@ function instrument(sound: Sound, tables: TablesOut, range: Range, place: string
   for (const kind of KINDS) {
     const ref = (sound as any)[kind];
     if (!ref) continue;
+    if (ref === "continue") { out[kind] = ref; continue; }
     const own = tables.inline.get(`${kind}:${ref.use}`);
     if (!own) out[kind] = clean({ use: ref.use, step: ref.step || undefined });
     else if (kind === "wavetable") { out[kind] = own.steps; if (own.loop !== undefined) out.loop = own.loop; }
@@ -162,8 +174,10 @@ function instrumentsOut(m: Meaning, tables: TablesOut, range: Range): Record<str
 // ------------------------------------------------------------------ patterns
 
 function change(set: Record<string, any>, range: Range, place: string): Record<string, unknown> {
+  const { pulsePause, ...fields } = set;
   return clean({
-    ...set,
+    ...fields,
+    pulsetable: pulsePause ? "pause" : undefined,
     pulse_width: set.pulse_width === undefined ? undefined : width(set.pulse_width),
     type: set.type === undefined ? undefined : FILTER_TYPES[set.type],
     vibrato: set.vibrato ? vibrato(set.vibrato, range, `${place}.set.vibrato`) : set.vibrato,
@@ -194,7 +208,7 @@ function barred(entries: Entry[], bar: number | undefined): { entries: Entry[]; 
     while (beat + rest > next + 1e-8) {
       const head = next - beat;
       // Only what reads the same when it is held on can be split.
-      if (head <= 1e-8 || piece.gateOff !== undefined || piece.fermata !== undefined || piece.bend || piece.portamento !== undefined) return unsplit;
+      if (head <= 1e-8 || piece.gateOff !== undefined || (piece.kind === "rest" && (piece.change || piece.late !== undefined)) || piece.fermata !== undefined || piece.bend || piece.portamento !== undefined) return unsplit;
       out.push({ ...piece, length: head });
       ends.add(out.length - 1);
       beat = next; next += bar; rest -= head;
@@ -231,7 +245,7 @@ function groove(all: Entry[], length: number, ctx: VoiceContext): string | unkno
     for (let k = i + 1; k < entries.length; k++) {
       const e = entries[k]!;
       if (e.kind === "legato" && plainNote(e) && !legatoByDefault(e)) { slurred[k] = true; last = k; }
-      else if (!((e.kind === "rest" || e.kind === "tie") && e.change === undefined && e.fermata === undefined && times(e.length) !== undefined)) break;
+      else if (!((e.kind === "rest" || e.kind === "tie") && e.change === undefined && e.late === undefined && e.fermata === undefined && times(e.length) !== undefined)) break;
     }
     if (last > i) { opens.add(i); closes.add(last); i = last; }
   }
@@ -244,7 +258,7 @@ function groove(all: Entry[], length: number, ctx: VoiceContext): string | unkno
     const sound = e.sound !== undefined && e.sound !== ctx.voiceSound ? e.sound : undefined;
     const letter = e.drum && e.sound ? ctx.kit.get(e.sound) : undefined;
     const plain = e.kind === "rest" || e.kind === "tie"
-      ? e.change === undefined && e.fermata === undefined && times(e.length) !== undefined
+      ? e.change === undefined && e.late === undefined && e.fermata === undefined && times(e.length) !== undefined
       : plainNote(e) && (letter !== undefined || (sound === undefined || safe(sound))) && (e.kind === "attack" ? true : slurred[i]!)
         && !(e.kind === "attack" && legatoByDefault(e)) && !(e.drum && !letter) && (!e.chord || sound === undefined);
     if (plain) {
@@ -260,7 +274,7 @@ function groove(all: Entry[], length: number, ctx: VoiceContext): string | unkno
       const len = Math.abs(e.length - length) > 1e-9 ? beats(e.length) : undefined;
       // `set` on a note needs the word, also where the instrument is legato anyway.
       const legato = e.kind === "legato" ? (legatoByDefault(e) && !e.change ? undefined : true) : e.kind === "attack" && legatoByDefault(e) ? false : undefined;
-      out.push(clean(e.kind === "rest" ? { note: "-", len, fermata: e.fermata }
+      out.push(clean(e.kind === "rest" ? { note: "-", len, late: e.late, set: e.change && change(e.change, ctx.range, place), fermata: e.fermata }
         : e.kind === "tie" ? { note: "~", len, set: e.change && change(e.change, ctx.range, place), fermata: e.fermata }
         : {
           ...(e.chord ? e.chord : { note: noteName(midi!) }), cents: e.cents, inst: sound, len, legato, glide: e.glide, accented: e.accent, level: e.level,
@@ -301,8 +315,7 @@ const orderText = (items: OrderItem[]): string => items.map(itemText).join(" ");
 
 function tempoOut(tempo: Tempo | undefined): unknown {
   if (!isGrid(tempo)) return tempo;
-  // `row` is a number in the language: no fraction text.
-  return clean({ frames: tempo.frames, row: tempo.row === 0.25 ? undefined : tempo.row });
+  return clean({ frames: tempo.frames.map(frameTime), row: tempo.row === 0.25 ? undefined : tempo.row, row_pause: tempo.rowPause });
 }
 
 const ramps = (record: Record<string, unknown> | undefined) => record && (Object.keys(record).length ? record : undefined);
@@ -601,33 +614,16 @@ function known<T extends object>(holder: T, kind: keyof typeof FIELDS, place: st
  * as a loss (doc/adr/0003).
  */
 function sayable(meaning: Meaning, losses: Loss[]): Meaning {
-  // Filter type 0, no mode, has no name: leaving `type` out keeps the mode that is on.
-  const typed = <T extends { type?: unknown }>(holder: T, place: string): T => {
-    if (holder.type !== 0) return holder;
-    addLoss(losses, place, "filter with no mode");
-    const { type: _none, ...rest } = holder;
-    return rest as T;
-  };
-  const entry = (e: Entry, place: string): Entry => {
-    let out: Record<string, any> = known(e, "note", place, losses);
-    if (out.change?.type === 0) {
-      const change = typed(out.change, place);
-      out = { ...out, change: Object.keys(change).length ? change : undefined };
-    }
-    return out as Entry;
-  };
   const items = (list: OrderItem[], place: string) => list.map((item) => known(item, "order item", place, losses));
   const own = known(meaning, "meaning", "meaning", losses);
   let m: Meaning = {
     ...own,
-    tables: { ...meaning.tables, filtertable: new Map([...meaning.tables.filtertable].map(([name, t]) =>
-      [name, { ...t, steps: (t.steps as any[]).map((s) => typed(s, `tables.${name}`)) } as any])) },
     voices: meaning.voices.map((voice) => {
       const v = known(voice, "voice", `voices[${voice.id}]`, losses);
       return { ...v, order: items(v.order, `voices[${v.id}].order`), patterns: new Map([...v.patterns].map(([name, pattern]) => {
         const place = `voices[${v.id}].patterns.${name}`;
         const p = known(pattern, "pattern", place, losses);
-        return [name, { ...p, entries: p.entries.map((e) => entry(e, place)) }];
+        return [name, { ...p, entries: p.entries.map((e) => known(e, "note", place, losses)) }];
       })) };
     }),
     songs: meaning.songs.map((song, k) => {
@@ -705,7 +701,7 @@ function compose(m: Meaning, range: Range): string {
   const single = m.songs.length === 1 && !m.songs[0]!.name;
   const first = m.songs[0]!;
   const top: Array<[string, unknown, number?]> = [
-    ["sidsource", SIDSOURCE_LATEST_VERSION], ["title", m.title], ["author", m.author], ["mode", m.mode === "PAL" ? undefined : m.mode],
+    ["sidsource", SIDSOURCE_LATEST_VERSION], ["title", m.title], ["author", m.author], ["copyright", m.copyright], ["mode", m.mode === "PAL" ? undefined : m.mode],
     ["tempo", tempoOut(head)], ["speed", m.speed === 1 || !single ? undefined : m.speed], ["call_rate", m.callRate], ["call_spacing", m.callSpacing],
     ["cpu", m.cpu], ["meter", m.meter && { sig: m.meter.sig, groups: m.meter.groups }],
     ["accent", m.accent], ["swing", m.swing], ["swing_unit", m.swingUnit], ["length_bars", m.lengthBars],
@@ -717,7 +713,6 @@ function compose(m: Meaning, range: Range): string {
   const lines: string[] = [];
   const add = (key: string, value: unknown, depth = 0) => { if (value !== undefined) lines.push(...emit(`${key}:`, value, 0, depth)); };
   for (const [key, value, depth] of top) {
-    // A quoted version keeps 1.8 from reading as a number.
     if (key === "sidsource") lines.push(`sidsource: ${value}`);
     else add(key, value, depth ?? 0);
   }
@@ -764,7 +759,6 @@ export function writeText(meaning: Meaning): Written {
   if (!meaning.voices.length) throw new Error("no SID voice to write: the song has none that a Meaning holds");
   const range: Range = { top: meaning.mode === "NTSC" ? 107 : 106, losses: meaning.losses.map((l) => ({ ...l })) };
   const m = canonical(settle(canonical(beatTempo(sayable(meaning, range.losses))), range.losses));
-  if (m.copyright) addLoss(range.losses, "copyright", "copyright line", 1);
   const text = compose(m, range);
   const score = parseSidSource(text);
   // A score that times its writes by the raster exists only as a PRG.

@@ -3,12 +3,13 @@
 // See LICENSE-EXCEPTION.md for the SIDSource Player Exception.
 // SIDSource 1.6 compile: per-voice order lists (spec §3.6).
 
-import { noteInstruments } from "./player.js";
+import { noteInstruments, startsCarrier } from "./player.js";
 import { SidSourceValidationError, patternBeats, sectionBarBeats, type FilterModSpec, type ParsedSidSource, type SidSource16Feature, type SidSourceTimelineSection, type SidSourceTrack, type SidSourceVoice } from "../sidsource.js";
 import { globalTablesOf } from "../sidsource18/packedGlobalTable.js";
 import type { Arrangement, InstrumentPool } from "../sidSourceCompiler.js";
 import { makeTimelineClock, type TimelineClock } from "../sidSourceForm.js";
 import type { SidSourceFindings } from "../sidSourceLint.js";
+import { trackRows } from "../sidsource19/rowClock.js";
 import { trackGridClock } from "./clock.js";
 import { preparePlayerFeatures } from "./player.js";
 import { linearizeTables } from "./tables.js";
@@ -51,7 +52,7 @@ function itemRef(item: SidSourceTrack["items"][number]): string {
  * metre is the item's natural length in beats (the song metre for `-`), so the compiler's own pass logic plays each
  * pattern exactly once without cutting it. The loop target is the entry of the `loop_to` item.
  */
-function trackDoc(doc: ParsedSidSource, track: SidSourceTrack, voice: SidSourceVoice, channel: number): ParsedSidSource {
+export function trackDoc(doc: ParsedSidSource, track: SidSourceTrack, voice: SidSourceVoice, channel: number): ParsedSidSource {
   const patterns = voice.patterns ?? {};
   const timeline: SidSourceTimelineSection[] = track.items.map((item) => {
     const beats = item.pattern ? patternBeats(patterns[item.pattern]!) : sectionBarBeats({}, doc.song.meter);
@@ -131,7 +132,7 @@ export function arrangeTracks(doc: ParsedSidSource, context: TrackArrangeContext
     const total = clock.totalFrames;
     // The compiler puts the SID-wide events (filter ramp) on its first channel; they belong to this track's stream.
     const events = channel === 1 ? own.events : [...own.events, ...part.voices[0]!.events];
-    voices[slot] = { notes: own.notes, events, loop: track.loop
+    voices[slot] = { notes: own.notes, events, ...trackRows(doc, track.tempoGrid), loop: track.loop
       ? { total, frame: clock.loopFrame ?? 0 }
       : { total: total + SILENT_TAIL_CALLS, frame: total, once: true } };
     placed.push({ slot, part, clock });
@@ -151,7 +152,7 @@ export function arrangeTracks(doc: ParsedSidSource, context: TrackArrangeContext
       address: sid.address,
       volume: sid.volume,
       filter: { ...base.filter, used, mode: used ? base.filter.mode : 0 },
-      hasFilterTable: slots.some((slot) => voices[slot]!.notes.some((note) => noteInstruments(note).some((inst) => !!pool.instruments[inst]!.filtertable))),
+      hasFilterTable: slots.some((slot) => voices[slot]!.notes.some((note) => noteInstruments(note).some((inst) => !!pool.instruments[inst]!.filtertable)) || voices[slot]!.events.some(({ bytes }) => startsCarrier(bytes))),
       hasFilterMod: events.some(({ bytes }) => bytes[0] === context.filterModOp),
       hasOffset: false,
       ...(sid.filter?.owner === undefined ? {} : {
@@ -186,7 +187,7 @@ export function arrangeTracks(doc: ParsedSidSource, context: TrackArrangeContext
     ...(doc.player?.writeOrder ? { writeOrder: doc.player.writeOrder } : {}),
     ...(doc.player?.fastIrq ? { fastIrq: true } : {}),
     ...(doc.player?.rasterLine === undefined ? {} : { rasterLine: doc.player.rasterLine }),
-    ...(doc.version === "1.8" ? { compactColumns: true } : {}),
+    ...(doc.version !== "1.7" ? { compactColumns: true } : {}),
     ...(doc.player?.init ? { initWrites: doc.player.init } : {}),
     ...globalTablesOf(doc),
   };

@@ -14,16 +14,16 @@ export interface Conflict { path: string; base?: unknown; ours?: unknown; theirs
 
 // Ordered from the SIDSource spec/schema. Nested objects use their own schema field order.
 const orders: Record<string, string[]> = {
-  $: ["sidsource", "song", "title", "author", "tempo", "meter", "mode", "length_bars", "speed", "cpu", "sids", "tables", "instruments", "global_fx", "samples", "kit", "voices", "sections", "timeline", "tracks", "loop_to", "accent", "end", "swing", "swing_unit"],
+  $: ["sidsource", "song", "title", "author", "copyright", "tempo", "meter", "mode", "length_bars", "speed", "cpu", "sids", "tables", "instruments", "global_fx", "samples", "kit", "voices", "sections", "timeline", "tracks", "loop_to", "accent", "end", "swing", "swing_unit"],
   song: ["title", "author", "tempo", "mode", "length_bars", "global_fx"],
   voices: ["id", "sid", "channel", "name", "role", "center", "level", "waveform", "pulse_width", "adsr", "detune", "instrument", "echo", "unison", "follow", "patterns"],
   pattern: ["type", "groove", "drums", "notes", "motif", "root", "length", "frame_rate", "transpositions", "fx", "bars"],
   section: ["section", "bars", "meter", "tempo", "swing", "transpose", "level", "levels", "volume", "filter", "layers"],
-  note: ["note", "inst", "len", "legato", "portamento", "slide_from", "bend", "gate_off", "level", "vibrato", "set"],
-  tempo: ["frames", "row"],
+  note: ["note", "inst", "len", "legato", "portamento", "slide_from", "bend", "gate_off", "level", "late", "vibrato", "set"],
+  tempo: ["frames", "row", "row_pause"],
   track: ["play", "loop_to", "loop", "tempo"],
   sid: ["id", "address", "model", "volume", "pan", "filter"],
-  instrument: ["waveform", "pulse_width", "adsr", "portamento", "legato", "hard_restart", "sync", "ring", "wavetable", "pulsetable", "filtertable", "vibrato", "fx"],
+  instrument: ["waveform", "pulse_width", "adsr", "portamento", "legato", "hard_restart", "sync", "ring", "wavetable", "pulsetable", "filtertable", "tables_end", "row_pause", "vibrato", "fx"],
   fx: ["vibrato", "pwm_sweep", "slide", "filter_mod"],
 };
 // Classification is by position in the score schema, never by a key name found at an arbitrary depth: an instrument

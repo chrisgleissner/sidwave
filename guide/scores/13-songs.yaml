@@ -1,6 +1,6 @@
 # Accepted lint: HR-GAP. The voices restart on the beat, on purpose.
 # Three songs for one game, in one score.
-sidsource: 1.8
+sidsource: 1.9
 title: "Cave Run"
 tempo: 150.37
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

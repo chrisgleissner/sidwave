@@ -1,6 +1,6 @@
 # A 16-bar hip-hop loop with a sparse sampled break and a warm bass.
 # Each percussion sound uses an inline synthesis recipe.
-sidsource: 1.8
+sidsource: 1.9
 title: "Sidewalk Cypher"
 tempo: 92
 meter: "4/4"

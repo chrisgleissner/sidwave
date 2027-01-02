@@ -1,7 +1,7 @@
 # Parallax Letters: a stereo sequencer piece.
 # D Dorian, 93.98 BPM.
 # Look at voice 4, an echo of voice 1 on the second SID.
-sidsource: 1.8
+sidsource: 1.9
 title: "Parallax Letters"
 tempo: 93.98
 mode: "PAL"

@@ -1,9 +1,9 @@
-# SIDSource 1.8 quick card
+# SIDSource 1.9 quick card
 
-A one-page summary of [sidsource.md](sidsource.md) for language models. The full specification is the reference; the
+A one-page summary of [sidsource.md](sidsource.md) for language models. It is the reference, with 1.9; the
 schema is [sidsource.schema.json](sidsource.schema.json).
 
-> Compose an original 2-4 minute SID piece as **SIDSource 1.8** YAML. Start the file with `sidsource: 1.8` and quote
+> Compose an original 2-4 minute SID piece as **SIDSource 1.9** YAML. Start the file with `sidsource: 1.9` and quote
 > silent layers as `"-"`. Compile it, read `lint`, `arrangement` and `durationSeconds`, and fix every warning.
 
 ## Rules
@@ -69,7 +69,7 @@ Reuse patterns through sequences and sections, vary them with `transpose` and `l
 ## Skeleton
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: Skeleton
 tempo: 125.31
 sids: [{ id: sid1, address: "$D400", model: "8580", filter: { owner: v1, route: [1] } }]

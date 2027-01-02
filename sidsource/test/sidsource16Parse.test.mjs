@@ -33,12 +33,12 @@ ${timeline}
 const grooveScore = (entries, instrument) => score({ instrument }).replace(/groove: .*? \} \} \}/, `groove: [${entries}] } } }`);
 const at = (path, message) => new RegExp(`at ${path.replace(/[$.[\]]/g, "\\$&")}: ${message}`);
 
-test("a score without player features records none, and only versions 1.7 and 1.8 are accepted", () => {
+test("a score without player features records none, and only versions 1.7 to 1.9 are accepted", () => {
   const doc = parseSidSource(score());
   assert.equal(doc.version, "1.7");
   assert.equal(doc.features16, undefined);
   assert.equal(parseSidSource(score().replace('"1.7"', "1.7")).version, "1.7");
-  assert.throws(() => parseSidSource(score({ version: "1.9" })), /unsupported version "?1\.9"?; use 1\.8/);
+  assert.throws(() => parseSidSource(score({ version: "1.10" })), /unsupported version "?1\.10"?; use 1\.9/);
 });
 
 // One document per construct: each is recorded in features16 with the path of its first use.
@@ -584,7 +584,7 @@ test("the schema accepts the table, track and frame-grid forms and rejects their
   }
   assert.ok(schemaErrors(SCHEMA, { ...YAML.parse(score({ timeline: "tracks: { v1: { play: a } }" })), timeline: [{ bars: 1, layers: { v1: "a" } }] }).length > 0);
   assert.ok(schemaErrors(SCHEMA, YAML.parse(grooveScore('C4, { note: "~" }'))).length > 0);
-  assert.ok(schemaErrors(SCHEMA, YAML.parse(grooveScore('C4, { note: E4, set: { volume: 3 } }'))).length > 0);
+  assert.ok(schemaErrors(SCHEMA, YAML.parse(grooveScore('C4, { note: E4, set: { pulse_width: 300 } }'))).length > 0);
   for (const key of ["tableRef", "setFields", "tempoGrid", "track", "filterType", "jump"]) assert.ok(SCHEMA.$defs[key], key);
 });
 
@@ -594,7 +594,7 @@ test("the sampler example of the specification and the bundled sampler example p
   const files = [...examples, readFileSync(join(ROOT, "examples/sampler/bells_and_drums.yaml"), "utf8")];
   for (const yaml of files) {
     const doc = parseSidSource(yaml, SPEC_OPTIONS);
-    assert.ok(["1.7", "1.8"].includes(doc.version));
+    assert.equal(doc.version, "1.9");
     assert.ok(compileSidSourceToPrg(doc).sampler);
     assert.deepEqual(schemaErrors(SCHEMA, YAML.parse(yaml)), [], yaml.split("\n").find((line) => line.startsWith("title")));
     assert.ok(schemaErrors(SCHEMA, { ...YAML.parse(yaml), sampler: undefined }).length > 0, "sampler voices need the sampler block");
@@ -663,7 +663,7 @@ test("the parser and the schema agree on the construct forms", () => {
     ["tracks key V1", score({ timeline: "tracks: { V1: { play: a } }" })],
     ["tie token _ with set", grooveScore('C4, { note: "_", set: { volume: 3 } }')],
     ["tie without set", grooveScore('C4, { note: "~" }')],
-    ["new note with set", grooveScore("C4, { note: E4, set: { volume: 3 } }")],
+    ["new note with set of a voice field", grooveScore("C4, { note: E4, set: { pulse_width: 300 } }")],
     ["empty set", grooveScore('C4, { note: "~", set: {} }')],
     ["set.vibrato without rate", grooveScore('C4, { note: "~", set: { vibrato: { depth: 1 } } }')],
     ["set.vibrato without depth", grooveScore('C4, { note: "~", set: { vibrato: { rate: 1 } } }')],

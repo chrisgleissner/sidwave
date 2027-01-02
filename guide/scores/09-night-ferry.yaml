@@ -1,5 +1,5 @@
 # The whole crossing: the filter opens, brightens at the height, and closes.
-sidsource: 1.8
+sidsource: 1.9
 title: "Night Ferry"
 tempo: 107.4
 sids: [{ id: sid1, address: "$D400", model: "8580",

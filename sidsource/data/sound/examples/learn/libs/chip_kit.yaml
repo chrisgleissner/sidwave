@@ -1,5 +1,5 @@
 # A small drum kit for the lessons. Scores import its instruments, patterns and effects.
-sidsource: 1.8
+sidsource: 1.9
 library:
   name: learn-chip-kit
   version: 1.0.0

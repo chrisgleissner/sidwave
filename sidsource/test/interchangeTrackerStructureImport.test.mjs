@@ -55,9 +55,9 @@ test("SID-Wizard note-start ADSR becomes an instrument of its own and a tie row 
   assert.match(r.yaml, /set: \{adsr: \[/, "the sustain and release of pattern 2, row 4 (fx 06) are a mid-note change");
 });
 
-test("SID-Wizard import writes a SIDSource 1.8 score", () => {
+test("SID-Wizard import writes a SIDSource 1.9 score", () => {
   const r = importSwm(swmWithStructure());
-  assert.match(r.yaml, /^sidsource: "1\.8"$/m);
+  assert.match(r.yaml, /^sidsource: "1\.9"$/m);
   assert.ok(!r.report.losses.some((l) => /requires sidsource/.test(l)));
 });
 
@@ -110,10 +110,10 @@ test("JCH order list loops: $FF loops to the first entry and $FE nn to entry nn"
   assert.match(importJch(patched).yaml, /loop_to: 2/, "entry 1 is the second entry");
 });
 
-test("JCH import writes the voices as tracks in a SIDSource 1.8 score", () => {
+test("JCH import writes the voices as tracks in a SIDSource 1.9 score", () => {
   const r = importJch(jchWithLoops());
   assert.equal(r.report.layout, "tracks");
-  assert.match(r.yaml, /^sidsource: "1\.8"$/m);
+  assert.match(r.yaml, /^sidsource: "1\.9"$/m);
   assert.ok(!r.report.losses.some((l) => /requires sidsource/.test(l)));
 });
 

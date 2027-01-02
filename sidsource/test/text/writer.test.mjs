@@ -56,8 +56,9 @@ test("a pattern name that a play list would read as silence is changed", () => {
 test("what the language cannot say is counted", () => {
   const m = meaning({ p: [note(110, 1), note(60, 1, { vibrato: { depth: 9, rate: 5 } })] }, ["p"]);
   m.copyright = "2027 Nobody";
-  const { losses } = writeText(m);
-  assert.deepEqual(losses.map((loss) => loss.code).sort(), ["copyright line", "pitch outside the playable range", "vibrato depth outside 0.03..6"]);
+  const { text, losses } = writeText(m);
+  assert.equal(textToMeaning(text).copyright, m.copyright);
+  assert.deepEqual(losses.map((loss) => loss.code).sort(), ["pitch outside the playable range", "vibrato depth outside 0.03..6"]);
 });
 
 /** The lines that differ between two texts of equal length. */

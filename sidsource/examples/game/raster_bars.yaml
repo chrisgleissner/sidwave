@@ -1,7 +1,7 @@
 # Raster Bars: a tune under a raster bar program.
 # E minor, 125.31 BPM.
 # Look at the effect "pew": it takes voice 3 and then gives it back.
-sidsource: 1.8
+sidsource: 1.9
 title: Raster Bars
 tempo: 125.31
 mode: PAL

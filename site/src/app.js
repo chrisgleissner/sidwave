@@ -339,7 +339,7 @@ function noteValues() {
   noteFields();
 }
 
-const noteScore = () => `sidsource: 1.8
+const noteScore = () => `sidsource: 1.9
 title: One bass note
 tempo: 60
 sids:
@@ -416,7 +416,7 @@ drawNote();
 
 const FRAMES = [25, 12, 6, 3, 2, 1];
 const chordLine = () => `chord: { type: arpeggio, notes: [C4, E4, G4], frame_rate: ${FRAMES[slider("speed")]} }`;
-const chordScore = () => `sidsource: 1.8
+const chordScore = () => `sidsource: 1.9
 title: One voice, a chord
 tempo: 60
 voices:

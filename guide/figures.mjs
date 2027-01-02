@@ -104,7 +104,7 @@ async function trace(yaml, seconds, { song, sid = 0 } = {}) {
 
 /** One held note on voice 1 with the given instrument fields. */
 function note(instrument, pitch, beats, rest = 0, lead = 0) {
-  return `sidsource: 1.8
+  return `sidsource: 1.9
 tempo: 120
 sids: [{ id: sid1, address: "$D400", model: "8580" }]
 player: { soft_start: false }

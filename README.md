@@ -38,7 +38,7 @@ The full guide (<a href="https://chrisgleissner.github.io/sidsource/guide/sidsou
 ## A tune is just text
 
 ```yaml
-sidsource: 1.8
+sidsource: 1.9
 title: A melody
 tempo: 107.41
 voices:
@@ -108,7 +108,7 @@ npx sidsource compile chiptune_drive.yaml
 
 ## Language specification
 
-The score format, version 1.8, is documented in two lengths:
+The score format, version 1.9, is documented in two lengths:
 
 | | Version | What it covers |
 |---|---|---|

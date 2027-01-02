@@ -258,7 +258,7 @@ A `bend` or `slide_from` that needs more moving calls than there are up to the n
 
 ### The order of a call
 
-The voices are played in the order of their numbers, whatever the order in the file. Each voice completes its call before the next one:
+The voices of a SID are played in the order of their channels, whatever the order in the file. Each voice completes its call before the next one:
 
 1. the pitch moves, when the call is on the second clock. So a legato note starts behind the movement of its call;
 2. a rest, `gate_off` or the first call of a hard restart;
@@ -268,7 +268,7 @@ The voices are played in the order of their numbers, whatever the order in the f
 
 Then each SID takes the step of its filter tables and writes the filter, and last the volume. A section `volume` that changes in this call wins over a `set`. The writes of a call keep the order and the gaps that `player` sets today; the specs of 1.9 name only the values at its end.
 
-It follows that a higher voice wins in one call, that a table starts before the `set` of its own entry, and that a first step which names a value wins over that `set`.
+It follows that a higher voice, which is the one on the higher `channel` of the SID, wins in one call, that a table starts before the `set` of its own entry, and that a first step which names a value wins over that `set`.
 
 ### Tables and their end
 
@@ -317,7 +317,7 @@ Which table drives the filter, who is routed, and what a release does is the sec
 
 - On a new note and on a rest `set` takes `cutoff`, `resonance`, `type`, `route`, `voice3_off`, `filtertable` and `volume`, with the meaning that they have on a tie in 1.8: they change the filter table that runs on this voice, and without one the voice takes the filter over. Which table runs is decided after the release, the handing back and the new note of the entry. So a rest keeps its table only when no older table of another voice takes the filter back. A table that waits does not run yet, and `set` does not cancel it. The fields of the voice stay refused there: on a note `with` says them, and a rest has no sounding note.
 - `set` acts once, at the start of its entry. An echo, unison or follow voice makes the same change on the SID on which it plays, in the call of its source, as on a tie in 1.8.
-- `late` on a rest moves its start, and with it the end of the entry before. If `gate_off` of the note before is earlier, the gate closes there.
+- `late` on a rest moves its start, and with it the end of the entry before. If `gate_off` of the note before is earlier, the gate closes there. As with a note, a negative `late` at the loop target moves nothing in front of the target.
 - An entry that `late` moves to or past the start of the entry before or behind it is refused, when one of the two is a rest with `late`.
 
 ### Vibrato

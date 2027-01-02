@@ -1,7 +1,7 @@
 # Accepted lint: HR-GAP. The voices restart together at the top of a bar.
 # Each voice has its own order list. The bass list is four bars long, the melody
 # list twelve, the drum list four: they repeat independently.
-sidsource: 1.8
+sidsource: 1.9
 title: "Lantern Road, Three Lists"
 tempo: 125.31
 sids: [{ id: sid1, address: "$D400", model: "8580" }]

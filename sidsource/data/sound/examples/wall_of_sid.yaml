@@ -1,7 +1,7 @@
 # Twenty-Seven Lanterns: a suite for 9 SIDs, 27 voices.
 # C# minor with an E major procession, 107.41 BPM.
 # Look at bar 25, where the faster rooftop section starts.
-sidsource: 1.8
+sidsource: 1.9
 title: "Twenty-Seven Lanterns"
 tempo: 107.41
 mode: "PAL"

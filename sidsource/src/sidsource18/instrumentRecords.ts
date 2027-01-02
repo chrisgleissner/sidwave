@@ -7,7 +7,7 @@
 // plays that slot like any other instrument.
 
 import { SidSourceValidationError } from "../sidsource.js";
-import { SET_BIT } from "../sidsource16/player.js";
+import { CARRIER_BYTE, SET_BIT } from "../sidsource16/player.js";
 
 /** A program has at most thirty voices (ten SIDs); each has one slot. */
 export const RECORD_SLOTS = 30;
@@ -20,7 +20,7 @@ export const INSTF_COLUMN_CYCLES = 10;
 /** Upper bound of the columns of one instrument. */
 export const INSTF_MAX_COLUMNS = 48;
 
-type PlayerInstrument = { pulsetable?: { reset?: boolean }; filtertable?: { reset?: boolean }; restart?: unknown };
+type PlayerInstrument = { pulsetable?: { reset?: boolean }; filtertable?: { reset?: boolean }; restart?: unknown; carrier?: true };
 
 /**
  * What the player stores of an instrument. The hard restart is part of the note stream, so instruments that differ only
@@ -32,17 +32,20 @@ export function playerInstrumentKey(instrument: PlayerInstrument): string {
   return JSON.stringify(stored);
 }
 
-/** The instruments of the player in the order of their first appearance, and the number of each arranged instrument among them. */
+/**
+ * The instruments of the player in the order of their first appearance, behind the carriers of a `set`, which are selected
+ * directly, and the number of each arranged instrument among them. */
 export function playerInstruments<T extends PlayerInstrument>(instruments: readonly T[]): { stored: T[]; numbers: number[] } {
   const known = new Map<string, number>();
   const stored: T[] = [];
-  const numbers = instruments.map((instrument) => {
+  const numberOf = (instrument: T) => {
     const key = playerInstrumentKey(instrument);
     let number = known.get(key);
     if (number === undefined) { number = stored.length; known.set(key, number); stored.push(instrument); }
     return number;
-  });
-  return { stored, numbers };
+  };
+  instruments.forEach((instrument, index) => { if (!index || instrument.carrier) numberOf(instrument); });
+  return { stored, numbers: instruments.map(numberOf) };
 }
 
 /** The slots of a column and, unless all records agree in it, the records that INSTF copies from. */
@@ -75,7 +78,7 @@ export function setWithInstrument(bytes: readonly number[], number: number): num
 }
 
 /** A stream command that names an arranged instrument: a selection, or a SET with the INSTF that may precede it. */
-export type InstrumentSelection = { instrument: number } & ({ part: "select" | "record" } | { part: "set"; set: readonly number[] });
+export type InstrumentSelection = { instrument: number } & ({ part: "select" | "record" } | { part: "set" | "carrier"; set: readonly number[] });
 
 interface SelectingEvent { bytes: number[]; select?: InstrumentSelection; omitted?: boolean }
 
@@ -91,6 +94,11 @@ export function numberInstruments(parts: ReadonlyArray<{ voices: ReadonlyArray<{
     const { select } = event;
     if (!select) continue;
     const number = numbers[select.instrument]!, record = number >= DIRECT_INSTRUMENTS;
+    if (select.part === "carrier") {
+      if (record) throw new SidSourceValidationError("$.voices", `set starts ${number} different filter tables on new notes and rests; the player supports at most ${DIRECT_INSTRUMENTS - 1}`);
+      event.bytes = select.set.map((byte, i) => i === CARRIER_BYTE ? number : byte);
+      continue;
+    }
     const bytes = select.part === "set" ? record ? setWithoutInstrument(select.set) : setWithInstrument(select.set, number)
       : record ? [INSTF_OPCODE, number - DIRECT_INSTRUMENTS] : select.part === "select" ? direct(number) : undefined;
     event.bytes = bytes ?? [];

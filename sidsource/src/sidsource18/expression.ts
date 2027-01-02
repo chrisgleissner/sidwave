@@ -264,7 +264,7 @@ function readTiming(owner: Fields, inherited: Timing, path: string): Timing {
   return timing;
 }
 
-function expandPattern(pattern: Fields, voiceTiming: Timing, kit: Fields, path: string): Fields {
+function expandPattern(pattern: Fields, voiceTiming: Timing, kit: Fields, path: string, version19: boolean): Fields {
   const { swing: _swing, feel: _feel, ...result } = pattern;
   if (pattern.length !== undefined && (typeof pattern.length === "string" || !Number.isInteger(pattern.length * 128))) result.length = parseBeats(pattern.length, `${path}.length`);
   const unit = Number(result.length ?? 1);
@@ -329,6 +329,14 @@ function expandPattern(pattern: Fields, voiceTiming: Timing, kit: Fields, path: 
       sounding = isMap(bend) ? (bend.cents !== undefined || bend.beats !== undefined ? { note: String(bend.to), cents: Number(bend.cents ?? 0) } : targetPitch(bend.to, own, here)) : own;
       voice = entry.inst === undefined ? {} : { inst: entry.inst };
     }
+    // A 1.9 attack's filter or volume command belongs to the start of the written entry.
+    if (version19 && entry.set !== undefined && entry.legato !== true && token !== undefined && !isTieToken(token)) {
+      notes = notes.map((note, i) => {
+        if (i === 0) return note;
+        const { set: _set, ...remaining } = note;
+        return remaining;
+      });
+    }
     let offset = start;
     for (const note of notes) {
       const length = Number(note.len ?? unit);
@@ -340,7 +348,7 @@ function expandPattern(pattern: Fields, voiceTiming: Timing, kit: Fields, path: 
 
   function plain(entry: Fields, token: string): unknown {
     if (entry.set !== undefined) return { ...entry, note: token };
-    return entry.len === undefined && entry.fermata === undefined ? token : { ...entry, note: token };
+    return entry.len === undefined && entry.fermata === undefined && (!version19 || entry.late === undefined) ? token : { ...entry, note: token };
   }
 
   /** The timing of the note that starts at `offset` beats of the pattern. */
@@ -365,7 +373,7 @@ function needsWork(entry: unknown, kit: Fields): boolean {
 }
 
 /** Rewrites the 1.8 notation of every voice. The input is not changed. */
-export function expandExpression(score: Fields): Fields {
+export function expandExpression(score: Fields, version19 = false): Fields {
   if (!Array.isArray(score.voices)) return score;
   const kit: Fields = isMap(score.kit) ? score.kit : {};
   const unit = typeof score.swing_unit === "number" ? score.swing_unit : 0.25;
@@ -376,7 +384,7 @@ export function expandExpression(score: Fields): Fields {
     const { swing: _swing, feel: _feel, ...rest } = voice;
     if (!isMap(voice.patterns)) return rest;
     return { ...rest, patterns: Object.fromEntries(Object.entries(voice.patterns).map(([name, pattern]) =>
-      [name, isMap(pattern) ? expandPattern(pattern, timing, kit, `${path}.patterns.${name}`) : pattern])) };
+      [name, isMap(pattern) ? expandPattern(pattern, timing, kit, `${path}.patterns.${name}`, version19) : pattern])) };
   });
   const holds = JSON.stringify(voices).includes('"fermata"');
   if (holds && score.tracks !== undefined) fail("$.tracks", "a fermata holds every voice and is not available with tracks, which run independently");

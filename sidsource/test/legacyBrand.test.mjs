@@ -16,7 +16,7 @@ const score = readFileSync(new URL("../data/sound/examples/learn/01_one_voice.ya
 
 test("legacy score keys compile identically in every supported language version", () => {
   for (const version of ["1.7", "1.8"]) {
-    const canonical = score.replace("sidsource: 1.8", `sidsource: ${version}`);
+    const canonical = score.replace("sidsource: 1.9", `sidsource: ${version}`);
     const legacy = canonical.replace(/^"?sidsource"?:/m, '"sidwave":');
     const bytes = compileSidSourceBytes(parseSidSource(canonical), { format: "sid" }).bytes;
     for (const input of [legacy, YAML.parse(legacy)]) {

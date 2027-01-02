@@ -1,6 +1,6 @@
 # A 16-bar melody in an asymmetric seven-note tuning.
 # The pitch palette stays within C-D-E-F-G-A-B, with cents offsets supplied globally below.
-sidsource: 1.8
+sidsource: 1.9
 title: "Copper Moon Scale"
 tempo: 106
 meter: "4/4"

@@ -18,7 +18,7 @@ interface ScoreVersionOptions {
   baseline?: CompileResult;
 }
 
-/** Prefer the latest header only when the old and new players produce the same writes on every call. */
+/** Prefer the current writer header only when the old and new players produce the same writes on every call. */
 export function upgradeScoreVersion(text: string, options?: ScoreVersionOptions): string {
   return preferredScoreVersion(text, options).text;
 }

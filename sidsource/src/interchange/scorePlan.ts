@@ -34,6 +34,8 @@ export interface TargetCaps {
   loop: boolean;
   /** The target stores the title and the author. */
   metadata: boolean;
+  /** The target stores copyright text. */
+  copyright?: boolean;
 }
 
 export interface VoiceRank {
@@ -149,6 +151,10 @@ export function planScore(doc: ParsedSidSource, caps: TargetCaps, options: PlanO
   }
   if (!caps.metadata && (doc.song.title || doc.song.author)) {
     losses.push({ stage: "plan", code: "metadata.dropped", severity: "info", count: doc.song.author ? 2 : 1, message: "The title and the author are not stored in the target." });
+  }
+  if (doc.song.copyright !== undefined && !caps.copyright) {
+    losses.push({ stage: "plan", code: "metadata.copyright", severity: "lost", count: 1, where: "$.copyright",
+      message: "The target does not store the copyright text." });
   }
   return {
     exportOptions, voices: ranked, dropped, losses,

@@ -14,7 +14,7 @@ in the terminal. Leave it running while you edit the score. Each save is heard a
 npx sidsource live melody.yaml
 ```
 
-`sidsource: 1.8` names the score language version. `title` names the piece. `tempo` counts beats per minute.
+`sidsource: 1.9` names the score language version. `title` names the piece. `tempo` counts beats per minute.
 A *beat* is the steady pulse you tap your foot to. `sids` specifies one chip at the standard address `$D400`,
 using the newer SID model, `8580`.
 

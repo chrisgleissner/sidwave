@@ -99,8 +99,8 @@ function libraryInstrument(name: string): Fields | undefined {
 }
 
 /** Rewrites a 1.8 score to 1.7 constructs. The input is not changed. */
-export function expandScore(input: Fields): Fields {
-  const score: Fields = { ...expandExpression(input) };
+export function expandScore(input: Fields, version19 = false): Fields {
+  const score: Fields = { ...expandExpression(input, version19) };
   const model = filterModel(score.sids);
 
   // 1. Inheritance.

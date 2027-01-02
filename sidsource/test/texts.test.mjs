@@ -83,7 +83,7 @@ test("the score in the repository README compiles", () => {
   assert.ok(compileSidSourceToPrg(parseSidSource(score)).durationSeconds > 5);
 });
 
-test("every bundled score declares 1.8 and starts with at most three short comment lines", () => {
+test("every bundled score declares 1.9 and starts with at most three short comment lines", () => {
   const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory() ? (entry.name === "out" ? [] : walk(path.join(dir, entry.name)))
       : entry.name.endsWith(".yaml") ? [path.join(dir, entry.name)] : []);
@@ -94,6 +94,6 @@ test("every bundled score declares 1.8 and starts with at most three short comme
     const header = lines.findIndex((line) => !line.startsWith("#"));
     assert.ok(header >= 1 && header <= 3, `${rel(file)} starts with ${header} comment lines`);
     assert.ok(lines.slice(0, header).every((line) => line.length <= 100), `${rel(file)} has a long header line`);
-    assert.ok(lines.includes("sidsource: 1.8"), `${rel(file)} does not declare 1.8`);
+    assert.ok(lines.includes("sidsource: 1.9"), `${rel(file)} does not declare 1.9`);
   }
 });

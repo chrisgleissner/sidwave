@@ -119,6 +119,19 @@ const RULES: Rule[] = [
   { ...scoreRule("The SID model", (doc) => doc.sids.some((sid) => sid.model !== undefined), ["cheesecutter", "sf2", "furnace"]), severity: "approx" },
   scoreRule("The Ultimate Audio sampler (sampler)", (doc) => doc.sampler !== undefined, [], LossCode.SAMPLES_DIGI),
 
+  // The additions of SIDSource 1.9; no target writes them.
+  instrumentRule("tables_end", (i) => Object.values(i.tables_end ?? {}).some((end) => end !== "release")),
+  instrumentRule("row_pause", (i) => i.row_pause !== undefined, [], LossCode.PULSE_MODULATION),
+  instrumentRule("pulsetable: continue", (i) => i.pulsetable === "continue", [], LossCode.PULSE_MODULATION),
+  ...(["continue", "delay", "wrap"] as const).map((key) => scoreRule(`The ${key} of a filter table`, (doc) => doc.features19?.[`filtertable.${key}`] !== undefined, [], LossCode.FILTER_APPROXIMATED)),
+  scoreRule("The filter type none", (doc) => doc.features19?.["type: none"] !== undefined, [], LossCode.FILTER_APPROXIMATED),
+  instrumentRule("vibrato period", (i) => i.vibrato?.period !== undefined),
+  scoreRule("The vibrato period of a pattern, a note or a set", (doc) => /"period":/.test(JSON.stringify(doc.voices)), [], LossCode.EXPRESSION_DROPPED),
+  scoreRule("The row_pause of the tempo", (doc) => doc.features19?.["tempo.row_pause"] !== undefined, [], LossCode.EXPRESSION_DROPPED),
+  scoreRule("The pulsetable: pause of a set", (doc) => doc.features19?.["set.pulsetable: pause"] !== undefined, [], LossCode.PULSE_MODULATION),
+  scoreRule("The set of a new note or a rest", (doc) => doc.features19?.["set on notes and rests"] !== undefined, [], LossCode.COMMAND_DROPPED),
+  scoreRule("The late of a rest", (doc) => doc.features19?.["late on rests"] !== undefined, [], LossCode.EXPRESSION_DROPPED),
+
   instrumentRule("release_start", (i) => i.release_start !== undefined),
   instrumentRule("short_step", (i) => i.short_step !== undefined),
   instrumentRule("source_note (the pitch of the silent source oscillator)", (i) => i.source_note !== undefined),

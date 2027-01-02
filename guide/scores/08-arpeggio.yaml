@@ -1,5 +1,5 @@
 # A chord on one voice: the notes of each chord take turns, one per frame.
-sidsource: 1.8
+sidsource: 1.9
 title: "Harbour Lights"
 tempo: 107.4
 sids: [{ id: sid1, address: "$D400", model: "8580" }]
